@@ -420,7 +420,8 @@ class RobotsHandling(Case):
         fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
         self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-disallowed")
         self.assertEqual(fetcher.fetch("https://portal.test/open", purpose="x").outcome, "fetched")
-        self.assertEqual(other.paths(), ["/shared-robots.txt"])
+        # files.test's own robots.txt is read before anything else is requested from it.
+        self.assertEqual(other.paths(), ["/robots.txt", "/shared-robots.txt"])
 
     def test_oversized_robots_is_cut_at_the_parser_limit(self):
         body = b"User-agent: *\nDisallow: /kept\n" + b"# pad\n" * 90000 + b"Disallow: /beyond\n"
@@ -513,7 +514,7 @@ class Refusals(Case):
         script = b"<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>"
         pages = {
             "/mentions": page(b"<html><title>Just a moment...</title>" + script + b"px-captcha captcha-delivery.com</html>"),
-            "/large-incapsula": page(b"<html>" + b"x" * 5000 + b"_Incapsula_Resource</html>"),
+            "/large-incapsula": page(b"<html>" + b"x" * 5000 + b"<script src='/_Incapsula_Resource?x=1'></script></html>"),
             "/plain-404": page(b"<html>not here</html>", status=404),
             "/json-503": (503, {"Content-Type": "application/json"}, b'{"title": "<title>just a moment"}'),
             "/redirect-with-marker": (302, {"Location": "/mentions", "Content-Type": "text/html"}, b"<title>Just a moment"),
@@ -767,6 +768,117 @@ class PlanConformance(Case):
         fetcher = make_fetcher(portal)
         self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "blocked-url")
         self.assertNotIn(SECRET, repr(fetcher.log.entries))
+
+
+class PhaseEndReviews(Case):
+    """Cases from the cold read and the adversarial pass, each reproduced before the fix."""
+
+    def test_negative_chunk_size_cannot_get_past_the_size_cap(self):
+        import tracemalloc
+
+        def hostile(handler):
+            handler.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n-1\r\n")
+            block = b"\0" * (1024 * 1024)
+            try:
+                for _ in range(80):
+                    handler.wfile.write(block)
+            except OSError:
+                pass
+
+        portal = self.portal({"/big": hostile})
+        fetcher = make_fetcher(portal, limits=Limits(max_bytes=1000, hop_timeout=20, io_timeout=10))
+        fetcher.fetch("https://portal.test/robots.txt", purpose="warm")
+        tracemalloc.start()
+        try:
+            result = fetcher.fetch("https://portal.test/big", purpose="x")
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(result.outcome, "error")
+        self.assertLess(peak, 20_000_000)
+
+    def test_refusal_latches_when_headers_cannot_be_parsed(self):
+        def too_many_headers(status, extra=()):
+            def handler(h):
+                h.send_response(status)
+                for name, value in extra:
+                    h.send_header(name, value)
+                for n in range(101):
+                    h.send_header(f"X-Pad-{n}", "a")
+                h.send_header("Content-Length", "0")
+                h.end_headers()
+            return handler
+
+        for status, extra in ((429, [("Retry-After", "3600")]), (403, []), (200, [("Retry-After", "60")])):
+            portal = self.portal({"/a": too_many_headers(status, extra), "/b": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused", status)
+            self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier", status)
+            self.assertEqual(portal.paths(), ["/robots.txt", "/a"], status)
+
+    def test_challenge_latches_when_its_body_is_cut_short(self):
+        def cut_short(handler):
+            handler.send_response(503)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Content-Length", "100000")
+            handler.end_headers()
+            handler.wfile.write(b"<html><title>Just a moment...</title>")
+
+        portal = self.portal({"/a": cut_short, "/b": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier")
+        self.assertEqual(portal.count("/b"), 0)
+
+    def test_robots_redirect_to_another_origin_obeys_that_origins_robots(self):
+        files = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /private\n", content_type="text/plain"),
+                             "/private/export": page(b"User-agent: *\nAllow: /\n", content_type="text/plain")})
+        portal = self.portal({"/robots.txt": redirect("https://files.test/private/export"), "/": page()})
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual(files.paths(), ["/robots.txt"])
+        self.assertEqual(portal.paths(), ["/robots.txt"])
+
+    def test_robots_redirect_cycle_between_origins_terminates(self):
+        files = self.portal({"/robots.txt": redirect("https://portal.test/robots.txt")})
+        portal = self.portal({"/robots.txt": redirect("https://files.test/shared.txt"), "/": page()})
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual(files.count("/shared.txt"), 0)
+        self.assertLessEqual(portal.count() + files.count(), 4)
+
+    def test_status_line_text_is_never_written(self):
+        def garbage(handler):
+            handler.wfile.write(b"<html>notice: visit www.evil.test/login the db passphrase is hunter2-Q8x7</html>\r\n\r\n")
+
+        portal = self.portal({"/bad": garbage})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/bad", purpose="x")
+        written = repr(fetcher.log.entries) + result.detail
+        self.assertEqual(result.outcome, "error")
+        self.assertNotIn("hunter2", written)
+        self.assertNotIn("evil.test", written)
+        self.assertIn("BadStatusLine", written)
+
+    def test_backslash_location_does_not_leak_userinfo(self):
+        portal = self.portal({"/": redirect(f"https:\\\\admin:{SECRET}@internal.test/")})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/", purpose="x")
+        self.assertEqual(result.outcome, "blocked-url")
+        self.assertIn("backslash", result.detail)
+        self.assertEqual(fetcher.log.entries[-1]["url"], "[redirect target]")
+        self.assertNotIn(SECRET, repr(fetcher.log.entries))
+
+    def test_proxy_settings_in_the_environment_are_not_used(self):
+        import os
+
+        portal = self.portal({"/": page(b"direct")})
+        proxies = {name: "http://127.0.0.1:9" for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy")}
+        with mock.patch.dict(os.environ, proxies):
+            result = make_fetcher(portal).fetch("https://portal.test/", purpose="x")
+        self.assertEqual((result.outcome, result.response.body), ("fetched", b"direct"))
 
 
 class AddressPolicy(Case):

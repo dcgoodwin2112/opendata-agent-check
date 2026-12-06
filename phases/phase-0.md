@@ -14,11 +14,11 @@ Out of scope here: platform detection, adapters, any layer 1 to 6 check beyond t
 |---|---|---|
 | A1 | Off-origin redirects blocked | `tests/test_fetcher.py::RedirectPolicy::test_off_origin_redirect_not_followed` (target server count 0) |
 | A2 | Private-address redirects blocked | `RedirectPolicy::test_redirect_to_private_address_blocked`: the private origin is allow-listed and `--allow-private` is off, so only address vetting can block it; asserts the outcome is `blocked-address` with zero dials to it. Also `test_redirect_to_ip_literal_metadata_blocked` |
-| A3 | RFC 9309 cases pass on Python 3.11 | `tests/test_robots.py` (all), run by CI on 3.11 |
+| A3 | RFC 9309 cases pass on Python 3.11 | `tests/test_robots.py` (all), run by CI on 3.11. The RFC's reserved-character example holds for disallow rules only (`robots.py` docstring) |
 | A4 | After a challenge or 403, zero further requests to that origin | `Refusals::test_403_latches_origin`, `test_challenge_latches_origin`, `test_401_latches_origin` (server count unchanged after) |
 | A5 | The same after a 429 or `Retry-After` | `Refusals::test_429_latches_origin`, `test_retry_after_any_status_latches_origin` |
 | A6 | DNS rebinding cases blocked | `AddressPolicy::test_answer_changes_between_check_and_connect`, `test_mixed_public_private_answer_blocked`, `test_connects_to_vetted_address_only`, `test_tls_verified_against_host_name` |
-| A7 | Planted secrets appear in no output | `tests/test_secrets_e2e.py`: secrets planted in the URL, request and response headers, a response body, a portal error and an exception; a malformed `Retry-After` and CLI arguments; none appears in `results.json`, `requests.jsonl`, `report.md`, stdout or stderr, on the normal and the error path |
+| A7 | Planted secrets appear in no output | `tests/test_secrets_e2e.py`: secrets planted in the URL, request and response headers, a response body, a portal error and an exception; a malformed `Retry-After` and CLI arguments; none appears in `results.json`, `requests.jsonl`, `report.md`, stdout or stderr, on the normal and the error path. No secret is planted in a request header because the fetcher cannot send one: callers set only `Accept`, and `Basics::test_fetch_sends_the_fixed_client_headers` asserts the exact header set |
 | A8 | The bare wheel installs and runs | CI job `wheel`: build, install into an empty venv, `opendata-agent-check --version`, and one `check` run against the loopback server |
 
 Also asserted, from the fetcher section: robots outcomes (404/410 no rules; 5xx or unreachable stops the origin; 401/403/429 or challenge is a refusal); robots rules applied to every request and hop; budget counts every request and hop; pacing; five-redirect cap; size cap; ranged GET fallback; HTTPS only without `--allow-private`; the User-Agent cannot be overridden.
@@ -31,14 +31,14 @@ Package `src/opendata_agent_check/`, standard library only.
 - `redact.py`: `Redactor` with `url()`, `headers()`, `text()`, `register_secret()`. Query values redacted unless the name is on the safe list; userinfo and fragment dropped. Stored headers are an allow-list, each with a value parser, so no free text is kept: `content-type` (media type only), `content-length` and `content-range` (numbers), `content-encoding` and the challenge headers (known values or `other`), `location` (through `url()`), `retry-after` (seconds or a parsed date, else `malformed`; the latch acts on presence either way). `text()` replaces registered secrets, redacts URLs it finds, `Authorization`/cookie lines, bearer and basic tokens, and `name=value` or JSON pairs with secret-like names. Stated limit: an unmarked secret in free text cannot be recognised, so evidence fields are bounded and bodies are not written to the three files.
 - `netpolicy.py`: `Origin`; `classify(address)`; `vet(addresses, allow_private)`.
   - **Canonical origin:** lower-case scheme; host lower-cased, trailing dot removed, IDNA-encoded, IP literals in `ipaddress` form; effective port (443 and 80 filled in). Operator input, request URLs and redirect targets all pass through it; the same value keys robots, budget, pacing and the latch, and supplies `Host` and the TLS name.
-  - **Public address:** `is_global`, and none of loopback, private, link-local, site-local (`fec0::/10`, which `is_global` admits), reserved, multicast or unspecified; the same test on any embedded IPv4 (mapped, 6to4, Teredo, NAT64). One non-public candidate refuses the whole answer. Multicast and unspecified are refused even with `--allow-private`. Table-driven tests.
+  - **Public address:** `is_global`, and none of loopback, private, link-local, site-local (`fec0::/10`, which `is_global` admits), reserved, multicast or unspecified; an IPv4-mapped address is judged by its IPv4 address; NAT64, 6to4 and Teredo prefixes are refused outright (`DECISIONS.md`), and are `never` when they carry a multicast or unspecified address. One non-public candidate refuses the whole answer. Multicast and unspecified are refused even with `--allow-private`. Table-driven tests.
 - `fetcher.py`: `Fetcher.fetch(url, purpose=..., accept=None, max_bytes=None, ranged=False, method="GET") -> FetchResult`.
   - GET and HEAD only. Caller headers limited to `Accept` and `Range`; the User-Agent is fixed.
   - Per origin: robots fetched before the first request; request count; last-request time; stop latch (`refused`, `robots-unreachable`).
   - Per hop: URL validated, origin policy, latch, robots, budget, pacing, resolve once, vet every candidate, dial, read headers, **latch on headers** (401, 403, 429, any `Retry-After`, header challenge signals) before any body read, read at most the cap, body challenge check, log.
   - **Dialling:** the production dial takes a numeric address from the vetted answer (fallback only to other vetted candidates of the same answer) and never a host name. The `http.client` connection subclass calls it in `connect()` and keeps the URL host for `Host`, SNI and certificate verification. Tests inject at the dial (numeric address in, socket out), so the real subclass runs; one test uses the real dial with `socket.getaddrinfo` patched to fail.
   - **Deadline:** one monotonic deadline per hop covers resolution (run in a worker thread and abandoned at the deadline), connect, TLS, headers and body. A watchdog timer shuts the socket at the deadline, so a server that trickles bytes inside the inactivity timeout is still cut off. Fixtures: slow headers, slow body.
-  - **Challenge signals:** at any status, including HEAD: `cf-mitigated: challenge`, `x-amzn-waf-action: challenge|captcha`. Body markers, in the first 8 KiB of an HTML body: on a non-2xx status, the vendor interstitial markers listed in `fetcher.py`; on a 2xx, only a body under 4 KiB that is an Incapsula interstitial. A HEAD or a truncated body can only show header signals; the report says so. An ordinary page that mentions a challenge does not latch (tested).
+  - **Challenge signals:** at any status, including HEAD: `cf-mitigated: challenge`, `x-amzn-waf-action: challenge|captcha`. Body markers, in the first 8 KiB of an HTML body: on a non-2xx status, the vendor interstitial markers listed in `fetcher.py`; on a 2xx, only a body under 4 KiB that loads the Incapsula resource. A HEAD shows only header signals; a truncated or failed body is scanned as far as it was read; the report says so. An ordinary page that mentions a challenge does not latch (tested).
   - **Robots discovery** is its own path: it skips only the robots check and still applies URL, origin and address policy, latch, budget, pacing and the redirect cap. Rules apply to the origin that started discovery. Outcomes: 2xx parsed; 401, 403, 429, `Retry-After` or challenge is a refusal; other 4xx means no rules (RFC 9309 "unavailable"); 5xx, a network error, a blocked or exhausted redirect chain, or anything else is `robots-unreachable` and stops the origin. No page request follows a failed discovery (tested).
   - Redirects followed manually, at most five; `Location` re-enters the per-hop checks.
   - One connection per request; no cookies; proxies from the environment are not used; `Accept-Encoding: identity`, with bounded gzip decoding if the server compresses anyway.
@@ -86,8 +86,9 @@ codex `review_plan` (gpt-6.2-sol), 6 December 2026: request changes, 12 major an
 | 3 | 5a68a18, 8c9f813 | 18 | 18/18 | 5 / 5 / 0 |
 | 4 | dbec2d4, a69505f | 88 | 48/48 | 5 / 5 / 0 |
 | 5 | 74619bb and the fix commit after it | 33 | 24/24 | 7 / 7 / 0 |
+| 6 | 4422048 | n/a (docs) | n/a | covered by the phase-end roles |
 
-Counts are as each stage was committed. After the stage 5 fixes: 180 tests, 108 of 108 mutations killed.
+Counts are as each stage was committed. After the phase-end fixes: 203 tests; mutation total in the last line of the CI log.
 
 ## Review tally
 
@@ -95,3 +96,6 @@ Counts are as each stage was committed. After the stage 5 fixes: 180 tests, 108 
 |---|---|---|---|---|
 | plan-review | codex gpt-6.2-sol | 13 | 13 accepted (design stage; 1 checked by command) | 0 |
 | stage-review, stages 2 to 5 | codex gpt-6.2-sol | 19 | 19 | 0 |
+| plan-vs-diff | codex gpt-6.2-sol | 12 deviations | 11 | 1 (a secret in a request header: the fetcher cannot send one) |
+| cold-read | claude-opus-5-5, fresh, exported copy | 10 | 8 | 1 (missing LICENSE: an artefact of the export); 1 parked for the owner |
+| final-adversarial | claude-opus-5-5, fresh | 10 | 10 (3 already fixed by the plan-vs-diff round) | 0 |

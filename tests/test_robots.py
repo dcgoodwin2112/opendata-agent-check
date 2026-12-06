@@ -120,8 +120,9 @@ class Groups(unittest.TestCase):
         self.assertFalse(r.allowed("/private/x"))
 
     def test_specific_group_without_rules_allows_everything(self):
-        r = rules("User-agent: opendata-agent-check\nUser-agent: *\nDisallow: /\n\nUser-agent: opendata-agent-check\nAllow: /\n")
-        self.assertEqual(r.group, "specific")
+        r = rules("User-agent: *\nDisallow: /\n\nUser-agent: opendata-agent-check\nCrawl-delay: 2\n")
+        self.assertEqual((r.group, r.rules), ("specific", []))
+        self.assertTrue(r.allowed("/anything"))
 
     def test_empty_specific_group_does_not_fall_back_to_star(self):
         r = rules("User-agent: opendata-agent-check\nCrawl-delay: 1\n\nUser-agent: *\nDisallow: /\n")
@@ -220,6 +221,13 @@ class Syntax(unittest.TestCase):
         self.assertFalse(encoded_rule.allowed("/a%2fb"))
         self.assertFalse(encoded_rule.allowed("/a/b"))
         self.assertFalse(encoded_rule.allowed("/q?x=y"))
+
+    def test_rule_with_literal_brackets_matches_the_encoded_request_target(self):
+        from opendata_agent_check.netpolicy import parse_url
+
+        r = star("Disallow: /search?fq=tags[]", "Disallow: /a[1]")
+        for url in ("https://p.test/search?fq=tags[]=x", "https://p.test/a[1]", "https://p.test/a%5B1%5D"):
+            self.assertFalse(r.allowed(parse_url(url)[1]), url)
 
     def test_allow_never_gains_from_decoding_reserved_characters(self):
         r = star("Disallow: /files", "Allow: /files%2Fpublic")

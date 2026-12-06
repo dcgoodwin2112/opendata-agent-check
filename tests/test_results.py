@@ -97,26 +97,29 @@ class Documents(unittest.TestCase):
         self.assertIn("The run is incomplete", report)
         self.assertIn("load the same page in your own browser", report)
         self.assertIn("Challenge pages are recognised from a short list", report)
-        self.assertIn("| access.other | not-tested (refused-earlier) |", report)
+        self.assertIn("| `access.other` | not-tested (refused-earlier) |", report)
         self.assertIn(USER_AGENT, report)
 
     def test_report_cells_cannot_carry_markup(self):
         results = Results(self.fetcher, target="https://portal.test/", vantage="lab | <script>alert(1)</script> `x`")
         results.add_finding("x", 1, "fail", "a | b\n# heading <img src=x> `code` \\| end")
         report = results.report(results.document())
-        row = next(line for line in report.splitlines() if line.startswith("| x |"))
-        self.assertEqual(row, "| x | fail | a \\| b \\# heading &lt;img src=x&gt; 'code' \\\\\\| end |")
-        self.assertNotIn("<script>", report)
+        row = next(line for line in report.splitlines() if line.startswith("| `x` |"))
+        self.assertEqual(row, "| `x` | fail | `a \\| b # heading <img src=x> 'code' \\\\| end` |")
+        self.assertIn("run from `lab \\| <script>alert(1)</script> 'x'`", report)
 
     def test_report_cannot_render_links_or_images_from_untrusted_text(self):
         results = Results(self.fetcher, target="https://portal.test/", vantage="![v](https://evil.test/v.png)")
         results.add_finding("x", 1, "fail", "BadStatusLine: ![probe](https://evil.test/p.png) [click](https://evil.test/) *b* _i_ # h ~s~")
         report = results.report(results.document())
-        self.assertNotIn("](", report)
-        self.assertNotIn("![", report)
-        row = next(line for line in report.splitlines() if line.startswith("| x |"))
-        self.assertIn("\\!\\[probe\\]\\(https://evil.test/p.png\\)", row)
-        self.assertIn("\\*b\\* \\_i\\_ \\# h \\~s\\~", row)
+        # Untrusted text sits inside code spans, where nothing renders or auto-links.
+        row = next(line for line in report.splitlines() if line.startswith("| `x` |"))
+        self.assertEqual(row, "| `x` | fail | `BadStatusLine: ![probe](https://evil.test/p.png) [click](https://evil.test/) *b* _i_ # h ~s~` |")
+        import re
+
+        outside = re.sub(r"`[^`]*`", "", report)
+        self.assertNotIn("evil.test", outside)
+        self.assertEqual(report.count("`") % 2, 0)
 
     def test_output_files_are_created_exclusively(self):
         import os

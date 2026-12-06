@@ -46,6 +46,9 @@ class Urls(unittest.TestCase):
         self.assertEqual(self.r.url(f"invalid redirect token={SECRET}"), f"invalid redirect token={MARK}")
         self.assertEqual(self.r.url(f"/cb/Bearer {SECRET}"), f"/cb/Bearer {MARK}")
 
+    def test_userinfo_inside_a_path_is_removed(self):
+        self.assertEqual(self.r.url(f"https://portal.test///admin:{SECRET}@internal.test/x"), "https://portal.test///internal.test/x")
+
     def test_long_safe_value_is_redacted(self):
         self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
 
@@ -152,6 +155,7 @@ class Text(unittest.TestCase):
             f"see /download?code={SECRET} for the file",
             f"link //cdn.example.org/x?sig2={SECRET}&limit=5",
             f"retry with ?ticket={SECRET}",
+            f"spring.security.oauth2.client.registration.google.client-secret={SECRET}",
         ]
         for given in cases:
             out = self.r.text(given)
@@ -163,6 +167,11 @@ class Text(unittest.TestCase):
             self.r.text(f"requests to http://127.0.0.1:8080, https://e.org/a?k={SECRET}. Done (see https://e.org/b)."),
             f"requests to http://127.0.0.1:8080, https://e.org/a?k={MARK}. Done (see https://e.org/b).",
         )
+
+    def test_short_scheme_tokens(self):
+        self.assertEqual(self.r.text("sent Basic YTpi and Bearer abc123"), f"sent Basic {MARK} and Bearer {MARK}")
+        self.assertEqual(self.r.url("https:\\\\admin:YTpi@internal.test/x"), "https://internal.test/x")
+        self.assertEqual(self.r.text(f"see https:\\\\admin:{SECRET}@internal.test/x now"), "see https://internal.test/x now")
 
     def test_ordinary_text_is_unchanged(self):
         plain = "Dataset 'Water quality 2024' has 1,204 rows; see /api/1/metastore (limit=5). Why? Because."

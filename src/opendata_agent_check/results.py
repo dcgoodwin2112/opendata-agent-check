@@ -76,14 +76,11 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-_MARKUP = frozenset("\\|[]()!*_#~")
-
-
 def _cell(text) -> str:
-    """Untrusted text as literal Markdown: no table break, link, image, emphasis or HTML."""
+    """Untrusted text as a Markdown code span, where nothing renders: no link (not
+    even an automatic one for a bare URL), image, emphasis, HTML or table break."""
     text = " ".join(str(text).replace("`", "'").split())
-    text = "".join("\\" + char if char in _MARKUP else char for char in text)
-    return text.replace("<", "&lt;").replace(">", "&gt;")
+    return "`" + (text.replace("|", "\\|") or " ") + "`"
 
 
 class Results:
@@ -152,7 +149,7 @@ class Results:
             "## Limits of this run",
             "",
             f"- These results describe one client: `{document['client']['user_agent']}`, "
-            f"run from \"{_cell(document['client']['vantage'])}\". They are not a statement about agents in general.",
+            f"run from {_cell(document['client']['vantage'])}. They are not a statement about agents in general.",
             f"- Target: {_cell(run['target'])}. Started {run['started']}, finished {run['finished']} (UTC). "
             f"Tool version {document['tool']['version']}.",
             f"- Requests sent: {run['requests_sent']} of at most {run['limits']['request_upper_bound']} "

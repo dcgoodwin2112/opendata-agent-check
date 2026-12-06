@@ -47,7 +47,7 @@ Options:
 - **No refusal is retried or worked around.** A 401, 403, 429, any `Retry-After`, or a recognised challenge page ends all requests to that origin for the run. To compare, load the same page in your own browser.
 - **It stays on the portal's origin.** A redirect to another origin is not followed unless that origin was named with `--allow-origin`. Loopback, private and link-local addresses are refused unless `--allow-private` is given; the connection goes to the address that was checked.
 - **GET and HEAD only.** No cookies, no credentials, no proxy from the environment.
-- **Bounded.** A request budget, pacing, a redirect limit, a size cap and a deadline per request.
+- **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies are not written. A secret with no marker in free text cannot be recognised; keep that in mind before sharing output.
 
 Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.

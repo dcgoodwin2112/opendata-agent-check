@@ -35,12 +35,13 @@ _SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|passwd|session|signature|sig|
 _AUTH_LINE = re.compile(
     r"(?i)(?<![\w\-])((?:proxy-)?authorization|(?:set-)?cookie|x-(?:ckan-)?api-key|api-key)[\"']?\s*[:=][^\r\n]*"
 )
-_SCHEME_TOKEN = re.compile(r"(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=\-]{8,}")
-_URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{0,20}://[^\s\"'<>\\]+")
+_SCHEME_TOKEN = re.compile(r"(?i)\b(?:(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{4,}|(token)\s+[A-Za-z0-9._~+/=\-]{8,})")
+_URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{0,20}:[/\\]{2}[^\s\"'<>]+")
+_PATH_USERINFO = re.compile(r"//[^/@\s]{0,2000}@")
 # A query string on a relative or bare reference: "/path?a=b", "?a=b".
 _QUERY = re.compile(r"\?([^\s\"'<>\\?#]+)")
 _PAIR = re.compile(
-    r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,40}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
+    r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
 )
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -88,7 +89,8 @@ class Redactor:
         if len(value) > 65536:
             return "[url-too-long]"
         # Parse the whole value: cutting it first could drop the "@" that marks userinfo.
-        value = self._known(_CONTROL.sub("", value))
+        # Browsers read "\\" as "/", so "https:\\\\user:pw@host" carries userinfo too.
+        value = self._known(_CONTROL.sub("", value)).replace("\\", "/")
         try:
             parts = urlsplit(value)
             host = parts.hostname or ""
@@ -109,8 +111,10 @@ class Redactor:
             path = _URL.sub(lambda m: self._url_in_text(m, _depth + 1), path)
         elif "://" in path:
             path = MARK
+        # An authority-like piece inside a path ("//user:pw@host") loses its userinfo.
+        path = _PATH_USERINFO.sub("//", path)
         # A path is free text when the value was not really a URL.
-        path = _SCHEME_TOKEN.sub(lambda m: f"{m.group(1)} {MARK}", path)
+        path = _SCHEME_TOKEN.sub(_scheme_token, path)
         path = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", path)
         out += path
         if parts.query:
@@ -163,7 +167,7 @@ class Redactor:
         # Bound the work first; everything past `limit` is dropped below anyway.
         text = self._known(str(value)[:8000])
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
-        text = _SCHEME_TOKEN.sub(lambda m: f"{m.group(1)} {MARK}", text)
+        text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)
         text = _QUERY.sub(self._query_in_text, text)
         text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
@@ -174,6 +178,10 @@ class Redactor:
 
     def exception(self, exc: BaseException) -> str:
         return f"{type(exc).__name__}: {self.text(exc)}"
+
+
+def _scheme_token(match) -> str:
+    return f"{match.group(1) or match.group(2)} {MARK}"
 
 
 def retry_after(value) -> str:

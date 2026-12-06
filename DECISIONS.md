@@ -17,7 +17,15 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. An existing `results.json` is never overwritten;** the run stops before any request. Reverse: the check in `cli.main`.
 - **2026-12-06. `--ca-file` adds to the system's authorities** rather than replacing them.
 - **2026-12-06. The preflight reports two findings, `access.robots` and `access.home`.** The CLI skeleton needs one path through the fetcher to produce the three files; the rest of layer 1 is Phase 1.
+- **2026-12-06. `--out` defaults to `oac-results`; `--max-requests` is capped at 1000 and `--interval` at 3600 s.** Bounds on operator input the plan did not give. Reverse: `cli.py`.
+- **2026-12-06. `deflate` is decoded as well as `gzip`;** any other content coding is returned undecoded and flagged, and stops the origin when it is on robots.txt.
+- **2026-12-06. `Fetcher.fetch(extra_safe=...)`** lets an adapter keep query values it built itself (`resource_id`, `q`) visible in the log for the first hop only.
+- **2026-12-06. A response whose headers cannot be parsed stops the origin,** like a refusal: a `Retry-After` in headers that were never read cannot be ruled out.
+- **2026-12-06. The RFC 9309 reserved-character example is honoured for disallow rules only.** A disallow also matches when both sides agree after decoding encoded reserved characters; an allow never gains that way. The cautious reading of two RFC statements that pull against each other.
+- **2026-12-06. Untrusted text in `report.md` is written inside code spans,** the one place Markdown renders nothing, including automatic links.
+- **2026-12-06. `http.client` error messages are replaced by the error's kind,** because they quote what the server sent.
 
 ## Parked for the owner
 
 - **A 401 on one API path stops the whole origin.** That is what the plan says (a 401 is a refusal). In Phase 1, a portal whose datastore needs a key while its catalogue is open would end the run at the first 401, and "reachable without a key" could not be reported per endpoint. Options: keep it; or let an adapter mark a request as "401 expected here", which records the answer without stopping. Phase 1 will be built to the plan as written unless told otherwise.
+- **`--allow-private` also unlocks pacing below one second.** A reviewer pointed out that one flag then removes both the address policy and the pacing floor, for any target. Option: a separate `--fast` that only works when the target itself is a loopback or private address.

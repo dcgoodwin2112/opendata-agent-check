@@ -89,12 +89,78 @@ class _Deadline(Exception):
     pass
 
 
+class _LimitedReader:
+    """Caps the bytes http.client can pull from the socket for one response.
+
+    http.client reads a chunk of any declared size in one call (a negative size
+    means "everything"), so the body cap has to be enforced beneath it.
+    """
+
+    def __init__(self, fp, limit: int):
+        self._fp = fp
+        self._left = limit
+
+    def _allow(self, n):
+        if self._left <= 0:
+            raise OSError("the response exceeded the size limit")
+        return self._left if n is None or n < 0 or n > self._left else n
+
+    def _took(self, data):
+        self._left -= len(data)
+        return data
+
+    def read(self, n=-1):
+        return self._took(self._fp.read(self._allow(n)))
+
+    def read1(self, n=-1):
+        return self._took(self._fp.read1(self._allow(n)))
+
+    def readline(self, n=-1):
+        return self._took(self._fp.readline(self._allow(n)))
+
+    def readinto(self, buffer):
+        count = self._fp.readinto(memoryview(buffer)[: self._allow(len(buffer))])
+        self._left -= count or 0
+        return count
+
+    def peek(self, n=0):
+        return self._fp.peek(n)
+
+    def flush(self):
+        return self._fp.flush()
+
+    def close(self):
+        return self._fp.close()
+
+    @property
+    def closed(self):
+        return self._fp.closed
+
+
+class _Response(http.client.HTTPResponse):
+    def __init__(self, sock, *, owner, limit, **kwargs):
+        super().__init__(sock, **kwargs)
+        self.fp = _LimitedReader(self.fp, limit)
+        self._owner = owner
+
+    def begin(self):
+        try:
+            super().begin()
+        except http.client.HTTPException:
+            if isinstance(self.status, int):
+                # The status line was read but the headers were not: remember it.
+                self._owner.status_before_header_failure = self.status
+            raise
+
+
 class _PinnedConnection(http.client.HTTPConnection):
     """Connects to a numeric address that was vetted; the host is used only for
     the Host header and, over TLS, for SNI and certificate verification."""
 
-    def __init__(self, host, port, *, addresses, dial, timeout, time_left, context=None):
+    def __init__(self, host, port, *, addresses, dial, timeout, time_left, read_limit, context=None):
         super().__init__(host, port, timeout=timeout)
+        self.response_class = lambda sock, **kwargs: _Response(sock, owner=self, limit=read_limit, **kwargs)
+        self.status_before_header_failure = None
         self._addresses = list(addresses)
         self._dial = dial
         self._io_timeout = timeout
@@ -182,7 +248,7 @@ class Fetcher:
         if accept is not None and not (0 < len(accept) <= 200 and all(" " <= c <= "~" for c in accept)):
             raise ValueError("invalid Accept value")
         cap = self.limits.max_bytes if max_bytes is None else max(0, min(int(max_bytes), self.limits.max_bytes))
-        return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery=False)
+        return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery_for=None)
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
@@ -202,7 +268,7 @@ class Fetcher:
 
     # -- one call ---------------------------------------------------------
 
-    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery) -> FetchResult:
+    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for) -> FetchResult:
         seqs = []
         redirects = 0
         current = url
@@ -225,7 +291,9 @@ class Fetcher:
             st = self._states.setdefault(origin, _OriginState())
             if st.stopped:
                 return blocked(st.stopped[0], st.stopped[1], origin)
-            if not discovery:
+            # A robots.txt request skips the robots check only on the origin it is
+            # for; a redirect to another allowed origin obeys that origin's rules.
+            if origin != discovery_for:
                 if not st.robots_started:
                     self._discover_robots(origin, st)
                     if st.stopped:
@@ -279,6 +347,8 @@ class Fetcher:
                 current = "[redirect target]"
                 if hop.repeated_location:
                     return blocked("blocked-url", "the redirect carried more than one Location header")
+                if "\\" in location:
+                    return blocked("blocked-url", "the redirect's Location contains a backslash")
                 try:
                     current = urljoin(url_now, location)
                 except ValueError:
@@ -295,7 +365,7 @@ class Fetcher:
         """Fetch robots.txt for an origin. Rules apply to the origin that asked."""
         st.robots_started = True
         result = self._run(f"{origin}/robots.txt", "robots", "text/plain, */*;q=0.1", robots.MAX_BYTES,
-                           False, "GET", (), discovery=True)
+                           False, "GET", (), discovery_for=origin)
         response = result.response
         if result.outcome == "fetched" and 200 <= response.status < 300 and response.undecoded:
             st.robots_status = "unreachable"
@@ -374,6 +444,8 @@ class Fetcher:
             origin.host, origin.port, addresses=addresses, dial=self._dial,
             timeout=min(self.limits.io_timeout, remaining),
             time_left=lambda: deadline - self._monotonic(),
+            # Room for headers, chunk framing and a compressed body that expands to the cap.
+            read_limit=2 * cap + 8 * 1024 * 1024,
             context=self._context if origin.scheme == "https" else None,
         )
         watchdog = threading.Timer(remaining, conn.abort)
@@ -404,7 +476,7 @@ class Fetcher:
             # Latch before reading the body: a body that fails must not hide a refusal.
             self._latch_on_headers(st, hop.status, hop.headers)
             if method != "HEAD":
-                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers)
+                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers, hop.parts)
             if conn.aborted:
                 # A socket shut by the watchdog reads as a clean end of body.
                 raise _Deadline()
@@ -413,15 +485,25 @@ class Fetcher:
             hop.address = hop.address or conn.address
             if conn.aborted or self._monotonic() >= deadline:
                 hop.error = f"deadline of {self.limits.hop_timeout:g} s exceeded"
+            elif isinstance(exc, http.client.HTTPException):
+                # These messages quote what the server sent; only the kind is kept.
+                hop.error = f"{type(exc).__name__}: the response was not valid HTTP"
             else:
                 hop.error = self.redactor.exception(exc)
+            if hop.status is None and conn.status_before_header_failure is not None:
+                hop.status = conn.status_before_header_failure
+                st.stopped = ("refused-earlier", f"the response headers could not be read (status {hop.status}), "
+                                                 "so a refusal cannot be ruled out")
+            elif hop.status is not None and hop.parts:
+                # The body failed part-way: what did arrive may still be a challenge page.
+                self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True)
         finally:
             watchdog.cancel()
             conn.close()
         return hop
 
     @staticmethod
-    def _read_body(raw, cap: int, headers: dict):
+    def _read_body(raw, cap: int, headers: dict, chunks=None):
         """Read at most `cap` bytes of content; decode gzip or deflate within the same cap.
 
         A body that ends before its framing or its compressed stream is complete is
@@ -431,7 +513,7 @@ class Fetcher:
         # One gzip or deflate coding is decoded; anything else is returned as it
         # came and flagged, so no caller mistakes it for content.
         undecoded = bool(codings) and codings not in (["gzip"], ["x-gzip"], ["deflate"])
-        chunks = []
+        chunks = [] if chunks is None else chunks  # the caller keeps what arrived if the read fails
         size = 0
         if not codings or undecoded:
             while size <= cap:
@@ -480,6 +562,7 @@ class _Hop:
     error: str = None
     repeated_location: bool = False
     undecoded: bool = False
+    parts: list = field(default_factory=list)
 
 
 def _tokens_list(value: str) -> list:
