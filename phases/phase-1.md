@@ -161,7 +161,6 @@ Counts at the head of the branch are in the pull request; CI runs the suite and 
 | confirmation, round 1 | codex gpt-6.2-sol | 7 | 7 | 0 |
 | confirmation, round 2 | codex gpt-6.2-sol | 5 | 5 | 0 |
 | confirmation, round 3 (the cap) | codex gpt-6.2-sol | 2 | 2 | 0 |
-
 | README trial (utility) | claude-sonnet-5-5, README and docs only, loopback fixtures | 10 wrong or contradicted, 11 unclear, 10 messages, 9 misreadable | fixed: summaries no longer count what was not tested ("0 of 0"); a run that may not ask anything says why in each finding, in the report and on the console; the report names a spent budget; `compare` names which run it could not read, and its heading no longer says "not in the portal"; `--seed` and `--sample` are said to be ignored with `--same-sample`; one duplicated sentence; README wording | left: usage errors still do not name the bad argument, by design (Phase 0); no warning when a saved sample is from another platform (its datasets are reported as failures); evidence fields are not listed in the README |
 
 The round 3 fixes (an unbroken run of over 2,000 characters is replaced whole; a repeated distribution identifier belongs to the first distribution only) were checked by tests and mutations only: `REVIEWERS.md` caps confirmation at three rounds. Every confirmation round still found something, two of the three in the redactor; that is the area most likely to hold more.
