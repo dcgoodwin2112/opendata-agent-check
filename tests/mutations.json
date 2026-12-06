@@ -3073,5 +3073,14 @@
     "tests": [
       "tests.test_fetcher"
     ]
+  },
+  {
+    "id": "redact-pair-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "    spans = [(m.start(), m.end(), f\"{m.group(2)}={MARK}\") for m in _PAIR.finditer(text)]\n",
+    "new": "    spans = []\n",
+    "tests": [
+      "tests.test_redact"
+    ]
   }
 ]
