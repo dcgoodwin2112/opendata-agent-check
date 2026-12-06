@@ -38,8 +38,8 @@
   {
     "id": "robots-user-agent-always-new-group",
     "file": "src/opendata_agent_check/robots.py",
-    "old": "            if in_rules:\n                current = []",
-    "new": "            if True:\n                current = []",
+    "old": "            if in_rules:\n                current_rules = []",
+    "new": "            if True:\n                current_rules = []",
     "tests": [
       "tests.test_robots"
     ]
@@ -56,8 +56,8 @@
   {
     "id": "robots-star-over-specific",
     "file": "src/opendata_agent_check/robots.py",
-    "old": "    if token in groups:\n        chosen",
-    "new": "    if False:\n        chosen",
+    "old": "    if token in groups:\n        selected",
+    "new": "    if False:\n        selected",
     "tests": [
       "tests.test_robots"
     ]
@@ -112,6 +112,24 @@
     "file": "src/opendata_agent_check/robots.py",
     "old": "        pos = found + len(part)",
     "new": "        pos = pos",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-unicode-space-trimmed",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "value = value.strip(_BLANK)",
+    "new": "value = value.strip()",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-repeated-agent-duplicates-rules",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "if agent and agent not in current_agents:",
+    "new": "if agent:",
     "tests": [
       "tests.test_robots"
     ]

@@ -15,6 +15,7 @@ MAX_BYTES = 500 * 1024
 _RESERVED = frozenset(":/?#[]@!$&'()*+,;=")
 _TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")
 _HEX = frozenset("0123456789abcdefABCDEF")
+_BLANK = " \t"
 
 
 def normalise(value: str) -> str:
@@ -119,38 +120,41 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
     if text.startswith("﻿"):
         text = text[1:]
 
-    groups: dict = {}
-    current: list = []
+    # Each group's rules are stored once, however many agents share it, so the
+    # work stays linear in the size of the file.
+    groups: dict = {}  # agent token -> list of rule lists (one per group naming it)
+    current_rules: list = []
+    current_agents: set = set()
     in_rules = False
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw.split("#", 1)[0].strip()
+        # Only space and tab are trimmed: other white space can be part of a path.
+        line = raw.split("#", 1)[0].strip(_BLANK)
         if ":" not in line:
             continue
         key, value = line.split(":", 1)
-        key = key.strip().lower()
-        value = value.strip()
+        key = key.strip(_BLANK).lower()
+        value = value.strip(_BLANK)
         if key == "user-agent":
             if in_rules:
-                current = []
+                current_rules = []
+                current_agents = set()
                 in_rules = False
             agent = _agent_token(value)
-            if agent:
-                current.append(agent)
-                groups.setdefault(agent, [])
+            if agent and agent not in current_agents:
+                current_agents.add(agent)
+                groups.setdefault(agent, []).append(current_rules)
         elif key in ("allow", "disallow"):
             in_rules = True
-            if not value:
-                continue
-            rule = (key == "allow", normalise(value))
-            for agent in current:
-                groups[agent].append(rule)
+            if value and current_agents:
+                current_rules.append((key == "allow", normalise(value)))
         # Any other record (sitemap, crawl-delay, unknown) is ignored and closes nothing.
 
     token = token.lower()
     if token in groups:
-        chosen, group = groups[token], "specific"
+        selected, group = groups[token], "specific"
     elif "*" in groups:
-        chosen, group = groups["*"], "star"
+        selected, group = groups["*"], "star"
     else:
-        chosen, group = [], "none"
-    return Rules(rules=list(chosen), group=group, agents=frozenset(groups), truncated=truncated)
+        selected, group = [], "none"
+    chosen = [rule for rules in selected for rule in rules]
+    return Rules(rules=chosen, group=group, agents=frozenset(groups), truncated=truncated)

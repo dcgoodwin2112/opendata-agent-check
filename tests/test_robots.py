@@ -163,6 +163,19 @@ class Groups(unittest.TestCase):
         r = rules("User-agent: *\nSitemap: https://example.org/sitemap.xml\nCrawl-delay: 10\nX-Unknown: 1\nDisallow: /protected\n")
         self.assertFalse(r.allowed("/protected/a"))
 
+    def test_many_agents_times_many_rules_stays_linear(self):
+        body = "".join(f"User-agent: a{i}\n" for i in range(12000)) + "User-agent: *\n" * 50 + "Disallow: /a\n" * 12000
+        started = time.perf_counter()
+        r = rules(body)
+        self.assertLess(time.perf_counter() - started, 2.0)
+        self.assertEqual(len(r.rules), 12000)
+        self.assertFalse(r.allowed("/a"))
+
+    def test_non_ascii_space_is_part_of_the_path(self):
+        r = rules("User-agent: *\nDisallow: /a\nAllow: /a\u00a0\n")
+        self.assertFalse(r.allowed("/a"))
+        self.assertTrue(r.allowed("/a%C2%A0"))
+
     def test_rule_before_any_user_agent_is_ignored(self):
         r = rules("Disallow: /\nUser-agent: *\nDisallow: /b\n")
         self.assertTrue(r.allowed("/a"))
