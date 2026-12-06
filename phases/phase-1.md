@@ -168,3 +168,21 @@ The round 3 fixes (an unbroken run of over 2,000 characters is replaced whole; a
 Mutation testing found test gaps at every stage (8, 7, 8 and 2 survivors on first runs); each was closed with a test, or the mutation was removed as equivalent with the reason in the commit.
 
 One process fault: a stage 1 edit removed the usage error that had kept one CLI test from running, and two local runs of that test may have resolved and requested a public host (`e.org`: robots.txt and the home page, with the tool's User-Agent). `tests/__init__.py` now fails the suite if any test tries to resolve a name or connect past loopback; that guard later caught a second such test on Linux before it sent anything.
+
+## Follow-up after the smoke test (branch `phase-1-followup`)
+
+Owner's decisions of 6 December 2026: a finding for a `robots.txt` that disallows the API; `Crawl-delay` followed up to a cap; plain-`http` download links fail; the CKAN adapter validated on a local CKAN in Docker.
+
+- **Smoke test.** DKAN demo site: 26 requests, every finding matched the request log. CKAN demo site: 4 requests; its `robots.txt` (CKAN's shipped default) disallows `/api/`, so the adapter was not exercised. Local stock CKAN 2.11.7 with a `robots.txt` group for this tool: 26 requests, every finding matched the seeded data.
+- **`access.robots-api`** is judged last, on the API requests the run made or was stopped from making, on every origin they reached.
+- Reviews (Full tier: the fetcher and the robots parser changed):
+
+| Role | Ran (id) | Received | Reproduced | Dropped |
+|---|---|---|---|---|
+| stage-review (security) | codex gpt-6.2-sol | 5 | 5 | 0 |
+| confirmation, round 1 | codex gpt-6.2-sol | 3 | 3 | 0 |
+| confirmation, round 2 | codex gpt-6.2-sol | 4 | 4 | 0 |
+| confirmation, round 3 (the cap) | codex gpt-6.2-sol | 3 | 3 | 0 |
+
+The round 3 fixes (an API hop whose `robots.txt` could not be read leaves the finding untested; reaching the judging cap without a denial is untested, not a pass; one match per path for all unnamed agents) were checked by tests and mutations only. The new finding drew findings in all four rounds; it has had no cold read or adversarial pass of its own.
+

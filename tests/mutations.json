@@ -3228,37 +3228,10 @@
     ]
   },
   {
-    "id": "robots-api-no-platform-passes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if run.adapter is None:\n        # The probes were allowed",
-    "new": "    if False:\n        # The probes were allowed",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-ignores-agents",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if shut_out:\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "robots-api-bare-paths",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "                    st.judged.append((str(purpose), target, allowed))",
     "new": "                    st.judged.append((str(purpose), target.split(\"?\")[0], st.rules is not None and st.rules.allowed(target.split(\"?\")[0])))",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-agents-default-rules-ignored",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            answers[token] = (rules.allowed(path), named)",
-    "new": "            answers[token] = (rules.allowed(path) or not named, named)",
     "tests": [
       "tests.test_run"
     ]
@@ -3309,15 +3282,6 @@
     ]
   },
   {
-    "id": "robots-api-partial-not-said",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "partial = \"\" if len(judged) == len(decisions) else (",
-    "new": "partial = \"\" if True else (",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "robots-unnamed-by-made-up-name",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "robots.parse(st.robots_body, truncated=st.robots_cut, token=None)",
@@ -3342,6 +3306,60 @@
     "new": "    if False:\n",
     "tests": [
       "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-api-unread-hop-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if unread:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-ignores-agents",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if shut_out:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-partial-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif len(judged) < len(decisions):\n",
+    "new": "    elif False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-no-platform-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if run.adapter is None:\n        # The probes were allowed",
+    "new": "    if False:\n        # The probes were allowed",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-unnamed-matched-per-token",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if unnamed is None:\n                    unnamed = st.unnamed_rules.allowed(path)",
+    "new": "                unnamed = st.unnamed_rules.allowed(path)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "robots-agents-default-rules-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                answers[token] = (unnamed, False)",
+    "new": "                answers[token] = (True, False)",
+    "tests": [
+      "tests.test_run"
     ]
   }
 ]

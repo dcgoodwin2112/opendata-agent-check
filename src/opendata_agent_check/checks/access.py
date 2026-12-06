@@ -97,7 +97,7 @@ def robots_agents(run) -> None:
 
 # Request purposes that are calls to the portal's data API.
 API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary"})
-MAX_TARGETS = 500  # distinct API requests re-judged for the AI agent tokens; more than a default run makes
+MAX_TARGETS = 300  # distinct API requests re-judged for the AI agent tokens; more than a default run makes
 _PURPOSE_WORDS = {"detect-dkan": "the DKAN platform probe", "detect-ckan": "the CKAN platform probe",
                   "enumerate": "listing the catalogue", "metadata": "dataset metadata", "datastore-query": "datastore queries",
                   "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries"}
@@ -133,29 +133,39 @@ def robots_api(run) -> None:
             f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
             "were not run. The requests are in requests.jsonl.", evidence=evidence)
         return
+    # An API request stopped because a robots.txt could not be read (on an origin a redirect led to,
+    # say) was never judged: without a confirmed denial, that leaves the question open.
+    unread = [entry for entry in fetcher.log.entries
+              if entry["purpose"] in API_PURPOSES and entry["outcome"] == "robots-unreachable"]
+    if unread:
+        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unread)} API request(s) were stopped because a "
+                                "robots.txt could not be read, so what it says about them is unknown.",
+                                reason="robots-unreachable", evidence=evidence)
+        return
     if run.adapter is None:
         # The probes were allowed and made; nothing answered as a supported platform.
         run.results.add_finding("access.robots-api", 1, "not-applicable", "No supported platform was detected, so there is no "
                                 "data API to judge robots.txt against.", evidence=evidence)
         return
     judged = list(decisions)[:MAX_TARGETS]
-    shut_out = 0
-    for token in AI_TOKENS:
-        for origin, target in judged:
-            answer = fetcher.robots_agents(origin, (token,), target)
-            if answer is not None and not answer[token][0]:
-                shut_out += 1
-                break
-    evidence.update(ai_tokens_disallowed=shut_out, requests_judged_for_ai_tokens=len(judged))
-    partial = "" if len(judged) == len(decisions) else (f" Only the first {len(judged)} of the {len(decisions)} requests were "
-                                                        "judged for the AI agent tokens.")
+    shut_out = set()
+    for origin, target in judged:
+        answers = fetcher.robots_agents(origin, AI_TOKENS, target) or {}
+        shut_out |= {token for token, (allowed, _) in answers.items() if not allowed}
+    evidence.update(ai_tokens_disallowed=len(shut_out), requests_judged_for_ai_tokens=len(judged))
     if shut_out:
         run.results.add_finding(
             "access.robots-api", 1, "fail", f"robots.txt allowed this client every API request it made, but disallows one or "
-            f"more of the same requests to {shut_out} of the {len(AI_TOKENS)} AI agent tokens checked.{partial}", evidence=evidence)
+            f"more of the same requests to {len(shut_out)} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
+    elif len(judged) < len(decisions):
+        # No denial among those judged is not "no denial".
+        run.results.add_finding(
+            "access.robots-api", 1, "not-tested", f"robots.txt allowed this client all {len(decisions)} API requests it made. "
+            f"Only the first {len(judged)} were judged for the AI agent tokens, with no denial among them; the rest were not.",
+            reason="budget", evidence=evidence)
     else:
         run.results.add_finding("access.robots-api", 1, "pass", f"robots.txt allowed all {len(decisions)} API requests this run "
-                                f"made, to this client and to the AI agent tokens checked.{partial}", evidence=evidence)
+                                "made, to this client and to the AI agent tokens checked.", evidence=evidence)
 
 
 def _is_html(response) -> bool:

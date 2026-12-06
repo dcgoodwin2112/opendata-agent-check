@@ -365,19 +365,21 @@ class Fetcher:
             return None
         if st.robots_body is None:
             return {token: (True, False) for token in tokens}
-        answers = {}
+        answers, unnamed = {}, None
         for token in tokens:
             named = token.lower() in st.rules.agents
             if not named:
-                # One parse serves every agent the file does not name: they share its "*" group.
+                # One parse, and one match per path, serve every agent the file does not name:
+                # they share its "*" group.
                 if st.unnamed_rules is None:
                     st.unnamed_rules = robots.parse(st.robots_body, truncated=st.robots_cut, token=None)
-                rules = st.unnamed_rules
+                if unnamed is None:
+                    unnamed = st.unnamed_rules.allowed(path)
+                answers[token] = (unnamed, False)
             else:
                 if token not in st.token_rules:
                     st.token_rules[token] = robots.parse(st.robots_body, truncated=st.robots_cut, token=token)
-                rules = st.token_rules[token]
-            answers[token] = (rules.allowed(path), named)
+                answers[token] = (st.token_rules[token].allowed(path), True)
         return answers
 
     def robots_decisions(self) -> list:

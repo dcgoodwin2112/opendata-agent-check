@@ -621,7 +621,21 @@ class Checks(Case):
         document, _ = self.run_on(portal)
         finding = self.by_id(document)["access.robots-api"]
         self.assertEqual(finding["evidence"]["requests_judged_for_ai_tokens"], 3)
-        self.assertIn("Only the first 3 of the", finding["summary"])
+        self.assertEqual(label(finding), "not-tested (budget)")  # no denial among three is not "no denial"
+        self.assertIn("Only the first 3 were judged", finding["summary"])
+
+    def test_an_api_hop_whose_robots_could_not_be_read_leaves_the_question_open(self):
+        files = Portal(routes={"/robots.txt": (503, {}, b"")})
+        self.addCleanup(files.close)
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        portal.routes["/robots.txt"] = (404, {}, b"")
+        dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
+        portal.routes[dictionary] = (302, {"Location": "https://files.test/dict/a.json"}, b"")
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        document, _ = self.run_on(portal, wiring, allow_origins=["https://files.test"],
+                                  saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (robots-unreachable)")
 
     def test_robots_api_untested_when_the_run_never_reached_the_api(self):
         portal = self.portal("ckan")

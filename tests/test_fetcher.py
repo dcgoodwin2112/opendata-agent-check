@@ -1191,6 +1191,10 @@ class RobotsForOtherAgents(Case):
         self.assertEqual(list(state.token_rules), ["GPTBot"])  # one parse for the named agent, one shared by the rest
         self.assertIsNotNone(state.unnamed_rules)
         self.assertEqual(fetcher.robots_decisions(), [(fetcher.origin, "home", "/", True)])
+        # One match per path for all the unnamed agents together, not one each.
+        with mock.patch.object(type(state.unnamed_rules), "allowed", autospec=True, side_effect=lambda rules, path: True) as allowed:
+            fetcher.robots_agents(fetcher.origin, tokens, "/x9")
+        self.assertEqual(allowed.call_count, 2)  # the unnamed group once, GPTBot once
 
 
 class PacingFloor(Case):
