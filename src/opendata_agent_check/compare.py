@@ -1,0 +1,155 @@
+"""Compare two runs: what changed on the portal, apart from what the runs covered."""
+
+import os
+
+from . import jsonio
+from .results import SUPPORTED_SCHEMAS, load_schema, validate
+from .run import SAMPLE_FINDINGS
+
+MAX_BYTES = 20 * 1024 * 1024
+_UNTESTED = ("refused", "not-tested")
+_SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
+# Checks of the page the run was pointed at, not of the portal as a whole.
+_OF_TARGET = frozenset({"access.home", "access.markdown"})
+_UNMATCHED = "(unmatched)"  # how a results row names a resource that has no identifier
+
+
+class CompareError(ValueError):
+    pass
+
+
+def load(path, which="a") -> dict:
+    """A run's results: the file, or the directory that holds results.json."""
+    try:
+        return _load(path)
+    except CompareError as exc:
+        raise CompareError(f"{which}: {exc}") from None
+
+
+def _load(path) -> dict:
+    if os.path.isdir(path):
+        path = os.path.join(path, "results.json")
+    try:
+        with open(path, "rb") as handle:
+            body = handle.read(MAX_BYTES + 1)
+    except OSError:
+        raise CompareError("a results file could not be read") from None
+    document = jsonio.loads(body, limit=MAX_BYTES)
+    version = document.get("schema_version") if isinstance(document, dict) else None
+    if not isinstance(version, str) or version not in SUPPORTED_SCHEMAS:
+        raise CompareError("a file is not a results.json of a schema version this tool reads (" + ", ".join(SUPPORTED_SCHEMAS) + ")")
+    if validate(document, load_schema(version)):
+        raise CompareError(f"a file does not match the results schema, version {version}")
+    return document
+
+
+def _label(entry) -> str:
+    return entry["status"] + (f" ({entry['reason']})" if entry.get("reason") else "")
+
+
+def _sample(document):
+    sample = document.get("sample")
+    if not sample:
+        return None
+    return sorted((d["key"], tuple(sorted(d["distributions"])), d["found"], tuple(sorted(d.get("missing_distributions", []))))
+                  for d in sample["datasets"])
+
+
+def _coverage(a, b) -> list:
+    """Ways the two runs differ in what they looked at, not in what they found."""
+    notes = []
+    if a["schema_version"] != b["schema_version"]:
+        notes.append(f"the results use different schema versions ({a['schema_version']} and {b['schema_version']})")
+    if a["tool"]["version"] != b["tool"]["version"]:
+        notes.append(f"the runs were made by different tool versions ({a['tool']['version']} and {b['tool']['version']})")
+    if a["client"]["user_agent"] != b["client"]["user_agent"]:
+        notes.append("the runs identified themselves with different User-Agent values")
+    if a["client"]["vantage"] != b["client"]["vantage"]:
+        notes.append("the runs were made from different vantage points")
+    if a["run"]["origin"] != b["run"]["origin"]:
+        notes.append("the runs are of different origins")
+    elif a["run"]["target"] != b["run"]["target"]:
+        notes.append("the runs requested different target pages")
+    if (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
+        notes.append("the runs detected different platforms")
+    if _sample(a) != _sample(b):
+        notes.append("the runs sampled different datasets or distributions")
+    for name, run in (("first", a), ("second", b)):
+        if not run["run"]["complete"]:
+            notes.append(f"the {name} run is incomplete")
+    return notes
+
+
+def compare(a: dict, b: dict) -> dict:
+    """Findings whose result changed, separated from differences in coverage."""
+    same_sample = _sample(a) == _sample(b)
+    same_ground = (a["schema_version"] == b["schema_version"] and a["run"]["origin"] == b["run"]["origin"]
+                   and (a.get("platform") or {}).get("name") == (b.get("platform") or {}).get("name"))
+    first = {finding["id"]: finding for finding in a["findings"]}
+    second = {finding["id"]: finding for finding in b["findings"]}
+    changed, coverage, unchanged = [], [], 0
+    for finding_id in sorted(set(first) | set(second)):
+        if finding_id not in first or finding_id not in second:
+            coverage.append({"id": finding_id, "before": _label(first[finding_id]) if finding_id in first else "not run",
+                             "after": _label(second[finding_id]) if finding_id in second else "not run",
+                             "why": "only one run made this check"})
+            continue
+        before, after = first[finding_id], second[finding_id]
+        items_before = {item["key"]: item for item in before.get("items", [])}
+        items_after = {item["key"]: item for item in after.get("items", [])}
+        # A resource with no identifier is named by its position, which says nothing across runs.
+        anonymous = any(key.endswith(_UNMATCHED) for key in list(items_before) + list(items_after))
+        moved = [{"key": key, "before": _label(items_before[key]), "after": _label(items_after[key])}
+                 for key in sorted(set(items_before) & set(items_after))
+                 if not key.endswith(_UNMATCHED) and _label(items_before[key]) != _label(items_after[key])]
+        other_items = ({k for k in items_before if not k.endswith(_UNMATCHED)}
+                       != {k for k in items_after if not k.endswith(_UNMATCHED)})
+        if _label(before) == _label(after) and not moved and not anonymous and not other_items:
+            unchanged += 1
+            continue
+        entry = {"id": finding_id, "before": _label(before), "after": _label(after), "items": moved[:50]}
+        untested = (before["status"] in _UNTESTED or after["status"] in _UNTESTED
+                    or any(items[move["key"]]["status"] in _UNTESTED for move in moved for items in (items_before, items_after)))
+        if not same_ground:
+            coverage.append(dict(entry, why="the runs are not of the same portal, platform or results version"))
+        elif untested:
+            coverage.append(dict(entry, why="one run could not test this"))
+        elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:
+            coverage.append(dict(entry, why="the runs requested different target pages"))
+        elif finding_id in _SAMPLED and not same_sample:
+            coverage.append(dict(entry, why="the runs sampled different datasets"))
+        elif other_items:
+            coverage.append(dict(entry, why="the runs checked different datasets or distributions"))
+        elif anonymous:
+            if _label(before) == _label(after) and not moved:
+                unchanged += 1
+                continue
+            coverage.append(dict(entry, why="resources without identifiers cannot be matched across runs"))
+        else:
+            changed.append(entry)
+    return {"notes": _coverage(a, b), "changed": changed, "coverage": coverage, "unchanged": unchanged}
+
+
+def render(result: dict, clean=str) -> list:
+    """Lines to print. `clean` redacts one piece of text from the files (an id, a
+    key); the pieces are cleaned one by one so that a key is never read together
+    with the status after it as a "name: value" pair."""
+    lines = []
+    if result["notes"]:
+        lines.append("The runs differ in what they covered:")
+        lines += [f"  - {note}" for note in result["notes"]]
+    else:
+        lines.append("The runs cover the same portal, platform and sample, and both are complete.")
+
+    def block(title, entries, with_why):
+        lines.append(f"{title}: {len(entries)}")
+        for entry in entries:
+            why = f" [{entry['why']}]" if with_why else ""
+            lines.append(f"  {clean(entry['id'])}: {entry['before']} -> {entry['after']}{why}")
+            for item in entry.get("items", []):
+                lines.append(f"      {clean(item['key'])}: {item['before']} -> {item['after']}")
+
+    block("Findings that changed", result["changed"], False)
+    block("Not comparable (the runs differ in what they covered, or are of different portals)", result["coverage"], True)
+    lines.append(f"Findings with the same result in both runs: {result['unchanged']}")
+    return lines

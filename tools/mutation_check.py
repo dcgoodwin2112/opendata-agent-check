@@ -35,7 +35,12 @@ def check(mutation):
                 shutil.copytree(source, Path(tmp) / name, ignore=shutil.ignore_patterns("__pycache__"))
             else:
                 shutil.copy(source, Path(tmp) / name)
-        (Path(tmp) / mutation["file"]).write_text(original.replace(mutation["old"], mutation["new"]))
+        mutated = original.replace(mutation["old"], mutation["new"])
+        try:
+            compile(mutated, mutation["file"], "exec")
+        except SyntaxError:
+            return "BROKEN"  # a mutation that does not compile proves nothing about the tests
+        (Path(tmp) / mutation["file"]).write_text(mutated)
         return "killed" if run_tests(tmp, mutation.get("tests", [])) != 0 else "SURVIVED"
 
 

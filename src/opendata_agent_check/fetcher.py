@@ -6,6 +6,7 @@ whole-hop deadline and a size cap. Nothing is retried.
 """
 
 import http.client
+import json
 import socket
 import ssl
 import threading
@@ -23,6 +24,18 @@ from .requestlog import RequestLog
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
 MAX_INTERIM = 5  # 1xx responses skipped before the final one
 REFUSAL_STATUSES = frozenset({401, 403, 429})
+# Below this interval a run is only paced faster against loopback addresses.
+PACING_FLOOR = 1.0
+# "Authentication required" answers one origin may give before it is stopped anyway.
+MAX_AUTH_ANSWERS = 3
+AUTH_STATUSES = frozenset({401, 403})
+AUTH_BODY_MAX = 64 * 1024
+
+
+def www_authenticate_only(status, document) -> bool:
+    """An `auth_answer` that recognises no JSON error body: only a 401 with
+    WWW-Authenticate counts."""
+    return False
 
 # Vendor interstitial markers, looked for in the first 8 KiB of an HTML body on
 # a status that is neither 2xx nor a redirect.
@@ -94,7 +107,7 @@ class Response:
 class FetchResult:
     """Outcome is one of: fetched, refused, refused-earlier, robots-disallowed,
     robots-unreachable, off-origin, budget, blocked-address, blocked-url,
-    too-many-redirects, error."""
+    too-many-redirects, auth-required, error."""
 
     outcome: str
     response: Response = None
@@ -111,6 +124,12 @@ class _OriginState:
     rules: robots.Rules = None
     robots_started: bool = False
     robots_status: str = "not-fetched"
+    robots_body: bytes = None  # kept to answer what the file says to other agents
+    robots_cut: bool = False
+    interval: float = None  # the pacing interval last applied, once an address was checked
+    floored: bool = False  # an address that is not loopback was seen: the floor holds for the run
+    auth_answers: int = 0
+    auth_denied: dict = field(default_factory=dict)  # request target -> status that asked for authentication
 
 
 class _Deadline(Exception):
@@ -288,27 +307,53 @@ class Fetcher:
             # Trusted in addition to the system's authorities (a fixture's test certificate).
             self._context.load_verify_locations(cafile=ca_file)
         self._states: dict = {}
+        self._address_last: dict = {}  # address -> when the last request to it ended
 
     # -- public -----------------------------------------------------------
 
     def fetch(self, url, *, purpose, accept=None, max_bytes=None, ranged=False, method="GET",
-              extra_safe=()) -> FetchResult:
+              extra_safe=(), auth_answer=None) -> FetchResult:
         """Request a URL. GET and HEAD only; nothing is retried.
 
         `extra_safe` names query parameters of `url` that the caller built and
         knows to be public, so the log may show them; it is not applied to
         redirect targets.
+
+        `auth_answer` marks a request where the application may answer that
+        authentication is required (an API endpoint). It is called with the
+        status and the parsed JSON body and says whether that body is the
+        platform's own authorisation error. Such an answer gives the outcome
+        `auth-required` and does not stop the origin, within the limits in
+        `_auth_candidate` and `_is_auth_answer`. The marking covers `url`
+        itself, not a redirect target. A URL that gave that answer is not
+        requested again in the run, by any caller.
         """
         if method not in ("GET", "HEAD"):
             raise ValueError("the fetcher only sends GET and HEAD")
         if accept is not None and not (0 < len(accept) <= 200 and all(" " <= c <= "~" for c in accept)):
             raise ValueError("invalid Accept value")
         cap = self.limits.max_bytes if max_bytes is None else max(0, min(int(max_bytes), self.limits.max_bytes))
-        return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery_for=None)
+        if auth_answer is not None and not callable(auth_answer):
+            raise ValueError("auth_answer must be callable")
+        return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery_for=None,
+                         auth_answer=auth_answer)
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
         return self.limits.max_requests * len(self.allowed)
+
+    def robots_agents(self, origin, tokens):
+        """For each of `tokens`: (may that agent request "/", is it named in the
+        file). An agent the file does not name falls under its "*" group, as
+        RFC 9309 says. None when no robots.txt was read (a missing file is
+        read: it forbids nothing)."""
+        st = self._states.get(origin)
+        if st is None or st.rules is None:
+            return None
+        if st.robots_body is None:
+            return {token: (True, False) for token in tokens}
+        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed("/"),
+                        token.lower() in st.rules.agents) for token in tokens}
 
     def state_summary(self) -> dict:
         out = {}
@@ -319,12 +364,14 @@ class Fetcher:
                 "stop_detail": self.redactor.text(st.stopped[1]) if st.stopped else "",
                 "robots": st.robots_status,
                 "robots_group": st.rules.group if st.rules else None,
+                "min_interval_seconds": st.interval,
+                "auth_required": st.auth_answers,
             }
         return out
 
     # -- one call ---------------------------------------------------------
 
-    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for) -> FetchResult:
+    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for, auth_answer=None) -> FetchResult:
         seqs = []
         redirects = 0
         current = url
@@ -356,6 +403,9 @@ class Fetcher:
                         return blocked(st.stopped[0], st.stopped[1], origin)
                 if st.rules is None or not st.rules.allowed(target):
                     return blocked("robots-disallowed", "disallowed by robots.txt", origin)
+            if target in st.auth_denied:
+                return blocked("auth-required", f"not requested again: it answered {st.auth_denied[target]}, "
+                                                "authentication is required for this resource", origin)
             if st.used >= self.limits.max_requests:
                 return blocked("budget", "request budget for this origin is used up", origin)
 
@@ -364,20 +414,37 @@ class Fetcher:
             try:
                 addresses = self._vetted_addresses(origin, deadline)
             except AddressBlocked as exc:
+                st.floored = True  # an address that is not loopback was seen, even though it was refused
                 return blocked("blocked-address", str(exc), origin)
             except (OSError, _Deadline) as exc:
                 return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)
 
-            if st.last_request is not None:
-                wait = st.last_request + self.limits.min_interval - self._monotonic()
+            # A shorter interval than the floor is for a server on this machine only:
+            # once any checked address of the origin is not loopback, the floor holds.
+            if not all(netpolicy.is_loopback(a) for a in addresses):
+                st.floored = True
+            st.interval = self.limits.min_interval
+            if st.floored and not st.interval >= PACING_FLOOR:
+                st.interval = PACING_FLOOR
+            # Paced per origin, and per address: two allowed origins on one server share its floor.
+            last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]
+            last = [moment for moment in last if moment is not None]
+            if last:
+                wait = max(last) + st.interval - self._monotonic()
                 if wait > 0:
                     self._sleep(wait)
                     deadline += wait
             st.used += 1
-            st.last_request = self._monotonic()
+            sent_at = self._monotonic()
 
-            hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st)
-            elapsed = int((self._monotonic() - st.last_request) * 1000)
+            # The marking holds for the URL the caller named, not for where a redirect led.
+            hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st,
+                             auth_answer if redirects == 0 else None)
+            # Paced from the end of a request: a slow connection does not eat the interval.
+            st.last_request = self._monotonic()
+            if hop.address is not None:
+                self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
+            elapsed = int((st.last_request - sent_at) * 1000)
             url_now = f"{origin}{target}"
             # "sent" means a connection was made; a failed dial still used budget.
             entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
@@ -389,6 +456,11 @@ class Fetcher:
             response = Response(url_now, hop.status, hop.headers, hop.body, hop.truncated,
                                 range_honoured=hop.status == 206, redirects=redirects, undecoded=hop.undecoded)
             entry.update(status=hop.status, size=len(hop.body), truncated=hop.truncated, headers=hop.headers)
+            if hop.auth_required:
+                st.auth_denied[target] = hop.status
+                detail = f"the application answered {hop.status}: authentication is required for this resource"
+                seqs.append(self.log.record(outcome="auth-required", detail=detail, **entry))
+                return FetchResult("auth-required", response, detail, seqs, origin)
             if st.stopped:
                 seqs.append(self.log.record(outcome="refused", detail=st.stopped[1], **entry))
                 return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs, origin)
@@ -428,6 +500,7 @@ class Fetcher:
             st.stopped = ("robots-unreachable", "robots.txt has a content coding this tool does not decode; treated as disallow-all")
         elif result.outcome == "fetched" and 200 <= response.status < 300:
             st.rules = robots.parse(response.body, truncated=response.truncated)
+            st.robots_body, st.robots_cut = response.body, response.truncated
             st.robots_status = "rules" if st.rules.group != "none" else "no-rules-for-this-client"
         elif result.outcome == "fetched" and 400 <= response.status < 500:
             st.rules = robots.Rules()
@@ -490,7 +563,35 @@ class Fetcher:
         elif any(marker in head for marker in CHALLENGE_MARKERS):
             st.stopped = ("refused-earlier", f"challenge page (status {status})")
 
-    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st):
+    @staticmethod
+    def _auth_candidate(auth_answer, method, status: int, headers: dict) -> bool:
+        """Whether this response may be an application's "authentication required"
+        rather than a refusal of the client. Decided on the headers alone."""
+        return (auth_answer is not None and method == "GET" and status in AUTH_STATUSES
+                and "retry-after" not in headers
+                and not _tokens(headers.get("cf-mitigated", "")) and not _tokens(headers.get("x-amzn-waf-action", "")))
+
+    @staticmethod
+    def _is_auth_answer(auth_answer, hop) -> bool:
+        """The response must be the application's: a 401 with WWW-Authenticate and
+        either no body or a JSON object; or a JSON error object the adapter
+        recognises. Read whole. Text of any other kind may be a gateway's page,
+        whatever its declared type, and is not accepted."""
+        if hop.truncated or hop.undecoded or len(hop.body) > AUTH_BODY_MAX:
+            return False
+        challenged = hop.status == 401 and bool(hop.headers.get("www-authenticate"))
+        if not hop.body:
+            return challenged
+        content_type = hop.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json" and not content_type.endswith("+json"):
+            return False
+        try:
+            document = json.loads(hop.body.decode("utf-8"))
+            return isinstance(document, dict) and (challenged or auth_answer(hop.status, document) is True)
+        except Exception:  # a body that is not the expected JSON, or a predicate that trips on it
+            return False
+
+    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st, auth_answer=None):
         hop = _Hop()
         remaining = deadline - self._monotonic()
         if remaining <= 0:
@@ -541,15 +642,31 @@ class Fetcher:
                 conn.header_failure = (hop.status, "parse")
                 raise http.client.HTTPException("malformed header")
             # Latch before reading the body: a body that fails must not hide a refusal.
-            self._latch_on_headers(st, hop.status, hop.headers)
+            # The one exception waits for the body, and latches if the body fails.
+            hop.auth_pending = self._auth_candidate(auth_answer, method, hop.status, hop.headers)
+            if not hop.auth_pending:
+                self._latch_on_headers(st, hop.status, hop.headers)
             if method != "HEAD":
                 hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers, hop.parts)
             if conn.aborted:
                 # A socket shut by the watchdog reads as a clean end of body.
                 raise _Deadline()
+            if hop.auth_pending:
+                hop.auth_pending = False
+                if self._is_auth_answer(auth_answer, hop):
+                    hop.auth_required = True
+                    st.auth_answers += 1
+                    if st.auth_answers >= MAX_AUTH_ANSWERS:
+                        st.stopped = ("refused-earlier", f"the portal asked for authentication {st.auth_answers} times")
+                else:
+                    self._latch_on_headers(st, hop.status, hop.headers)
             self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated)
         except (OSError, http.client.HTTPException, zlib.error, _Deadline) as exc:
             hop.address = hop.address or conn.address
+            if hop.auth_pending:
+                # The body that would have shown an application's answer did not arrive.
+                hop.auth_pending = False
+                self._latch_on_headers(st, hop.status, hop.headers)
             if conn.aborted or self._monotonic() >= deadline:
                 hop.error = f"deadline of {self.limits.hop_timeout:g} s exceeded"
             elif isinstance(exc, http.client.HTTPException):
@@ -642,6 +759,8 @@ class _Hop:
     repeated_location: bool = False
     undecoded: bool = False
     parts: list = field(default_factory=list)
+    auth_pending: bool = False
+    auth_required: bool = False
 
 
 def _tokens_list(value: str) -> list:

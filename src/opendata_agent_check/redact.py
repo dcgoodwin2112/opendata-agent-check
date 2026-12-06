@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlsplit
 
 MARK = "REDACTED"
+MAX_INPUT = 200_000  # characters of one text looked at; a portal's error message is far shorter
 
 # Query parameters whose values are kept by default: paging and shape only.
 # Identifiers and search text are free-form, so a caller that built the URL
@@ -29,7 +30,9 @@ _CONTENT_RANGE = re.compile(r"\s*bytes (\d{1,15})-(\d{1,15})/(\d{1,15}|\*)\s*\Z"
 _ENCODINGS = frozenset({"gzip", "deflate", "br", "zstd", "compress", "identity"})
 _WAF_ACTIONS = frozenset({"challenge", "captcha", "block", "allow"})
 
-_SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|passwd|session|signature|sig|credential|auth)"
+# A bare "pass" counts only before "=" ("db_pass=..."): "pass:" is also this tool's own status word.
+_SECRET_WORD = (r"(?:key|token|secret|pass(?:w(?:or)?d|wd|phrase)|pass(?=[\w.\-]{0,40}[\"'\]]?\s*=)|(?<=[\w.\-\"'\[])pass"
+                r"|pwd|sess(?:ion)?(?:id)?|jwt|signature|sig|credential|auth)")
 # Quantifiers are bounded and matches start at a token boundary, so the work is
 # linear in the length of the text.
 _AUTH_LINE = re.compile(
@@ -40,12 +43,59 @@ _URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{1,20}:[/\\]{2}[^
 _PATH_USERINFO = re.compile(r"(^|/)(?:[^/@\s]{0,500}:[^/@\s]{0,2000}@|(?<=/)/[^/@\s]{0,2000}@)")
 # A query string on a relative or bare reference: "/path?a=b", "?a=b".
 _QUERY = re.compile(r"\?([^\s\"'<>\\?#]+)")
+# name = value, name: value, "name": "value", 'name' => 'value', [name] => value.
+# A quoted value may hold escaped quotes.
 _PAIR = re.compile(
-    r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
+    r"(?i)(?<![\w.\-])([\"'\[]?)([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})[\"'\]]?\s*(?:=>|[:=])\s*"
+    r"(\"(?:[^\"\\]|\\.)*\"?|'(?:[^'\\]|\\.)*'?|[^\s,;&\"'}>][^\s,;&\"'}]*)"
 )
 # In a path only "name=value" counts: "author:smith" is an ordinary segment.
-_PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})=[^\s/;&?#]+")
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})(?:=|%3d)[^\s/;&?#]+")
+# C0 and C1 controls, and the format characters that reorder or hide text (bidi, zero width).
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\xad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+_LONG_TOKEN = re.compile(r"\S{2001,}")
+# "user:password@" wherever an authority can start, with or without "scheme://":
+# "//u:p@host", "https:/u:p@host", "mailto:u:p@host".
+_LOOSE_USERINFO = re.compile(r"(?<![^\s/:(\[\"'=,;])(?!mailto:[^\s:@]{1,200}@)[^\s/@:\"'()\[\]]{1,200}:[^\s/@]{1,2000}@(?=[\w\[])")
+
+
+def clip_at_token(text: str, bound: int) -> str:
+    """At most `bound` characters, ending between tokens. A URL or a credential
+    cut in the middle can no longer be recognised, so what remains of it would
+    be kept as ordinary text; the token the cut falls in is dropped whole."""
+    if len(text) <= bound:
+        return text
+    cut = text[: bound + 1]
+    end = max(cut.rfind(c) for c in " \t\r\n")
+    cut = cut[:end].rstrip() if end > 0 else ""
+    # A quoted value cut before its closing quote is no longer seen as one value.
+    if cut.count('"') % 2:
+        cut = cut[: cut.rfind('"')].rstrip()
+    return cut
+
+
+def _pairs_and_userinfo(text: str) -> str:
+    """Redact labelled values and loose userinfo together. Each is found in the
+    same text, so neither can eat the marker the other needs: "api_key:abc@def"
+    is a label and its value, "//u:p=x;token=y@host" is userinfo. Where the two
+    overlap, the whole stretch is replaced."""
+    spans = [(m.start(), m.end(), f"{m.group(2)}={MARK}") for m in _PAIR.finditer(text)]
+    spans += [(m.start(), m.end(), "") for m in _LOOSE_USERINFO.finditer(text)]
+    if not spans:
+        return text
+    spans.sort()
+    merged = [list(spans[0])]
+    for start, end, replacement in spans[1:]:
+        if start < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+            merged[-1][2] = MARK
+        else:
+            merged.append([start, end, replacement])
+    out, position = [], 0
+    for start, end, replacement in merged:
+        out += [text[position:start], replacement]
+        position = end
+    return "".join(out) + text[position:]
 
 
 class Redactor:
@@ -174,12 +224,16 @@ class Redactor:
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
         # Bound the work first; everything past `limit` is dropped below anyway.
-        text = self._known(_encodable(str(value)[:8000]))
+        # Characters that hide or reorder text go first: "pass<zero width>word" must read as "password".
+        text = _CONTROL.sub("", self._known(_encodable(clip_at_token(str(value), MAX_INPUT))))
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)
         text = _QUERY.sub(self._query_in_text, text)
-        text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
+        # An unbroken run this long is no evidence anyone reads, and the bounded
+        # patterns below cannot see a credential that spans it.
+        text = _LONG_TOKEN.sub(MARK, text)
+        text = _pairs_and_userinfo(text)
         text = _CONTROL.sub("", text)
         if len(text) > limit:
             text = text[: max(limit - 1, 0)] + "…"

@@ -7,13 +7,20 @@ import ssl
 import sys
 
 from . import __version__
-from .fetcher import Fetcher, Limits
+from . import compare as compare_runs
+from . import jsonio
+from .fetcher import PACING_FLOOR, Fetcher, Limits
+from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
-from .results import OUTPUT_FILES, Results
+from .results import OUTPUT_FILES, SCHEMA_VERSION, Results, load_schema, validate
+from .run import Options, Run
+from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, MAX_SAMPLE
 
-USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options]. "
-               "Run opendata-agent-check check --help for the options.")
+MAX_RESULTS_BYTES = 20 * 1024 * 1024
+
+USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], or "
+               "opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -37,42 +44,43 @@ def build_parser():
     check.add_argument("--max-requests", type=int, default=60, help="request budget per origin (default 60)")
     check.add_argument("--interval", type=float, default=1.0, help="seconds between requests to one origin (default 1)")
     check.add_argument("--vantage", default="unspecified", help="a label for where this run was made from")
+    check.add_argument("--platform", choices=("auto", "dkan", "ckan"), default="auto",
+                       help="the portal's platform (default: detect it)")
+    check.add_argument("--sample", type=int, default=DEFAULT_SIZE, metavar="N",
+                       help=f"datasets to look at (default {DEFAULT_SIZE}; 1 to {MAX_SAMPLE})")
+    check.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes which datasets are sampled")
+    check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
+                       help="look at the datasets an earlier run sampled (its results.json)")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
+    compare = commands.add_parser("compare", help="compare two runs")
+    compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
+    compare.add_argument("run_b", help="the later run")
     return parser
 
 
-def _preflight(fetcher, results, url) -> None:
-    """Phase 0: robots.txt (fetched by the fetcher before anything else) and the target page."""
-    home = fetcher.fetch(url, purpose="home", accept="text/html, */*;q=0.1")
-    state = fetcher.state_summary().get(str(fetcher.origin), {})
-    robots = state.get("robots", "not-fetched")
-    robots_seqs = [entry["seq"] for entry in fetcher.log.entries if entry["purpose"] == "robots"]
-    if robots == "refused":
-        results.add_finding("access.robots", 1, "refused", "The portal refused the request for robots.txt.", requests=robots_seqs)
-    elif robots == "unreachable":
-        results.add_finding("access.robots", 1, "fail", state.get("stop_detail") or "robots.txt could not be read.",
-                            requests=robots_seqs)
-    elif robots == "not-fetched":
-        results.add_finding("access.robots", 1, "not-tested", "robots.txt was not requested.", reason="blocked")
-    else:
-        results.add_finding("access.robots", 1, "pass", f"robots.txt was read: {robots}.",
-                            evidence={"robots": robots, "group": state.get("robots_group")}, requests=robots_seqs)
-
-    if home.outcome != "fetched":
-        results.add_fetch_failure("access.home", 1, home, "The page at the target URL was not read")
-        return
-    response = home.response
-    served = 200 <= response.status < 300
-    results.add_finding(
-        "access.home", 1, "pass" if served else "fail",
-        f"The page at the target URL answered {response.status} to a client that declares itself automated.",
-        evidence={
-            "status": response.status, "bytes": len(response.body), "truncated": response.truncated,
-            "redirects": response.redirects, "final_url": fetcher.redactor.url(response.url),
-            "content_type": fetcher.redactor.headers(response.headers).get("content-type"),
-        },
-        requests=home.seqs,
-    )
+def _saved_sample(path) -> list:
+    """The sample of an earlier run, from its results.json."""
+    try:
+        with open(path, "rb") as handle:
+            document = jsonio.loads(handle.read(MAX_RESULTS_BYTES + 1), limit=MAX_RESULTS_BYTES)
+    except OSError:
+        raise UrlError("--same-sample: the file could not be read") from None
+    if document is jsonio.INVALID or not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION \
+            or validate(document, load_schema()):
+        raise UrlError(f"--same-sample: not a results.json of schema version {SCHEMA_VERSION}")
+    sample = document["sample"]
+    if not sample or not sample["datasets"]:
+        raise UrlError("--same-sample: that run sampled no dataset")
+    # A dataset whose distributions were never selected (its metadata was not read) is sampled afresh;
+    # one that a replay could not read keeps the selection it was asked for, even an empty one.
+    entries = [{"key": d["key"], "found": d["found"],
+                "distributions": d["distributions"] if d["distributions_recorded"] else None}
+               for d in sample["datasets"]]
+    if len(entries) > MAX_SAMPLE or any(len(e["distributions"] or ()) > MAX_DISTRIBUTIONS for e in entries):
+        raise UrlError("--same-sample: that file names more than a run samples")
+    if not all(valid_key(e["key"]) and all(valid_key(k) for k in e["distributions"] or ()) for e in entries):
+        raise UrlError("--same-sample: that run's sample holds an identifier this tool will not request")
+    return entries
 
 
 def main(argv=None) -> int:
@@ -84,6 +92,17 @@ def main(argv=None) -> int:
         print(text.encode("utf-8", "replace").decode("utf-8"), file=stream)
 
     args = build_parser().parse_args(argv)
+    if args.command == "compare":
+        try:
+            result = compare_runs.compare(compare_runs.load(args.run_a, "the first run"),
+                                          compare_runs.load(args.run_b, "the second run"))
+        except compare_runs.CompareError as exc:
+            say(f"opendata-agent-check: {exc}", sys.stderr)
+            return 2
+        # Statuses and reasons come from fixed lists (the schema); ids and keys are free text.
+        for line in compare_runs.render(result, clean=lambda value: redactor.text(value, limit=140)):
+            print(line.encode("utf-8", "replace").decode("utf-8"))
+        return 0
     if args.command != "check":
         print(USAGE_ERROR, file=sys.stderr)
         return 2
@@ -92,8 +111,11 @@ def main(argv=None) -> int:
             raise UrlError("--max-requests must be between 1 and 1000")
         if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
             raise UrlError("--interval must be a number of seconds between 0 and 3600")
-        if args.interval < 1.0 and not args.allow_private:
-            raise UrlError("--interval below 1 second needs --allow-private")
+        if not 1 <= args.sample <= MAX_SAMPLE:
+            raise UrlError(f"--sample must be between 1 and {MAX_SAMPLE}")
+        if not 0 < len(args.seed) <= 100:
+            raise UrlError("--seed must be 1 to 100 characters")
+        saved = _saved_sample(args.same_sample) if args.same_sample else None
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
         try:
@@ -113,13 +135,24 @@ def main(argv=None) -> int:
             raise UrlError("--out is not a writable directory")
         results = Results(fetcher, target=args.url, vantage=args.vantage)
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
-        say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {args.interval:g} s per origin.")
-        _preflight(fetcher, results, args.url)
+        pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
+            f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
+        say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
+        Run(fetcher, results, args.url, Options(platform=args.platform, sample_size=args.sample, seed=args.seed,
+                                                saved_sample=saved)).run()
         document = results.write(args.out)
         for finding in document["findings"]:
             reason = f" ({finding['reason']})" if finding["reason"] else ""
             why = "" if finding["status"] == "pass" else f": {finding['summary']}"
             say(f"{finding['id']}: {finding['status']}{reason}{why}")
+        for origin, state in document["origins"].items():
+            if state["min_interval_seconds"] is not None and state["min_interval_seconds"] > args.interval:
+                say(f"Requests to {origin} were paced at {state['min_interval_seconds']:g} s, not {args.interval:g} s: "
+                    "its address is not loopback.")
+        if document["run"]["requests_sent"] == 0:
+            say("Nothing was requested: see the access.home line above for the reason.")
+        if saved is not None and (args.seed != DEFAULT_SEED or args.sample != DEFAULT_SIZE):
+            say("--seed and --sample were ignored: --same-sample fixes the sample.")
         say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
         return 0
     except UrlError as exc:

@@ -1,11 +1,12 @@
 import gzip
+import json
 import socket
 import time
 import unittest
 from unittest import mock
 
 from opendata_agent_check import USER_AGENT
-from opendata_agent_check.fetcher import Fetcher, Limits
+from opendata_agent_check.fetcher import MAX_AUTH_ANSWERS, Fetcher, Limits, www_authenticate_only
 
 from .support import PUBLIC_IP, ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher, page, redirect, tls_files
 
@@ -1149,3 +1150,280 @@ class AddressPolicy(Case):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def ckan_denied(status, document):
+    return status == 403 and document.get("success") is False and document["error"]["__type"] == "Authorization Error"
+
+
+DENIED = json.dumps({"success": False, "error": {"__type": "Authorization Error", "message": "Access denied"}}).encode()
+JSON = "application/json;charset=utf-8"
+
+
+class RobotsAndRewrittenPaths(Case):
+    def test_a_path_that_resolves_into_a_disallowed_one_is_not_requested(self):
+        portal = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /private/\n", content_type="text/plain"),
+                              "/private/x.csv": page(b"secret"), "/files/x.csv": page(b"ok")})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/private/x.csv", purpose="x").outcome, "robots-disallowed")
+        for path in ("/files/../private/x.csv", "/./private/x.csv", "//private/x.csv", "/files/%2e%2e/private/x.csv"):
+            self.assertEqual(fetcher.fetch("https://portal.test" + path, purpose="x").outcome, "blocked-url", path)
+        self.assertEqual(portal.paths(), ["/robots.txt"])
+        # A redirect is resolved first, then judged by robots like any other URL.
+        portal.routes["/go"] = redirect("../private/x.csv")
+        portal.routes["/a/go"] = redirect("../files/x.csv")
+        self.assertEqual(fetcher.fetch("https://portal.test/go", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(fetcher.fetch("https://portal.test/a/go", purpose="x").outcome, "fetched")
+        self.assertEqual(portal.count("/private/x.csv"), 0)
+
+
+class PacingFloor(Case):
+    def _waits(self, addresses, interval, allow_private=True):
+        portal = self.portal({"/a": page(), "/b": page()})
+        wiring = Wiring(names={"portal.test": addresses}, routes={address: portal.port for address in addresses})
+        fetcher = make_fetcher(portal, wiring, allow_private=allow_private,
+                               limits=Limits(min_interval=interval, hop_timeout=5, io_timeout=3))
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        fetcher.fetch("https://portal.test/b", purpose="x")
+        self.assertEqual(portal.count(), 3)
+        return wiring.sleeps, fetcher.state_summary()["https://portal.test"]["min_interval_seconds"]
+
+    def test_short_interval_applies_to_loopback_only(self):
+        for addresses in (["127.0.0.1"], ["127.0.0.1", "127.8.8.8"], ["::ffff:127.0.0.1"]):
+            sleeps, used = self._waits(addresses, 0.25)
+            self.assertEqual(used, 0.25, addresses)
+            self.assertTrue(all(wait <= 0.25 for wait in sleeps), sleeps)
+
+    def test_short_interval_is_raised_to_the_floor_for_public_and_private_addresses(self):
+        for addresses, allow_private in (([PUBLIC_IP], False), ([PUBLIC_IP], True), (["10.0.0.5"], True),
+                                         (["192.168.1.1"], True), (["127.0.0.1", "10.0.0.5"], True)):
+            for interval in (0.0, 0.25, float("nan")):
+                sleeps, used = self._waits(addresses, interval, allow_private)
+                self.assertEqual(used, 1.0, (addresses, interval))
+                self.assertEqual(len(sleeps), 2)
+                self.assertTrue(all(0.9 < wait <= 1.0 for wait in sleeps), (addresses, sleeps))
+
+    def test_the_floor_holds_once_any_checked_address_was_not_loopback(self):
+        portal = self.portal({"/a": page(), "/b": page(), "/c": page()})
+        for answers in (["127.0.0.1", "10.0.0.5", "127.0.0.1"], ["10.0.0.5", "127.0.0.1", "127.0.0.1"]):
+            # Lookups: robots and /a see the first answer, /b the second, /c the third.
+            wiring = Wiring(names={"portal.test": lambda n, answers=answers: [answers[max(0, min(n - 2, 2))]]},
+                            routes={"127.0.0.1": portal.port, "10.0.0.5": portal.port})
+            fetcher = make_fetcher(portal, wiring, allow_private=True, limits=Limits(min_interval=0.25, hop_timeout=5, io_timeout=3))
+            for path in ("/a", "/b", "/c"):
+                fetcher.fetch(f"https://portal.test{path}", purpose="x")
+            self.assertTrue(0.9 < wiring.sleeps[-1] <= 1.0, (answers, wiring.sleeps))
+            self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 1.0, answers)
+
+    def test_the_floor_holds_after_an_answer_that_was_refused_for_a_private_address(self):
+        # loopback, then a mixed answer the address policy refuses, then loopback again.
+        portal = self.portal({"/a": page(), "/b": page(), "/c": page()})
+        answers = [["127.0.0.1"], ["127.0.0.1", "10.0.0.5"], ["127.0.0.1"]]
+        wiring = Wiring(names={"portal.test": lambda n: answers[max(0, min(n - 2, 2))]}, routes={"127.0.0.1": portal.port})
+        fetcher = make_fetcher(portal, wiring, limits=Limits(min_interval=0.25, hop_timeout=5, io_timeout=3), allow_private=False)
+        fetcher.allow_private = True
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        fetcher.allow_private = False
+        self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "blocked-address")
+        fetcher.allow_private = True
+        fetcher.fetch("https://portal.test/c", purpose="x")
+        self.assertTrue(0.9 < wiring.sleeps[-1] <= 1.0, wiring.sleeps)
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 1.0)
+
+    def test_two_origins_on_one_address_share_the_floor(self):
+        portal = self.portal({"/a": page(), "/b": page()})
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP], "second.test": [PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://second.test"])
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        before = len(wiring.sleeps)
+        fetcher.fetch("https://second.test/b", purpose="x")
+        waits = wiring.sleeps[before:]
+        self.assertEqual(len(waits), 2)  # before its robots.txt and before the page: the server was just asked
+        self.assertTrue(all(0.9 < wait <= 1.0 for wait in waits), waits)
+
+    def test_an_ipv4_address_and_its_mapped_ipv6_form_are_one_server(self):
+        portal = self.portal({"/a": page(), "/b": page()})
+        mapped = f"::ffff:{PUBLIC_IP}"
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP], "second.test": [mapped]}, routes={PUBLIC_IP: portal.port, mapped: portal.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://second.test"])
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        before = len(wiring.sleeps)
+        fetcher.fetch("https://second.test/b", purpose="x")
+        waits = wiring.sleeps[before:]
+        self.assertEqual(len(waits), 2)  # its robots.txt waits too: the server was just asked under its other address form
+        self.assertTrue(all(0.9 < wait <= 1.0 for wait in waits), waits)
+
+    def test_the_interval_is_measured_from_the_end_of_the_previous_request(self):
+        # A slow connection must not use up the interval before the request is even sent.
+        portal = self.portal({"/a": page()})
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        dial = wiring.dial
+
+        def slow_dial(address, port, timeout):
+            time.sleep(0.4)
+            return dial(address, port, timeout)
+
+        wiring.dial = slow_dial
+        fetcher = make_fetcher(portal, wiring)
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        self.assertEqual(len(wiring.sleeps), 1)
+        self.assertTrue(0.95 < wiring.sleeps[0] <= 1.0, wiring.sleeps)
+
+    def test_longer_interval_is_kept_everywhere(self):
+        for addresses in ([PUBLIC_IP], ["127.0.0.1"]):
+            sleeps, used = self._waits(addresses, 3.0)
+            self.assertEqual(used, 3.0)
+            self.assertTrue(all(2.9 < wait <= 3.0 for wait in sleeps), sleeps)
+
+
+class AuthRequired(Case):
+    """An application's "authentication required" on a marked request is recorded
+    and does not stop the origin; everything else about refusals is unchanged."""
+
+    def _one(self, route, auth_answer=ckan_denied, method="GET", **fetch):
+        portal = self.portal({"/api": route, "/next": page(b"next")})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/api", purpose="api", auth_answer=auth_answer, method=method, **fetch)
+        later = fetcher.fetch("https://portal.test/next", purpose="x")
+        return portal, fetcher, result, later
+
+    def _assert_recorded(self, route, **kwargs):
+        portal, fetcher, result, later = self._one(route, **kwargs)
+        self.assertEqual((result.outcome, later.outcome), ("auth-required", "fetched"))
+        self.assertEqual(result.response.status, route[0])
+        self.assertEqual(portal.paths(), ["/robots.txt", "/api", "/next"])
+        state = fetcher.state_summary()["https://portal.test"]
+        self.assertEqual((state["stopped"], state["auth_required"]), (None, 1))
+        self.assertEqual(fetcher.log.entries[1]["outcome"], "auth-required")
+        return result
+
+    def _assert_refused(self, route, **kwargs):
+        portal, fetcher, result, later = self._one(route, **kwargs)
+        self.assertEqual((result.outcome, later.outcome), ("refused", "refused-earlier"), route)
+        self.assertEqual(portal.paths(), ["/robots.txt", "/api"], route)
+        state = fetcher.state_summary()["https://portal.test"]
+        self.assertEqual((state["stopped"], state["auth_required"]), ("refused-earlier", 0), route)
+
+    def test_401_with_www_authenticate_is_recorded_without_stopping(self):
+        result = self._assert_recorded((401, {"WWW-Authenticate": 'Bearer resource_metadata="x"', "Content-Type": JSON}, b'{"message": ""}'))
+        self.assertIn("authentication is required", result.detail)
+        self._assert_recorded((401, {"WWW-Authenticate": "Basic"}, b""), auth_answer=www_authenticate_only)
+        self._assert_recorded((401, {"WWW-Authenticate": "Basic", "Content-Type": "application/problem+json"}, b'{"title": "x"}'))
+
+    def test_a_url_that_asked_for_authentication_is_not_requested_again(self):
+        portal = self.portal({"/api": (403, {"Content-Type": JSON}, DENIED), "/next": page()})
+        fetcher = make_fetcher(portal)
+        first = fetcher.fetch("https://portal.test/api?a=1", purpose="api", auth_answer=ckan_denied)
+        again = [fetcher.fetch("https://portal.test/api?a=1", purpose="again", auth_answer=answer)
+                 for answer in (ckan_denied, None)]
+        self.assertEqual([r.outcome for r in (first, *again)], ["auth-required"] * 3)
+        self.assertEqual([r.response for r in again], [None, None])
+        self.assertIn("not requested again", again[0].detail)
+        self.assertEqual(fetcher.fetch("https://portal.test/next", purpose="x").outcome, "fetched")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/api?a=1", "/next"])
+        state = fetcher.state_summary()["https://portal.test"]
+        self.assertEqual((state["requests"], state["auth_required"], state["stopped"]), (3, 1, None))
+        self.assertEqual([e["sent"] for e in fetcher.log.entries], [True, True, False, False, True])
+
+    def test_platform_json_error_is_recorded_when_the_adapter_recognises_it(self):
+        self._assert_recorded((403, {"Content-Type": JSON}, DENIED))
+
+    def test_unmarked_request_is_a_refusal_as_before(self):
+        for route in ((403, {"Content-Type": JSON}, DENIED), (401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b"{}")):
+            self._assert_refused(route, auth_answer=None)
+
+    def test_marked_request_still_refused_when_the_answer_is_not_the_applications(self):
+        html = "text/html; charset=utf-8"
+        routes = [
+            (403, {"Content-Type": JSON}, b'{"message": "Forbidden"}'),  # JSON, but not the platform's error
+            (403, {"Content-Type": JSON}, DENIED[:-1]),  # not valid JSON
+            (403, {"Content-Type": JSON}, b"[" + DENIED + b"]"),  # not an object
+            (403, {"Content-Type": "text/plain"}, DENIED),  # not served as JSON
+            (403, {"Content-Type": html}, DENIED),  # a gateway page
+            (401, {"Content-Type": JSON}, b'{"message": ""}'),  # 401 without WWW-Authenticate or a known body
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": html}, b"<html>401 Authorization Required</html>"),
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"  <html>login</html>"),
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": html}, b"Login required"),
+            (401, {"WWW-Authenticate": "Basic"}, b"Login required"),  # a body of no declared type
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"Login required"),  # text may be a page
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain; charset=utf-16"},
+             "<html>denied</html>".encode("utf-16")),
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b"Login required"),  # declared JSON that is not
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b'"<html>denied</html>"'),  # JSON, not an object
+            (401, {"WWW-Authenticate": "Basic"}, b"\xef\xbb\xbf<html>login</html>"),
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"\xef\xbb\xbf \n<!doctype html>"),
+            (403, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b'{"message": ""}'),
+            (403, {"Content-Type": JSON}, b""),  # nothing to recognise
+            (401, {"Content-Type": JSON}, b""),
+            (403, {"Content-Type": JSON, "Retry-After": "5"}, DENIED),
+            (401, {"WWW-Authenticate": "Basic", "Retry-After": "5"}, b""),
+            (403, {"Content-Type": JSON, "CF-Mitigated": "challenge"}, DENIED),
+            (403, {"Content-Type": JSON, "x-amzn-waf-action": "captcha"}, DENIED),
+            (403, {"Content-Type": JSON, "Content-Encoding": "br"}, DENIED),
+            (403, {"Content-Type": JSON}, DENIED[:-1] + b" " * 70000 + b"}"),  # larger than an error body
+            (429, {"Content-Type": JSON}, DENIED),
+        ]
+        for route in routes:
+            self._assert_refused(route)
+        # A status that is not a refusal is not turned into one by the marking.
+        portal, fetcher, result, later = self._one((402, {"Content-Type": JSON}, DENIED))
+        self.assertEqual((result.outcome, later.outcome), ("fetched", "fetched"))
+
+    def test_truncated_or_failed_body_is_a_refusal(self):
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED), max_bytes=10)
+        # Cut after the object: still valid JSON, but not the whole answer.
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED + b" " * 100), max_bytes=len(DENIED))
+        self._assert_refused((401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b'{"message": "login"}'), max_bytes=3)
+        # A HEAD shows no body, so it cannot show that the answer is the application's.
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED), method="HEAD")
+        self._assert_refused((401, {"WWW-Authenticate": "Basic"}, b""), method="HEAD")
+
+        def cut_short(handler):
+            handler.send_response(403)
+            handler.send_header("Content-Type", JSON)
+            handler.send_header("Content-Length", str(len(DENIED) + 50))
+            handler.end_headers()
+            handler.wfile.write(DENIED)
+
+        self._assert_refused(cut_short)
+
+    def test_predicate_that_raises_or_returns_a_non_boolean_is_a_refusal(self):
+        def raises(status, document):
+            raise KeyError("error")
+
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED), auth_answer=raises)
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED), auth_answer=lambda status, document: "yes")
+        anything = lambda status, document: True
+        self._assert_refused((403, {"Content-Type": JSON}, b"[" + DENIED + b"]"), auth_answer=anything)
+        self._assert_refused((429, {"Content-Type": JSON}, DENIED), auth_answer=anything)
+
+    def test_the_third_answer_stops_the_origin(self):
+        routes = {f"/api/{n}": (403, {"Content-Type": JSON}, DENIED) for n in range(5)}
+        portal = self.portal({**routes, "/next": page()})
+        fetcher = make_fetcher(portal)
+        outcomes = [fetcher.fetch(f"https://portal.test/api/{n}", purpose="api", auth_answer=ckan_denied).outcome for n in range(5)]
+        self.assertEqual(MAX_AUTH_ANSWERS, 3)
+        self.assertEqual(outcomes, ["auth-required"] * 3 + ["refused-earlier"] * 2)
+        self.assertEqual(fetcher.fetch("https://portal.test/next", purpose="x").outcome, "refused-earlier")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/api/0", "/api/1", "/api/2"])
+        state = fetcher.state_summary()["https://portal.test"]
+        self.assertEqual((state["stopped"], state["auth_required"]), ("refused-earlier", 3))
+
+    def test_the_marking_does_not_follow_a_redirect(self):
+        # A marked API URL that redirects (to a dataset page, say) is not marked there.
+        other = self.portal({"/api": (403, {"Content-Type": JSON}, DENIED), "/next": page()})
+        for location, stopped in (("/dataset/1", "https://portal.test"), ("https://files.test/api", "https://files.test")):
+            portal = self.portal({"/api": redirect(location), "/dataset/1": (403, {"Content-Type": JSON}, DENIED), "/next": page()})
+            wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+            fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
+            result = fetcher.fetch("https://portal.test/api", purpose="api", auth_answer=ckan_denied)
+            self.assertEqual(result.outcome, "refused", location)
+            self.assertEqual(fetcher.fetch(f"{stopped}/next", purpose="x").outcome, "refused-earlier")
+            self.assertEqual(fetcher.state_summary()[stopped]["auth_required"], 0)
+        self.assertEqual(other.count("/next"), 0)
+
+    def test_auth_answer_must_be_callable(self):
+        fetcher = make_fetcher(self.portal())
+        with self.assertRaises(ValueError):
+            fetcher.fetch("https://portal.test/api", purpose="api", auth_answer=True)
+        self.assertEqual(fetcher.wiring.dials, [])

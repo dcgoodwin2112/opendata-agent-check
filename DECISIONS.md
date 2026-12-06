@@ -30,8 +30,39 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. A URL with a backslash and an `@` is shown as `[url-with-backslash]`.** Readers disagree on where its userinfo ends, so no part of it is shown.
 - **2026-12-06. Not changed: repeated `100 Continue` responses are not counted against the five-interim limit.** `http.client` consumes them itself; they are bounded by the read limit and the hop deadline.
 
+- **2026-12-06. A request to a URL that already asked for authentication is answered from memory,** for marked and unmarked callers alike: the plan says that URL is not retried.
+- **2026-12-06. A DKAN 401 with an HTML body stays a refusal.** Drupal's own "authentication required" page is HTML, which cannot be told from a gateway's login page, so the narrow case does not cover it. On a DKAN site that closes its API to anonymous users, the first API request therefore stops the run. Reverse: recognise Drupal's page in the DKAN adapter.
+- **2026-12-06. The 401 form of the narrow case needs an empty body or a JSON object,** narrower than the plan's "a body that is not HTML": text of any declared type can be a gateway's page (a reviewer showed UTF-16 HTML served as `text/plain`).
+- **2026-12-06. Pacing is measured from the end of the previous request,** so a slow connection does not use up the interval.
+- **2026-12-06. Tests cannot reach past this machine.** `tests/__init__.py` replaces the default resolver and dial with guards. Added after a test of mine, during this change, let two runs resolve and possibly request a public host.
+- **2026-12-06. A download or dictionary on an origin named with `--allow-origin` is requested.** The plan says "same-origin only" in layer 4 and, in the fetcher section, that operator-named origins may be requested; the second is the operator's explicit choice. Reverse: a per-request restriction in `Fetcher.fetch`.
+- **2026-12-06. CKAN's sample is chosen by package name; the saved sample holds package ids.** `package_list` gives names in one request; listing ids needs full search pages. A rename can change a fresh sample but not a `--same-sample` rerun.
+- **2026-12-06. Phase 1 is gated on loopback fixture portals written from platform source,** not on the Docker Compose fixtures the plan names (see Parked).
+
+- **2026-12-06. A URL whose path holds a `.` or `..` segment (encoded or not) or an empty segment is not requested.** Servers rewrite such paths, so robots.txt rules would be matched against a path other than the one served. A reviewer reached a disallowed path through `/files/../private/`. Cost: a portal that links `//` paths has those links reported `not-tested (blocked)`.
+- **2026-12-06. Portal text is cut only between tokens, and never inside a quoted value;** error messages are redacted whole before they are cut. A URL or quoted password cut in the middle is no longer recognisable as a secret.
+- **2026-12-06. Redaction also covers `user:password@` without a full scheme, `pwd`, and `pass` before `=`.** A bare `pass:` is left alone because it is the tool's own status word.
+- **2026-12-06. `access.robots-agents` counts an agent that robots.txt does not name as falling under its `*` group,** as RFC 9309 says; so a site that allows only named bots fails this check.
+- **2026-12-06. A distribution whose identifier fails validation is left out and counted;** one with no identifier at all is kept as "unmatched" and is not compared across runs.
+- **2026-12-06. `pages.content` skips a criterion the metadata cannot supply** (no description to look for, or no distribution URL). The plan lists all three as required; a page cannot be asked to show what the catalogue does not hold. The description is matched as its first eight words in order, so Markdown or HTML in the metadata does not matter.
+- **2026-12-06. `api.error-names-columns` passes only when the error text holds every column name of the table as a whole word,** and is run only on a table with two or more columns. It is a reading of free text and can be wrong; the README says so.
+- **2026-12-06. A dataset that could not be read is reported `not-tested` in every finding that depends on it;** on replay, "missing" means the portal answered 404, and a dataset the earlier run could not read is sampled afresh.
+- **2026-12-06. On CKAN, a `/data.json` that answers 404, 410 or a page that is not JSON is "no export" (`not-applicable`);** any other answer is judged.
+- **2026-12-06. Up to 500 distributions are read from one dataset's metadata** (so a replay can find a saved one); three are sampled.
+- **2026-12-06. Docs: `docs/checks.md` gives each check's reason, source and evidence strength.** Sources were verified by a research pass on the day; two AI tokens (`Bytespider`, `cohere-ai`) have no first-party page and are kept, marked as such.
+
+- **2026-12-06. A path with an encoded `/` or `\` , or a dot segment followed by `;` or `%3b`, is not requested either;** some servers decode or strip these before resolving the path.
+- **2026-12-06. Pacing is kept per server address as well as per origin,** so two allowed origins on one address share the one-second floor.
+- **2026-12-06. In free text, an unbroken run of more than 2,000 characters is replaced whole,** and labelled values and loose `user:password@` are found in the same pass and merged where they overlap. Bounded patterns cannot see a credential longer than their bound.
+- **2026-12-06. A distribution identifier that repeats within a dataset belongs to the first distribution;** later ones are left out and counted.
+- **2026-12-06. When no table could be probed and any sampled read failed, the probe checks are `not-tested`,** not `not-applicable`: the table might have been in what was not read.
+- **2026-12-06. `compare` prints ids and keys redacted one by one,** so a key such as `public-key-registry` is not read together with its status as a secret.
+
 ## Parked for the owner
 
-Nothing open.
+- **Docker Compose fixture portals (DKAN and CKAN, pinned).** Building them pulls images, an outside request. Phase 1 uses loopback fixtures written from the platforms' source instead. To decide: whether that satisfies the plan's fixture gate for a 0.1 release, or the Docker fixtures come first.
+- **Smoke test on one public DKAN and one public CKAN portal.** Outside requests; needs the owner to name the portals. The adapters' shapes were read from source and have not been seen on a running portal.
+- **The `[validate]` extra** (`jsonschema`, vendored DCAT-US 1.1 and 3.0 schemas): a new optional dependency. Without it the tool reports required-field presence only, and says so.
+- **Release 0.1:** no tag is made.
 
 Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "authentication required" case, which replaces "a 401 on one API path stops the whole origin"; and pacing below one second for loopback addresses only, which replaces "`--allow-private` also unlocks pacing below one second".

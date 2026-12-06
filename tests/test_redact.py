@@ -5,6 +5,78 @@ from opendata_agent_check.redact import MARK, Redactor, retry_after
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
 
+class LooseCredentials(unittest.TestCase):
+    def test_userinfo_without_a_full_scheme_and_short_secret_names(self):
+        from opendata_agent_check.redact import Redactor
+        redact = Redactor().text
+        for text in ("could not connect to //dkan:Hunter2Secret@db.internal:3306/dkan", "proxy https:/svc:Hunter2Secret@cache.internal/",
+                     "mailto:user:Hunter2Secret@h.test", "https:u:Hunter2Secret@host.test", "dsn (root:Hunter2Secret@db)",
+                     "pass=Hunter2Secret", "pwd=Hunter2Secret", "pwd: Hunter2Secret", "db_pass=Hunter2Secret",
+                     "passphrase=Hunter2Secret"):
+            self.assertNotIn("Hunter2Secret", redact(text), text)
+        self.assertNotIn("Hunter2Secret", Redactor().url("https://portal.test/dl/api_key%3DHunter2Secret/file.csv"))
+        # Ordinary text is left alone.
+        for text in ("at 12:30 see note", "user@example.test wrote", "ratio 3:1 @ noon", "access.home: pass", "api.sql: pass: ok"):
+            self.assertEqual(redact(text), text)
+
+    def test_userinfo_whose_password_holds_an_assignment_is_redacted_whole(self):
+        from opendata_agent_check.redact import Redactor
+        for text in ("could not connect to //dkan:Hunter2;token=Secretpart@db.internal/dkan",
+                     "dsn //root:Hunter2&api_key=Secretpart@db/x", "see (svc:Hunter2,secret:Secretpart@cache)"):
+            out = Redactor().text(text)
+            self.assertNotIn("Hunter2", out, text)
+            self.assertNotIn("Secretpart", out, text)
+
+    def test_very_long_userinfo_with_a_labelled_value_inside(self):
+        from opendata_agent_check.redact import Redactor
+        for length in (400, 600, 1500, 2500):
+            text = "connect //dkan:Hunter2" + "x" * length + ";token=Secretpart@db.internal/dkan failed"
+            out = Redactor().text(text, limit=300)
+            self.assertNotIn("Hunter2", out, length)
+            self.assertNotIn("Secretpart", out, length)
+
+    def test_a_labelled_value_that_holds_an_at_sign_is_redacted_whole(self):
+        from opendata_agent_check.redact import Redactor
+        for text in ("api_key:abc123@Hunter2Secret", "token=abc:def@Hunter2Secret", "failed with password: p:q@Hunter2Secret now",
+                     'secret="a:b@Hunter2Secret"'):
+            self.assertNotIn("Hunter2Secret", Redactor().text(text), text)
+
+    def test_dumped_configuration_forms(self):
+        from opendata_agent_check.redact import Redactor
+        redact = Redactor().text
+        for text in ("'password' => 'Hunter2Secret'", "[password] => Hunter2Secret", 'password="a\\"Hunter2Secret"',
+                     '"pass": "Hunter2Secret"', "db_pass: Hunter2Secret", "PHPSESSID=Hunter2Secret", "jwt=Hunter2Secret",
+                     "'pass' => 'Hunter2Secret'", "pass\u200bword=Hunter2Secret", "pass\xadword=Hunter2Secret"):
+            self.assertNotIn("Hunter2Secret", redact(text), text)
+        for text in ("mailto:opendata@example.test", "api.sql: pass: one row", "access.home: pass", "x: fail -> pass"):
+            self.assertEqual(redact(text), text)
+
+    def test_control_and_direction_characters_are_removed(self):
+        from opendata_agent_check.redact import Redactor
+        text = Redactor().text("ok \x9b2J\x9b31mPASS \u202eedoc\u202c \u200bzero \ufeffbom \x1b[2J")
+        self.assertEqual(text, "ok 2J31mPASS edoc zero bom [2J")
+
+
+class ClipQuoted(unittest.TestCase):
+    def test_a_cut_never_leaves_half_a_quoted_value(self):
+        from opendata_agent_check.redact import clip_at_token
+        text = 'failed: password="correct horse battery" then more'
+        for bound in range(8, len(text)):
+            cut = clip_at_token(text, bound)
+            self.assertTrue("correct" not in cut or 'battery"' in cut, (bound, cut))
+        self.assertEqual(clip_at_token('say "a b" and "c d" ok', 12), 'say "a b"')
+
+
+class ClipBoundary(unittest.TestCase):
+    def test_long_text_is_not_cut_inside_a_credential(self):
+        from opendata_agent_check.redact import Redactor
+        secret = "4815162342"  # cut inside it, the digits that remain read as a port
+        from opendata_agent_check.redact import MAX_INPUT
+        for pad in range(MAX_INPUT - 24, MAX_INPUT - 15):  # the cut falls inside the password
+            text = Redactor().text("x" * pad + f" https://user:{secret}@host.test/a", limit=MAX_INPUT + 100)
+            self.assertNotIn(secret[:4], text, pad)
+
+
 class Urls(unittest.TestCase):
     def setUp(self):
         self.r = Redactor()

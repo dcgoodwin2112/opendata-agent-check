@@ -10,6 +10,9 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 _LABEL = re.compile(r"[a-z0-9_]([a-z0-9_\-]{0,61}[a-z0-9_])?\Z")
 _NUMERIC_LABEL = re.compile(r"(0x[0-9a-f]*|[0-9]+)\Z")
 _FORBIDDEN_URL = re.compile(r"[\x00-\x20\x7f\\]")
+# "." and "..", encoded or not, alone or followed by ";parameters" (which some servers drop).
+_DOT_SEGMENT = re.compile(r"(\.|%2e){1,2}((;|%3b).*)?\Z", re.I)
+_ENCODED_SEPARATOR = re.compile(r"%2f|%5c", re.I)
 _SAFE_TARGET = "/%:@!$&'()*+,;=~-._"
 
 # Networks that are never public, whatever a Python version's `is_global` says.
@@ -121,6 +124,14 @@ def parse_url(url: str):
         raise UrlError("URL is not valid Unicode") from None
     if not target.startswith("/"):
         raise UrlError("invalid path")
+    # Servers resolve "." and ".." segments and many merge "//": robots rules must
+    # be matched against the path that will be served, so such a path is not requested.
+    segments = target.split("?", 1)[0].split("/")[1:]
+    if any(_DOT_SEGMENT.match(segment) for segment in segments) or "" in segments[:-1]:
+        raise UrlError("the path holds a dot segment or an empty segment")
+    # Some servers also decode an encoded "/" or "\\" before resolving the path.
+    if _ENCODED_SEPARATOR.search(target.split("?", 1)[0]):
+        raise UrlError("the path holds an encoded path separator")
     return Origin(scheme, host, port), target
 
 
@@ -166,6 +177,21 @@ def classify(address) -> str:
     if getattr(ip, "is_site_local", False) or any(ip.version == net.version and ip in net for net in _NON_PUBLIC):
         return "private"
     return "public"
+
+
+def same_server_key(address) -> str:
+    """One key for an IPv4 address and its IPv4-mapped IPv6 form: the same server."""
+    ip = ipaddress.ip_address(str(address))
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return str(ip)
+
+
+def is_loopback(address) -> bool:
+    ip = ipaddress.ip_address(str(address))
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
 
 
 def vet(addresses, allow_private: bool) -> list:

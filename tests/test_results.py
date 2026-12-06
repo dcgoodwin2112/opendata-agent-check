@@ -7,6 +7,8 @@ from opendata_agent_check import USER_AGENT, __version__
 from opendata_agent_check.fetcher import FetchResult
 from opendata_agent_check.results import OUTCOME_TO_FINDING, Results, load_schema, validate
 
+from opendata_agent_check.fetcher import Limits
+
 from .support import ROBOTS_NONE, Portal, make_fetcher, page
 
 SECRET = "s3cr3t-Zx9Qv7Lp2"
@@ -45,7 +47,10 @@ class Validator(unittest.TestCase):
 
     def test_packaged_schema_loads(self):
         schema = load_schema()
-        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.1"])
+        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.2"])
+        self.assertEqual(load_schema("0.1")["properties"]["schema_version"]["enum"], ["0.1"])
+        with self.assertRaises(ValueError):
+            load_schema("9.9")
         statuses = schema["properties"]["findings"]["items"]["properties"]["status"]["enum"]
         self.assertEqual(statuses, ["pass", "fail", "refused", "not-applicable", "not-tested"])
         reasons = set(schema["properties"]["findings"]["items"]["properties"]["reason"]["enum"])
@@ -99,6 +104,60 @@ class Documents(unittest.TestCase):
         self.assertIn("Challenge pages are recognised from a short list", report)
         self.assertIn("| `access.other` | not-tested (refused-earlier) |", report)
         self.assertIn(USER_AGENT, report)
+
+    def test_auth_required_is_a_refusal_of_one_resource_with_its_reason(self):
+        self.portal.routes["/api"] = (401, {"WWW-Authenticate": "Basic"}, b"")
+        results = Results(self.fetcher, target="https://portal.test/")
+        answer = self.fetcher.fetch("https://portal.test/api", purpose="api", auth_answer=lambda status, document: False)
+        results.add_fetch_failure("api.query", 4, answer, "The datastore was not queried")
+        document = results.document()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual([(f["status"], f["reason"]) for f in document["findings"]], [("refused", "auth-required")])
+        self.assertEqual(document["origins"]["https://portal.test"]["auth_required"], 1)
+        self.assertEqual(document["origins"]["https://portal.test"]["stopped"], None)
+        self.assertFalse(document["run"]["complete"])
+        self.assertIn("refused (auth-required)", results.report(document))
+
+    def test_items_platform_and_sample_are_redacted_and_bounded(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        items = [{"key": f"set-{n}", "status": "fail", "reason": None, "detail": f"token={SECRET} " + "x" * 500} for n in range(70)]
+        items.append({"key": "k" * 500, "status": "not-tested", "reason": "budget", "detail": None})
+        results.add_finding("x.y", 4, "fail", "s", items=items, evidence={"nested": {"token": SECRET}, "list": [SECRET], "n": 1.5,
+                                                                            "bad": float("nan"), "text": f"api_key={SECRET}"})
+        results.set_platform("ckan", f"2.11 token={SECRET}", "detected")
+        results.set_sample(seed=f"password={SECRET}", reused=False, enumerated=3, truncated=False, datasets=[
+            {"key": f"secret={SECRET}", "found": True, "distributions": [f"key={SECRET}"] * 80, "missing_distributions": [f"token={SECRET}"] * 80, "distributions_recorded": True,
+             "unmatched_distributions": 0}] * 70)
+        document = results.document()
+        self.assertEqual(validate(document, load_schema()), [])
+        text = json.dumps(document) + results.report(document)
+        self.assertNotIn(SECRET, text)
+        finding = document["findings"][0]
+        self.assertEqual((len(finding["items"]), finding["items_omitted"]), (60, 11))
+        self.assertTrue(all(len(item["detail"]) <= 240 and len(item["key"]) <= 140 for item in finding["items"]))
+        self.assertEqual(finding["evidence"], {"nested": None, "list": None, "n": 1.5, "bad": None, "text": "api_key=REDACTED"})
+        self.assertEqual((len(document["sample"]["datasets"]), len(document["sample"]["datasets"][0]["distributions"])), (50, 50))
+        with self.assertRaises(ValueError):
+            results.add_finding("x.z", 4, "pass", "s", items=[{"key": "k", "status": "great", "detail": ""}])
+
+    def test_report_lists_items_that_did_not_pass_in_code_spans(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        results.add_finding("pages.content", 3, "fail", "1 of 2", items=[
+            {"key": "a", "status": "pass", "reason": None, "detail": "fine"},
+            {"key": "b|<img src=x>", "status": "not-tested", "reason": "budget", "detail": "[click](http://evil.test) `x`"}])
+        report = results.report(results.document())
+        self.assertIn("### 3. Dataset pages", report)
+        self.assertIn("## Items that did not pass", report)
+        self.assertIn("| `b\\|<img src=x>` | not-tested (budget) | `[click](http://evil.test) 'x'` |", report)
+        self.assertNotIn("| `a` |", report)
+
+    def test_report_shows_the_interval_used_for_each_origin(self):
+        fetcher = make_fetcher(self.portal, limits=Limits(min_interval=0.1, hop_timeout=5, io_timeout=3))
+        fetcher.fetch("https://portal.test/", purpose="home")
+        results = Results(fetcher, target="https://portal.test/")
+        report = results.report(results.document())
+        self.assertIn("one every 0.1 s requested", report)
+        self.assertIn("| `https://portal.test` | 2 | 1 s |", report)
 
     def test_stopped_origin_alone_makes_the_run_incomplete(self):
         results = Results(self.fetcher, target="https://portal.test/")

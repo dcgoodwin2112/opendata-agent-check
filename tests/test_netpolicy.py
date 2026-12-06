@@ -131,3 +131,16 @@ class Dial(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DotSegments(unittest.TestCase):
+    def test_paths_a_server_would_rewrite_are_not_requested(self):
+        from opendata_agent_check.netpolicy import UrlError, parse_url
+        for path in ("/files/../private/x.csv", "/./private/x.csv", "//private/x.csv", "/a/%2e%2e/private", "/a/%2E/b",
+                     "/a/.%2e/b", "/a//b", "/..", "/a/..", "/files%2f..%2fprivate/x", "/%2Fprivate/x", "/files%5c..%5cprivate/x",
+                     "/files/..;/private/x", "/files/.;x/private", "/a/%2e%2e;jsessionid=1/b",
+                     "/files/..%3b/private/x", "/files/%2e%2e%3Bx/private"):
+            with self.assertRaises(UrlError, msg=path):
+                parse_url("https://portal.test" + path)
+        for path in ("/", "/a/", "/a/b.csv", "/a/..b/c", "/a/b..", "/.well-known/x", "/a?next=/x/../y&u=//z", "/a;v=1/b", "/a?u=%2Fx"):
+            self.assertEqual(parse_url("https://portal.test" + path)[1], path)

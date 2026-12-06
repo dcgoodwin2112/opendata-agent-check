@@ -2,7 +2,9 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: Phase 0.** The tool has its request layer and a preflight only: it reads `robots.txt`, then requests the one URL you give it, and writes its results. A pass means only that `robots.txt` was readable and that URL answered 2xx to this client. The portal checks (catalogue, dataset pages, data API, MCP server, task test) are not built yet.
+**Status: layers 1 to 4, not yet released.** The tool checks access, the catalogue, dataset pages and the data API. The MCP server checks (layer 5) and the task test (layer 6) are not built.
+
+**Not yet run against a real portal.** The DKAN and CKAN adapters were written from the platforms' source and are tested against stand-in portals in this repository. Until a run against a real portal has been read against its request log, treat a `fail` as something to verify, not as a fact about the portal.
 
 ## Install
 
@@ -24,54 +26,129 @@ For a site on your own machine or network, add `--allow-private` (without it, lo
 opendata-agent-check check http://127.0.0.1:8080/ --allow-private --out results
 ```
 
-It first prints a ceiling on the requests the run can make (not a prediction), then each finding, then writes three files to `--out`:
+A run:
+
+1. reads `robots.txt`, then the page at the URL you gave;
+2. detects the platform (one or two requests) and lists up to 500 datasets through its API;
+3. picks a sample of datasets (5 by default, 3 distributions each), fixed by `--seed`;
+4. runs the checks below against the portal and the sample;
+5. prints each finding and writes three files to `--out`.
+
+It first prints a ceiling on the requests the run can make (not a prediction). A default run sends about 30 to 60.
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, each origin's state, and the findings. Schema: `src/opendata_agent_check/schema/results-0.1.schema.json` |
+| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.2.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
-A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There is no score.
+### Findings
 
-- `refused`: the portal refused this request (401, 403, 429, `Retry-After`, a challenge page).
-- `not-tested` carries a reason: `refused-earlier` (the origin already refused), `robots-disallowed`, `robots-unreachable`, `off-origin`, `budget`, `blocked` (the URL or its address is not allowed; see `--allow-private`), `error`.
-- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early.
+A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There is no score. A finding over the sample lists each dataset or distribution it looked at, by the portal's own identifier; it passes only when every one that could be tested passes, and its summary counts only those. In evidence, `null` means nothing was found.
 
-Exit status: 0 when the run finished and the files were written, whatever the findings; 2 for a usage error (nothing is requested); 1 for an unexpected failure.
+- A dataset whose metadata could not be read is `not-tested` in every check that depends on it.
+- `refused`: the portal refused this request (401, 403, 429, `Retry-After`, a challenge page). With the reason `auth-required`, the application answered that one API resource needs a login; the run carries on (see below).
+- `not-tested` carries a reason:
 
-Options:
+| Reason | Meaning |
+|---|---|
+| `refused-earlier` | the origin already refused, so nothing more was asked of it |
+| `robots-disallowed`, `robots-unreachable` | `robots.txt` forbids the request, or could not be read |
+| `off-origin` | the URL is on an origin the run may not request (see `--allow-origin`) |
+| `budget` | the request budget was used up |
+| `blocked` | the address is not allowed (see `--allow-private`), or the URL is one the tool will not request (a path with `.`, `..`, `//` or an encoded `/`) |
+| `no-platform` | the portal did not answer as DKAN or CKAN |
+| `no-sample` | no dataset could be sampled |
+| `missing` | a dataset or distribution that the earlier run read (`--same-sample`) now answers "not found" |
+| `error` | the request failed, or something the check needs was not read |
+
+- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early. Complete does not mean passing.
+
+### Checks
+
+Why each check is there, and how strong the evidence for it is: [docs/checks.md](docs/checks.md).
+
+| Layer | Check | Passes when |
+|---|---|---|
+| 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
+| | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
+| | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
+| | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
+| | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
+| 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |
+| | `catalogue.dcat-us` | `/data.json` is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
+| | `catalogue.dcat-us-fields` | `conformsTo` is declared and the first 20 datasets carry the DCAT-US 1.1 required fields. Presence only: nothing is validated against the schema |
+| | `catalogue.description`, `.licence`, `.modified`, `.distribution`, `.dictionary-link` | every sampled dataset has the field. `.dictionary-link` is `not-applicable` on CKAN, which keeps dictionaries in its datastore |
+| 3 Dataset pages | `pages.content` | without JavaScript, every sampled page has a title, the start of the dataset's description and a link to one of its distributions (a criterion the metadata cannot supply is skipped) |
+| | `pages.json-ld` | every sampled page carries schema.org `Dataset` JSON-LD |
+| 4 Data API | `api.platform` | the portal answers as DKAN or CKAN; the version is recorded where exposed |
+| | `api.description` | the portal publishes a machine-readable API description (DKAN's OpenAPI). CKAN publishes none; one written by this tool is never counted |
+| | `api.metadata` | every sampled dataset's metadata is readable without a key |
+| | `api.datastore` | every sampled distribution can be queried, not only downloaded |
+| | `api.pagination` | an offset returns the row it should and the answer gives a total; evidence: the row limit where published |
+| | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
+| | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
+| | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
+| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte |
+
+Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
+
+### Options
 
 | Option | Meaning |
 |---|---|
 | `--out DIR` | Output directory (default `oac-results`). If it already holds results the run is refused before any request: choose another directory or remove them |
-| `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]`. Repeatable |
+| `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
+| `--sample N` | Datasets to look at (default 5; 1 to 20). A larger sample may need a larger `--max-requests` |
+| `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
+| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
+| `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
-| `--interval S` | Seconds between requests to one origin (default 1; below 1 needs `--allow-private`) |
+| `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so |
 | `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
+
+## Compare two runs
+
+```bash
+opendata-agent-check compare results-march results-june
+```
+
+Each argument is a `results.json` or the directory holding it. The output separates:
+
+- **findings that changed**: same portal, platform and sample, and both runs could test the check;
+- **not comparable**: another sample, an incomplete or refused run, another target page, another platform or results version, or resources that have no identifier to match by.
+
+To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json`.
 
 ## What the tool will and will not do
 
 - **One client.** Every request carries `opendata-agent-check/<version> (+repository URL)`. It never sends a browser's or another agent's name. Results describe this client, not agents in general.
 - **Robots first.** `robots.txt` is read before anything else and applied to every request and redirect (RFC 9309, the tool's own parser). If it cannot be read, the run stops for that origin.
 - **No refusal is retried or worked around.** A 401, 403, 429, any `Retry-After`, or a recognised challenge page ends all requests to that origin for the run. To compare, load the same page in your own browser.
-- **It stays on the portal's origin.** A redirect to another origin is not followed unless that origin was named with `--allow-origin`. Loopback, private and link-local addresses are refused unless `--allow-private` is given; the connection goes to the address that was checked.
-- **GET and HEAD only.** No cookies, no credentials, no proxy from the environment.
+- **One narrow exception: "this resource needs a login".** On a request for dataset metadata, a datastore query, the SQL endpoint or a data dictionary, an answer that is plainly the application's own (a 401 with `WWW-Authenticate` and an empty or JSON body, or CKAN's JSON authorisation error at 403) is recorded as `refused (auth-required)` and the run carries on. That URL is not requested again and no credential is ever sent. The third such answer from an origin stops it. A DKAN site that answers with Drupal's HTML login page is treated as a refusal.
+- **It stays on the portal's origin.** A link or redirect to another origin is not followed unless that origin was named with `--allow-origin`. Loopback, private and link-local addresses are refused unless `--allow-private` is given; the connection goes to the address that was checked.
+- **GET only.** No cookies, no credentials, no proxy from the environment. Identifiers from the portal are checked before they are put in a URL; the SQL check sends one fixed query. A URL whose path holds `.`, `..` or an empty segment is not requested, because a server would serve another path than the one `robots.txt` was checked against.
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
-- **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies are not written. A secret with no marker in free text cannot be recognised; keep that in mind before sharing output.
+- **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
 
-Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
+Limits worth knowing:
+
+- Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
+- Results over a sample say nothing certain about the rest of the catalogue.
+- The portal is assumed to be at the root of its origin. DKAN sites with an API path prefix are not found.
+- `api.error-names-columns` reads the error's text for the table's column names; it can be wrong for a table whose column names are ordinary words of the message.
 
 ## Develop
 
 ```bash
 python -m unittest discover -s tests -t .
 python tools/mutation_check.py
+python tools/fixture_portal.py dkan 8765   # a stand-in portal on loopback to try the tool against
 ```
 
-Tests use a loopback server and need `openssl` to make a throwaway certificate. No test makes an outside request. How work is done here: [AGENTS.md](AGENTS.md).
+Tests use a loopback server and need `openssl` to make a throwaway certificate. No test makes an outside request, and the test package refuses to resolve or connect past this machine. How work is done here: [AGENTS.md](AGENTS.md).
 
 ## Licence
 

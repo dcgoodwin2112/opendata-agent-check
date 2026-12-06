@@ -1,4 +1,5 @@
 import contextlib
+import functools
 import io
 import json
 import tempfile
@@ -9,7 +10,7 @@ from unittest import mock
 from opendata_agent_check import cli
 from opendata_agent_check.results import Results, load_schema, validate
 
-from .support import ROBOTS_NONE, Portal, page
+from .support import PUBLIC_IP, ROBOTS_NONE, Portal, Wiring, page, tls_files
 
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
@@ -51,15 +52,16 @@ class Cli(unittest.TestCase):
         code, out, err = self.check(base, "--vantage", "ci runner")
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
-        self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s per origin.")
+        self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s to a loopback address, 1 s to any other per origin.")
         self.assertEqual(lines[1:3], ["access.robots: pass", "access.home: pass"])
-        self.assertTrue(document_complete(self.out))
+        self.assertIn("api.platform: fail: No supported platform was detected", out)
+        self.assertFalse(document_complete(self.out))  # the platform checks could not run
         self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
         document = self.load()
         self.assertEqual(validate(document, load_schema()), [])
         self.assertEqual(document["client"]["vantage"], "ci runner")
-        self.assertEqual(portal.paths(), ["/robots.txt", "/"])
-        self.assertEqual([f["requests"] for f in document["findings"]], [[1], [2]])
+        self.assertEqual(portal.paths()[:2], ["/robots.txt", "/"])
+        self.assertEqual([f["requests"] for f in document["findings"]][:3], [[1], [2], [3, 4]])  # both platform probes
 
     def test_refused_home_page(self):
         _, base = self.portal({"/": (403, {}, b"")})
@@ -81,7 +83,9 @@ class Cli(unittest.TestCase):
             portal, base = self.portal({"/robots.txt": robots, "/": page()})
             self.assertEqual(self.check(base)[0], 0, name)
             findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
-            self.assertEqual(findings, {"access.robots": expected_robots, "access.home": expected_home}, name)
+            self.assertEqual({k: findings[k] for k in ("access.robots", "access.home")},
+                             {"access.robots": expected_robots, "access.home": expected_home}, name)
+            self.assertEqual(len(findings), 24, name)  # every check is reported, run or not
             self.assertEqual(portal.paths(), ["/robots.txt"], name)
 
     def test_non_2xx_home_page_fails(self):
@@ -100,6 +104,7 @@ class Cli(unittest.TestCase):
         # Nothing was tested, so the run is not complete, and the console says why.
         self.assertFalse(document_complete(self.out))
         self.assertIn("--allow-private", out)
+        self.assertIn("Nothing was requested: see the access.home line above for the reason.", out)
         self.assertEqual(code, 0)
 
     def test_usage_errors_do_not_echo_arguments(self):
@@ -167,8 +172,10 @@ class Cli(unittest.TestCase):
             code, out, err = run(["check", url, "--out", self.out])
             self.assertEqual(code, 2, ascii(url))
             self.assertNotIn("Traceback", err)
-        code, out, err = run(["check", "https://e.org/", "--interval", "0.5", "--out", self.out + "\udcff"])
+        # A usage error whose message would have to name an argument that is not valid text.
+        code, out, err = run(["check", "https://e.org/", "--max-requests", "0", "--out", self.out + "\udcff"])
         self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
 
     def test_unusable_output_directory_is_found_before_any_request(self):
         import os
@@ -193,10 +200,31 @@ class Cli(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
         self.assertGreater((Path(self.out) / "report.md").stat().st_size, 0)
 
-    def test_fast_interval_needs_allow_private(self):
-        code, _, err = run(["check", "https://e.org/", "--interval", "0.1", "--out", self.out])
-        self.assertEqual(code, 2)
-        self.assertIn("--interval", err)
+    def test_fast_interval_is_kept_for_loopback_and_recorded(self):
+        _, base = self.portal({"/": page()})
+        code, out, _ = self.check(base)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.load()["origins"][base]["min_interval_seconds"], 0)
+        self.assertNotIn("were paced at", out)
+
+    def test_fast_interval_is_raised_for_any_other_address_and_said(self):
+        # --allow-private no longer changes pacing: only a loopback address does.
+        portal = Portal(tls=True, routes={"/robots.txt": ROBOTS_NONE, "/": page()})
+        self.addCleanup(portal.close)
+        for address in (PUBLIC_IP, "10.0.0.5"):
+            wiring = Wiring(names={"portal.test": [address]}, routes={address: portal.port})
+            wired = functools.partial(cli.Fetcher, resolver=wiring.resolver, dial=wiring.dial, sleep=wiring.sleep)
+            out_dir = f"{self.out}-{address}"
+            with mock.patch.object(cli, "Fetcher", wired):
+                code, out, err = run(["check", "https://portal.test/", "--interval", "0.1", "--allow-private",
+                                      "--ca-file", tls_files()[0], "--out", out_dir])
+            self.assertEqual((code, err), (0, ""), address)
+            self.assertIn("at most one every 0.1 s to a loopback address, 1 s to any other per origin.", out)
+            self.assertIn("Requests to https://portal.test were paced at 1 s, not 0.1 s", out)
+            document = json.loads((Path(out_dir) / "results.json").read_text())
+            self.assertEqual(document["origins"]["https://portal.test"]["min_interval_seconds"], 1.0)
+            self.assertEqual(document["run"]["limits"]["min_interval_seconds"], 0.1)
+            self.assertTrue(wiring.sleeps and all(0.9 < wait <= 1.0 for wait in wiring.sleeps), wiring.sleeps)
 
     def test_existing_results_are_not_overwritten(self):
         portal, base = self.portal({"/": page()})
@@ -238,3 +266,148 @@ class Cli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckOptions(unittest.TestCase):
+    """The options added with layers 1 to 4."""
+
+    def setUp(self):
+        from . import fixtures
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.portal = Portal(tls=False, routes={})
+        self.addCleanup(self.portal.close)
+        self.base = f"http://127.0.0.1:{self.portal.port}"
+        self.portal.routes.update(fixtures.ckan_routes(self.base))
+
+    def check(self, name, *extra):
+        out = str(Path(self.tmp.name) / name)
+        code, stdout, stderr = run(["check", self.base + "/", "--allow-private", "--interval", "0", "--out", out, *extra])
+        document = json.loads((Path(out) / "results.json").read_text()) if code == 0 else None
+        return code, stdout, stderr, document, out
+
+    def test_full_run_writes_valid_results_and_a_layered_report(self):
+        code, stdout, stderr, document, out = self.check("a")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 24))
+        self.assertIn("api.platform: pass", stdout)
+        self.assertIn("pages.json-ld: pass", stdout)
+        report = (Path(out) / "report.md").read_text()
+        for heading in ("### 1. Access", "### 2. Catalogue", "### 3. Dataset pages", "### 4. Data API", "## Items that did not pass"):
+            self.assertIn(heading, report)
+        self.assertIn("- Platform: `ckan`, version `2.11.3` (detected).", report)
+        self.assertIn("Sample: 5 of 7 listed datasets, chosen with seed `opendata-agent-check`.", report)
+        self.assertEqual(len((Path(out) / "requests.jsonl").read_text().splitlines()), len(self.portal.hits) + sum(
+            1 for line in (Path(out) / "requests.jsonl").read_text().splitlines() if not json.loads(line)["sent"]))
+
+    def test_sample_seed_and_same_sample(self):
+        _, _, _, first, out = self.check("a", "--sample", "2", "--seed", "x")
+        _, _, _, again, _ = self.check("b", "--sample", "2", "--seed", "x")
+        _, _, _, other, _ = self.check("c", "--sample", "2", "--seed", "another seed")
+        keys = lambda document: [d["key"] for d in document["sample"]["datasets"]]
+        self.assertEqual(keys(first), keys(again))
+        self.assertNotEqual(keys(first), keys(other))
+        code, stdout, _, reused, _ = self.check("d", "--same-sample", str(Path(out) / "results.json"), "--seed", "ignored")
+        self.assertEqual((code, keys(reused), reused["sample"]["reused"]), (0, keys(first), True))
+        self.assertIn("--seed and --sample were ignored: --same-sample fixes the sample.", stdout)
+        _, stdout, _, _, _ = self.check("e", "--same-sample", str(Path(out) / "results.json"))
+        self.assertNotIn("were ignored", stdout)
+
+    def test_named_platform(self):
+        code, stdout, _, document, _ = self.check("a", "--platform", "dkan")
+        self.assertEqual(code, 0)
+        self.assertIn("api.platform: fail: No supported platform was detected: the portal does not answer as DKAN.", stdout)
+        self.assertNotIn("/api/3/action/status_show", self.portal.paths())
+
+    def test_bad_option_values_send_nothing(self):
+        saved = Path(self.tmp.name) / "saved.json"
+        cases = [["--sample", "0"], ["--sample", "21"], ["--sample", "x"], ["--seed", ""], ["--seed", "s" * 101],
+                 ["--platform", "socrata"], ["--same-sample", str(Path(self.tmp.name) / "missing.json")]]
+        for content in ("{", "[]", json.dumps({"schema_version": "0.1"}), json.dumps({"schema_version": "0.2"})):
+            cases.append(("file", content))
+        for case in cases:
+            if case[0] == "file":
+                saved.write_text(case[1])
+                case = ["--same-sample", str(saved)]
+            code, stdout, stderr, _, _ = self.check("bad", *case)
+            self.assertEqual((code, stdout), (2, ""), case)
+            self.assertTrue(stderr.startswith("opendata-agent-check:"), case)
+        self.assertEqual(self.portal.count(), 0)
+
+    def test_a_dataset_the_earlier_run_could_not_read_is_sampled_afresh_on_replay(self):
+        from . import fixtures
+        served = self.portal.routes["/api/3/action/package_show"]
+        failing = {"on": True}
+
+        def package_show(handler):
+            if failing["on"] and "id=air-quality" in handler.path:
+                return fixtures.send(handler, 500, {"success": False, "error": {"message": "down"}}, fixtures.CKAN_JSON)
+            served(handler)
+        self.portal.routes["/api/3/action/package_show"] = package_show
+        _, _, _, first, out = self.check("a", "--sample", "7")
+        entry = next(d for d in first["sample"]["datasets"] if d["key"] == "air-quality")
+        self.assertEqual((entry["found"], entry["distributions"]), (False, []))
+        failing["on"] = False
+        _, _, _, second, _ = self.check("b", "--same-sample", str(Path(out) / "results.json"))
+        entry = next(d for d in second["sample"]["datasets"] if d["found"] and len(d["distributions"]) == 2 and d["key"].endswith("1"))
+        downloads = {item["key"] for f in second["findings"] if f["id"] == "api.download" for item in f["items"]}
+        self.assertIn(entry["distributions"][0], downloads)
+
+    def test_a_replay_of_a_replay_keeps_the_selection_through_a_failure(self):
+        from . import fixtures
+        from .fixtures import DATASETS
+        transit = next(d for d in DATASETS if d["name"] == "transit")
+        parks = next(d for d in DATASETS if d["name"] == "parks")
+        served = self.portal.routes["/api/3/action/package_show"]
+        failing = {"on": False}
+
+        def package_show(handler):
+            if failing["on"]:
+                return fixtures.send(handler, 500, {"success": False, "error": {"message": "down"}}, fixtures.CKAN_JSON)
+            served(handler)
+        self.portal.routes["/api/3/action/package_show"] = package_show
+        _, _, _, first, out_a = self.check("a", "--sample", "7")
+        # A hand-edited selection: the last transit distribution, and none at all for parks.
+        saved = json.loads(json.dumps(first))
+        saved["sample"]["datasets"] = [
+            dict(d, distributions=[transit["resources"][3]["id"]] if d["key"] == transit["id"] else [])
+            for d in saved["sample"]["datasets"] if d["key"] in (transit["id"], parks["id"])]
+        chosen = Path(self.tmp.name) / "chosen.json"
+        chosen.write_text(json.dumps(saved))
+        sample = lambda document: sorted((d["key"], d["distributions"]) for d in document["sample"]["datasets"])
+        failing["on"] = True
+        _, _, _, second, out_b = self.check("b", "--same-sample", str(chosen))
+        self.assertEqual([d["found"] for d in second["sample"]["datasets"]], [False, False])
+        failing["on"] = False
+        _, _, _, third, _ = self.check("c", "--same-sample", str(Path(out_b) / "results.json"))
+        expected = sorted([(transit["id"], [transit["resources"][3]["id"]]), (parks["id"], [])])
+        self.assertEqual((sample(second), sample(third)), (expected, expected))
+
+    def test_same_sample_refuses_more_than_a_run_can_sample(self):
+        _, _, _, document, _ = self.check("a", "--sample", "1")
+        saved = Path(self.tmp.name) / "saved.json"
+        entry = document["sample"]["datasets"][0]
+        hits = self.portal.count()
+        for datasets in ([dict(entry, key=f"set-{n}") for n in range(21)], [dict(entry, distributions=["a", "b", "c", "d"])]):
+            saved.write_text(json.dumps(dict(document, sample=dict(document["sample"], datasets=datasets))))
+            code, _, stderr, _, _ = self.check("bad", "--same-sample", str(saved))
+            self.assertEqual(code, 2)
+            self.assertIn("more than a run samples", stderr)
+        self.assertEqual(self.portal.count(), hits)
+
+    def test_same_sample_refuses_a_file_without_a_sample_or_with_unsafe_identifiers(self):
+        _, _, _, document, _ = self.check("a", "--sample", "1")
+        saved = Path(self.tmp.name) / "saved.json"
+        hits = self.portal.count()
+        for change in (lambda d: d.update(sample=None), lambda d: d["sample"].update(datasets=[]),
+                       lambda d: d["sample"]["datasets"][0].update(key="../../admin"),
+                       lambda d: d["sample"]["datasets"][0].update(distributions=["a/b"])):
+            altered = json.loads(json.dumps(document))
+            change(altered)
+            saved.write_text(json.dumps(altered))
+            code, _, stderr, _, _ = self.check("bad", "--same-sample", str(saved))
+            self.assertEqual(code, 2)
+            self.assertIn("--same-sample", stderr)
+        self.assertEqual(self.portal.count(), hits)
+

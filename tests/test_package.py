@@ -1,3 +1,4 @@
+import ast
 import contextlib
 import io
 import re
@@ -41,3 +42,25 @@ class Package(unittest.TestCase):
                 m = re.match(r"\s*(?:from|import)\s+([A-Za-z_][\w]*)", line)
                 if m and not line.lstrip().startswith(("from .", "import .")):
                     self.assertIn(m.group(1), allowed, f"{path.name}: {line.strip()}")
+
+    def test_only_the_fetcher_and_the_net_policy_touch_the_network(self):
+        # Every request goes through Fetcher: no other module may import a network library.
+        network = {"socket", "ssl", "http", "urllib.request", "urllib3", "requests", "httpx", "ftplib", "smtplib",
+                   "asyncio", "socketserver", "xmlrpc", "telnetlib", "poplib", "imaplib", "subprocess"}
+        package = ROOT / "src" / "opendata_agent_check"
+        files = sorted(package.rglob("*.py"))
+        self.assertGreater(len(files), 10)
+        for path in files:
+            tree = ast.parse(path.read_text())
+            names = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    names |= {alias.name for alias in node.names}
+                elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                    names |= {node.module} | {f"{node.module}.{alias.name}" for alias in node.names}
+            used = {name for name in names if name in network or name.split(".")[0] in network - {"urllib.request"}}
+            if path.name in ("fetcher.py", "netpolicy.py") and path.parent == package:
+                continue
+            allowed = {"ssl"} if path.name == "cli.py" else set()  # cli names ssl.SSLError for a bad --ca-file
+            self.assertEqual(used - allowed, set(), path.name)
+
