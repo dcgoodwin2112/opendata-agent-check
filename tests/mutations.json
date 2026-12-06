@@ -1660,5 +1660,329 @@
     "tests": [
       "tests.test_results"
     ]
+  },
+  {
+    "id": "key-allows-slash",
+    "file": "src/opendata_agent_check/model.py",
+    "old": "[A-Za-z0-9][A-Za-z0-9._\\-]{0,99}\\Z",
+    "new": "[A-Za-z0-9][A-Za-z0-9._\\-/]{0,99}\\Z",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "key-allows-leading-dot",
+    "file": "src/opendata_agent_check/model.py",
+    "old": "r\"[A-Za-z0-9][A-Za-z0-9._\\-]{0,99}\\Z\"",
+    "new": "r\"[A-Za-z0-9._\\-]{1,100}\\Z\"",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "key-allows-dotdot",
+    "file": "src/opendata_agent_check/model.py",
+    "old": " and \"..\" not in value",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "key-length-unbounded",
+    "file": "src/opendata_agent_check/model.py",
+    "old": "{0,99}\\Z",
+    "new": "*\\Z",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "json-recursion-raises",
+    "file": "src/opendata_agent_check/jsonio.py",
+    "old": "except (ValueError, RecursionError):",
+    "new": "except ValueError:",
+    "tests": [
+      "tests.test_jsonio"
+    ]
+  },
+  {
+    "id": "json-int-accepts-bool",
+    "file": "src/opendata_agent_check/jsonio.py",
+    "old": "    if isinstance(value, bool):\n        return default\n",
+    "new": "",
+    "tests": [
+      "tests.test_jsonio"
+    ]
+  },
+  {
+    "id": "base-truncated-body-parsed",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "if response.truncated or response.undecoded:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-metadata-unchecked-handle",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "    def metadata(self, handle: str) -> Got:\n        if not valid_key(handle):",
+    "new": "    def metadata(self, handle: str) -> Got:\n        if False:",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-detect-any-json",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": " and any(\n                        isinstance(path, str) and \"/metastore/schemas\" in path for path in paths):",
+    "new": ":",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-enumerate-keeps-bad-ids",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "                if not valid_key(identifier):\n                    skipped += 1\n                elif",
+    "new": "                if False:\n                    skipped += 1\n                elif",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-enumerate-one-page",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "            if count < PAGE_SIZE:\n                break",
+    "new": "            break",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-enumerate-unbounded",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "                elif len(found) + skipped < limit:",
+    "new": "                elif True:",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-truncated-never",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "truncated = total > seen if total is not None else seen >= limit",
+    "new": "truncated = False",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-distribution-key-unchecked",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "key = entry.get(\"identifier\") if valid_key(entry.get(\"identifier\")) else None",
+    "new": "key = entry.get(\"identifier\")",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-empty-datastore-is-error",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "            if _EMPTY_DATASTORE in message:\n                return self.got(\"ok\", answer, value=Rows(total=0))\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-no-datastore-is-error",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "            if any(marker in message for marker in _NO_DATASTORE):\n                return self.got(\"unsupported\", answer, detail=message)\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-next-offset-always",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "next_offset=after if rows and total is not None and after < total else None,\n            limit_applied=as_int(as_dict(document.get(\"query\"))",
+    "new": "next_offset=after,\n            limit_applied=as_int(as_dict(document.get(\"query\"))",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-sql-id-unchecked",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "if not (isinstance(resource.key, str) and _SQL_ID.match(resource.key)):",
+    "new": "if not isinstance(resource.key, str):",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-sql-id-allows-dot",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "_SQL_ID = re.compile(r\"[A-Za-z0-9_\\-]{1,100}\\Z\")",
+    "new": "_SQL_ID = re.compile(r\"[A-Za-z0-9_.\\-]{1,100}\\Z\")",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-query-not-marked",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "purpose=\"datastore-query\", marked=True)",
+    "new": "purpose=\"datastore-query\")",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-dictionary-empty-is-ok",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "        if not fields:\n            return self.got(\"error\", answer, detail=\"the data dictionary lists no fields\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-denied-any-403",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "    return (status == 403 and document.get(\"success\") is False\n            and as_dict(document.get(\"error\")).get(\"__type\") == \"Authorization Error\")",
+    "new": "    return status == 403 and document.get(\"success\") is False",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-denied-any-status",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "return (status == 403 and document.get(\"success\") is False",
+    "new": "return (document.get(\"success\") is False",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-success-not-checked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "isinstance(document, dict) and document.get(\"success\") is True and \"result\" in document:",
+    "new": "isinstance(document, dict) and \"result\" in document or (isinstance(document, dict) and \"error\" in document):",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-detect-any-result",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "if not isinstance(result, dict) or not (\"ckan_version\" in result or \"site_url\" in result or \"extensions\" in result):",
+    "new": "if result is None:",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-version-unchecked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "\"version\": version if isinstance(version, str) and _VERSION.match(version) else None})",
+    "new": "\"version\": version})",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-truncation-off-by-one",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "{\"limit\": limit + 1}",
+    "new": "{\"limit\": limit}",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-package-id-unchecked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "        if not valid_key(key):\n            return self.got(\"error\", answer, detail=\"the package has no usable id\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-resource-id-unchecked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "ref=ResourceRef(entry.get(\"id\") if valid_key(entry.get(\"id\")) else None, key, index),",
+    "new": "ref=ResourceRef(entry.get(\"id\"), key, index),",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-404-is-error",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "            if answer.status == 404:\n                return self.got(\"unsupported\", answer, detail=\"the resource is not in the datastore\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-unknown-action-is-error",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "            if _unknown_action(answer):\n                return self.got(\"unsupported\", answer, detail=\"this portal has no datastore API\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-id-field-kept",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": " and field[\"id\"] != \"_id\"]",
+    "new": "]",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-sql-id-unchecked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "if not (isinstance(resource.key, str) and _UUID.match(resource.key)):",
+    "new": "if not isinstance(resource.key, str):",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-sql-disabled-is-error",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "        if _unknown_action(answer):\n            return self.got(\"unsupported\", answer, detail=\"the SQL action is not enabled on this portal\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-dictionary-without-info",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "        if not rows.dictionary_fields:\n            return Got(\"unsupported\", detail=\"the datastore fields carry no dictionary information\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-query-not-marked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "purpose=\"datastore-query\", marked=True,",
+    "new": "purpose=\"datastore-query\",",
+    "tests": [
+      "tests.test_adapters"
+    ]
   }
 ]

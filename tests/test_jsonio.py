@@ -1,0 +1,29 @@
+import unittest
+
+from opendata_agent_check import jsonio
+
+
+class JsonIo(unittest.TestCase):
+    def test_loads_never_raises_on_portal_content(self):
+        deep = b"[" * 200000 + b"]" * 200000
+        for body in (b"", b"{", b"\xff\xfe", deep, b'{"a": NaN', None, "text"):
+            self.assertIs(jsonio.loads(body), jsonio.INVALID)
+        self.assertEqual(jsonio.loads(b'\xef\xbb\xbf{"a": [1, null]}'), {"a": [1, None]})
+        self.assertIsNone(jsonio.loads(b"null"))
+
+    def test_loads_refuses_a_body_over_the_limit(self):
+        self.assertIs(jsonio.loads(b"[1, 2, 3]", limit=5), jsonio.INVALID)
+        self.assertEqual(jsonio.loads(b"[1, 2, 3]", limit=9), [1, 2, 3])
+
+    def test_text_is_one_bounded_line(self):
+        self.assertEqual(jsonio.text("  a\r\n\tb\x00c\x7f  "), "a b c")
+        self.assertEqual(jsonio.text("x" * 500, 10), "x" * 10)
+        for value in (None, 5, ["a"], {"a": 1}, True):
+            self.assertEqual(jsonio.text(value), "")
+
+    def test_typed_getters_fall_back_on_the_wrong_type(self):
+        self.assertEqual((jsonio.as_dict([1]), jsonio.as_dict({"a": 1})), ({}, {"a": 1}))
+        self.assertEqual((jsonio.as_list({"a": 1}), jsonio.as_list([1])), ([], [1]))
+        self.assertEqual([jsonio.as_int(v) for v in (7, "7", True, False, 7.0, "7.0", "-7", "٧", "9" * 16, None)],
+                         [7, 7, None, None, None, None, None, None, None, None])
+        self.assertEqual(jsonio.as_int("x", 3), 3)
