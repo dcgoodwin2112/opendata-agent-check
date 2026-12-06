@@ -2895,12 +2895,39 @@
     ]
   },
   {
-    "id": "cmp-sample-ignored",
-    "file": "src/opendata_agent_check/compare.py",
-    "old": "        elif finding_id in _SAMPLED and not same_sample:\n",
-    "new": "        elif False:\n",
+    "id": "dkan-results-not-a-list-ok",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "        if not isinstance(document.get(\"results\"), list):\n            return self.got(\"error\", answer, detail=\"the query answered 200 without a list of rows\")\n",
+    "new": "        if not isinstance(document.get(\"results\"), list):\n            document = dict(document, results=[])\n",
     "tests": [
-      "tests.test_compare"
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "pages-description-not-needed",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "            lacking.append(\"the dataset's description\")\n",
+    "new": "            pass\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "cli-same-sample-unsafe-keys",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    if not all(valid_key(e[\"key\"])",
+    "new": "    if False and not all(valid_key(e[\"key\"])",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "cli-same-sample-size-unchecked",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    if len(entries) > MAX_SAMPLE or any(",
+    "new": "    if False and any(",
+    "tests": [
+      "tests.test_cli"
     ]
   }
 ]

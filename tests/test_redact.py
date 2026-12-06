@@ -40,8 +40,8 @@ class ClipBoundary(unittest.TestCase):
         from opendata_agent_check.redact import Redactor
         secret = "4815162342"  # cut inside it, the digits that remain read as a port
         from opendata_agent_check.redact import MAX_INPUT
-        for pad in range(MAX_INPUT - 30, MAX_INPUT - 10):
-            text = Redactor().text("x" * pad + f" https://user:{secret}@host.test/a", limit=20000)
+        for pad in range(MAX_INPUT - 24, MAX_INPUT - 15):  # the cut falls inside the password
+            text = Redactor().text("x" * pad + f" https://user:{secret}@host.test/a", limit=MAX_INPUT + 100)
             self.assertNotIn(secret[:4], text, pad)
 
 
