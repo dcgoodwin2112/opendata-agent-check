@@ -47,9 +47,13 @@ class _ResourceFinder(HTMLParser):
         self.found = False
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("script", "iframe"):
-            self.found = self.found or any(name == "src" and value and CHALLENGE_MARKER_2XX in value.lower()
-                                           for name, value in attrs)
+        if tag not in ("script", "iframe"):
+            return
+        if tag == "iframe" and any(name == "srcdoc" for name, _ in attrs):
+            return  # srcdoc is what the frame shows; its src is not loaded
+        # The fragment is never sent, so a marker there loads nothing.
+        self.found = self.found or any(name == "src" and value and CHALLENGE_MARKER_2XX in value.split("#", 1)[0].lower()
+                                       for name, value in attrs)
 
 
 def _loads_challenge_resource(body: bytes) -> bool:
@@ -170,6 +174,7 @@ class _Response(http.client.HTTPResponse):
         super().__init__(sock, **kwargs)
         self.fp = _LimitedReader(self.fp, limit)
         self._owner = owner
+        self._last_status = None
 
     def begin(self):
         try:
@@ -191,10 +196,17 @@ class _Response(http.client.HTTPResponse):
         if 100 <= self.status < 200:
             raise http.client.HTTPException("no final response")
 
+    def _read_status(self):
+        # http.client calls this for every status line, interim ones included.
+        result = super()._read_status()
+        self._last_status = result[1]
+        return result
+
     def _remember(self, kind):
-        # The status line was read but the headers were not.
-        if isinstance(self.status, int):
-            self._owner.header_failure = (self.status, kind)
+        # A status line was read (possibly an interim one) but its headers, or
+        # the final response after it, were not.
+        if self._last_status is not None:
+            self._owner.header_failure = (self._last_status, kind)
 
 
 class _PinnedConnection(http.client.HTTPConnection):

@@ -1323,8 +1323,8 @@
   {
     "id": "f-2xx-marker-any-tag",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if tag in (\"script\", \"iframe\"):",
-    "new": "        if True:",
+    "old": "        if tag not in (\"script\", \"iframe\"):\n            return",
+    "new": "        if False:\n            return",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1334,6 +1334,33 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "                if self.fp.line_hit_eof:",
     "new": "                if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-interim-status-forgotten",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self._last_status = result[1]\n",
+    "new": "        self._last_status = None if result[1] < 200 else result[1]\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-srcdoc-iframe-latches",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if tag == \"iframe\" and any(name == \"srcdoc\" for name, _ in attrs):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-fragment-marker-latches",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "value.split(\"#\", 1)[0].lower()",
+    "new": "value.lower()",
     "tests": [
       "tests.test_fetcher"
     ]

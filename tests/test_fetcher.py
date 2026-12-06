@@ -744,12 +744,14 @@ class PlanConformance(Case):
         portal = self.portal({"/doc": page(b"<p>Blocked pages embed _Incapsula_Resource in an iframe.</p>"),
                               "/example": page(b"<pre>&lt;script src=\"/_Incapsula_Resource?x\"&gt;&lt;/script&gt;</pre>"),
                               "/inert": page(b"<div data-src=\"/_Incapsula_Resource\"></div><script data-src='/_Incapsula_Resource'></script><img src='/docs/_Incapsula_Resource.png'>"),
+                              "/srcdoc": page(b"<iframe srcdoc='<p>hi</p>' src='/_Incapsula_Resource'></iframe>"),
+                              "/fragment": page(b"<iframe src='/docs/waf.html#_Incapsula_Resource'></iframe>"),
                               "/comment": page(b"<!-- <script src=\"/_Incapsula_Resource\"></script> -->"),
                               "/quoted": page(b"<iframe title=\"a > b\" SRC='/_Incapsula_Resource?x=1'></iframe>"),
                               "/real": page(b"<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script></html>")})
         fetcher = make_fetcher(portal)
         self.assertEqual(fetcher.fetch("https://portal.test/doc", purpose="x").outcome, "fetched")
-        for path in ("/example", "/inert", "/comment"):
+        for path in ("/example", "/inert", "/comment", "/srcdoc", "/fragment"):
             self.assertEqual(fetcher.fetch(f"https://portal.test{path}", purpose="x").outcome, "fetched", path)
         self.assertEqual(make_fetcher(portal).fetch("https://portal.test/quoted", purpose="x").outcome, "refused")
         self.assertEqual(fetcher.fetch("https://portal.test/real", purpose="x").outcome, "refused")
@@ -933,6 +935,16 @@ class SecondAudit(Case):
         fetcher = make_fetcher(portal)
         self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused")
         self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier")
+
+    def test_interim_response_cut_off_stops_the_origin(self):
+        for name, data in (("mid headers", b"HTTP/1.1 100 Continue\r\nX-A: 1\r\n"), ("after the interim", b"HTTP/1.1 100 Continue\r\n\r\n"),
+                           ("after early hints", b"HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n")):
+            portal = self.portal({"/a": raw(data), "/b": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused", name)
+            self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier", name)
+        portal = self.portal({"/a": raw(b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")})
+        self.assertEqual(make_fetcher(portal).fetch("https://portal.test/a", purpose="x").response.body, b"ok")
 
     def test_response_with_no_headers_at_all_is_still_a_response(self):
         portal = self.portal({"/a": raw(b"HTTP/1.0 200 OK\r\n\r\nbody")})
