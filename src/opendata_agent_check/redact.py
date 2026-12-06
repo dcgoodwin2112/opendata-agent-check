@@ -77,7 +77,7 @@ class Redactor:
                 pairs.append(f"{name}={MARK}")
         return "&".join(pairs)
 
-    def url(self, value, extra_safe=()) -> str:
+    def url(self, value, extra_safe=(), _depth=0) -> str:
         """Drop userinfo and fragment; redact query values not on the safe list.
 
         `extra_safe` names parameters the caller put there itself and knows to be
@@ -99,7 +99,13 @@ class Redactor:
             out += parts.scheme.lower() + ":"
         if netloc or parts.scheme in ("http", "https"):
             out += "//" + netloc
-        out += parts.path
+        path = parts.path
+        if "://" in path and _depth < 3:
+            # A path can itself hold a URL (a joined header, a proxy-style link).
+            path = _URL.sub(lambda m: self.url(m.group(0), _depth=_depth + 1), path)
+        elif "://" in path:
+            path = MARK
+        out += path
         if parts.query:
             out += "?" + self._query(parts.query, safe)
         return out

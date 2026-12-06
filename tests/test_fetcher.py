@@ -601,6 +601,106 @@ class RedirectPolicy(Case):
         self.assertNotIn(SECRET, repr(fetcher.log.entries))
 
 
+class ReviewRegressions(Case):
+    """Cases raised by the stage review, each reproduced before the fix."""
+
+    def test_repeated_location_headers_are_rejected_and_not_logged(self):
+        def two_locations(handler):
+            handler.send_response(302)
+            handler.send_header("Location", "/next")
+            handler.send_header("Location", f"https://user:{SECRET}@portal.test/other")
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+
+        portal = self.portal({"/": two_locations, "/next": page(), "/other": page()})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/", purpose="x")
+        self.assertEqual(result.outcome, "blocked-url")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/"])
+        self.assertNotIn(SECRET, repr(fetcher.log.entries) + result.detail)
+        self.assertIn("more than one Location", result.detail)
+        self.assertNotIn("location", fetcher.log.entries[1]["headers"])
+
+    def test_malformed_location_is_blocked_not_raised(self):
+        for location in ("https://[bad", "//[::1", "https://[::1]:x/"):
+            portal = self.portal({"/": redirect(location)})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "blocked-url", location)
+        routes = {f"/r{i}": redirect(f"/r{i + 1}") for i in range(5)}
+        routes["/r5"] = redirect("https://[bad")
+        fetcher = make_fetcher(self.portal(routes))
+        self.assertIn(fetcher.fetch("https://portal.test/r0", purpose="x").outcome, ("too-many-redirects", "blocked-url"))
+
+    def test_short_robots_body_stops_the_origin(self):
+        def cut_short(handler):
+            body = b"User-agent: *\nAllow: /public\nDisallow: /private\n"
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/plain")
+            handler.send_header("Content-Length", str(len(body)))
+            handler.end_headers()
+            handler.wfile.write(body[:30])
+
+        portal = self.portal({"/robots.txt": cut_short, "/private": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual(portal.count("/private"), 0)
+
+    def test_short_page_body_is_an_error(self):
+        def cut_short(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Length", "1000")
+            handler.end_headers()
+            handler.wfile.write(b"partial")
+
+        portal = self.portal({"/": cut_short})
+        self.assertEqual(make_fetcher(portal).fetch("https://portal.test/", purpose="x").outcome, "error")
+
+    def test_every_gzip_member_of_robots_is_read(self):
+        body = gzip.compress(b"User-agent: *\nAllow: /public\n") + gzip.compress(b"Disallow: /private\n")
+        portal = self.portal({"/robots.txt": page(body, content_type="text/plain", Content_Encoding="gzip"),
+                              "/private": page(), "/public": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(fetcher.fetch("https://portal.test/public", purpose="x").outcome, "fetched")
+
+    def test_incomplete_compressed_robots_stops_the_origin(self):
+        body = gzip.compress(b"User-agent: *\nAllow: /public\n" + b"# pad\n" * 500 + b"Disallow: /private\n")[:-40]
+        portal = self.portal({"/robots.txt": page(body, content_type="text/plain", Content_Encoding="gzip"), "/private": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual(portal.count("/private"), 0)
+
+    def test_unreachable_candidates_do_not_outlast_the_deadline(self):
+        portal = self.portal({"/": page()})
+        wiring = Wiring(names={"portal.test": [f"93.184.216.{n}" for n in range(40, 48)]})
+
+        def black_hole(address, port, timeout):
+            wiring.dials.append(address)
+            time.sleep(timeout)
+            raise TimeoutError("timed out")
+
+        fetcher = Fetcher("https://portal.test/", resolver=wiring.resolver, dial=black_hole, sleep=wiring.sleep,
+                          limits=Limits(hop_timeout=0.6, io_timeout=0.25))
+        started = time.monotonic()
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertLess(time.monotonic() - started, 1.2)
+        self.assertLessEqual(len(wiring.dials), 3)
+
+    def test_stalled_tls_handshake_is_cut_off_at_the_deadline(self):
+        def silent(handler):
+            time.sleep(3)
+
+        # A plain server that never answers the TLS hello; the inactivity timeout is long.
+        portal = self.portal({}, tls=False)
+        portal.server.RequestHandlerClass = type("Silent", (portal.server.RequestHandlerClass,), {"handle": silent})
+        fetcher = make_fetcher(portal, limits=Limits(hop_timeout=0.5, io_timeout=10))
+        started = time.monotonic()
+        result = fetcher.fetch("https://portal.test/", purpose="x")
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(result.outcome, "robots-unreachable")
+        self.assertIn("deadline", fetcher.log.entries[0]["detail"])
+
+
 class AddressPolicy(Case):
     def test_answer_changes_between_check_and_connect(self):
         # First answer public, every later answer private: the hop that was vetted

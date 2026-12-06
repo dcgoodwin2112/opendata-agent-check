@@ -90,10 +90,12 @@ class _PinnedConnection(http.client.HTTPConnection):
     """Connects to a numeric address that was vetted; the host is used only for
     the Host header and, over TLS, for SNI and certificate verification."""
 
-    def __init__(self, host, port, *, addresses, dial, timeout, context=None):
+    def __init__(self, host, port, *, addresses, dial, timeout, time_left, context=None):
         super().__init__(host, port, timeout=timeout)
         self._addresses = list(addresses)
         self._dial = dial
+        self._io_timeout = timeout
+        self._time_left = time_left
         self._context = context
         self.address = None
         self.aborted = False
@@ -105,8 +107,11 @@ class _PinnedConnection(http.client.HTTPConnection):
     def connect(self):
         error = None
         for address in self._addresses:
+            remaining = self._time_left()
+            if remaining <= 0 or self.aborted:
+                raise _Deadline()
             try:
-                sock = self._dial(address, self.port, self.timeout)
+                sock = self._dial(address, self.port, min(self._io_timeout, remaining))
             except OSError as exc:
                 error = exc
                 continue
@@ -117,9 +122,12 @@ class _PinnedConnection(http.client.HTTPConnection):
                 raise _Deadline()
             if self._context is not None:
                 try:
-                    sock = self._context.wrap_socket(sock, server_hostname=self.host)
+                    # Publish the TLS socket before the handshake so the watchdog can cut it off.
+                    sock = self._context.wrap_socket(sock, server_hostname=self.host, do_handshake_on_connect=False)
+                    self._live_sock = sock
+                    sock.do_handshake()
                 except BaseException:
-                    self._raw_sock.close()
+                    sock.close()
                     raise
             self.sock = self._live_sock = sock
             return
@@ -261,13 +269,18 @@ class Fetcher:
                 return FetchResult("error", response, self.redactor.text(hop.error), seqs)
 
             location = hop.headers.get("location")
-            if hop.status in REDIRECTS and location:
+            if hop.status in REDIRECTS and (location or hop.repeated_location):
                 seqs.append(self.log.record(outcome="redirect", **entry))
                 redirects += 1
-                if redirects > self.limits.max_redirects:
+                current = "[redirect target]"
+                if hop.repeated_location:
+                    return blocked("blocked-url", "the redirect carried more than one Location header")
+                try:
                     current = urljoin(url_now, location)
+                except ValueError:
+                    return blocked("blocked-url", "the redirect's Location cannot be parsed")
+                if redirects > self.limits.max_redirects:
                     return blocked("too-many-redirects", f"more than {self.limits.max_redirects} redirects")
-                current = urljoin(url_now, location)
                 continue
             seqs.append(self.log.record(outcome="response", **entry))
             return FetchResult("fetched", response, "", seqs)
@@ -351,6 +364,7 @@ class Fetcher:
         conn = _PinnedConnection(
             origin.host, origin.port, addresses=addresses, dial=self._dial,
             timeout=min(self.limits.io_timeout, remaining),
+            time_left=lambda: deadline - self._monotonic(),
             context=self._context if origin.scheme == "https" else None,
         )
         watchdog = threading.Timer(remaining, conn.abort)
@@ -371,7 +385,13 @@ class Fetcher:
             hop.status = raw.status
             for name, value in raw.getheaders():
                 name = name.lower()
+                if name == "location" and name in hop.headers:
+                    # Location is single-valued; a second one is never joined or logged.
+                    hop.repeated_location = True
+                    continue
                 hop.headers[name] = f"{hop.headers[name]}, {value}" if name in hop.headers else value
+            if hop.repeated_location:
+                del hop.headers["location"]
             # Latch before reading the body: a body that fails must not hide a refusal.
             self._latch_on_headers(st, hop.status, hop.headers)
             if method != "HEAD":
@@ -382,7 +402,7 @@ class Fetcher:
             self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated)
         except (OSError, http.client.HTTPException, zlib.error, _Deadline) as exc:
             hop.address = hop.address or conn.address
-            if conn.aborted:
+            if conn.aborted or self._monotonic() >= deadline:
                 hop.error = f"deadline of {self.limits.hop_timeout:g} s exceeded"
             else:
                 hop.error = self.redactor.exception(exc)
@@ -393,29 +413,49 @@ class Fetcher:
 
     @staticmethod
     def _read_body(raw, cap: int, headers: dict):
-        """Read at most `cap` bytes of content; decode gzip or deflate within the same cap."""
+        """Read at most `cap` bytes of content; decode gzip or deflate within the same cap.
+
+        A body that ends before its framing or its compressed stream is complete is
+        an error, not a short success: a cut robots.txt must not pass as the whole file.
+        """
         encoding = headers.get("content-encoding", "").strip().lower()
-        decoder = zlib.decompressobj(47) if encoding in ("gzip", "x-gzip", "deflate") else None
         chunks = []
         size = 0
-        truncated = False
+        if encoding not in ("gzip", "x-gzip", "deflate"):
+            while size <= cap:
+                chunk = raw.read(min(65536, cap + 1 - size))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+            body = b"".join(chunks)
+            if len(body) > cap:
+                return body[:cap], True
+            if getattr(raw, "length", None):
+                raise http.client.IncompleteRead(b"", raw.length)
+            return body, False
+
+        decoder = None
+        pending = b""
         while size <= cap:
-            chunk = raw.read(min(65536, cap + 1 - size) if decoder is None else 65536)
-            if not chunk:
-                break
-            if decoder is not None:
-                chunk = decoder.decompress(chunk, cap + 1 - size)
-                if decoder.unconsumed_tail:
-                    truncated = True
+            if not pending:
+                pending = raw.read(65536)
+                if not pending:
+                    break
+            if decoder is None or decoder.eof:
+                decoder = zlib.decompressobj(47)  # a further gzip member
+            chunk = decoder.decompress(pending, cap + 1 - size)
+            pending = decoder.unconsumed_tail or (decoder.unused_data if decoder.eof else b"")
             chunks.append(chunk)
             size += len(chunk)
-            if truncated:
-                break
         body = b"".join(chunks)
         if len(body) > cap:
-            truncated = True
-            body = body[:cap]
-        return body, truncated
+            return body[:cap], True
+        if decoder is not None and not decoder.eof:
+            raise zlib.error("the compressed body ended before its stream was complete")
+        if getattr(raw, "length", None):
+            raise http.client.IncompleteRead(b"", raw.length)
+        return body, False
 
 
 @dataclass
@@ -426,3 +466,4 @@ class _Hop:
     truncated: bool = False
     address: str = None
     error: str = None
+    repeated_location: bool = False

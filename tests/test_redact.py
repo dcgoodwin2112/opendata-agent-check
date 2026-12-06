@@ -25,6 +25,11 @@ class Urls(unittest.TestCase):
         for given, expected in cases.items():
             self.assertEqual(self.r.url(given), expected, given)
 
+    def test_url_embedded_in_a_path_is_redacted_too(self):
+        out = self.r.url(f"https://e.org/x, https://user:{SECRET}@e.org/y?k={SECRET}")
+        self.assertNotIn(SECRET, out)
+        self.assertTrue(out.startswith("https://e.org/x, https://e.org/y"), out)
+
     def test_long_safe_value_is_redacted(self):
         self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
 

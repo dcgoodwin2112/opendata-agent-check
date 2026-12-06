@@ -81,9 +81,14 @@ codex `review_plan` (gpt-6.2-sol), 6 December 2026: request changes, 12 major an
 
 | Stage | Commit | Tests | Mutations (killed/total) | Review (received/reproduced/dropped) |
 |---|---|---|---|---|
+| 1 | a851c12 | 4 | 1/1 | n/a (Small) |
+| 2 | 48e6263, b81858b | 34 | 14/14 | 2 / 2 / 0 |
+| 3 | 5a68a18, 8c9f813 | 18 | 18/18 | 5 / 5 / 0 |
+| 4 | dbec2d4 and the fix commit after it | 88 | 48/48 | 5 / 5 / 0 |
 
 ## Review tally
 
 | Role | Ran (id) | Received | Reproduced | Dropped |
 |---|---|---|---|---|
 | plan-review | codex gpt-6.2-sol | 13 | 13 accepted (design stage; 1 checked by command) | 0 |
+| stage-review, stages 2 to 4 | codex gpt-6.2-sol | 12 | 12 | 0 |

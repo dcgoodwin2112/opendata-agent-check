@@ -520,8 +520,8 @@
   {
     "id": "f-gzip-unbounded",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                chunk = decoder.decompress(chunk, cap + 1 - size)",
-    "new": "                chunk = decoder.decompress(chunk)",
+    "old": "            chunk = decoder.decompress(pending, cap + 1 - size)",
+    "new": "            chunk = decoder.decompress(pending)",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -556,8 +556,8 @@
   {
     "id": "f-dial-by-host-name",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                sock = self._dial(address, self.port, self.timeout)",
-    "new": "                sock = self._dial(self.host, self.port, self.timeout)",
+    "old": "sock = self._dial(address, self.port, min(self._io_timeout, remaining))",
+    "new": "sock = self._dial(self.host, self.port, min(self._io_timeout, remaining))",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -565,8 +565,8 @@
   {
     "id": "f-tls-name-is-address",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "server_hostname=self.host)",
-    "new": "server_hostname=address)",
+    "old": "server_hostname=self.host,",
+    "new": "server_hostname=address,",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -671,6 +671,69 @@
     "tests": [
       "tests.test_fetcher",
       "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "f-repeated-location-joined",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if name == \"location\" and name in hop.headers:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-malformed-location-raises",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                except ValueError:\n                    return blocked(\"blocked-url\", \"the redirect's Location cannot be parsed\")",
+    "new": "                except ZeroDivisionError:\n                    return blocked(\"blocked-url\", \"the redirect's Location cannot be parsed\")",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-short-body-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                raise http.client.IncompleteRead(b\"\", raw.length)\n            return body, False\n\n        decoder = None",
+    "new": "                pass\n            return body, False\n\n        decoder = None",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-incomplete-gzip-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if decoder is not None and not decoder.eof:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-later-gzip-members-dropped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            pending = decoder.unconsumed_tail or (decoder.unused_data if decoder.eof else b\"\")",
+    "new": "            pending = decoder.unconsumed_tail",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-dial-ignores-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if remaining <= 0 or self.aborted:\n                raise _Deadline()\n            try:",
+    "new": "            if False:\n                raise _Deadline()\n            try:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "redact-url-in-path-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        if \"://\" in path and _depth < 3:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_redact"
     ]
   }
 ]
