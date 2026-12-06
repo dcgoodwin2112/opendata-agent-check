@@ -212,6 +212,17 @@ class Limits_(Case):
                 self.assertEqual(label(findings[name]), "not-tested (no-sample)", name)
             self.assertEqual(document["origins"][BASE]["stopped"], "refused-earlier")
 
+    def test_a_refusal_after_sampling_leaves_nothing_reported_as_not_applicable(self):
+        # The stop comes at llms.txt, after the sample's metadata was read: every later check is untested.
+        portal = self.portal("ckan", datasets=[BY_NAME["air-quality"]])
+        portal.routes["/llms.txt"] = (403, {}, b"")
+        document, _ = self.run_on(portal)
+        findings = self.by_id(document)
+        for name in ("api.pagination", "api.error-names-columns", "api.sql", "api.datastore", "pages.content", "api.download"):
+            self.assertEqual(label(findings[name]), "not-tested (refused-earlier)", name)
+        self.assertNotIn("not-applicable", {f["status"] for f in document["findings"]} - {"x"} - {
+            findings["catalogue.dictionary-link"]["status"]})
+
 
 class Platforms(Case):
     def test_no_supported_platform(self):

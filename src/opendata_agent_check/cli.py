@@ -7,6 +7,7 @@ import ssl
 import sys
 
 from . import __version__
+from . import compare as compare_runs
 from . import jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
 from .model import valid_key
@@ -18,8 +19,8 @@ from .sample import DEFAULT_SEED, DEFAULT_SIZE
 
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
-USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options]. "
-               "Run opendata-agent-check check --help for the options.")
+USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], or "
+               "opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -51,6 +52,9 @@ def build_parser():
     check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
                        help="look at the datasets an earlier run sampled (its results.json)")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
+    compare = commands.add_parser("compare", help="compare two runs")
+    compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
+    compare.add_argument("run_b", help="the later run")
     return parser
 
 
@@ -82,6 +86,15 @@ def main(argv=None) -> int:
         print(text.encode("utf-8", "replace").decode("utf-8"), file=stream)
 
     args = build_parser().parse_args(argv)
+    if args.command == "compare":
+        try:
+            result = compare_runs.compare(compare_runs.load(args.run_a), compare_runs.load(args.run_b))
+        except compare_runs.CompareError as exc:
+            say(f"opendata-agent-check: {exc}", sys.stderr)
+            return 2
+        for line in compare_runs.render(result):
+            say(line)
+        return 0
     if args.command != "check":
         print(USAGE_ERROR, file=sys.stderr)
         return 2

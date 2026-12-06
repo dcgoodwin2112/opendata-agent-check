@@ -50,13 +50,26 @@ def _first_table(run, rows_needed):
     return None, None
 
 
+def _no_table(run, finding_id, why, **kwargs) -> None:
+    """No table to probe. That is "not applicable" only when the sample was
+    read and holds none: when a read was refused or not made, it is untested."""
+    answers = [sampled.got for sampled in run.sampled] + list(run.queries.values())
+    cause = next((got for got in answers if got.outcome in ("refused", "not-tested")), None)
+    if cause is None:
+        run.results.add_finding(finding_id, 4, "not-applicable", why, **kwargs)
+    else:
+        reason = cause.reason if cause.outcome == "not-tested" else "refused-earlier"
+        run.results.add_finding(finding_id, 4, "not-tested", f"Not run: a table that could have been used was not read "
+                                f"({cause.outcome}).", reason=reason, **kwargs)
+
+
 def pagination(run) -> None:
     distribution, first = _first_table(run, rows_needed=2)
     limit = run.adapter.row_limit()
     evidence = {"row_limit": limit.value if limit.ok else None, "row_limit_source": "published by the portal" if limit.ok else None}
     if distribution is None:
-        run.results.add_finding("api.pagination", 4, "not-applicable", "No sampled table has two rows to page through.",
-                                evidence=evidence, requests=limit.seqs)
+        _no_table(run, "api.pagination", "No sampled table has two rows to page through.", evidence=evidence,
+                  requests=limit.seqs)
         return
     got = run.adapter.query(Query(distribution.ref, limit=1, offset=1))
     label = distribution.ref.label
@@ -76,8 +89,8 @@ def pagination(run) -> None:
 def error_names_columns(run) -> None:
     distribution, first = _first_table(run, rows_needed=1)
     if distribution is None:
-        run.results.add_finding("api.error-names-columns", 4, "not-applicable", "No sampled table could be queried, so there "
-                                "was nothing to ask for a wrong column from.")
+        _no_table(run, "api.error-names-columns", "No sampled table could be queried, so there was nothing to ask for "
+                  "a wrong column from.")
         return
     label = distribution.ref.label
     got = run.adapter.query(Query(distribution.ref, columns=(BOGUS_COLUMN,), limit=1))
@@ -96,8 +109,7 @@ def error_names_columns(run) -> None:
 def sql(run) -> None:
     distribution, _ = _first_table(run, rows_needed=1)
     if distribution is None:
-        run.results.add_finding("api.sql", 4, "not-applicable", "No sampled table with a row could be queried, so the SQL "
-                                "endpoint was not tried.")
+        _no_table(run, "api.sql", "No sampled table with a row could be queried, so the SQL endpoint was not tried.")
         return
     got = run.adapter.sql_probe(distribution.ref)
     item = from_got(distribution.ref.label, got, ok="one row read through SQL")

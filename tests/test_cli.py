@@ -263,3 +263,84 @@ class Cli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CheckOptions(unittest.TestCase):
+    """The options added with layers 1 to 4."""
+
+    def setUp(self):
+        from . import fixtures
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.portal = Portal(tls=False, routes={})
+        self.addCleanup(self.portal.close)
+        self.base = f"http://127.0.0.1:{self.portal.port}"
+        self.portal.routes.update(fixtures.ckan_routes(self.base))
+
+    def check(self, name, *extra):
+        out = str(Path(self.tmp.name) / name)
+        code, stdout, stderr = run(["check", self.base + "/", "--allow-private", "--interval", "0", "--out", out, *extra])
+        document = json.loads((Path(out) / "results.json").read_text()) if code == 0 else None
+        return code, stdout, stderr, document, out
+
+    def test_full_run_writes_valid_results_and_a_layered_report(self):
+        code, stdout, stderr, document, out = self.check("a")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 24))
+        self.assertIn("api.platform: pass", stdout)
+        self.assertIn("pages.json-ld: pass", stdout)
+        report = (Path(out) / "report.md").read_text()
+        for heading in ("### 1. Access", "### 2. Catalogue", "### 3. Dataset pages", "### 4. Data API", "## Items that did not pass"):
+            self.assertIn(heading, report)
+        self.assertIn("- Platform: `ckan`, version `2.11.3` (detected).", report)
+        self.assertIn("Sample: 5 of 7 listed datasets, chosen with seed `opendata-agent-check`.", report)
+        self.assertEqual(len((Path(out) / "requests.jsonl").read_text().splitlines()), len(self.portal.hits) + sum(
+            1 for line in (Path(out) / "requests.jsonl").read_text().splitlines() if not json.loads(line)["sent"]))
+
+    def test_sample_seed_and_same_sample(self):
+        _, _, _, first, out = self.check("a", "--sample", "2", "--seed", "x")
+        _, _, _, again, _ = self.check("b", "--sample", "2", "--seed", "x")
+        _, _, _, other, _ = self.check("c", "--sample", "2", "--seed", "another seed")
+        keys = lambda document: [d["key"] for d in document["sample"]["datasets"]]
+        self.assertEqual(keys(first), keys(again))
+        self.assertNotEqual(keys(first), keys(other))
+        code, _, _, reused, _ = self.check("d", "--same-sample", str(Path(out) / "results.json"), "--seed", "ignored")
+        self.assertEqual((code, keys(reused), reused["sample"]["reused"]), (0, keys(first), True))
+
+    def test_named_platform(self):
+        code, stdout, _, document, _ = self.check("a", "--platform", "dkan")
+        self.assertEqual(code, 0)
+        self.assertIn("api.platform: fail: No supported platform was detected: the portal does not answer as DKAN.", stdout)
+        self.assertNotIn("/api/3/action/status_show", self.portal.paths())
+
+    def test_bad_option_values_send_nothing(self):
+        saved = Path(self.tmp.name) / "saved.json"
+        cases = [["--sample", "0"], ["--sample", "21"], ["--sample", "x"], ["--seed", ""], ["--seed", "s" * 101],
+                 ["--platform", "socrata"], ["--same-sample", str(Path(self.tmp.name) / "missing.json")]]
+        for content in ("{", "[]", json.dumps({"schema_version": "0.1"}), json.dumps({"schema_version": "0.2"})):
+            cases.append(("file", content))
+        for case in cases:
+            if case[0] == "file":
+                saved.write_text(case[1])
+                case = ["--same-sample", str(saved)]
+            code, stdout, stderr, _, _ = self.check("bad", *case)
+            self.assertEqual((code, stdout), (2, ""), case)
+            self.assertTrue(stderr.startswith("opendata-agent-check:"), case)
+        self.assertEqual(self.portal.count(), 0)
+
+    def test_same_sample_refuses_a_file_without_a_sample_or_with_unsafe_identifiers(self):
+        _, _, _, document, _ = self.check("a", "--sample", "1")
+        saved = Path(self.tmp.name) / "saved.json"
+        hits = self.portal.count()
+        for change in (lambda d: d.update(sample=None), lambda d: d["sample"].update(datasets=[]),
+                       lambda d: d["sample"]["datasets"][0].update(key="../../admin"),
+                       lambda d: d["sample"]["datasets"][0].update(distributions=["a/b"])):
+            altered = json.loads(json.dumps(document))
+            change(altered)
+            saved.write_text(json.dumps(altered))
+            code, _, stderr, _, _ = self.check("bad", "--same-sample", str(saved))
+            self.assertEqual(code, 2)
+            self.assertIn("--same-sample", stderr)
+        self.assertEqual(self.portal.count(), hits)
+
