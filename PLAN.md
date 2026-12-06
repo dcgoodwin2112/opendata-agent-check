@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
 
-Revision 3 (5 December 2026): changed after two rounds of external plan review. Changes are listed at the end.
+Revision 4 (5 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
 ## Why
 
@@ -25,7 +25,7 @@ Revision 3 (5 December 2026): changed after two rounds of external plan review. 
 Python 3.11 or later (3.10 reached end of life in October 2026; the MCP SDK's main branch requires 3.11).
 
 - Core (layers 1 to 4): standard library only. Installs with `pipx` or `uvx`.
-- Extras, each with a declared dependency range: `[validate]` (`jsonschema`), `[mcp]` (the official MCP Python SDK), `[tasks]` (a model provider SDK).
+- Extras, each with a declared dependency range: `[validate]` (`jsonschema`), `[mcp]` (the official MCP Python SDK), `[tasks]` (model provider adapters).
 - Dependencies must be compatible with GPL-2.0-or-later. An Apache-2.0 dependency is compatible only under GPL version 3, so check each extra's licence before adding it.
 - Operator configuration files are JSON, so the core needs no YAML parser.
 - CI smoke-tests the built wheel bare and with each extra on the supported floor.
@@ -43,9 +43,9 @@ Every HTTP request in every layer goes through it.
   - 404 or 410: no rules, proceed.
   - Unreachable or 5xx: treated as disallow-all; the run stops for that origin.
   - 401, 403, 429 or a challenge page: a refusal of this client (below).
-  - Rules for the tool's token (or `*`) apply to every request the tool makes, including the browser User-Agent comparison.
-- **Refusals.** No confirming request and no retry. A 403, 401 or challenge page ends all further requests by that client to that origin; remaining checks are `not-tested (refused)`. A 429 or any `Retry-After` ends all requests to that origin by every client and layer for the run; the header is recorded.
-- **Clients.** The default client is the tool's own User-Agent (`opendata-agent-check/<version> (+repo URL)`). The browser User-Agent comparison is opt-in (`--compare-browser-ua`), labelled in every result, and limited to two planned probes: the home page and one dataset page, each with its redirect hops counted against the origin budget. It is a planned probe, not a retry, and it does not run after an origin-wide stop.
+  - Rules for the tool's token (or `*`) apply to every request the tool makes.
+- **Refusals.** No confirming request and no retry. A 403, 401, challenge page, 429 or any `Retry-After` ends all further requests to that origin, in every layer, for the run; remaining checks are `not-tested (refused)` and any `Retry-After` header is recorded.
+- **One client.** Every request carries the tool's own User-Agent (`opendata-agent-check/<version> (+repo URL)`). The tool never sends a browser's or another agent's name. When the portal refuses it, the report says so and suggests the operator load the same page in their own browser to compare.
 - **Budgets.** Every redirect hop and every request counts. Default 60 requests per origin for layers 1 to 4, one per second. The tool prints an upper bound before starting. Layers 5 and 6 have their own limits (below). A check skipped for budget is `not-tested (budget)`.
 - **Redaction.** One policy for logs, evidence, error messages and kept bodies: URL userinfo stripped; query values redacted unless the parameter is on a safe list; `Authorization`, cookies and `Set-Cookie` redacted; authentication exchanges never captured. Evidence is stored as bounded, structured fields by default; raw bodies are kept only with `--keep-bodies`, under their own retention note. Portal error messages and SDK exception text pass through the same redaction. A test plants secrets in URLs, headers, response bodies, portal errors and SDK exceptions and asserts none appears in any of the three output files.
 - **Three egress policies.** Portal traffic (above), MCP traffic (the one endpoint the operator named, its own request and reconnect limits) and model traffic (the provider's API host only). Credentials are scoped to their own service and never sent to another. The MCP and model SDKs are wired through these policies before any walk is built; tests assert that SDK redirects, retries and reconnects obey them.
@@ -56,7 +56,7 @@ Order within a run: robots, home page, platform detection, bounded enumeration, 
 
 ### 1. Access
 
-- Home page served, refused or challenged; with `--compare-browser-ua`, the difference between the two clients.
+- Home page served, refused or challenged, as seen by a client that declares itself automated.
 - `robots.txt`: AI crawler and agent tokens named; whether the tool's own fetch is allowed.
 - `llms.txt`: real file, absent, or an HTML page with HTTP 200 (soft 404).
 - Markdown on request (`Accept: text/markdown`).
@@ -101,7 +101,7 @@ Requires `[mcp]`. Run only against a server the operator names.
 
 ### 6. Task test
 
-Requires `[tasks]` and a model API key supplied by the operator in the environment.
+Requires `[tasks]`. There is no default model: the operator passes `--provider` and `--model`, and supplies the API key in the environment. Providers sit behind one small interface with two adapters: Anthropic first, then an OpenAI-compatible one (which also covers local models). The scripted model used by the release gates needs no provider.
 
 - **Questions:** generated from the portal's own data by templates with the answer computed through the API (row count, distinct values, a value for a keyed row, which dataset holds a named column), or hand-written. Question text is built from client templates and bounded field values. Expected answers are kept out of the solver's context.
 - **A question is admitted only when its answer is established.** Each template checks completeness (the total is known and every page was read) and, for keyed rows, that the key is unique. Otherwise the question is `ungradable` and not asked. Fixtures: a truncated result, a missing total, a duplicate key.
@@ -147,7 +147,7 @@ Defined in Phase 1 before the checks, with typed values:
 
 | Phase | Delivers | Done when |
 |---|---|---|
-| 0 | Repository, shared fetcher, robots parser, redaction, request log, results schema, CLI skeleton | Tests assert: off-origin and private-address redirects blocked; RFC 9309 cases pass on Python 3.11; after a challenge or 403, zero further requests by that client to that origin (and at most the two planned browser probes when opted in); after a 429 or `Retry-After`, zero further requests by any client; DNS rebinding cases blocked; planted secrets appear in no output; the bare wheel installs and runs |
+| 0 | Repository, shared fetcher, robots parser, redaction, request log, results schema, CLI skeleton | Tests assert: off-origin and private-address redirects blocked; RFC 9309 cases pass on Python 3.11; after a challenge or 403, zero further requests to that origin; the same after a 429 or `Retry-After`; DNS rebinding cases blocked; planted secrets appear in no output; the bare wheel installs and runs |
 | 1 | Adapter contract, both adapters, layers 1 to 4, `report.md`, `compare`. Release 0.1 | Both fixture portals produce their expected status table within their expected request counts; the contract fixtures pass on both adapters. Smoke test: one public DKAN and one public CKAN portal, report read by hand against the request log |
 | 2 | SDK wiring through the egress policies, then layer 5 with two profiles. Release 0.2 | SDK redirects, retries and reconnects obey the MCP policy (asserted); a server copying an approved tool list gets zero calls without a paired profile; fixture walks match their tables; the fake server's falsely annotated tool, changed schema and destination argument are each refused (asserted); with no profile, zero tools are called |
 | 3 | Layer 6. Release 0.3 | With the scripted model, per-question outcomes in all four conditions match the expected table, and the injection tests pass. Smoke test: one real-model run on a fixture portal |
@@ -159,9 +159,9 @@ Each phase ends with a code review and a trial by someone who has only the READM
 
 Settled on 5 December 2026: the name (`opendata-agent-check`), the licence (GPL-2.0-or-later) and the location (the owner's personal GitHub account, private for now).
 
-1. Default model provider for layer 6, or none (the operator must choose).
-2. Whether the README shows example output from a named public portal, and which one.
-3. Whether the browser User-Agent comparison should exist at all in a public tool, given that it sends a browser's name from a script (it is opt-in and labelled as planned).
+Also settled that day: no browser User-Agent comparison; no default model provider.
+
+Open: whether the README shows example output from a named public portal, and which one.
 
 ## Out of scope
 
@@ -170,7 +170,7 @@ Settled on 5 December 2026: the name (`opendata-agent-check`), the licence (GPL-
 - Data quality of the datasets themselves.
 - Write operations through any API or MCP server.
 
-## Changes in revisions 2 and 3
+## Changes in revisions 2 to 4
 
 From the external review (1 blocker, 14 major, 2 minor), all accepted except one in part:
 
@@ -184,3 +184,5 @@ From the external review (1 blocker, 14 major, 2 minor), all accepted except one
 - Accepted in part: the review asked that any refusal stop all clients. A 403 to one client stops only that client, because the difference between clients is a finding the tool exists to report; the comparison is now opt-in and limited to two planned requests.
 
 Revision 3, from the second review (no blocker, 7 major, 2 minor), all accepted: profiles must be paired with the endpoint by the operator; separate egress policies for portal, MCP and model traffic; connections use the vetted address; redaction covers bodies, portal errors and SDK exceptions; questions are admitted only when their answer is established; staleness is tracked per question; trials are interleaved across conditions; refusal tests are split by scope; distribution indexes are not used across runs. The reviewer judged the partial acceptance on refusals acceptable.
+
+Revision 4, owner's decisions: the browser User-Agent comparison is removed, so the tool has one client and any refusal stops the origin (this also settles the point accepted in part above); layer 6 has no default model provider; licence GPL-2.0-or-later.
