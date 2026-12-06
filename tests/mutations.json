@@ -286,5 +286,391 @@
     "tests": [
       "tests.test_redact"
     ]
+  },
+  {
+    "id": "np-address-vetting-off",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if kind == \"never\" or (kind == \"private\" and not allow_private):",
+    "new": "if kind == \"never\":",
+    "tests": [
+      "tests.test_netpolicy",
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "np-never-allowed-with-allow-private",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if kind == \"never\" or (kind == \"private\" and not allow_private):",
+    "new": "if kind != \"public\" and not allow_private:",
+    "tests": [
+      "tests.test_netpolicy",
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "np-numeric-host-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if _NUMERIC_LABEL.match(labels[-1]):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_netpolicy",
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "np-explicit-port-distinct",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if port is None:\n        port = _DEFAULT_PORTS[scheme]",
+    "new": "    if port is None:\n        port = 0\n    if False:\n        port = _DEFAULT_PORTS[scheme]",
+    "tests": [
+      "tests.test_netpolicy",
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "np-backslash-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "_FORBIDDEN_URL = re.compile(r\"[\\x00-\\x20\\x7f\\\\]\")",
+    "new": "_FORBIDDEN_URL = re.compile(r\"[\\x00-\\x1f\\x7f]\")",
+    "tests": [
+      "tests.test_netpolicy",
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-origin-policy-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if origin not in self.allowed:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-http-allowed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if origin.scheme != \"https\" and not self.allow_private:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-not-consulted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if not discovery:",
+    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if not discovery:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-status-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if status in REFUSAL_STATUSES:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-retry-after-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        elif \"retry-after\" in headers:",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-cf-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        elif headers.get(\"cf-mitigated\", \"\").strip().lower() == \"challenge\":",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-waf-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        elif headers.get(\"x-amzn-waf-action\", \"\").strip().lower() in (\"challenge\", \"captcha\"):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-body-markers-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        elif any(marker in head for marker in CHALLENGE_MARKERS):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-2xx-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX in head:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-2xx-any-size",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX in head:",
+    "new": "            if CHALLENGE_MARKER_2XX in head:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-2xx-all-markers",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if 200 <= status < 300:\n            if not truncated",
+    "new": "        if False:\n            if not truncated",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-latch-after-body",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._latch_on_headers(st, hop.status, hop.headers)\n            if method != \"HEAD\":\n                hop.body, hop.truncated = self._read_body(raw, cap, hop.headers)\n",
+    "new": "            if method != \"HEAD\":\n                hop.body, hop.truncated = self._read_body(raw, cap, hop.headers)\n            self._latch_on_headers(st, hop.status, hop.headers)\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-robots-not-applied",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if st.rules is None or not st.rules.allowed(target):",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-robots-5xx-means-no-rules",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        elif result.outcome == \"fetched\" and 400 <= response.status < 500:",
+    "new": "        elif result.outcome == \"fetched\" and 400 <= response.status < 600:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-robots-failure-allows",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            st.stopped = (\"robots-unreachable\", f\"robots.txt could not be read ({reason}); treated as disallow-all\")",
+    "new": "            st.rules = robots.Rules()",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-robots-blocked-address-allows",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            st.stopped = (\"blocked-address\", result.detail)",
+    "new": "            st.rules = robots.Rules()",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-budget-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if st.used >= self.limits.max_requests:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-budget-not-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            st.used += 1",
+    "new": "            st.used += 0",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-pacing-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if wait > 0:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-redirect-cap-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if redirects > self.limits.max_redirects:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-gzip-unbounded",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                chunk = decoder.decompress(chunk, cap + 1 - size)",
+    "new": "                chunk = decoder.decompress(chunk)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-max-bytes-above-limit",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "max(0, min(int(max_bytes), self.limits.max_bytes))",
+    "new": "max(0, int(max_bytes))",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-user-agent-not-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.putheader(\"User-Agent\", USER_AGENT)\n",
+    "new": "",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-range-not-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                conn.putheader(\"Range\", f\"bytes=0-{cap - 1}\")",
+    "new": "                pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-dial-by-host-name",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                sock = self._dial(address, self.port, self.timeout)",
+    "new": "                sock = self._dial(self.host, self.port, self.timeout)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-tls-name-is-address",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "server_hostname=self.host)",
+    "new": "server_hostname=address)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-tls-hostname-check-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self._context = ssl.create_default_context()\n",
+    "new": "        self._context = ssl.create_default_context()\n        self._context.check_hostname = False\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-tls-verification-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self._context = ssl.create_default_context()\n",
+    "new": "        self._context = ssl._create_unverified_context()\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-watchdog-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        watchdog.start()",
+    "new": "        pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-abort-reads-as-success",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                raise _Deadline()\n            self._latch_on_body",
+    "new": "                pass\n            self._latch_on_body",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-resolver-unbounded",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        thread.join(max(0.0, deadline - self._monotonic()))",
+    "new": "        thread.join()",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-extra-safe-on-redirects",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            safe = extra_safe if redirects == 0 else ()",
+    "new": "            safe = extra_safe",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-any-method",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if method not in (\"GET\", \"HEAD\"):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-accept-unchecked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if accept is not None and not (0 < len(accept) <= 200 and all(\" \" <= c <= \"~\" for c in accept)):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "log-url-raw",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "\"url\": self._redactor.url(url, extra_safe=extra_safe),",
+    "new": "\"url\": str(url),",
+    "tests": [
+      "tests.test_fetcher",
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "log-headers-raw",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "\"headers\": self._redactor.headers(headers or {}),",
+    "new": "\"headers\": dict(headers or {}),",
+    "tests": [
+      "tests.test_fetcher",
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "log-detail-raw",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "\"detail\": self._redactor.text(detail),",
+    "new": "\"detail\": str(detail),",
+    "tests": [
+      "tests.test_fetcher",
+      "tests.test_requestlog"
+    ]
   }
 ]

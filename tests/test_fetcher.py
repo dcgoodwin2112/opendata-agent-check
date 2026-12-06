@@ -1,0 +1,714 @@
+import gzip
+import socket
+import time
+import unittest
+from unittest import mock
+
+from opendata_agent_check import USER_AGENT
+from opendata_agent_check.fetcher import Fetcher, Limits
+
+from .support import PUBLIC_IP, ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher, page, redirect, tls_files
+
+SECRET = "s3cr3t-Zx9Qv7Lp2"
+
+
+class Case(unittest.TestCase):
+    def portal(self, routes=None, tls=True):
+        routes = dict(routes or {})
+        routes.setdefault("/robots.txt", ROBOTS_NONE)
+        portal = Portal(tls=tls, routes=routes)
+        self.addCleanup(portal.close)
+        return portal
+
+
+class Basics(Case):
+    def test_fetch_sends_the_fixed_client_headers(self):
+        portal = self.portal({"/": page(b"hello")})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/", purpose="home")
+        self.assertEqual((result.outcome, result.response.status, result.response.body), ("fetched", 200, b"hello"))
+        self.assertEqual(portal.paths(), ["/robots.txt", "/"])
+        for _, _, headers in portal.hits:
+            self.assertEqual(headers["user-agent"], USER_AGENT)
+            self.assertEqual(headers["host"], "portal.test")
+            self.assertEqual(headers["accept-encoding"], "identity")
+            self.assertEqual(headers["connection"], "close")
+            self.assertEqual(set(headers), {"host", "user-agent", "accept", "accept-encoding", "connection"})
+        self.assertEqual([e["sent"] for e in fetcher.log.entries], [True, True])
+        self.assertEqual(result.seqs, [2])
+
+    def test_caller_cannot_set_headers_or_other_methods(self):
+        fetcher = make_fetcher(self.portal())
+        with self.assertRaises(TypeError):
+            fetcher.fetch("https://portal.test/", purpose="x", headers={"User-Agent": "Mozilla/5.0"})
+        with self.assertRaises(ValueError):
+            fetcher.fetch("https://portal.test/", purpose="x", accept="text/html\r\nUser-Agent: Mozilla/5.0")
+        for method in ("POST", "PUT", "DELETE", "get"):
+            with self.assertRaises(ValueError):
+                fetcher.fetch("https://portal.test/", purpose="x", method=method)
+        self.assertEqual(fetcher.wiring.dials, [])
+
+    def test_non_default_port_in_host_header(self):
+        portal = self.portal({"/": page()})
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        fetcher = make_fetcher(portal, wiring, url="https://portal.test:8443/")
+        self.assertEqual(fetcher.fetch("https://portal.test:8443/", purpose="home").outcome, "fetched")
+        self.assertEqual(portal.hits[-1][2]["host"], "portal.test:8443")
+
+    def test_plain_http_needs_allow_private(self):
+        portal = self.portal({"/": page()}, tls=False)
+        fetcher = make_fetcher(portal, url="http://portal.test/")
+        result = fetcher.fetch("http://portal.test/", purpose="home")
+        self.assertEqual(result.outcome, "blocked-url")
+        self.assertEqual((portal.count(), fetcher.wiring.dials, fetcher.wiring.lookups), (0, [], []))
+        self.assertEqual(fetcher.log.entries[-1]["sent"], False)
+
+    def test_https_page_redirecting_to_http_is_blocked(self):
+        portal = self.portal({"/": redirect("http://portal.test/plain")})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="home").outcome, "blocked-url")
+        self.assertEqual(portal.count("/plain"), 0)
+
+    def test_size_cap(self):
+        portal = self.portal({"/big": page(b"x" * 50000, content_type="text/plain")})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/big", purpose="big", max_bytes=1000)
+        self.assertEqual((len(result.response.body), result.response.truncated), (1000, True))
+        whole = fetcher.fetch("https://portal.test/big", purpose="big")
+        self.assertEqual((len(whole.response.body), whole.response.truncated), (50000, False))
+        self.assertEqual(fetcher.log.entries[-2]["truncated"], True)
+
+    def test_max_bytes_cannot_exceed_the_limit(self):
+        portal = self.portal({"/big": page(b"x" * 5000, content_type="text/plain")})
+        fetcher = make_fetcher(portal, limits=Limits(max_bytes=100, hop_timeout=5, io_timeout=3))
+        result = fetcher.fetch("https://portal.test/big", purpose="big", max_bytes=10**9)
+        self.assertEqual((len(result.response.body), result.response.truncated), (100, True))
+
+    def test_ranged_get_honoured_and_ignored(self):
+        def honour(handler):
+            handler.send_response(206)
+            handler.send_header("Content-Range", "bytes 0-99/50000")
+            handler.send_header("Content-Length", "100")
+            handler.end_headers()
+            handler.wfile.write(b"y" * 100)
+
+        portal = self.portal({"/ranged": honour, "/ignored": page(b"x" * 50000, content_type="text/csv")})
+        fetcher = make_fetcher(portal)
+        ok = fetcher.fetch("https://portal.test/ranged", purpose="sample", max_bytes=100, ranged=True)
+        self.assertEqual((ok.response.status, len(ok.response.body), ok.response.range_honoured, ok.response.truncated),
+                         (206, 100, True, False))
+        self.assertEqual(portal.hits[-1][2]["range"], "bytes=0-99")
+        fallback = fetcher.fetch("https://portal.test/ignored", purpose="sample", max_bytes=100, ranged=True)
+        self.assertEqual((fallback.response.status, len(fallback.response.body), fallback.response.range_honoured,
+                          fallback.response.truncated), (200, 100, False, True))
+
+    def test_compressed_body_is_decoded_within_the_cap(self):
+        bomb = gzip.compress(b"\0" * 20_000_000)
+        small = gzip.compress(b"plain text")
+        portal = self.portal({
+            "/bomb": page(bomb, content_type="text/plain", Content_Encoding="gzip"),
+            "/small": page(small, content_type="text/plain", Content_Encoding="gzip"),
+        })
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/bomb", purpose="x", max_bytes=10000)
+        self.assertEqual((len(result.response.body), result.response.truncated), (10000, True))
+        self.assertEqual(fetcher.fetch("https://portal.test/small", purpose="x").response.body, b"plain text")
+
+    def test_decoding_never_holds_more_than_the_cap(self):
+        import io
+        import tracemalloc
+
+        bomb = gzip.compress(b"\0" * 30_000_000)
+        tracemalloc.start()
+        try:
+            body, truncated = Fetcher._read_body(io.BytesIO(bomb), 10000, {"content-encoding": "gzip"})
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual((len(body), truncated), (10000, True))
+        self.assertLess(peak, 2_000_000)
+
+    def test_plain_read_never_holds_more_than_the_cap(self):
+        import io
+        import tracemalloc
+
+        raw = io.BytesIO(b"x" * 30_000_000)
+        tracemalloc.start()
+        try:
+            body, truncated = Fetcher._read_body(raw, 10000, {})
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual((len(body), truncated), (10000, True))
+        self.assertLess(peak, 2_000_000)
+
+    def test_head_reads_no_body(self):
+        portal = self.portal({"/": page(b"body")})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/", purpose="x", method="HEAD")
+        self.assertEqual((result.outcome, result.response.status, result.response.body), ("fetched", 200, b""))
+        self.assertEqual(portal.hits[-1][0], "HEAD")
+
+    def test_pacing_between_requests_to_one_origin(self):
+        portal = self.portal({"/a": page(), "/b": page()})
+        fetcher = make_fetcher(portal, limits=Limits(min_interval=7.0, hop_timeout=5, io_timeout=3))
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        fetcher.fetch("https://portal.test/b", purpose="x")
+        sleeps = fetcher.wiring.sleeps
+        self.assertEqual(len(sleeps), 2)  # before /a (after robots) and before /b; none before robots
+        for wait in sleeps:
+            self.assertTrue(6.0 < wait <= 7.0, wait)
+
+    def test_budget_counts_every_request_and_hop(self):
+        portal = self.portal({"/a": redirect("/b"), "/b": page(), "/c": page()})
+        fetcher = make_fetcher(portal, limits=Limits(max_requests=3, hop_timeout=5, io_timeout=3))
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "fetched")  # robots, /a, /b
+        result = fetcher.fetch("https://portal.test/c", purpose="x")
+        self.assertEqual(result.outcome, "budget")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/a", "/b"])
+        self.assertEqual(fetcher.log.entries[-1]["sent"], False)
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["requests"], 3)
+        self.assertEqual(fetcher.upper_bound(), 3)
+
+    def test_budget_can_run_out_mid_redirect(self):
+        portal = self.portal({"/a": redirect("/b"), "/b": page()})
+        fetcher = make_fetcher(portal, limits=Limits(max_requests=2, hop_timeout=5, io_timeout=3))
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "budget")
+        self.assertEqual(portal.count("/b"), 0)
+
+    def test_at_most_five_redirects(self):
+        routes = {f"/r{i}": redirect(f"/r{i + 1}") for i in range(8)}
+        routes["/five"] = redirect("/r4")
+        routes["/r8"] = page()
+        portal = self.portal(routes)
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/r0", purpose="x")
+        self.assertEqual(result.outcome, "too-many-redirects")
+        self.assertEqual(portal.paths()[1:], ["/r0", "/r1", "/r2", "/r3", "/r4", "/r5"])
+        ok = make_fetcher(portal).fetch("https://portal.test/r3", purpose="x")
+        self.assertEqual((ok.outcome, ok.response.redirects), ("fetched", 5))
+
+    def test_relative_redirects_resolve_against_the_current_url(self):
+        portal = self.portal({"/dir/a": redirect("b?x=1"), "/dir/b": redirect("../c"), "/c": page(b"end")})
+        result = make_fetcher(portal).fetch("https://portal.test/dir/a", purpose="x")
+        self.assertEqual((result.outcome, result.response.body, result.response.url), ("fetched", b"end", "https://portal.test/c"))
+        self.assertEqual(portal.paths()[1:], ["/dir/a", "/dir/b?x=1", "/c"])
+
+    def test_redirect_without_location_is_returned_as_is(self):
+        portal = self.portal({"/": (302, {}, b"")})
+        result = make_fetcher(portal).fetch("https://portal.test/", purpose="x")
+        self.assertEqual((result.outcome, result.response.status), ("fetched", 302))
+
+    def test_equivalent_url_spellings_share_one_origin_state(self):
+        portal = self.portal({"/a": page(), "/b": page()})
+        fetcher = make_fetcher(portal)
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        fetcher.fetch("HTTPS://PORTAL.test.:443/b", purpose="x")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/a", "/b"])
+        self.assertEqual(list(fetcher.state_summary()), ["https://portal.test"])
+
+    def test_malformed_response_is_an_error_and_not_a_refusal(self):
+        def garbage(handler):
+            handler.wfile.write(b"NOT HTTP AT ALL\r\n\r\n")
+
+        portal = self.portal({"/bad": garbage, "/ok": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/bad", purpose="x").outcome, "error")
+        self.assertEqual(fetcher.fetch("https://portal.test/ok", purpose="x").outcome, "fetched")
+
+    def test_unusable_urls_are_blocked_without_a_request(self):
+        fetcher = make_fetcher(self.portal())
+        for url in ("ftp://portal.test/", "https://portal.test/a b", "https://127.1/", "nonsense"):
+            self.assertEqual(fetcher.fetch(url, purpose="x").outcome, "blocked-url", url)
+        self.assertEqual(fetcher.wiring.dials, [])
+
+    def test_log_redacts_urls_and_keeps_only_parsed_headers(self):
+        portal = self.portal({"/a": page(b"x", Set_Cookie=f"sid={SECRET}", X_Token=SECRET, Server=SECRET)})
+        fetcher = make_fetcher(portal)
+        fetcher.fetch(f"https://user:{SECRET}@portal.test/a?token={SECRET}&limit=5&resource_id=abc", purpose="x",
+                      extra_safe=("resource_id",))
+        entry = fetcher.log.entries[-1]
+        self.assertEqual(entry["url"], "https://portal.test/a?token=REDACTED&limit=5&resource_id=abc")
+        self.assertEqual(entry["headers"], {"content-type": "text/html", "content-length": "1"})
+        self.assertNotIn(SECRET, repr(fetcher.log.entries))
+        self.assertNotIn("authorization", portal.hits[-1][2])
+
+    def test_extra_safe_does_not_apply_to_redirect_targets(self):
+        portal = self.portal({"/a": redirect(f"/b?resource_id={SECRET}"), "/b": page()})
+        fetcher = make_fetcher(portal)
+        fetcher.fetch("https://portal.test/a?resource_id=abc", purpose="x", extra_safe=("resource_id",))
+        urls = [e["url"] for e in fetcher.log.entries]
+        self.assertEqual(urls[1:], ["https://portal.test/a?resource_id=abc", "https://portal.test/b?resource_id=REDACTED"])
+        self.assertNotIn(SECRET, repr(fetcher.log.entries))
+
+
+class Deadline(Case):
+    LIMITS = Limits(hop_timeout=0.6, io_timeout=0.4)
+
+    def _timed(self, fetcher, path):
+        started = time.monotonic()
+        result = fetcher.fetch(f"https://portal.test{path}", purpose="x")
+        return result, time.monotonic() - started
+
+    def test_slow_headers_are_cut_off_at_the_deadline(self):
+        def drip_headers(handler):
+            handler.wfile.write(b"HTTP/1.0 200 OK\r\n")
+            for i in range(40):
+                handler.wfile.write(b"X-Pad-%d: a\r\n" % i)
+                handler.wfile.flush()
+                time.sleep(0.1)
+            handler.wfile.write(b"\r\nbody")
+
+        portal = self.portal({"/slow": drip_headers})
+        result, elapsed = self._timed(make_fetcher(portal, limits=self.LIMITS), "/slow")
+        self.assertEqual(result.outcome, "error")
+        self.assertIn("deadline", result.detail)
+        self.assertLess(elapsed, 2.0)
+
+    def test_slow_body_is_cut_off_at_the_deadline(self):
+        def drip_body(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/plain")
+            handler.end_headers()
+            for _ in range(40):
+                handler.wfile.write(b"a")
+                handler.wfile.flush()
+                time.sleep(0.1)
+
+        portal = self.portal({"/slow": drip_body})
+        result, elapsed = self._timed(make_fetcher(portal, limits=self.LIMITS), "/slow")
+        self.assertEqual(result.outcome, "error")
+        self.assertIn("deadline", result.detail)
+        self.assertLess(elapsed, 2.0)
+
+    def test_slow_plain_http_body_is_an_error_not_a_short_success(self):
+        # Without TLS a socket shut at the deadline reads as a clean end of body.
+        def drip_body(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/plain")
+            handler.end_headers()
+            for _ in range(40):
+                handler.wfile.write(b"a")
+                handler.wfile.flush()
+                time.sleep(0.1)
+
+        portal = self.portal({"/slow": drip_body}, tls=False)
+        url = f"http://127.0.0.1:{portal.port}/slow"
+        fetcher = Fetcher(url, allow_private=True, limits=self.LIMITS, sleep=lambda s: None)
+        started = time.monotonic()
+        result = fetcher.fetch(url, purpose="x")
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(result.outcome, "error")
+        self.assertIn("deadline", result.detail)
+
+    def test_silent_server_hits_the_inactivity_timeout(self):
+        def silent(handler):
+            time.sleep(1.5)
+
+        portal = self.portal({"/silent": silent})
+        result, elapsed = self._timed(make_fetcher(portal, limits=self.LIMITS), "/silent")
+        self.assertEqual(result.outcome, "error")
+        self.assertLess(elapsed, 1.2)
+
+    def test_hung_resolver_is_abandoned_at_the_deadline(self):
+        portal = self.portal({"/": page()})
+        wiring = Wiring(names={"portal.test": lambda n: time.sleep(3) or [PUBLIC_IP]})
+        started = time.monotonic()
+        result = make_fetcher(portal, wiring, limits=self.LIMITS).fetch("https://portal.test/", purpose="x")
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(result.outcome, "robots-unreachable")
+        self.assertEqual((wiring.dials, portal.count()), ([], 0))
+
+
+class RobotsHandling(Case):
+    def test_disallowed_path_is_not_requested(self):
+        portal = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /private\n", content_type="text/plain"),
+                              "/private/x": page(), "/open": page()})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/private/x?y=1", purpose="x")
+        self.assertEqual(result.outcome, "robots-disallowed")
+        self.assertEqual(portal.count("/private/x"), 0)
+        self.assertEqual(fetcher.log.entries[-1]["sent"], False)
+        self.assertEqual(fetcher.fetch("https://portal.test/open", purpose="x").outcome, "fetched")
+        self.assertEqual(portal.count("/robots.txt"), 1)
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["robots"], "rules")
+
+    def test_rules_for_the_tools_own_token(self):
+        body = b"User-agent: *\nDisallow:\n\nUser-agent: opendata-agent-check\nDisallow: /\n"
+        portal = self.portal({"/robots.txt": page(body, content_type="text/plain"), "/": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(portal.count("/"), 0)
+
+    def test_robots_applies_to_every_redirect_hop(self):
+        portal = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /private\n", content_type="text/plain"),
+                              "/a": redirect("/private/x"), "/private/x": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(portal.count("/private/x"), 0)
+
+    def test_missing_robots_means_no_rules(self):
+        for status in (404, 410, 400):
+            portal = self.portal({"/robots.txt": (status, {}, b""), "/": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "fetched", status)
+            self.assertEqual(fetcher.state_summary()["https://portal.test"]["robots"], f"none ({status})")
+
+    def test_server_error_on_robots_stops_the_origin(self):
+        for status in (500, 502, 503):
+            portal = self.portal({"/robots.txt": (status, {}, b""), "/": page(), "/other": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable", status)
+            self.assertEqual(fetcher.fetch("https://portal.test/other", purpose="x").outcome, "robots-unreachable")
+            self.assertEqual(portal.paths(), ["/robots.txt"])
+            self.assertEqual(fetcher.state_summary()["https://portal.test"]["stopped"], "robots-unreachable")
+
+    def test_unreachable_robots_stops_the_origin(self):
+        portal = self.portal({"/": page()})
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP]}, routes={PUBLIC_IP: None})
+        del wiring.routes[PUBLIC_IP]
+        fetcher = Fetcher("https://portal.test/", resolver=wiring.resolver, dial=wiring.dial, sleep=wiring.sleep,
+                          limits=Limits(hop_timeout=2, io_timeout=1))
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual((wiring.dials, portal.count()), ([PUBLIC_IP], 0))
+
+    def test_refusal_of_robots_stops_the_origin(self):
+        cases = {
+            "403": (403, {}, b""),
+            "401": (401, {}, b""),
+            "429": (429, {}, b""),
+            "retry-after": (200, {"Retry-After": "60", "Content-Type": "text/plain"}, b"User-agent: *\nAllow: /\n"),
+            "challenge": page(b"<html><iframe src='/_Incapsula_Resource?x'></iframe></html>"),
+        }
+        for name, route in cases.items():
+            portal = self.portal({"/robots.txt": route, "/": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier", name)
+            self.assertEqual(portal.paths(), ["/robots.txt"], name)
+            self.assertEqual(fetcher.state_summary()["https://portal.test"]["robots"], "refused", name)
+
+    def test_same_origin_robots_redirect_is_followed_and_its_rules_apply(self):
+        portal = self.portal({"/robots.txt": redirect("/real-robots.txt"),
+                              "/real-robots.txt": page(b"User-agent: *\nDisallow: /private\n", content_type="text/plain"),
+                              "/private": page(), "/open": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(fetcher.fetch("https://portal.test/open", purpose="x").outcome, "fetched")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/real-robots.txt", "/open"])
+
+    def test_off_origin_robots_redirect_stops_the_origin(self):
+        other = self.portal({"/robots.txt": page(b"", content_type="text/plain")})
+        portal = self.portal({"/robots.txt": redirect("https://second.test/robots.txt"), "/": page()})
+        wiring = Wiring(names={"second.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+        fetcher = make_fetcher(portal, wiring)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual((portal.paths(), other.count()), (["/robots.txt"], 0))
+        self.assertNotIn("second.test", wiring.lookups)
+
+    def test_robots_redirect_loop_stops_the_origin(self):
+        portal = self.portal({"/robots.txt": redirect("/robots.txt"), "/": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        self.assertEqual(portal.count("/"), 0)
+        self.assertEqual(portal.count("/robots.txt"), 6)
+
+    def test_robots_redirect_to_an_allowed_origin_applies_to_the_asking_origin(self):
+        other = self.portal({"/shared-robots.txt": page(b"User-agent: *\nDisallow: /private\n", content_type="text/plain")})
+        portal = self.portal({"/robots.txt": redirect("https://files.test/shared-robots.txt"), "/private": page(), "/open": page()})
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
+        self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(fetcher.fetch("https://portal.test/open", purpose="x").outcome, "fetched")
+        self.assertEqual(other.paths(), ["/shared-robots.txt"])
+
+    def test_oversized_robots_is_cut_at_the_parser_limit(self):
+        body = b"User-agent: *\nDisallow: /kept\n" + b"# pad\n" * 90000 + b"Disallow: /beyond\n"
+        portal = self.portal({"/robots.txt": page(body, content_type="text/plain"), "/kept": page(), "/beyond": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/kept", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(fetcher.log.entries[0]["bytes"], 500 * 1024)
+        self.assertEqual(fetcher.log.entries[0]["truncated"], True)
+
+
+REFUSALS = {
+    "403": (403, {}, b"denied"),
+    "401": (401, {"WWW-Authenticate": "Basic"}, b""),
+    "429": (429, {}, b"slow down"),
+    "retry-after-200": page(b"ok", Retry_After="5"),
+    "retry-after-503": (503, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, b""),
+    "retry-after-malformed": page(b"ok", Retry_After=f"soon {SECRET}"),
+    "retry-after-redirect": redirect("/elsewhere", Retry_After="1"),
+    "cf-mitigated": page(b"<html>checking</html>", status=200, CF_Mitigated="challenge"),
+    "aws-waf": (202, {"x-amzn-waf-action": "challenge", "Content-Type": "text/html"}, b""),
+    "cloudflare-body": page(b"<html><title>Just a moment...</title></html>", status=503),
+    "datadome-body": page(b"<html><script src='https://ct.captcha-delivery.com/c.js'></script></html>", status=405),
+    "incapsula-200": page(b"<html><iframe src='/_Incapsula_Resource?SWUDNSAI=1'></iframe></html>"),
+}
+
+
+class Refusals(Case):
+    def _assert_latched(self, name, method="GET"):
+        portal = self.portal({"/blocked": REFUSALS[name], "/elsewhere": page(), "/other": page()})
+        fetcher = make_fetcher(portal)
+        result = fetcher.fetch("https://portal.test/blocked", purpose="x", method=method)
+        self.assertEqual(result.outcome, "refused", name)
+        hits = portal.count()
+        for path in ("/other", "/blocked", "/elsewhere"):
+            later = fetcher.fetch(f"https://portal.test{path}", purpose="x")
+            self.assertEqual(later.outcome, "refused-earlier", name)
+        self.assertEqual(portal.count(), hits, f"{name}: a request followed the refusal")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/blocked"], name)
+        self.assertEqual([e["sent"] for e in fetcher.log.entries[-3:]], [False, False, False])
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["stopped"], "refused-earlier")
+        self.assertNotIn(SECRET, repr(fetcher.log.entries) + repr(fetcher.state_summary()) + result.detail)
+        return fetcher
+
+    def test_403_latches_origin(self):
+        self._assert_latched("403")
+
+    def test_401_latches_origin(self):
+        self._assert_latched("401")
+
+    def test_429_latches_origin(self):
+        self._assert_latched("429")
+
+    def test_retry_after_any_status_latches_origin(self):
+        for name in ("retry-after-200", "retry-after-503", "retry-after-redirect"):
+            self._assert_latched(name)
+        fetcher = self._assert_latched("retry-after-malformed")
+        self.assertEqual(fetcher.log.entries[1]["headers"]["retry-after"], "malformed")
+
+    def test_challenge_latches_origin(self):
+        for name in ("cf-mitigated", "aws-waf", "cloudflare-body", "datadome-body", "incapsula-200"):
+            self._assert_latched(name)
+
+    def test_header_signals_latch_on_head(self):
+        for name in ("403", "retry-after-200", "cf-mitigated", "aws-waf"):
+            self._assert_latched(name, method="HEAD")
+
+    def test_refusal_latches_even_when_the_body_fails(self):
+        def cut_short(handler):
+            handler.send_response(429)
+            handler.send_header("Content-Length", "1000")
+            handler.end_headers()
+            handler.wfile.write(b"partial")
+
+        def stalls(handler):
+            handler.send_response(200)
+            handler.send_header("Retry-After", "30")
+            handler.send_header("Content-Length", "1000")
+            handler.end_headers()
+            handler.wfile.flush()
+            time.sleep(1.5)
+
+        for route in (cut_short, stalls):
+            portal = self.portal({"/blocked": route, "/other": page()})
+            fetcher = make_fetcher(portal, limits=Limits(hop_timeout=0.6, io_timeout=0.4))
+            self.assertEqual(fetcher.fetch("https://portal.test/blocked", purpose="x").outcome, "refused")
+            self.assertEqual(fetcher.fetch("https://portal.test/other", purpose="x").outcome, "refused-earlier")
+            self.assertEqual(portal.paths(), ["/robots.txt", "/blocked"])
+
+    def test_ordinary_pages_do_not_latch(self):
+        script = b"<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>"
+        pages = {
+            "/mentions": page(b"<html><title>Just a moment...</title>" + script + b"px-captcha captcha-delivery.com</html>"),
+            "/large-incapsula": page(b"<html>" + b"x" * 5000 + b"_Incapsula_Resource</html>"),
+            "/plain-404": page(b"<html>not here</html>", status=404),
+            "/json-503": (503, {"Content-Type": "application/json"}, b'{"title": "<title>just a moment"}'),
+            "/redirect-with-marker": (302, {"Location": "/mentions", "Content-Type": "text/html"}, b"<title>Just a moment"),
+        }
+        portal = self.portal(pages)
+        fetcher = make_fetcher(portal)
+        for path in pages:
+            self.assertEqual(fetcher.fetch(f"https://portal.test{path}", purpose="x").outcome, "fetched", path)
+        self.assertIsNone(fetcher.state_summary()["https://portal.test"]["stopped"])
+
+    def test_refusal_stops_only_its_own_origin(self):
+        other = self.portal({"/file": page(b"data")})
+        portal = self.portal({"/blocked": REFUSALS["403"]})
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
+        self.assertEqual(fetcher.fetch("https://portal.test/blocked", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch("https://files.test/file", purpose="x").outcome, "fetched")
+
+
+class RedirectPolicy(Case):
+    def test_off_origin_redirect_not_followed(self):
+        other = self.portal({"/landing": page()})
+        portal = self.portal({"/": redirect("https://second.test/landing")})
+        wiring = Wiring(names={"second.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+        fetcher = make_fetcher(portal, wiring)
+        result = fetcher.fetch("https://portal.test/", purpose="home")
+        self.assertEqual(result.outcome, "off-origin")
+        self.assertEqual(other.count(), 0)
+        self.assertEqual(set(wiring.dials), {PUBLIC_IP})
+        self.assertNotIn("second.test", wiring.lookups)
+        self.assertEqual((fetcher.log.entries[-1]["sent"], fetcher.log.entries[-1]["url"]), (False, "https://second.test/landing"))
+
+    def test_other_port_or_scheme_is_another_origin(self):
+        portal = self.portal({"/a": redirect("https://portal.test:8443/x"), "/x": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "off-origin")
+        self.assertEqual(portal.count("/x"), 0)
+
+    def test_redirect_to_allowed_origin_is_followed_under_that_origins_robots(self):
+        other = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /closed\n", content_type="text/plain"),
+                             "/open": page(b"file"), "/closed": page()})
+        portal = self.portal({"/a": redirect("https://files.test/open"), "/b": redirect("https://files.test/closed")})
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://files.test"])
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").response.body, b"file")
+        self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(other.paths(), ["/robots.txt", "/open"])
+        self.assertEqual(fetcher.upper_bound(), 120)
+
+    def test_redirect_to_private_address_blocked(self):
+        # The private origin is allow-listed, so only the address policy can stop this.
+        internal = self.portal({"/admin": page(b"internal")})
+        portal = self.portal({"/": redirect("https://internal.test/admin")})
+        wiring = Wiring(names={"internal.test": ["10.0.0.5"]}, routes={"10.0.0.5": internal.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://internal.test"])
+        result = fetcher.fetch("https://portal.test/", purpose="home")
+        self.assertEqual(result.outcome, "blocked-address")
+        self.assertEqual(internal.count(), 0)
+        self.assertNotIn("10.0.0.5", wiring.dials)
+        self.assertEqual(fetcher.log.entries[-1]["sent"], False)
+
+    def test_redirect_to_ip_literal_metadata_blocked(self):
+        internal = self.portal({"/latest/meta-data": page(b"keys")})
+        portal = self.portal({"/": redirect("https://169.254.169.254/latest/meta-data")})
+        off = make_fetcher(portal, Wiring(routes={"169.254.169.254": internal.port}))
+        self.assertEqual(off.fetch("https://portal.test/", purpose="home").outcome, "off-origin")
+        wiring = Wiring(routes={"169.254.169.254": internal.port})
+        listed = make_fetcher(portal, wiring, allow_origins=["https://169.254.169.254"])
+        self.assertEqual(listed.fetch("https://portal.test/", purpose="home").outcome, "blocked-address")
+        self.assertEqual(internal.count(), 0)
+        self.assertNotIn("169.254.169.254", wiring.dials + off.wiring.dials)
+
+    def test_unusable_location_is_blocked(self):
+        for location in ("https://user:pw@", "ftp://portal.test/x", "https://portal.test:99999/", "https://exa mple/"):
+            portal = self.portal({"/": redirect(location)})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "blocked-url", location)
+            self.assertEqual(portal.paths(), ["/robots.txt", "/"])
+
+    def test_userinfo_in_location_is_never_sent(self):
+        portal = self.portal({"/": redirect(f"https://user:{SECRET}@portal.test/next"), "/next": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "fetched")
+        self.assertNotIn("authorization", portal.hits[-1][2])
+        self.assertNotIn(SECRET, repr(fetcher.log.entries))
+
+
+class AddressPolicy(Case):
+    def test_answer_changes_between_check_and_connect(self):
+        # First answer public, every later answer private: the hop that was vetted
+        # connects to the vetted address; the next hop is vetted afresh and blocked.
+        internal = self.portal({"/": page(b"internal")})
+        portal = self.portal({"/": page(b"public")})
+        wiring = Wiring(names={"portal.test": lambda n: [PUBLIC_IP] if n == 1 else ["10.0.0.5"]},
+                        routes={PUBLIC_IP: portal.port, "10.0.0.5": internal.port})
+        fetcher = make_fetcher(portal, wiring)
+        with mock.patch.object(socket, "getaddrinfo", side_effect=AssertionError("second lookup of the host name")):
+            result = fetcher.fetch("https://portal.test/", purpose="home")
+        self.assertEqual(result.outcome, "blocked-address")
+        self.assertEqual(wiring.dials, [PUBLIC_IP])  # robots only
+        self.assertEqual(wiring.lookups, ["portal.test", "portal.test"])  # one lookup per hop, none at connect
+        self.assertEqual((portal.paths(), internal.count()), (["/robots.txt"], 0))
+
+    def test_one_lookup_per_hop_and_dial_uses_its_answer(self):
+        portal = self.portal({"/": page()})
+        wiring = Wiring(names={"portal.test": lambda n: [PUBLIC_IP] if n == 1 else [SECOND_IP]},
+                        routes={PUBLIC_IP: portal.port, SECOND_IP: portal.port})
+        fetcher = make_fetcher(portal, wiring)
+        with mock.patch.object(socket, "getaddrinfo", side_effect=AssertionError("second lookup of the host name")):
+            self.assertEqual(fetcher.fetch("https://portal.test/", purpose="home").outcome, "fetched")
+        self.assertEqual(wiring.dials, [PUBLIC_IP, SECOND_IP])
+        self.assertEqual([e["address"] for e in fetcher.log.entries], [PUBLIC_IP, SECOND_IP])
+
+    def test_mixed_public_private_answer_blocked(self):
+        internal = self.portal({"/": page()})
+        portal = self.portal({"/": page()})
+        for answer in ([PUBLIC_IP, "10.0.0.5"], ["10.0.0.5", PUBLIC_IP], [PUBLIC_IP, "::1"], ["::ffff:127.0.0.1"], ["fec0::1"]):
+            wiring = Wiring(names={"portal.test": answer}, routes={PUBLIC_IP: portal.port, "10.0.0.5": internal.port})
+            fetcher = make_fetcher(portal, wiring)
+            result = fetcher.fetch("https://portal.test/", purpose="home")
+            self.assertEqual(result.outcome, "blocked-address", answer)
+            self.assertEqual((wiring.dials, portal.count(), internal.count()), ([], 0, 0), answer)
+            self.assertEqual(fetcher.log.entries[0]["outcome"], "blocked-address")
+
+    def test_private_answer_for_robots_stops_the_origin_even_if_the_answer_changes(self):
+        # Robots is asked first. If that lookup is refused, a later public answer
+        # must not let a page through with no robots rules read.
+        portal = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /\n", content_type="text/plain"), "/": page()})
+        wiring = Wiring(names={"portal.test": lambda n: ["10.0.0.5"] if n == 1 else [PUBLIC_IP]})
+        fetcher = make_fetcher(portal, wiring)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="home").outcome, "blocked-address")
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="home").outcome, "blocked-address")
+        self.assertEqual((wiring.dials, portal.count(), wiring.lookups), ([], 0, ["portal.test"]))
+
+    def test_private_ip_literal_blocked_without_lookup(self):
+        internal = self.portal({"/": page()})
+        wiring = Wiring(routes={"10.0.0.5": internal.port})
+        fetcher = Fetcher("https://10.0.0.5/", resolver=wiring.resolver, dial=wiring.dial, sleep=wiring.sleep,
+                          ca_file=tls_files()[0])
+        self.assertEqual(fetcher.fetch("https://10.0.0.5/", purpose="home").outcome, "blocked-address")
+        self.assertEqual((wiring.lookups, wiring.dials, internal.count()), ([], [], 0))
+
+    def test_allow_private_reaches_a_private_address(self):
+        internal = self.portal({"/": page(b"dev site")})
+        wiring = Wiring(names={"internal.test": ["10.0.0.5"]}, routes={"10.0.0.5": internal.port})
+        fetcher = Fetcher("https://internal.test/", allow_private=True, resolver=wiring.resolver, dial=wiring.dial,
+                          sleep=wiring.sleep, ca_file=tls_files()[0])
+        self.assertEqual(fetcher.fetch("https://internal.test/", purpose="home").response.body, b"dev site")
+
+    def test_fallback_only_to_vetted_candidates_of_the_same_answer(self):
+        portal = self.portal({"/": page()})
+        wiring = Wiring(names={"portal.test": ["93.184.216.99", PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        fetcher = make_fetcher(portal, wiring)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="home").outcome, "fetched")
+        self.assertEqual(wiring.dials, ["93.184.216.99", PUBLIC_IP] * 2)
+        self.assertEqual(wiring.lookups, ["portal.test"] * 2)
+
+    def test_connects_to_vetted_address_only(self):
+        # Real dial, real connection class: the host name does not resolve at all,
+        # so the request can only succeed by dialling the vetted numeric address.
+        portal = self.portal({"/": page(b"local")}, tls=False)
+        url = f"http://nonexistent-host.test:{portal.port}/"
+        fetcher = Fetcher(url, allow_private=True, resolver=lambda host, port: ["127.0.0.1"], sleep=lambda s: None)
+        with mock.patch.object(socket, "getaddrinfo", side_effect=AssertionError("the host name was looked up")):
+            result = fetcher.fetch(url, purpose="home")
+        self.assertEqual((result.outcome, result.response.body), ("fetched", b"local"))
+        self.assertEqual(portal.hits[-1][2]["host"], f"nonexistent-host.test:{portal.port}")
+        self.assertEqual(fetcher.log.entries[-1]["address"], "127.0.0.1")
+
+    def test_tls_verified_against_host_name(self):
+        portal = self.portal({"/": page(b"secure")})
+        # Same server, same address; the certificate does not name wrong.test.
+        wiring = Wiring(names={"wrong.test": [PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        wrong = make_fetcher(portal, wiring, url="https://wrong.test/")
+        result = wrong.fetch("https://wrong.test/", purpose="home")
+        self.assertEqual(result.outcome, "robots-unreachable")
+        self.assertIn("certificate", wrong.log.entries[0]["detail"].lower())
+        self.assertEqual(portal.count(), 0)
+        # Without the test authority the right name fails too: verification is on.
+        untrusted = make_fetcher(portal, ca_file=None)
+        self.assertEqual(untrusted.fetch("https://portal.test/", purpose="home").outcome, "robots-unreachable")
+        self.assertEqual(portal.count(), 0)
+        # The right name with the authority works, through the same pinned address.
+        self.assertEqual(make_fetcher(portal).fetch("https://portal.test/", purpose="home").response.body, b"secure")
+
+    def test_resolver_failure_is_an_error_without_a_request(self):
+        def failing(host, port):
+            raise socket.gaierror(8, f"nodename nor servname provided; token={SECRET}")
+
+        portal = self.portal({"/": page()})
+        fetcher = Fetcher("https://portal.test/", resolver=failing, sleep=lambda s: None)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="home").outcome, "robots-unreachable")
+        self.assertNotIn(SECRET, repr(fetcher.log.entries) + repr(fetcher.state_summary()))
+        self.assertEqual(portal.count(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

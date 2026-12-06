@@ -1,0 +1,428 @@
+"""The shared fetcher: every HTTP request the tool makes goes through here.
+
+Enforces, per hop: URL and origin policy, the refusal latch, robots rules, the
+request budget, pacing, the address policy, connection to a vetted address, a
+whole-hop deadline and a size cap. Nothing is retried.
+"""
+
+import http.client
+import socket
+import ssl
+import threading
+import time
+import zlib
+from dataclasses import dataclass, field
+from urllib.parse import urljoin
+
+from . import USER_AGENT, netpolicy, robots
+from .netpolicy import AddressBlocked, Origin, UrlError
+from .redact import Redactor
+from .requestlog import RequestLog
+
+REDIRECTS = frozenset({301, 302, 303, 307, 308})
+REFUSAL_STATUSES = frozenset({401, 403, 429})
+
+# Vendor interstitial markers, looked for in the first 8 KiB of an HTML body on
+# a status that is neither 2xx nor a redirect.
+CHALLENGE_MARKERS = (
+    b"<title>just a moment",
+    b"cdn-cgi/challenge-platform",
+    b"_incapsula_resource",
+    b"captcha-delivery.com",
+    b"px-captcha",
+    b"sec-cp-challenge",
+)
+# On a 2xx only this marker counts, and only when it is the whole (small) page:
+# ordinary pages embed the other vendors' scripts.
+CHALLENGE_MARKER_2XX = b"_incapsula_resource"
+CHALLENGE_SCAN = 8192
+CHALLENGE_2XX_MAX = 4096
+
+
+@dataclass(frozen=True)
+class Limits:
+    max_requests: int = 60  # per origin, every hop counted
+    min_interval: float = 1.0  # seconds between requests to one origin
+    max_redirects: int = 5
+    max_bytes: int = 5 * 1024 * 1024
+    hop_timeout: float = 30.0  # resolution, connect, TLS, headers and body together
+    io_timeout: float = 10.0  # longest wait for any single socket operation
+
+
+@dataclass
+class Response:
+    url: str
+    status: int
+    headers: dict  # lower-case names; raw values, never written without redaction
+    body: bytes
+    truncated: bool
+    range_honoured: bool = False
+    redirects: int = 0
+
+
+@dataclass
+class FetchResult:
+    """Outcome is one of: fetched, refused, refused-earlier, robots-disallowed,
+    robots-unreachable, off-origin, budget, blocked-address, blocked-url,
+    too-many-redirects, error."""
+
+    outcome: str
+    response: Response = None
+    detail: str = ""
+    seqs: list = field(default_factory=list)
+
+
+@dataclass
+class _OriginState:
+    used: int = 0
+    last_request: float = None
+    stopped: tuple = None  # (outcome for later calls, detail)
+    rules: robots.Rules = None
+    robots_started: bool = False
+    robots_status: str = "not-fetched"
+
+
+class _Deadline(Exception):
+    pass
+
+
+class _PinnedConnection(http.client.HTTPConnection):
+    """Connects to a numeric address that was vetted; the host is used only for
+    the Host header and, over TLS, for SNI and certificate verification."""
+
+    def __init__(self, host, port, *, addresses, dial, timeout, context=None):
+        super().__init__(host, port, timeout=timeout)
+        self._addresses = list(addresses)
+        self._dial = dial
+        self._context = context
+        self.address = None
+        self.aborted = False
+        # Our own references: http.client drops `self.sock` once a response that
+        # closes the connection has been started, while the body is still being read.
+        self._raw_sock = None
+        self._live_sock = None
+
+    def connect(self):
+        error = None
+        for address in self._addresses:
+            try:
+                sock = self._dial(address, self.port, self.timeout)
+            except OSError as exc:
+                error = exc
+                continue
+            self.address = address
+            self._raw_sock = sock
+            if self.aborted:
+                sock.close()
+                raise _Deadline()
+            if self._context is not None:
+                try:
+                    sock = self._context.wrap_socket(sock, server_hostname=self.host)
+                except BaseException:
+                    self._raw_sock.close()
+                    raise
+            self.sock = self._live_sock = sock
+            return
+        raise error if error is not None else OSError("no address to connect to")
+
+    def abort(self):
+        """Called by the watchdog at the deadline: wake any blocked socket call."""
+        self.aborted = True
+        for sock in (self._live_sock, self._raw_sock):
+            if sock is None:
+                continue
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+
+class Fetcher:
+    def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
+                 log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None):
+        self.origin, _ = netpolicy.parse_url(target_url)
+        self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
+        self.allow_private = bool(allow_private)
+        self.limits = limits or Limits()
+        self.redactor = redactor or Redactor()
+        self.log = log or RequestLog(self.redactor)
+        self._resolver = resolver or netpolicy.system_resolver
+        self._dial = dial or netpolicy.dial
+        self._sleep = sleep
+        self._monotonic = monotonic
+        self._context = ssl.create_default_context()
+        if ca_file:
+            # Trusted in addition to the system's authorities (a fixture's test certificate).
+            self._context.load_verify_locations(cafile=ca_file)
+        self._states: dict = {}
+
+    # -- public -----------------------------------------------------------
+
+    def fetch(self, url, *, purpose, accept=None, max_bytes=None, ranged=False, method="GET",
+              extra_safe=()) -> FetchResult:
+        """Request a URL. GET and HEAD only; nothing is retried.
+
+        `extra_safe` names query parameters of `url` that the caller built and
+        knows to be public, so the log may show them; it is not applied to
+        redirect targets.
+        """
+        if method not in ("GET", "HEAD"):
+            raise ValueError("the fetcher only sends GET and HEAD")
+        if accept is not None and not (0 < len(accept) <= 200 and all(" " <= c <= "~" for c in accept)):
+            raise ValueError("invalid Accept value")
+        cap = self.limits.max_bytes if max_bytes is None else max(0, min(int(max_bytes), self.limits.max_bytes))
+        return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery=False)
+
+    def upper_bound(self) -> int:
+        """The most requests this run can send."""
+        return self.limits.max_requests * len(self.allowed)
+
+    def state_summary(self) -> dict:
+        out = {}
+        for origin, st in sorted(self._states.items(), key=lambda item: str(item[0])):
+            out[str(origin)] = {
+                "requests": st.used,
+                "stopped": st.stopped[0] if st.stopped else None,
+                "stop_detail": self.redactor.text(st.stopped[1]) if st.stopped else "",
+                "robots": st.robots_status,
+                "robots_group": st.rules.group if st.rules else None,
+            }
+        return out
+
+    # -- one call ---------------------------------------------------------
+
+    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery) -> FetchResult:
+        seqs = []
+        redirects = 0
+        current = url
+        while True:
+            safe = extra_safe if redirects == 0 else ()
+
+            def blocked(outcome, detail, origin=None):
+                seqs.append(self.log.record(purpose=purpose, method=method, url=str(current), origin=origin,
+                                            sent=False, outcome=outcome, detail=detail, extra_safe=safe))
+                return FetchResult(outcome, None, self.redactor.text(detail), seqs)
+
+            try:
+                origin, target = netpolicy.parse_url(current)
+            except UrlError as exc:
+                return blocked("blocked-url", str(exc))
+            if origin.scheme != "https" and not self.allow_private:
+                return blocked("blocked-url", "plain http is only requested with --allow-private", origin)
+            if origin not in self.allowed:
+                return blocked("off-origin", "not the portal's origin and not allowed with --allow-origin", origin)
+            st = self._states.setdefault(origin, _OriginState())
+            if st.stopped:
+                return blocked(st.stopped[0], st.stopped[1], origin)
+            if not discovery:
+                if not st.robots_started:
+                    self._discover_robots(origin, st)
+                    if st.stopped:
+                        return blocked(st.stopped[0], st.stopped[1], origin)
+                if st.rules is None or not st.rules.allowed(target):
+                    return blocked("robots-disallowed", "disallowed by robots.txt", origin)
+            if st.used >= self.limits.max_requests:
+                return blocked("budget", "request budget for this origin is used up", origin)
+
+            started = self._monotonic()
+            deadline = started + self.limits.hop_timeout
+            try:
+                addresses = self._vetted_addresses(origin, deadline)
+            except AddressBlocked as exc:
+                return blocked("blocked-address", str(exc), origin)
+            except (OSError, _Deadline) as exc:
+                return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)
+
+            if st.last_request is not None:
+                wait = st.last_request + self.limits.min_interval - self._monotonic()
+                if wait > 0:
+                    self._sleep(wait)
+                    deadline += wait
+            st.used += 1
+            st.last_request = self._monotonic()
+
+            hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st)
+            elapsed = int((self._monotonic() - st.last_request) * 1000)
+            url_now = f"{origin}{target}"
+            entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=True,
+                         elapsed_ms=elapsed, address=hop.address, extra_safe=safe)
+            if hop.error is not None and hop.status is None:
+                seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
+                return FetchResult("error", None, self.redactor.text(hop.error), seqs)
+
+            response = Response(url_now, hop.status, hop.headers, hop.body, hop.truncated,
+                                range_honoured=hop.status == 206, redirects=redirects)
+            entry.update(status=hop.status, size=len(hop.body), truncated=hop.truncated, headers=hop.headers)
+            if st.stopped:
+                seqs.append(self.log.record(outcome="refused", detail=st.stopped[1], **entry))
+                return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs)
+            if hop.error is not None:
+                seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
+                return FetchResult("error", response, self.redactor.text(hop.error), seqs)
+
+            location = hop.headers.get("location")
+            if hop.status in REDIRECTS and location:
+                seqs.append(self.log.record(outcome="redirect", **entry))
+                redirects += 1
+                if redirects > self.limits.max_redirects:
+                    current = urljoin(url_now, location)
+                    return blocked("too-many-redirects", f"more than {self.limits.max_redirects} redirects")
+                current = urljoin(url_now, location)
+                continue
+            seqs.append(self.log.record(outcome="response", **entry))
+            return FetchResult("fetched", response, "", seqs)
+
+    # -- robots -----------------------------------------------------------
+
+    def _discover_robots(self, origin: Origin, st: _OriginState) -> None:
+        """Fetch robots.txt for an origin. Rules apply to the origin that asked."""
+        st.robots_started = True
+        result = self._run(f"{origin}/robots.txt", "robots", "text/plain, */*;q=0.1", robots.MAX_BYTES,
+                           False, "GET", (), discovery=True)
+        response = result.response
+        if result.outcome == "fetched" and 200 <= response.status < 300:
+            st.rules = robots.parse(response.body, truncated=response.truncated)
+            st.robots_status = "rules" if st.rules.group != "none" else "no-rules-for-this-client"
+        elif result.outcome == "fetched" and 400 <= response.status < 500:
+            st.rules = robots.Rules()
+            st.robots_status = f"none ({response.status})"
+        elif result.outcome == "refused":
+            st.robots_status = "refused"
+            if not st.stopped:
+                # The refusal came from another origin in a redirect chain.
+                st.stopped = ("robots-unreachable", "robots.txt redirected to an origin that refused the request")
+        elif result.outcome == "blocked-address":
+            st.robots_status = "unreachable"
+            st.stopped = ("blocked-address", result.detail)
+        else:
+            st.robots_status = "unreachable"
+            reason = f"status {response.status}" if response is not None else f"{result.outcome}: {result.detail}"
+            st.stopped = ("robots-unreachable", f"robots.txt could not be read ({reason}); treated as disallow-all")
+
+    # -- one hop ----------------------------------------------------------
+
+    def _vetted_addresses(self, origin: Origin, deadline: float) -> list:
+        if origin.is_ip:
+            return netpolicy.vet([origin.host], self.allow_private)
+        box = {}
+
+        def work():
+            try:
+                box["value"] = self._resolver(origin.host, origin.port)
+            except Exception as exc:  # the resolver's failure is reported, not raised in a thread
+                box["error"] = exc
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        thread.join(max(0.0, deadline - self._monotonic()))
+        if thread.is_alive():
+            raise _Deadline("name resolution exceeded the deadline")
+        if "error" in box:
+            error = box["error"]
+            raise error if isinstance(error, OSError) else OSError(str(error))
+        return netpolicy.vet(box.get("value") or [], self.allow_private)
+
+    def _latch_on_headers(self, st: _OriginState, status: int, headers: dict) -> None:
+        if status in REFUSAL_STATUSES:
+            st.stopped = ("refused-earlier", f"the portal answered {status}")
+        elif "retry-after" in headers:
+            st.stopped = ("refused-earlier", f"the portal sent Retry-After (status {status})")
+        elif headers.get("cf-mitigated", "").strip().lower() == "challenge":
+            st.stopped = ("refused-earlier", "challenge page (cf-mitigated header)")
+        elif headers.get("x-amzn-waf-action", "").strip().lower() in ("challenge", "captcha"):
+            st.stopped = ("refused-earlier", "challenge page (x-amzn-waf-action header)")
+
+    def _latch_on_body(self, st: _OriginState, status: int, headers: dict, body: bytes, truncated: bool) -> None:
+        if st.stopped or status in REDIRECTS or "html" not in headers.get("content-type", "").lower():
+            return
+        head = body[:CHALLENGE_SCAN].lower()
+        if 200 <= status < 300:
+            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX in head:
+                st.stopped = ("refused-earlier", f"challenge page (status {status})")
+        elif any(marker in head for marker in CHALLENGE_MARKERS):
+            st.stopped = ("refused-earlier", f"challenge page (status {status})")
+
+    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st):
+        hop = _Hop()
+        remaining = deadline - self._monotonic()
+        if remaining <= 0:
+            hop.error = "deadline exceeded before connecting"
+            return hop
+        conn = _PinnedConnection(
+            origin.host, origin.port, addresses=addresses, dial=self._dial,
+            timeout=min(self.limits.io_timeout, remaining),
+            context=self._context if origin.scheme == "https" else None,
+        )
+        watchdog = threading.Timer(remaining, conn.abort)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            conn.putrequest(method, target, skip_host=True, skip_accept_encoding=True)
+            conn.putheader("Host", origin.authority)
+            conn.putheader("User-Agent", USER_AGENT)
+            conn.putheader("Accept", accept)
+            conn.putheader("Accept-Encoding", "identity")
+            conn.putheader("Connection", "close")
+            if ranged and method == "GET" and cap > 0:
+                conn.putheader("Range", f"bytes=0-{cap - 1}")
+            conn.endheaders()
+            raw = conn.getresponse()
+            hop.address = conn.address
+            hop.status = raw.status
+            for name, value in raw.getheaders():
+                name = name.lower()
+                hop.headers[name] = f"{hop.headers[name]}, {value}" if name in hop.headers else value
+            # Latch before reading the body: a body that fails must not hide a refusal.
+            self._latch_on_headers(st, hop.status, hop.headers)
+            if method != "HEAD":
+                hop.body, hop.truncated = self._read_body(raw, cap, hop.headers)
+            if conn.aborted:
+                # A socket shut by the watchdog reads as a clean end of body.
+                raise _Deadline()
+            self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated)
+        except (OSError, http.client.HTTPException, zlib.error, _Deadline) as exc:
+            hop.address = hop.address or conn.address
+            if conn.aborted:
+                hop.error = f"deadline of {self.limits.hop_timeout:g} s exceeded"
+            else:
+                hop.error = self.redactor.exception(exc)
+        finally:
+            watchdog.cancel()
+            conn.close()
+        return hop
+
+    @staticmethod
+    def _read_body(raw, cap: int, headers: dict):
+        """Read at most `cap` bytes of content; decode gzip or deflate within the same cap."""
+        encoding = headers.get("content-encoding", "").strip().lower()
+        decoder = zlib.decompressobj(47) if encoding in ("gzip", "x-gzip", "deflate") else None
+        chunks = []
+        size = 0
+        truncated = False
+        while size <= cap:
+            chunk = raw.read(min(65536, cap + 1 - size) if decoder is None else 65536)
+            if not chunk:
+                break
+            if decoder is not None:
+                chunk = decoder.decompress(chunk, cap + 1 - size)
+                if decoder.unconsumed_tail:
+                    truncated = True
+            chunks.append(chunk)
+            size += len(chunk)
+            if truncated:
+                break
+        body = b"".join(chunks)
+        if len(body) > cap:
+            truncated = True
+            body = body[:cap]
+        return body, truncated
+
+
+@dataclass
+class _Hop:
+    status: int = None
+    headers: dict = field(default_factory=dict)
+    body: bytes = b""
+    truncated: bool = False
+    address: str = None
+    error: str = None
