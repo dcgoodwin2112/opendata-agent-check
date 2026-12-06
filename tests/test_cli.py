@@ -314,6 +314,14 @@ class CheckOptions(unittest.TestCase):
         _, stdout, _, _, _ = self.check("e", "--same-sample", str(Path(out) / "results.json"))
         self.assertNotIn("were ignored", stdout)
 
+    def test_a_crawl_delay_is_named_as_the_reason_for_a_slower_pace(self):
+        robots = self.portal.routes["/robots.txt"]
+        self.portal.routes["/robots.txt"] = (200, {"Content-Type": "text/plain"}, robots[2] + b"Crawl-delay: 0.05\n")
+        code, stdout, _, document, _ = self.check("a", "--sample", "1")
+        self.assertEqual(code, 0)
+        self.assertIn("were paced at 0.05 s, not 0 s: its robots.txt asks for a crawl delay.", stdout)
+        self.assertEqual(document["origins"][self.base]["crawl_delay_seconds"], 0.05)
+
     def test_named_platform(self):
         code, stdout, _, document, _ = self.check("a", "--platform", "dkan")
         self.assertEqual(code, 0)

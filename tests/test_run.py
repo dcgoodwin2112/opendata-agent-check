@@ -510,7 +510,8 @@ class Checks(Case):
         finding = findings["access.robots-api"]
         self.assertEqual((label(finding), finding["evidence"]["this_client_allowed"], finding["evidence"]["ai_tokens_disallowed"]),
                          ("fail", False, 18))
-        self.assertIn("/api/1/ and /api/3/action/", finding["summary"])
+        self.assertIn("/api/3/action/status_show", finding["summary"])
+        self.assertEqual(finding["evidence"]["platforms_judged"], "ckan, dkan")
         self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)")
         self.assertEqual(portal.paths(), ["/robots.txt", "/", "/llms.txt", "/"])
         self.assertEqual(document["origins"][BASE]["crawl_delay_seconds"], 10)
@@ -519,8 +520,8 @@ class Checks(Case):
 
     def test_robots_api_passes_or_fails_for_named_agents_and_needs_robots(self):
         findings, _ = self._one("ckan")
-        self.assertEqual((label(findings["access.robots-api"]), findings["access.robots-api"]["evidence"]["paths"]),
-                         ("pass", "/api/3/action/"))
+        self.assertEqual((label(findings["access.robots-api"]), findings["access.robots-api"]["evidence"]["platforms_judged"]),
+                         ("pass", "ckan"))
         only_us = b"User-agent: opendata-agent-check\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
         findings, _ = self._one("ckan", routes={"/robots.txt": page(only_us, content_type="text/plain")})
         finding = findings["access.robots-api"]
@@ -531,6 +532,42 @@ class Checks(Case):
         self.assertEqual(label(findings["access.robots-api"]), "not-tested (robots-unreachable)")
         findings, _ = self._one("dkan", routes={"/robots.txt": (404, {}, b"")})
         self.assertEqual(label(findings["access.robots-api"]), "pass")
+
+    def test_robots_api_is_judged_on_the_paths_the_tool_requests(self):
+        # The probe is allowed, the catalogue is not: detection succeeds and the finding still fails.
+        partly = b"User-agent: *\nDisallow: /api/3/action/package_\n"
+        findings, portal = self._one("ckan", routes={"/robots.txt": page(partly, content_type="text/plain")})
+        finding = findings["access.robots-api"]
+        self.assertEqual((label(findings["api.platform"]), label(finding)), ("pass", "fail"))
+        self.assertIn("/api/3/action/package_list, /api/3/action/package_show.", finding["summary"])
+        self.assertNotIn("status_show", finding["summary"])
+        self.assertEqual(label(findings["catalogue.native"]), "not-tested (robots-disallowed)")
+
+    def test_robots_api_with_no_platform(self):
+        # The paths are open but nothing answers on them: there is no API to judge.
+        portal = self.portal()
+        portal.routes.update({"/robots.txt": (404, {}, b""), "/": page()})
+        document, _ = self.run_on(portal)
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-applicable")
+        # The operator named the platform whose paths are closed: the other platform's open paths do not count.
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/3/\n", content_type="text/plain")
+        document, _ = self.run_on(portal, platform="ckan")
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["platforms_judged"]), ("fail", "ckan"))
+        document, _ = self.run_on(portal)  # detecting: DKAN's paths are open, CKAN's are not, and no platform answers
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-applicable")
+
+    def test_a_plain_http_download_link_is_a_failure_even_when_plain_http_is_allowed(self):
+        air = BY_NAME["air-quality"]
+        resources = [dict(air["resources"][0], url_override=f"http://portal.test/files/{air['resources'][0]['id']}.csv")]
+        portal = self.portal("dkan", datasets=[dict(air, resources=resources)])
+        fetcher = make_fetcher(portal, allow_private=True)
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(saved_sample=[{"key": air["id"], "distributions": [resources[0]["id"]]}])).run()
+        item = self.by_id(results.document())["api.download"]["items"][0]
+        self.assertEqual(label(item), "fail")
+        self.assertFalse(any(path.startswith("/files/") for path in portal.paths()))
 
     def test_a_plain_http_download_link_on_an_https_portal_is_a_failure_and_is_not_requested(self):
         air = BY_NAME["air-quality"]

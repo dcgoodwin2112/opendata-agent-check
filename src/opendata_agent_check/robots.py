@@ -143,9 +143,9 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
 
     # Each group's rules are stored once, however many agents share it, so the
     # work stays linear in the size of the file.
-    delays: dict = {}  # agent token -> the largest crawl-delay written for it
-    groups: dict = {}  # agent token -> list of rule lists (one per group naming it)
-    current_rules: list = []
+    groups: dict = {}  # agent token -> list of groups naming it; a group is [rules, crawl-delay]
+    current: list = [[], None]
+    current_rules: list = current[0]
     current_agents: set = set()
     in_rules = False
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
@@ -158,13 +158,14 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
         value = value.strip(_BLANK)
         if key == "user-agent":
             if in_rules:
-                current_rules = []
+                current = [[], None]
+                current_rules = current[0]
                 current_agents = set()
                 in_rules = False
             agent = _agent_token(value)
             if agent and agent not in current_agents:
                 current_agents.add(agent)
-                groups.setdefault(agent, []).append(current_rules)
+                groups.setdefault(agent, []).append(current)
         elif key in ("allow", "disallow"):
             in_rules = True
             if value and current_agents:
@@ -173,9 +174,9 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
                 current_rules.append((allow, normalise(value), loose))
         elif key == "crawl-delay":
             # Not in RFC 9309, but widely written. It belongs to the group, and closes nothing.
-            if _DELAY.match(value):
-                for agent in current_agents:
-                    delays[agent] = max(delays.get(agent, 0.0), float(value))
+            # Kept once on the group, not once per agent, so the work stays linear.
+            if _DELAY.match(value) and current_agents:
+                current[1] = max(current[1] or 0.0, float(value))
         # Any other record (sitemap, unknown) is ignored and closes nothing.
 
     token = token.lower()
@@ -185,6 +186,6 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
         selected, group = groups["*"], "star"
     else:
         selected, group = [], "none"
-    chosen = [rule for rules in selected for rule in rules]
-    delay = delays.get(token if group == "specific" else "*") if group != "none" else None
+    chosen = [rule for rules, _ in selected for rule in rules]
+    delay = max((asked for _, asked in selected if asked is not None), default=None)
     return Rules(rules=chosen, group=group, agents=frozenset(groups), truncated=truncated, crawl_delay=delay)

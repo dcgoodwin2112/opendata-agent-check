@@ -95,34 +95,58 @@ def robots_agents(run) -> None:
                                       "disallowed_by_default_rules": len(by_default), "tokens_checked": len(AI_TOKENS)})
 
 
-API_ROOTS = {"dkan": "/api/1/", "ckan": "/api/3/action/"}
+# The API paths this tool requests on each platform ("x" stands for an identifier).
+API_PATHS = {
+    "dkan": ("/api/1", "/api/1/search", "/api/1/metastore/schemas/dataset/items/x", "/api/1/datastore/query/x",
+             "/api/1/datastore/sql"),
+    "ckan": ("/api/3/action/status_show", "/api/3/action/package_list", "/api/3/action/package_show",
+             "/api/3/action/datastore_search", "/api/3/action/datastore_search_sql"),
+}
 
 
 def robots_api(run) -> None:
-    """Whether robots.txt lets an agent use the data API at all. No request is made."""
+    """Whether robots.txt lets an agent use the data API: judged on the paths this
+    tool requests, for this client and for the AI agent tokens. No request is made."""
     fetcher = run.fetcher
-    roots = [API_ROOTS[run.adapter.platform]] if run.adapter is not None else sorted(API_ROOTS.values())
-    allowed = [fetcher.robots_allows(fetcher.origin, root + "x") for root in roots]
-    if None in allowed:
+    if run.adapter is not None:
+        platforms = [run.adapter.platform]
+    elif run.options.platform != "auto":
+        platforms = [run.options.platform]
+    else:
+        platforms = sorted(API_PATHS)
+    if fetcher.robots_allows(fetcher.origin, "/") is None:
         state = fetcher.state_summary().get(str(fetcher.origin), {})
         reason = "robots-unreachable" if state.get("robots") in ("unreachable", "refused") else "blocked"
         run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt was not read, so what it says about the data "
                                 "API is unknown.", reason=reason)
         return
-    agents = [fetcher.robots_agents(fetcher.origin, AI_TOKENS, root + "x") for root in roots]
-    shut_out = sum(1 for token in AI_TOKENS if not any(answers[token][0] for answers in agents))
-    paths = " and ".join(roots)
-    if not any(allowed):
-        status, summary = "fail", (f"robots.txt disallows the data API ({paths}) to this client. An agent that follows "
-                                   "robots.txt cannot use the API, and the checks that need it were not run.")
+    closed = {name: [path for path in API_PATHS[name] if not fetcher.robots_allows(fetcher.origin, path)] for name in platforms}
+    shut_out = 0
+    for token in AI_TOKENS:
+        if all(any(not fetcher.robots_agents(fetcher.origin, (token,), path)[token][0] for path in API_PATHS[name])
+               for name in platforms):
+            shut_out += 1
+    evidence = {"platforms_judged": ", ".join(platforms), "ai_tokens_disallowed": shut_out, "tokens_checked": len(AI_TOKENS),
+                "paths_checked": sum(len(API_PATHS[name]) for name in platforms)}
+    if all(closed[name] for name in platforms):
+        listed = ", ".join(path for name in platforms for path in closed[name])[:300]
+        evidence["this_client_allowed"] = False
+        run.results.add_finding(
+            "access.robots-api", 1, "fail", f"robots.txt disallows API paths to this client: {listed}. An agent that follows "
+            "robots.txt cannot use them, and the checks that need them were not run.", evidence=evidence)
+    elif run.adapter is None:
+        # The API paths are open, but no platform answered on them: there is no API here to judge.
+        run.results.add_finding("access.robots-api", 1, "not-applicable", "No supported platform was detected, so there is no "
+                                "data API to judge robots.txt against.", evidence=evidence)
     elif shut_out:
-        status, summary = "fail", (f"robots.txt allows the data API ({paths}) to this client but disallows it to {shut_out} of "
-                                   f"the {len(AI_TOKENS)} AI agent tokens checked.")
+        evidence["this_client_allowed"] = True
+        run.results.add_finding(
+            "access.robots-api", 1, "fail", f"robots.txt allows the API paths this tool uses to this client, but disallows one or "
+            f"more of them to {shut_out} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
     else:
-        status, summary = "pass", f"robots.txt does not disallow the data API ({paths}) to this client or to the AI agent tokens checked."
-    run.results.add_finding("access.robots-api", 1, status, summary,
-                            evidence={"paths": paths, "this_client_allowed": any(allowed), "ai_tokens_disallowed": shut_out,
-                                      "tokens_checked": len(AI_TOKENS)})
+        evidence["this_client_allowed"] = True
+        run.results.add_finding("access.robots-api", 1, "pass", "robots.txt does not disallow the API paths this tool uses, to "
+                                "this client or to the AI agent tokens checked.", evidence=evidence)
 
 
 def _is_html(response) -> bool:

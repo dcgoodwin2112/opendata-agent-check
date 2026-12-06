@@ -141,8 +141,7 @@
           "robots",
           "robots_group",
           "min_interval_seconds",
-          "auth_required",
-          "crawl_delay_seconds"
+          "auth_required"
         ],
         "properties": {
           "requests": {

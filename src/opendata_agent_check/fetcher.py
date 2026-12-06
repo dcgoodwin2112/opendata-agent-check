@@ -127,6 +127,7 @@ class _OriginState:
     robots_status: str = "not-fetched"
     robots_body: bytes = None  # kept to answer what the file says to other agents
     robots_cut: bool = False
+    token_rules: dict = field(default_factory=dict)  # other agents' rules, parsed when asked about
     interval: float = None  # the pacing interval last applied, once an address was checked
     floored: bool = False  # an address that is not loopback was seen: the floor holds for the run
     auth_answers: int = 0
@@ -361,8 +362,12 @@ class Fetcher:
             return None
         if st.robots_body is None:
             return {token: (True, False) for token in tokens}
-        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(path),
-                        token.lower() in st.rules.agents) for token in tokens}
+        answers = {}
+        for token in tokens:
+            if token not in st.token_rules:  # parsed once per agent, however many paths are asked about
+                st.token_rules[token] = robots.parse(st.robots_body, truncated=st.robots_cut, token=token)
+            answers[token] = (st.token_rules[token].allowed(path), token.lower() in st.rules.agents)
+        return answers
 
     def state_summary(self) -> dict:
         out = {}
