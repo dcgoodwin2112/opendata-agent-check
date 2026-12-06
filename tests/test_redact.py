@@ -71,6 +71,13 @@ class Urls(unittest.TestCase):
         text = r"[Errno 17] File exists: 'C:\\Users\\dg\\out\\results.json'"
         self.assertEqual(self.r.text(text), text)
 
+    def test_backslash_inside_userinfo_shows_nothing(self):
+        for given in (f"https://{SECRET}\\tail@portal.test/x", f"https://us\\{SECRET}@portal.test/x", f"https:\\\\{SECRET}\\x@h/"):
+            out = self.r.url(given)
+            self.assertNotIn(SECRET, out, given)
+            self.assertNotIn("tail", out, given)
+            self.assertNotIn(SECRET, self.r.text(f"see {given} now"), given)
+
     def test_long_safe_value_is_redacted(self):
         self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
 
@@ -192,8 +199,9 @@ class Text(unittest.TestCase):
 
     def test_short_scheme_tokens(self):
         self.assertEqual(self.r.text("sent Basic YTpi and Bearer abc123"), f"sent Basic {MARK} and Bearer {MARK}")
-        self.assertEqual(self.r.url("https:\\\\admin:YTpi@internal.test/x"), "https://internal.test/x")
-        self.assertEqual(self.r.text(f"see https:\\\\admin:{SECRET}@internal.test/x now"), "see https://internal.test/x now")
+        self.assertEqual(self.r.url("https:\\\\admin:YTpi@internal.test/x"), "[url-with-backslash]")
+        self.assertEqual(self.r.url("https:\\\\internal.test\\x?limit=2"), "https://internal.test/x?limit=2")
+        self.assertEqual(self.r.text(f"see https:\\\\admin:{SECRET}@internal.test/x now"), "see [url-with-backslash] now")
 
     def test_ordinary_text_is_unchanged(self):
         plain = "Dataset 'Water quality 2024' has 1,204 rows; see /api/1/metastore (limit=5). Why? Because."

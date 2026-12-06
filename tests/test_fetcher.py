@@ -259,11 +259,14 @@ class Deadline(Case):
                 time.sleep(0.1)
             handler.wfile.write(b"\r\nbody")
 
-        portal = self.portal({"/slow": drip_headers})
-        result, elapsed = self._timed(make_fetcher(portal, limits=self.LIMITS), "/slow")
-        self.assertEqual(result.outcome, "error")
-        self.assertIn("deadline", result.detail)
+        portal = self.portal({"/slow": drip_headers, "/next": page()})
+        fetcher = make_fetcher(portal, limits=self.LIMITS)
+        result, elapsed = self._timed(fetcher, "/slow")
         self.assertLess(elapsed, 2.0)
+        # A status line arrived but the headers never completed, so the origin stops.
+        self.assertEqual(result.outcome, "refused")
+        self.assertIn("deadline", fetcher.log.entries[-1]["detail"] + result.detail + repr(fetcher.log.entries))
+        self.assertEqual(fetcher.fetch("https://portal.test/next", purpose="x").outcome, "refused-earlier")
 
     def test_slow_body_is_cut_off_at_the_deadline(self):
         def drip_body(handler):
@@ -739,9 +742,11 @@ class PlanConformance(Case):
 
     def test_small_page_that_only_names_the_marker_does_not_latch(self):
         portal = self.portal({"/doc": page(b"<p>Blocked pages embed _Incapsula_Resource in an iframe.</p>"),
+                              "/example": page(b"<pre>&lt;script src=\"/_Incapsula_Resource?x\"&gt;&lt;/script&gt;</pre>"),
                               "/real": page(b"<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script></html>")})
         fetcher = make_fetcher(portal)
         self.assertEqual(fetcher.fetch("https://portal.test/doc", purpose="x").outcome, "fetched")
+        self.assertEqual(fetcher.fetch("https://portal.test/example", purpose="x").outcome, "fetched")
         self.assertEqual(fetcher.fetch("https://portal.test/real", purpose="x").outcome, "refused")
 
     def test_robots_redirect_blocked_by_address_is_robots_unreachable(self):
@@ -964,7 +969,17 @@ class SecondAudit(Case):
         self.assertEqual(fetcher.fetch(base + "/a", purpose="x").outcome, "refused")
         self.assertEqual(fetcher.fetch(base + "/b", purpose="x").outcome, "refused-earlier")
 
-        portal = self.portal({"/a": reset_after(b"HTTP/1.1 200 OK\r\nServer: x\r\n"), "/b": page()}, tls=False)
+        # Headers cut off after any status line: a Retry-After that was sent but
+        # lost with them cannot be ruled out, so the origin stops.
+        portal = self.portal({"/a": reset_after(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 600\r\nServer: x\r\n"), "/b": page()}, tls=False)
+        base = f"http://127.0.0.1:{portal.port}"
+        fetcher = Fetcher(base + "/", allow_private=True, sleep=lambda s: None, limits=Limits(hop_timeout=3, io_timeout=2))
+        self.assertEqual(fetcher.fetch(base + "/a", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch(base + "/b", purpose="x").outcome, "refused-earlier")
+        self.assertEqual(portal.count("/b"), 0)
+
+        # No status line at all is an ordinary error.
+        portal = self.portal({"/a": reset_after(b""), "/b": page()}, tls=False)
         base = f"http://127.0.0.1:{portal.port}"
         fetcher = Fetcher(base + "/", allow_private=True, sleep=lambda s: None, limits=Limits(hop_timeout=3, io_timeout=2))
         self.assertEqual(fetcher.fetch(base + "/a", purpose="x").outcome, "error")

@@ -94,7 +94,12 @@ class Redactor:
             return "[url-too-long]"
         # Parse the whole value: cutting it first could drop the "@" that marks userinfo.
         # Browsers read "\\" as "/", so "https:\\\\user:pw@host" carries userinfo too.
-        value = self._known(_CONTROL.sub("", value)).replace("\\", "/")
+        value = self._known(_CONTROL.sub("", value))
+        if "\\" in value:
+            if "@" in value:
+                # Where the userinfo ends depends on how the reader treats "\\": show nothing.
+                return "[url-with-backslash]"
+            value = value.replace("\\", "/")
         try:
             parts = urlsplit(value)
             host = parts.hostname or ""

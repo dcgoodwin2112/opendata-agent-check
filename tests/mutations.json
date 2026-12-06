@@ -1008,8 +1008,8 @@
   {
     "id": "redact-truncate-before-parse",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        value = self._known(_CONTROL.sub(\"\", value)).replace(\"\\\\\", \"/\")\n        try:",
-    "new": "        value = self._known(_CONTROL.sub(\"\", value)).replace(\"\\\\\", \"/\")[:2000]\n        try:",
+    "old": "        value = self._known(_CONTROL.sub(\"\", value))\n        if \"\\\\\" in value:",
+    "new": "        value = self._known(_CONTROL.sub(\"\", value))[:2000]\n        if \"\\\\\" in value:",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -1077,7 +1077,7 @@
   {
     "id": "f-2xx-marker-anywhere",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "CHALLENGE_MARKER_2XX = re.compile(rb\"(?:src|href)\\s*=\\s*[\\\"']?[^\\\"'>\\s]{0,200}_incapsula_resource\")",
+    "old": "CHALLENGE_MARKER_2XX = re.compile(rb\"<(?:script|iframe)\\b[^>]{0,300}?\\bsrc\\s*=\\s*[\\\"']?[^\\\"'>\\s]{0,200}_incapsula_resource\")",
     "new": "CHALLENGE_MARKER_2XX = re.compile(rb\"_incapsula_resource\")",
     "tests": [
       "tests.test_fetcher"
@@ -1142,8 +1142,8 @@
   {
     "id": "f-header-failure-not-latched",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if failure and failure[1] == \"parse\":",
-    "new": "            if False:",
+    "old": "            if failure:\n                # A status line arrived",
+    "new": "            if False:\n                # A status line arrived",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1248,15 +1248,6 @@
     ]
   },
   {
-    "id": "f-refusal-then-reset-not-latched",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            elif failure and failure[0] in REFUSAL_STATUSES:",
-    "new": "            elif False:",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
     "id": "f-location-mojibake",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "hop.headers[\"location\"] = hop.headers[\"location\"].encode(\"latin-1\").decode(\"utf-8\")",
@@ -1309,6 +1300,33 @@
     "new": "",
     "tests": [
       "tests.test_robots"
+    ]
+  },
+  {
+    "id": "redact-backslash-userinfo-split",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "            if \"@\" in value:\n                # Where the userinfo ends",
+    "new": "            if False:\n                # Where the userinfo ends",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "f-header-io-failure-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        except OSError:\n            self._remember(\"io\")",
+    "new": "        except OSError:\n            pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-2xx-marker-outside-a-tag",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "rb\"<(?:script|iframe)\\b[^>]{0,300}?\\bsrc",
+    "new": "rb\"(?:script|iframe)\\b[^>]{0,300}?\\bsrc",
+    "tests": [
+      "tests.test_fetcher"
     ]
   }
 ]

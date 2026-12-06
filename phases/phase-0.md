@@ -88,7 +88,7 @@ codex `review_plan` (gpt-6.2-sol), 6 December 2026: request changes, 12 major an
 | 5 | 74619bb and the fix commit after it | 33 | 24/24 | 7 / 7 / 0 |
 | 6 | 4422048 | n/a (docs) | n/a | covered by the phase-end roles |
 
-Counts are as each stage was committed. After the phase-end fixes: 217 tests, 138 of 138 mutations killed.
+Counts are as each stage was committed. After the phase-end fixes: 218 tests, 140 of 140 mutations killed.
 
 ## Review tally
 
@@ -100,3 +100,4 @@ Counts are as each stage was committed. After the phase-end fixes: 217 tests, 13
 | cold-read | claude-opus-5-5, fresh, exported copy | 10 | 8 | 1 (missing LICENSE: an artefact of the export); 1 parked for the owner |
 | final-adversarial | claude-opus-5-5, fresh | 10 | 10 (3 already fixed by the plan-vs-diff round) | 0 |
 | second-audit | claude-fable-5-2, fresh | 10 | 10 | 0 |
+| confirmation, round 1 | codex gpt-6.2-sol | 4 | 3 | 1 (repeated `100 Continue`: bounded by the read limit and the deadline) |

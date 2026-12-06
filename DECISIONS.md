@@ -26,6 +26,9 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. `http.client` error messages are replaced by the error's kind,** because they quote what the server sent.
 - **2026-12-06. Interim responses (1xx other than 101) are skipped, at most five;** a response with a malformed header line stops the origin, because headers after that line were never seen.
 - **2026-12-06. `tools/mutation_check.py` mutates temporary copies in parallel** and never touches the working tree.
+- **2026-12-06. Any failure to read the headers after a status line stops the origin,** including a reset or the deadline, not only malformed headers. A `Retry-After` among headers that were lost cannot be ruled out. This replaces the narrower rule above.
+- **2026-12-06. A URL with a backslash and an `@` is shown as `[url-with-backslash]`.** Readers disagree on where its userinfo ends, so no part of it is shown.
+- **2026-12-06. Not changed: repeated `100 Continue` responses are not counted against the five-interim limit.** `http.client` consumes them itself; they are bounded by the read limit and the hop deadline.
 
 ## Parked for the owner
 

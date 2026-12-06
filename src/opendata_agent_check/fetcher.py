@@ -36,7 +36,7 @@ CHALLENGE_MARKERS = (
 )
 # On a 2xx only this one counts, and only as a resource a small page loads:
 # ordinary pages embed the other vendors' scripts, or mention the name in text.
-CHALLENGE_MARKER_2XX = re.compile(rb"(?:src|href)\s*=\s*[\"']?[^\"'>\s]{0,200}_incapsula_resource")
+CHALLENGE_MARKER_2XX = re.compile(rb"<(?:script|iframe)\b[^>]{0,300}?\bsrc\s*=\s*[\"']?[^\"'>\s]{0,200}_incapsula_resource")
 CHALLENGE_SCAN = 8192
 CHALLENGE_2XX_MAX = 4096
 
@@ -525,13 +525,12 @@ class Fetcher:
                 if cause is None:
                     break
             failure = conn.header_failure
-            if failure and failure[1] == "parse":
+            if failure:
+                # A status line arrived but the headers did not, whether they were
+                # malformed or cut off: a Retry-After among them cannot be ruled out.
                 hop.status = failure[0]
                 st.stopped = ("refused-earlier", f"the response headers could not be read (status {hop.status}), "
-                                                 "so a refusal cannot be ruled out")
-            elif failure and failure[0] in REFUSAL_STATUSES:
-                hop.status = failure[0]
-                st.stopped = ("refused-earlier", f"the portal answered {hop.status}")
+                                                 f"so a refusal cannot be ruled out ({hop.error})")
             elif hop.status is not None and hop.parts:
                 # The body failed part-way: what did arrive may still be a challenge page.
                 self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True)
