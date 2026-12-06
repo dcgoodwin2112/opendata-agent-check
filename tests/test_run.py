@@ -250,6 +250,23 @@ class Sampling(Case):
         self.assertEqual(rows(fresh)[BROKEN["id"]], "fail")
         self.assertEqual(label(self.by_id(replay)["api.metadata"]), "fail")
 
+    def test_a_fresh_run_downloads_the_first_distribution_with_a_url_even_when_some_have_no_identifier(self):
+        air = BY_NAME["air-quality"]
+        portal = self.portal("ckan", datasets=[air])
+
+        def package_show(query):
+            package = fixtures._ckan_package(portal.routes["__datasets__"][0])
+            first, second = package["resources"]
+            anonymous_with_url = {k: v for k, v in first.items() if k != "id"}
+            anonymous_without = dict(anonymous_with_url, url="")
+            package["resources"] = [anonymous_with_url, second, anonymous_without]
+            return fixtures._ckan_ok(package)
+        portal.routes["/api/3/action/package_show"] = fixtures.route(package_show)
+        document, _ = self.run_on(portal, sample_size=7)
+        rows = [(i["key"], label(i)) for i in self.by_id(document)["api.download"]["items"] if "unmatched" in i["key"]]
+        self.assertEqual(set(rows), {(f"{air['id']}#0 (unmatched)", "pass")})  # every sampled handle serves this package
+        self.assertIn(f"/files/{air['resources'][0]['id']}.csv", portal.paths())
+
     def test_same_sample_reports_what_is_gone_and_replaces_nothing(self):
         for platform in ("dkan", "ckan"):
             portal = self.portal(platform)

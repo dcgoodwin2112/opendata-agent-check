@@ -143,6 +143,7 @@ class Results:
             "datasets": [{"key": self._clean(str(d["key"]), 140), "found": bool(d["found"]),
                           "distributions": [self._clean(str(key), 140) for key in d["distributions"][:50]],
                           "missing_distributions": [self._clean(str(key), 140) for key in d["missing_distributions"][:50]],
+                          "distributions_recorded": bool(d["distributions_recorded"]),
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 

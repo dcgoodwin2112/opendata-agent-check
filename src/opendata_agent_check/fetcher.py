@@ -427,7 +427,7 @@ class Fetcher:
             if st.floored and not st.interval >= PACING_FLOOR:
                 st.interval = PACING_FLOOR
             # Paced per origin, and per address: two allowed origins on one server share its floor.
-            last = [st.last_request] + [self._address_last.get(address) for address in addresses]
+            last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]
             last = [moment for moment in last if moment is not None]
             if last:
                 wait = max(last) + st.interval - self._monotonic()
@@ -443,7 +443,7 @@ class Fetcher:
             # Paced from the end of a request: a slow connection does not eat the interval.
             st.last_request = self._monotonic()
             if hop.address is not None:
-                self._address_last[hop.address] = st.last_request
+                self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
             elapsed = int((st.last_request - sent_at) * 1000)
             url_now = f"{origin}{target}"
             # "sent" means a connection was made; a failed dial still used budget.

@@ -73,6 +73,30 @@ def clip_at_token(text: str, bound: int) -> str:
     return cut
 
 
+def _pairs_and_userinfo(text: str) -> str:
+    """Redact labelled values and loose userinfo together. Each is found in the
+    same text, so neither can eat the marker the other needs: "api_key:abc@def"
+    is a label and its value, "//u:p=x;token=y@host" is userinfo. Where the two
+    overlap, the whole stretch is replaced."""
+    spans = [(m.start(), m.end(), f"{m.group(2)}={MARK}") for m in _PAIR.finditer(text)]
+    spans += [(m.start(), m.end(), "") for m in _LOOSE_USERINFO.finditer(text)]
+    if not spans:
+        return text
+    spans.sort()
+    merged = [list(spans[0])]
+    for start, end, replacement in spans[1:]:
+        if start < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+            merged[-1][2] = MARK
+        else:
+            merged.append([start, end, replacement])
+    out, position = [], 0
+    for start, end, replacement in merged:
+        out += [text[position:start], replacement]
+        position = end
+    return "".join(out) + text[position:]
+
+
 class Redactor:
     def __init__(self, safe_query=SAFE_QUERY):
         self._safe_query = frozenset(name.lower() for name in safe_query)
@@ -205,9 +229,7 @@ class Redactor:
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)
         text = _QUERY.sub(self._query_in_text, text)
-        text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
-        # After the labelled values: "api_key:abc@def" is a label and a value, not userinfo.
-        text = _LOOSE_USERINFO.sub("", text)
+        text = _pairs_and_userinfo(text)
         text = _CONTROL.sub("", text)
         if len(text) > limit:
             text = text[: max(limit - 1, 0)] + "…"

@@ -158,5 +158,7 @@ class Run:
                        "distributions": list(s.requested) if s.requested is not None else
                        [d.ref.key for d in s.distributions if valid_key(d.ref.key)],
                        "missing_distributions": list(s.missing_distributions),
+                       # Whether "distributions" is a selection (possibly empty) or simply unknown.
+                       "distributions_recorded": s.requested is not None or s.dataset is not None,
                        "unmatched_distributions": sum(1 for d in s.distributions if not valid_key(d.ref.key))}
                       for s in self.sampled])

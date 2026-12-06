@@ -375,7 +375,8 @@
               "found",
               "distributions",
               "missing_distributions",
-              "unmatched_distributions"
+              "unmatched_distributions",
+              "distributions_recorded"
             ],
             "properties": {
               "key": {
@@ -398,6 +399,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "distributions_recorded": {
+                "type": "boolean"
               }
             }
           }

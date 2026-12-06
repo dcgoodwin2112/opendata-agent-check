@@ -350,8 +350,11 @@ class CheckOptions(unittest.TestCase):
         downloads = {item["key"] for f in second["findings"] if f["id"] == "api.download" for item in f["items"]}
         self.assertIn(entry["distributions"][0], downloads)
 
-    def test_a_replay_of_a_replay_keeps_the_distributions_through_a_failure(self):
+    def test_a_replay_of_a_replay_keeps_the_selection_through_a_failure(self):
         from . import fixtures
+        from .fixtures import DATASETS
+        transit = next(d for d in DATASETS if d["name"] == "transit")
+        parks = next(d for d in DATASETS if d["name"] == "parks")
         served = self.portal.routes["/api/3/action/package_show"]
         failing = {"on": False}
 
@@ -360,15 +363,22 @@ class CheckOptions(unittest.TestCase):
                 return fixtures.send(handler, 500, {"success": False, "error": {"message": "down"}}, fixtures.CKAN_JSON)
             served(handler)
         self.portal.routes["/api/3/action/package_show"] = package_show
-        _, _, _, first, out_a = self.check("a", "--sample", "2", "--seed", "x")
-        sample = lambda document: [(d["key"], d["distributions"]) for d in document["sample"]["datasets"]]
+        _, _, _, first, out_a = self.check("a", "--sample", "7")
+        # A hand-edited selection: the last transit distribution, and none at all for parks.
+        saved = json.loads(json.dumps(first))
+        saved["sample"]["datasets"] = [
+            dict(d, distributions=[transit["resources"][3]["id"]] if d["key"] == transit["id"] else [])
+            for d in saved["sample"]["datasets"] if d["key"] in (transit["id"], parks["id"])]
+        chosen = Path(self.tmp.name) / "chosen.json"
+        chosen.write_text(json.dumps(saved))
+        sample = lambda document: sorted((d["key"], d["distributions"]) for d in document["sample"]["datasets"])
         failing["on"] = True
-        _, _, _, second, out_b = self.check("b", "--same-sample", str(Path(out_a) / "results.json"))
+        _, _, _, second, out_b = self.check("b", "--same-sample", str(chosen))
         self.assertEqual([d["found"] for d in second["sample"]["datasets"]], [False, False])
         failing["on"] = False
         _, _, _, third, _ = self.check("c", "--same-sample", str(Path(out_b) / "results.json"))
-        self.assertEqual(sample(third), sample(first))
-        self.assertEqual(sample(second), sample(first))
+        expected = sorted([(transit["id"], [transit["resources"][3]["id"]]), (parks["id"], [])])
+        self.assertEqual((sample(second), sample(third)), (expected, expected))
 
     def test_same_sample_refuses_more_than_a_run_can_sample(self):
         _, _, _, document, _ = self.check("a", "--sample", "1")

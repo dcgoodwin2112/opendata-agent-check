@@ -1241,6 +1241,16 @@ class PacingFloor(Case):
         self.assertEqual(len(waits), 2)  # before its robots.txt and before the page: the server was just asked
         self.assertTrue(all(0.9 < wait <= 1.0 for wait in waits), waits)
 
+    def test_an_ipv4_address_and_its_mapped_ipv6_form_are_one_server(self):
+        portal = self.portal({"/a": page(), "/b": page()})
+        mapped = f"::ffff:{PUBLIC_IP}"
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP], "second.test": [mapped]}, routes={PUBLIC_IP: portal.port, mapped: portal.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://second.test"])
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        before = len(wiring.sleeps)
+        fetcher.fetch("https://second.test/b", purpose="x")
+        self.assertTrue(wiring.sleeps[before:] and 0.9 < wiring.sleeps[before] <= 1.0, wiring.sleeps)
+
     def test_the_interval_is_measured_from_the_end_of_the_previous_request(self):
         # A slow connection must not use up the interval before the request is even sent.
         portal = self.portal({"/a": page()})

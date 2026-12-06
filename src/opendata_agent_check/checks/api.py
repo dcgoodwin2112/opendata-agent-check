@@ -170,16 +170,17 @@ def download(run) -> None:
         # The first sampled distribution that has a download URL, on a fresh run and on a replay alike.
         # On a replay, one that is gone and comes before it may have been that one: nothing is tested in its place.
         distribution, gone = None, None
-        by_key = {d.ref.key: d for d in sampled.distributions}
-        for key in (sampled.requested if sampled.requested is not None else [d.ref.key for d in sampled.distributions]):
-            if key in sampled.missing_distributions:
-                gone = key
-                break
-            if key in by_key and by_key[key].download_url:
-                distribution = by_key[key]
-                break
-        if distribution is None and sampled.requested is None:
-            distribution = next((d for d in sampled.distributions if d.download_url), None)  # unmatched ones have no key
+        if sampled.requested is None:
+            distribution = next((d for d in sampled.distributions if d.download_url), None)
+        else:
+            by_key = {d.ref.key: d for d in sampled.distributions}
+            for key in sampled.requested:
+                if key in sampled.missing_distributions:
+                    gone = key
+                    break
+                if key in by_key and by_key[key].download_url:
+                    distribution = by_key[key]
+                    break
         if gone is not None:
             items.append(Item(gone, "not-tested", "the distribution saved in the earlier sample was not found", "missing"))
             continue

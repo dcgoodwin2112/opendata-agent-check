@@ -207,15 +207,6 @@
     ]
   },
   {
-    "id": "redact-pair-off",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "text = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", text)",
-    "new": "pass",
-    "tests": [
-      "tests.test_redact"
-    ]
-  },
-  {
     "id": "redact-registered-off",
     "file": "src/opendata_agent_check/redact.py",
     "old": "            text = text.replace(secret, MARK)",
@@ -2805,24 +2796,6 @@
     ]
   },
   {
-    "id": "redact-loose-before-labels",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "        text = _QUERY.sub(self._query_in_text, text)\n        text = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", text)\n        # After the labelled values: \"api_key:abc@def\" is a label and a value, not userinfo.\n        text = _LOOSE_USERINFO.sub(\"\", text)\n",
-    "new": "        text = _LOOSE_USERINFO.sub(\"\", text)\n        text = _QUERY.sub(self._query_in_text, text)\n        text = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", text)\n",
-    "tests": [
-      "tests.test_redact"
-    ]
-  },
-  {
-    "id": "redact-loose-userinfo-kept",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "        text = _LOOSE_USERINFO.sub(\"\", text)\n",
-    "new": "        pass\n",
-    "tests": [
-      "tests.test_redact"
-    ]
-  },
-  {
     "id": "redact-controls-stripped-last",
     "file": "src/opendata_agent_check/redact.py",
     "old": "text = _CONTROL.sub(\"\", self._known(_encodable(clip_at_token(str(value), MAX_INPUT))))",
@@ -2874,42 +2847,6 @@
     "new": "    elif False:\n",
     "tests": [
       "tests.test_run"
-    ]
-  },
-  {
-    "id": "replay-download-other-rule",
-    "file": "src/opendata_agent_check/checks/api.py",
-    "old": "            if key in by_key and by_key[key].download_url:\n                distribution = by_key[key]\n                break",
-    "new": "            if key in by_key:\n                distribution = by_key[key] if by_key[key].download_url else None\n                break",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "replay-download-replaced",
-    "file": "src/opendata_agent_check/checks/api.py",
-    "old": "            if key in sampled.missing_distributions:\n                gone = key\n                break",
-    "new": "            if False:\n                gone = key\n                break",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "replay-of-replay-drops-ids",
-    "file": "src/opendata_agent_check/cli.py",
-    "old": "\"distributions\": d[\"distributions\"] if d[\"found\"] or d[\"distributions\"] else None}",
-    "new": "\"distributions\": d[\"distributions\"] if d[\"found\"] else None}",
-    "tests": [
-      "tests.test_cli"
-    ]
-  },
-  {
-    "id": "replay-unread-dataset-keeps-empty-list",
-    "file": "src/opendata_agent_check/cli.py",
-    "old": "\"distributions\": d[\"distributions\"] if d[\"found\"] or d[\"distributions\"] else None}",
-    "new": "\"distributions\": d[\"distributions\"]}",
-    "tests": [
-      "tests.test_cli"
     ]
   },
   {
@@ -3012,19 +2949,127 @@
     ]
   },
   {
+    "id": "redact-overlap-not-merged",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        if start < merged[-1][1]:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-loose-userinfo-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "    spans += [(m.start(), m.end(), \"\") for m in _LOOSE_USERINFO.finditer(text)]\n",
+    "new": "",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "url-encoded-params-after-dots",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "((;|%3b).*)?",
+    "new": "(;.*)?",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
     "id": "url-dot-with-params-allowed",
     "file": "src/opendata_agent_check/netpolicy.py",
-    "old": "(\\.|%2e){1,2}(;.*)?\\Z",
+    "old": "(\\.|%2e){1,2}((;|%3b).*)?\\Z",
     "new": "(\\.|%2e){1,2}\\Z",
     "tests": [
       "tests.test_netpolicy"
     ]
   },
   {
+    "id": "pace-mapped-address-separate",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "[self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]",
+    "new": "[self._address_last.get(address) for address in addresses]",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
     "id": "pace-address-not-shared",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            last = [st.last_request] + [self._address_last.get(address) for address in addresses]",
+    "old": "            last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]",
     "new": "            last = [st.last_request]",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "download-fresh-by-key",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            distribution = next((d for d in sampled.distributions if d.download_url), None)\n        else:",
+    "new": "            distribution = next((d for d in {d.ref.key: d for d in sampled.distributions}.values() if d.download_url), None)\n        else:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-download-other-rule",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "                if key in by_key and by_key[key].download_url:\n                    distribution = by_key[key]\n                    break",
+    "new": "                if key in by_key:\n                    distribution = by_key[key] if by_key[key].download_url else None\n                    break",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-download-replaced",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "                if key in sampled.missing_distributions:\n                    gone = key\n                    break",
+    "new": "                if False:\n                    gone = key\n                    break",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-of-replay-drops-ids",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "d[\"distributions\"] if d[\"distributions_recorded\"] else None}",
+    "new": "d[\"distributions\"] if d[\"found\"] else None}",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "replay-unread-dataset-keeps-empty-list",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "d[\"distributions\"] if d[\"distributions_recorded\"] else None}",
+    "new": "d[\"distributions\"]}",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "replay-selection-not-recorded",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "\"distributions_recorded\": s.requested is not None or s.dataset is not None,",
+    "new": "\"distributions_recorded\": s.dataset is not None,",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "pace-from-start-of-request",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            st.last_request = self._monotonic()\n            if hop.address is not None:",
+    "new": "            st.last_request = sent_at\n            if hop.address is not None:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "pace-uses-requested-interval",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "wait = max(last) + st.interval - self._monotonic()",
+    "new": "wait = max(last) + self.limits.min_interval - self._monotonic()",
     "tests": [
       "tests.test_fetcher"
     ]

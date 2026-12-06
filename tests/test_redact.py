@@ -19,6 +19,14 @@ class LooseCredentials(unittest.TestCase):
         for text in ("at 12:30 see note", "user@example.test wrote", "ratio 3:1 @ noon", "access.home: pass", "api.sql: pass: ok"):
             self.assertEqual(redact(text), text)
 
+    def test_userinfo_whose_password_holds_an_assignment_is_redacted_whole(self):
+        from opendata_agent_check.redact import Redactor
+        for text in ("could not connect to //dkan:Hunter2;token=Secretpart@db.internal/dkan",
+                     "dsn //root:Hunter2&api_key=Secretpart@db/x", "see (svc:Hunter2,secret:Secretpart@cache)"):
+            out = Redactor().text(text)
+            self.assertNotIn("Hunter2", out, text)
+            self.assertNotIn("Secretpart", out, text)
+
     def test_a_labelled_value_that_holds_an_at_sign_is_redacted_whole(self):
         from opendata_agent_check.redact import Redactor
         for text in ("api_key:abc123@Hunter2Secret", "token=abc:def@Hunter2Secret", "failed with password: p:q@Hunter2Secret now",

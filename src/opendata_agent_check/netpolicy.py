@@ -11,7 +11,7 @@ _LABEL = re.compile(r"[a-z0-9_]([a-z0-9_\-]{0,61}[a-z0-9_])?\Z")
 _NUMERIC_LABEL = re.compile(r"(0x[0-9a-f]*|[0-9]+)\Z")
 _FORBIDDEN_URL = re.compile(r"[\x00-\x20\x7f\\]")
 # "." and "..", encoded or not, alone or followed by ";parameters" (which some servers drop).
-_DOT_SEGMENT = re.compile(r"(\.|%2e){1,2}(;.*)?\Z", re.I)
+_DOT_SEGMENT = re.compile(r"(\.|%2e){1,2}((;|%3b).*)?\Z", re.I)
 _ENCODED_SEPARATOR = re.compile(r"%2f|%5c", re.I)
 _SAFE_TARGET = "/%:@!$&'()*+,;=~-._"
 
@@ -177,6 +177,14 @@ def classify(address) -> str:
     if getattr(ip, "is_site_local", False) or any(ip.version == net.version and ip in net for net in _NON_PUBLIC):
         return "private"
     return "public"
+
+
+def same_server_key(address) -> str:
+    """One key for an IPv4 address and its IPv4-mapped IPv6 form: the same server."""
+    ip = ipaddress.ip_address(str(address))
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return str(ip)
 
 
 def is_loopback(address) -> bool:
