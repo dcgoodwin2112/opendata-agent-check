@@ -137,3 +137,78 @@ class PlantedSecrets(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlantedInPortalContent(PlantedSecrets):
+    """A full run (layers 1 to 4) against a portal whose own content carries
+    secrets and markup, in every place the tool reads."""
+
+    def _datasets(self, base):
+        import copy
+        from .fixtures import DATASETS
+        datasets = copy.deepcopy(DATASETS)
+        for n, dataset in enumerate(datasets):
+            dataset["title"] += f" api_key={secret(20 + n)} <script>alert(1)</script>"
+            dataset["description"] += f" See https://user:{secret(30 + n)}@docs.test/x?token={secret(30 + n)} | [x](http://evil.test)"
+            dataset["licence"] = f"https://licence.test/?sig={secret(40 + n)}" if dataset["licence"] else ""
+            dataset["modified"] += f" password={secret(45 + n)}"
+            for resource in dataset["resources"]:
+                resource["title"] += f" token={secret(50 + n)}"
+                if resource["kind"] != "offsite":
+                    resource["url_override"] = (f"{base.replace('://', f'://user:{secret(60 + n)}@')}/files/{resource['id']}."
+                                                f"{resource['format']}?sig={secret(60 + n)}&limit=5")
+        return datasets
+
+    def _check(self, portal, base, platform, **overrides):
+        from . import fixtures
+        portal.routes.update(getattr(fixtures, f"{platform}_routes")(base, datasets=self._datasets(base)))
+        for path in [p for p in portal.routes if p.startswith("/files/")]:
+            portal.routes[path] = (200, {"Content-Type": "text/csv", "Set-Cookie": f"dl={secret(70)}",
+                                         "Content-Disposition": f'attachment; filename="{secret(71)}.csv"'}, b"a,b\n1,2\n")
+        portal.routes.update(overrides)
+        outputs = self.run_cli(["check", base + "/", "--allow-private", "--interval", "0", "--out", str(self.out), "--sample", "7"])
+        self.assertNotIn("<script>", outputs["report.md"] + outputs["stdout"])
+        self.assertNotIn("](http", outputs["report.md"])
+        self.assertIn("sig=REDACTED&limit=5", outputs["requests.jsonl"])
+        return outputs
+
+    def test_ckan_content(self):
+        from . import fixtures
+        portal = self.portal({})
+        base = f"http://127.0.0.1:{portal.port}"
+        outputs = self._check(portal, base, "ckan")
+        self.assertIn('"platform": {', outputs["results.json"])
+        self.out = Path(self.tmp.name) / "errors"
+        portal.hits.clear()
+        failing = fixtures.route(lambda query: fixtures._ckan_error(
+            409, "Validation Error", f"bad query; password={secret(80)} see https://u:{secret(81)}@h.test/?key={secret(82)}",
+            fields=[f"token={secret(83)}"]))
+        status = fixtures.route(lambda query: fixtures._ckan_ok(
+            {"site_url": f"https://u:{secret(84)}@portal.test", "site_title": f"key={secret(85)}", "ckan_version": f"2.11 token={secret(86)}",
+             "extensions": [secret(87)]}))
+        outputs = self._check(portal, base, "ckan", **{"/api/3/action/datastore_search": failing,
+                                                        "/api/3/action/status_show": status})
+        self.assertIn("datastore_search answered 409", outputs["results.json"])
+        self.assertIn("password=REDACTED", outputs["results.json"])
+
+    def test_dkan_content(self):
+        from . import fixtures
+        portal = self.portal({})
+        base = f"http://127.0.0.1:{portal.port}"
+        self._check(portal, base, "dkan")
+        self.out = Path(self.tmp.name) / "errors"
+        failing = fixtures.route(lambda query: fixtures._dkan_error(
+            400, f"Column not found. dsn=mysql://root:{secret(90)}@db/dkan password={secret(91)}"))
+        root = dict(portal.routes)["/api/1"]
+        outputs = self._check(portal, base, "dkan", **{
+            f"/api/1/datastore/query/{fixtures.DATASETS[0]['resources'][0]['id']}": failing,
+            "/api/1": (root[0], {**root[1], "X-Generator": f"Drupal 10 token={secret(92)}", "Set-Cookie": f"s={secret(93)}"}, root[2])})
+        self.assertIn("password=REDACTED", outputs["results.json"])
+        self.assertIn("mysql://db/dkan", outputs["results.json"])
+
+
+
+# The subclass reuses the helpers above, not the tests.
+for _name in dir(PlantedSecrets):
+    if _name.startswith("test_") and _name not in PlantedInPortalContent.__dict__:
+        setattr(PlantedInPortalContent, _name, None)

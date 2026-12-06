@@ -36,21 +36,27 @@ jobs:
           python -m venv /tmp/bare
           /tmp/bare/bin/pip install dist/*.whl
           cd /tmp && /tmp/bare/bin/opendata-agent-check --version
-      - name: Preflight against a loopback server with the installed wheel
+      - name: Full check of each fixture portal with the installed wheel
         run: |
-          mkdir /tmp/site && echo '<html><title>fixture</title></html>' > /tmp/site/index.html
-          printf 'User-agent: *\nAllow: /\n' > /tmp/site/robots.txt
-          cd /tmp/site && python -m http.server 8765 --bind 127.0.0.1 &
-          sleep 2
-          cd /tmp && /tmp/bare/bin/opendata-agent-check check http://127.0.0.1:8765/ --allow-private --out /tmp/out
-          test -s /tmp/out/results.json
-          test -s /tmp/out/requests.jsonl
-          test -s /tmp/out/report.md
-          /tmp/bare/bin/python -c "
-          import json
+          for platform in dkan ckan; do
+            port=$([ "$platform" = dkan ] && echo 8765 || echo 8766)
+            python tools/fixture_portal.py "$platform" "$port" &
+            sleep 2
+            (cd /tmp && /tmp/bare/bin/opendata-agent-check check "http://127.0.0.1:$port/" --allow-private --interval 0 --sample 7 --out "/tmp/out-$platform")
+            test -s "/tmp/out-$platform/results.json"
+            test -s "/tmp/out-$platform/requests.jsonl"
+            test -s "/tmp/out-$platform/report.md"
+            /tmp/bare/bin/python - "$platform" <<'PY'
+          import json, sys
           from opendata_agent_check.results import load_schema, validate
-          doc = json.load(open('/tmp/out/results.json'))
-          assert validate(doc, load_schema()) == [], 'results do not match the packaged schema'
-          assert [f['status'] for f in doc['findings']] == ['pass', 'pass'], doc['findings']
-          assert doc['run']['requests_sent'] == 2
-          "
+          platform = sys.argv[1]
+          doc = json.load(open(f"/tmp/out-{platform}/results.json"))
+          assert validate(doc, load_schema()) == [], "results do not match the packaged schema"
+          expected = json.load(open(f"tests/fixtures_expected/{platform}.json"))
+          got = {f["id"]: f["status"] + (f" ({f['reason']})" if f["reason"] else "") for f in doc["findings"]}
+          assert got == {name: entry["status"] for name, entry in expected["findings"].items()}, got
+          assert doc["run"]["requests_sent"] == expected["requests"], doc["run"]["requests_sent"]
+          assert doc["platform"]["name"] == platform
+          PY
+          done
+          /tmp/bare/bin/opendata-agent-check compare /tmp/out-dkan /tmp/out-ckan | grep -q "the runs detected different platforms"

@@ -67,11 +67,11 @@ def dcat_us(run) -> None:
     missing = {name: sum(1 for dataset in read if dataset.get(name) in (None, "", [], {})) for name in DCAT_US_REQUIRED}
     lacking = [f"{name} ({count})" for name, count in missing.items() if count]
     problems = ([] if conforms else ["conformsTo is not declared"]) + (
-        [f"of the first {len(read)} datasets, some lack: {', '.join(lacking)}"] if lacking else [])
+        [f"some of the first {len(read)} datasets lack: {', '.join(lacking)}"] if lacking else [])
     results.add_finding(
         "catalogue.dcat-us-fields", 2, "fail" if problems or not read else "pass",
         ("Required-field presence only, not schema validation. " +
-         ("; ".join(problems) + "." if problems else
+         ("Problems: " + "; ".join(problems) + "." if problems else
           f"conformsTo is declared and the first {len(read)} datasets carry every required field." if read else
           "The catalogue lists no dataset.")),
         evidence={"conforms_to": conforms or None, "datasets_read": len(read), "validated_against_schema": False},
