@@ -60,9 +60,10 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 ## Parked for the owner
 
-- **Docker Compose fixture portals (DKAN and CKAN, pinned).** Building them pulls images, an outside request. Phase 1 uses loopback fixtures written from the platforms' source instead. To decide: whether that satisfies the plan's fixture gate for a 0.1 release, or the Docker fixtures come first.
-- **Smoke test on one public DKAN and one public CKAN portal.** Outside requests; needs the owner to name the portals. The adapters' shapes were read from source and have not been seen on a running portal.
-- **The `[validate]` extra** (`jsonschema`, vendored DCAT-US 1.1 and 3.0 schemas): a new optional dependency. Without it the tool reports required-field presence only, and says so.
-- **Release 0.1:** no tag is made.
+- **Stock CKAN's robots.txt disallows `/api/` to every agent.** On the CKAN demo site (6 December 2026) the tool was therefore allowed neither platform probe, and 20 of 24 findings were `not-tested (robots-disallowed)`. The CKAN adapter has still not met a real CKAN. To decide: how the tool should report this (it is the finding that matters most on such a portal, and today it is only a reason on `api.platform`), and where to validate the adapter (a CKAN whose robots.txt allows the API, or a local one).
+- **`Crawl-delay` is ignored.** The CKAN demo's robots.txt asks for one; RFC 9309 does not define it and the tool paces at one second.
+- **A plain-`http` download URL on an `https` portal is reported `not-tested (blocked)`.** Seen on the DKAN demo site for every sampled dataset. It may deserve to be a finding about the portal's metadata instead.
+
+Settled by the owner on 2026-12-06 (`PLAN.md`, revision 6): loopback fixtures are the Phase 1 gate; the smoke test uses the projects' demo sites; `[validate]` approved, after the smoke test; 0.1 tagged as a pre-release after it.
 
 Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "authentication required" case, which replaces "a 401 on one API path stops the whole origin"; and pacing below one second for loopback addresses only, which replaces "`--allow-private` also unlocks pacing below one second".

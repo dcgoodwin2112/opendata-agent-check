@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
 
-Revision 5 (6 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
+Revision 6 (6 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
 ## Why
 
@@ -145,7 +145,7 @@ Defined in Phase 1 before the checks, with typed values:
 ## Testing
 
 - Unit tests, no network: recorded responses per platform; a fake MCP server (including a tool falsely annotated read-only, a changed schema, a destination argument); a scripted fake model.
-- Fixture portals (Docker Compose, pinned versions, a test certificate the tool is told to trust): DKAN and CKAN with the same sample datasets in Phase 1; their MCP servers added in Phase 2.
+- Fixture portals for layers 1 to 4 are loopback stand-ins in the test suite, written from the platforms' source, with the same sample datasets served as DKAN and as CKAN. Pinned Docker Compose portals are revisited in Phase 2, where the MCP servers need a controlled portal.
 - Each fixture has a table of expected finding statuses and request counts; release acceptance is that table.
 - A real model run and runs on public portals are smoke tests, never release gates.
 
@@ -154,7 +154,7 @@ Defined in Phase 1 before the checks, with typed values:
 | Phase | Delivers | Done when |
 |---|---|---|
 | 0 | Repository, shared fetcher, robots parser, redaction, request log, results schema, CLI skeleton | Tests assert: off-origin and private-address redirects blocked; RFC 9309 cases pass on Python 3.11; after a challenge or 403, zero further requests to that origin; the same after a 429 or `Retry-After`; DNS rebinding cases blocked; planted secrets appear in no output; the bare wheel installs and runs |
-| 1 | Adapter contract, both adapters, layers 1 to 4, `report.md`, `compare`. Release 0.1 | Both fixture portals produce their expected status table within their expected request counts; the contract fixtures pass on both adapters. Smoke test: one public DKAN and one public CKAN portal, report read by hand against the request log |
+| 1 | Adapter contract, both adapters, layers 1 to 4, `report.md`, `compare`. Release 0.1 | Both fixture portals produce their expected status table within their expected request counts; the contract fixtures pass on both adapters. Before the 0.1 tag, a smoke test: the DKAN and CKAN projects' demo sites, each report read by hand against the request log |
 | 2 | SDK wiring through the egress policies, then layer 5 with two profiles. Release 0.2 | SDK redirects, retries and reconnects obey the MCP policy (asserted); a server copying an approved tool list gets zero calls without a paired profile; fixture walks match their tables; the fake server's falsely annotated tool, changed schema and destination argument are each refused (asserted); with no profile, zero tools are called |
 | 3 | Layer 6. Release 0.3 | With the scripted model, per-question outcomes in all four conditions match the expected table, and the injection tests pass. Smoke test: one real-model run on a fixture portal |
 | 4 | Validation | A controlled change on a fixture portal (same questions, data, model settings and trial counts before and after), reported with the observed difference and its trial-to-trial spread. A public before-and-after run is written up as a case study, not as proof |
@@ -196,3 +196,5 @@ Revision 3, from the second review (no blocker, 7 major, 2 minor), all accepted:
 Revision 4, owner's decisions: the browser User-Agent comparison is removed, so the tool has one client and any refusal stops the origin (this also settles the point accepted in part above); layer 6 has no default model provider; licence GPL-2.0-or-later.
 
 Revision 5, owner's decisions: an application's "authentication required" answer on an adapter-marked API request is recorded without stopping the origin, under the conditions listed under Refusals; an interval below one second applies to loopback addresses only, and `--allow-private` no longer changes pacing.
+
+Revision 6, owner's decisions: the Phase 1 fixture gate is the loopback stand-ins, not Docker Compose portals; the smoke test uses the two projects' demo sites; `[validate]` is approved (DCAT-US 1.1 schema only) and built after the smoke test; 0.1 is tagged as a pre-release after it, with the repository still private.
