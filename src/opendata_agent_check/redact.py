@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlsplit
 
 MARK = "REDACTED"
+MAX_INPUT = 200_000  # characters of one text looked at; a portal's error message is far shorter
 
 # Query parameters whose values are kept by default: paging and shape only.
 # Identifiers and search text are free-form, so a caller that built the URL
@@ -56,7 +57,11 @@ def clip_at_token(text: str, bound: int) -> str:
         return text
     cut = text[: bound + 1]
     end = max(cut.rfind(c) for c in " \t\r\n")
-    return cut[:end].rstrip() if end > 0 else ""
+    cut = cut[:end].rstrip() if end > 0 else ""
+    # A quoted value cut before its closing quote is no longer seen as one value.
+    if cut.count('"') % 2:
+        cut = cut[: cut.rfind('"')].rstrip()
+    return cut
 
 
 class Redactor:
@@ -185,7 +190,7 @@ class Redactor:
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
         # Bound the work first; everything past `limit` is dropped below anyway.
-        text = self._known(_encodable(clip_at_token(str(value), 8000)))
+        text = self._known(_encodable(clip_at_token(str(value), MAX_INPUT)))
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)

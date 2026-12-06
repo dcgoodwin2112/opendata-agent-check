@@ -71,16 +71,21 @@ def robots_agents(run) -> None:
         run.results.add_finding("access.robots-agents", 1, "not-tested", "robots.txt was not read, so what it says to AI "
                                 "agents is unknown.", reason="robots-unreachable")
         return
-    blocked = sorted(token for token, allowed in named.items() if not allowed)
-    if blocked:
-        summary = f"robots.txt disallows {len(blocked)} AI agent token(s) from the home page: {', '.join(blocked)}."
+    answers = named
+    named = sorted(token for token, (_, by_name) in answers.items() if by_name)
+    blocked = sorted(token for token, (allowed, by_name) in answers.items() if by_name and not allowed)
+    by_default = sorted(token for token, (allowed, by_name) in answers.items() if not by_name and not allowed)
+    if blocked or by_default:
+        parts = ([f"{len(blocked)} by name ({', '.join(blocked)})"] if blocked else []) + (
+            [f"{len(by_default)} through its rules for every agent"] if by_default else [])
+        summary = f"robots.txt disallows AI agent tokens from the home page: {'; '.join(parts)}."
     elif named:
-        summary = f"robots.txt names {len(named)} AI agent token(s) and disallows none of them from the home page."
+        summary = f"robots.txt names {len(named)} AI agent token(s) and disallows none of the {len(answers)} checked from the home page."
     else:
-        summary = "robots.txt names no AI agent token, so none is disallowed by name."
-    run.results.add_finding("access.robots-agents", 1, "fail" if blocked else "pass", summary,
-                            evidence={"named": ", ".join(sorted(named)) or None, "disallowed": ", ".join(blocked) or None,
-                                      "tokens_checked": len(AI_TOKENS)})
+        summary = f"robots.txt disallows none of the {len(answers)} AI agent tokens checked from the home page."
+    run.results.add_finding("access.robots-agents", 1, "fail" if blocked or by_default else "pass", summary,
+                            evidence={"named": ", ".join(named) or None, "disallowed": ", ".join(blocked) or None,
+                                      "disallowed_by_default_rules": len(by_default), "tokens_checked": len(AI_TOKENS)})
 
 
 def _is_html(response) -> bool:

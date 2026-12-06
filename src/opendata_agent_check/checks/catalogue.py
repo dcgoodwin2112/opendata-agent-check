@@ -1,5 +1,7 @@
 """Layer 2: the catalogue, natively and as a DCAT-US export, and the sampled metadata."""
 
+import re
+
 from .. import jsonio
 from ..jsonio import as_dict, text
 from . import Item, add, from_fetch, from_got, share
@@ -34,7 +36,7 @@ def dcat_us(run) -> None:
     response = result.response
     seqs = result.seqs
     if not 200 <= response.status < 300:
-        if run.adapter.capabilities().get("dcat_us") == "extension":
+        if response.status in (404, 410) and run.adapter.capabilities().get("dcat_us") == "extension":
             status, summary = "not-applicable", (f"This {run.adapter.platform.upper()} portal has no DCAT-US export at /data.json "
                                                  f"(it answered {response.status}); on this platform one comes from an extension.")
         else:
@@ -43,7 +45,7 @@ def dcat_us(run) -> None:
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US export to read fields from.")
         return
     if response.truncated or response.undecoded:
-        looks = response.body.lstrip()[:1] == b"{" and b'"dataset"' in response.body
+        looks = response.body.lstrip()[:1] == b"{" and re.search(rb'"dataset"\s*:\s*\[', response.body) is not None
         results.add_finding(
             "catalogue.dcat-us", 2, "pass" if looks else "fail",
             "/data.json is served; it is larger than this run reads, so only its start was seen." if looks else

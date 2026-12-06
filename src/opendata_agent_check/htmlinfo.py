@@ -30,7 +30,7 @@ class _Reader(HTMLParser):
             self._in_title = True
         elif tag == "meta" and attrs.get("name", "").lower() == "description" and not self.description:
             self.description = attrs.get("content", "")
-        elif tag == "a" and attrs.get("href") and len(self.links) < MAX_LINKS:
+        elif tag == "a" and attrs.get("href") and len(self.links) < MAX_LINKS and not self._skip:
             self.links.append(attrs["href"])
 
     def handle_endtag(self, tag):

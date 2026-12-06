@@ -5,6 +5,16 @@ from opendata_agent_check.redact import MARK, Redactor, retry_after
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
 
+class ClipQuoted(unittest.TestCase):
+    def test_a_cut_never_leaves_half_a_quoted_value(self):
+        from opendata_agent_check.redact import clip_at_token
+        text = 'failed: password="correct horse battery" then more'
+        for bound in range(8, len(text)):
+            cut = clip_at_token(text, bound)
+            self.assertTrue("correct" not in cut or 'battery"' in cut, (bound, cut))
+        self.assertEqual(clip_at_token('say "a b" and "c d" ok', 12), 'say "a b"')
+
+
 class ClipBoundary(unittest.TestCase):
     def test_long_text_is_not_cut_inside_a_credential(self):
         from opendata_agent_check.redact import Redactor

@@ -21,20 +21,21 @@ def ckan_denied(status, document) -> bool:
             and as_dict(document.get("error")).get("__type") == "Authorization Error")
 
 
-def _error(document, bound: int = 240) -> str:
+def _error(document, clean, bound: int = 240) -> str:
+    """The portal's error as one line. `clean(text, bound)` redacts and bounds it."""
     if isinstance(document, str):  # an unknown action or a bad request is a bare JSON string
-        return text(document, bound)
+        return clean(document, bound)
     error = as_dict(as_dict(document).get("error"))
     kind = text(error.get("__type"), 60)
-    message = text(error.get("message"), bound)
+    message = clean(error.get("message"), bound)
     if not message:
         # A validation error is {field: [what is wrong with it]}.
         parts = []
-        for name, problems in error.items():
+        for name, problems in list(error.items())[:20]:
             if name != "__type":
                 first = problems[0] if isinstance(problems, list) and problems else problems
-                parts.append(f"{text(name, 40)}: {text(first, bound)}".rstrip(": "))
-        message = text("; ".join(parts), bound)
+                parts.append(f"{text(name, 40)}: {first if isinstance(first, str) else ''}".rstrip(": "))
+        message = clean("; ".join(parts), bound)
     return f"{kind}: {message}".strip(": ") or "the portal gave no message"
 
 
@@ -64,8 +65,8 @@ class CkanAdapter(Adapter):
 
     def _failed(self, answer, what) -> Got:
         # Includes `success: false` inside an HTTP 200.
-        got = self.got("error", answer, detail=f"{what} answered {answer.status}: {_error(answer.document)}")
-        return replace(got, raw=_error(answer.document, bound=4000))
+        got = self.got("error", answer, detail=f"{what} answered {answer.status}: {_error(answer.document, self.portal_text)}")
+        return replace(got, raw=_error(answer.document, lambda value, bound: text(value, bound), bound=4000))
 
     # -- detection and description ---------------------------------------
 
@@ -115,12 +116,15 @@ class CkanAdapter(Adapter):
             return self.got("error", answer, detail="the package has no usable id")
         name = result.get("name") if valid_key(result.get("name")) else ""
         entries = as_list(result.get("resources"))
-        distributions = []
+        distributions, unusable = [], 0
         for index, entry in enumerate(entries[:MAX_DISTRIBUTIONS]):
             entry = as_dict(entry)
             active = entry.get("datastore_active")
+            if entry.get("id") is not None and not valid_key(entry.get("id")):
+                unusable += 1  # an identifier this tool will not use: the resource is left out
+                continue
             distributions.append(Distribution(
-                ref=ResourceRef(entry.get("id") if valid_key(entry.get("id")) else None, key, index),
+                ref=ResourceRef(entry.get("id"), key, index),
                 title=text(entry.get("name")), media_type=text(entry.get("mimetype"), 100),
                 format=text(entry.get("format"), 50), download_url=url_text(entry.get("url")),
                 datastore_hint=active if isinstance(active, bool) else None))
@@ -129,7 +133,7 @@ class CkanAdapter(Adapter):
             ref=DatasetRef(key, "ckan", name), title=text(result.get("title")),
             description=text(result.get("notes"), 2000), licence=licence,
             modified=text(result.get("metadata_modified"), 40), distributions=tuple(distributions),
-            skipped_distributions=max(0, len(entries) - MAX_DISTRIBUTIONS)))
+            skipped_distributions=max(0, len(entries) - MAX_DISTRIBUTIONS) + unusable))
 
     # -- datastore --------------------------------------------------------
 

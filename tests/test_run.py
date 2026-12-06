@@ -167,6 +167,19 @@ class Sampling(Case):
             served(handler)
         return package_show
 
+    def test_a_replay_does_not_test_a_later_distribution_in_place_of_a_missing_first_one(self):
+        air = BY_NAME["air-quality"]
+        saved = [{"key": air["id"], "distributions": [r["id"] for r in air["resources"]]}]
+        for platform in ("dkan", "ckan"):
+            portal = self.portal(platform, datasets=[dict(air, resources=air["resources"][1:])])
+            document, _ = self.run_on(portal, saved_sample=saved)
+            findings = self.by_id(document)
+            gone, kept = air["resources"][0]["id"], air["resources"][1]["id"]
+            self.assertEqual({i["key"]: label(i) for i in findings["api.download"]["items"]}, {gone: "not-tested (missing)"})
+            self.assertFalse(any(path.startswith("/files/") for path in portal.paths()), platform)
+            dictionary = {i["key"]: label(i) for i in findings["api.dictionary"]["items"]}
+            self.assertEqual((dictionary[gone], set(dictionary)), ("not-tested (missing)", {gone, kept}))
+
     def test_same_sample_reports_what_is_gone_and_replaces_nothing(self):
         for platform in ("dkan", "ckan"):
             portal = self.portal(platform)
@@ -349,6 +362,15 @@ class Checks(Case):
         findings, _ = self._one(routes={"/robots.txt": (404, {}, b"")})
         self.assertEqual(label(findings["access.robots-agents"]), "pass")
 
+    def test_agents_disallowed_through_the_rules_for_every_agent_are_reported(self):
+        robots = b"User-agent: opendata-agent-check\nAllow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: *\nDisallow: /\n"
+        findings, _ = self._one(routes={"/robots.txt": page(robots, content_type="text/plain")})
+        finding = findings["access.robots-agents"]
+        self.assertEqual(label(finding), "fail")
+        self.assertEqual((finding["evidence"]["named"], finding["evidence"]["disallowed"],
+                          finding["evidence"]["disallowed_by_default_rules"]), ("GPTBot", None, 17))
+        self.assertEqual(label(findings["api.platform"]), "pass")  # this tool has its own group and may read the portal
+
     def test_an_agent_allowed_by_name_is_not_reported_as_disallowed(self):
         robots = b"User-agent: GPTBot\nDisallow: /private/\n\nUser-agent: CCBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n"
         findings, _ = self._one(routes={"/robots.txt": page(robots, content_type="text/plain")})
@@ -376,6 +398,17 @@ class Checks(Case):
         findings, _ = self._one("ckan", routes={"/data.json": cases[0][0]})
         self.assertEqual(label(findings["catalogue.dcat-us"]), "pass")
         self.assertIs(findings["catalogue.dcat-us-fields"]["evidence"]["validated_against_schema"], False)
+
+    def test_data_json_error_on_ckan_is_a_failure_not_an_absence(self):
+        for status, expected in ((500, "fail"), (404, "not-applicable"), (410, "not-applicable")):
+            findings, _ = self._one("ckan", routes={"/data.json": (status, {"Content-Type": "text/html"}, b"<h1>x</h1>")})
+            self.assertEqual(label(findings["catalogue.dcat-us"]), expected, status)
+
+    def test_a_truncated_data_json_needs_a_dataset_array_to_pass(self):
+        portal = self.portal("dkan")
+        portal.routes["/data.json"] = page(b'{"dataset": true, "x": "' + b"y" * 50000 + b'"}', content_type="application/json")
+        document, _ = self.run_on(portal, limits=Limits(max_bytes=20000, hop_timeout=5, io_timeout=3), sample_size=1)
+        self.assertEqual(label(self.by_id(document)["catalogue.dcat-us"]), "fail")
 
     def test_data_json_larger_than_the_run_reads(self):
         body = json.dumps({"conformsTo": "x", "dataset": [{"title": "t" * 100}] * 500}).encode()

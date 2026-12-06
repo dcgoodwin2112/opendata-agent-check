@@ -19,16 +19,15 @@ _NO_DATASTORE = ("No datastore storage found", "Could not find identifier and ve
 _EMPTY_DATASTORE = "does not contain any data"
 
 
-def _message(document) -> str:
-    return text(as_dict(document).get("message"), 300) or "the portal gave no message"
-
-
 class DkanAdapter(Adapter):
     platform = "dkan"
 
     def __init__(self, fetcher):
         super().__init__(fetcher)
         self._description = None  # the Got from /api/1, once fetched
+
+    def _message(self, document) -> str:
+        return self.portal_text(as_dict(document).get("message")) or "the portal gave no message"
 
     def capabilities(self) -> dict:
         return {"search": True, "datastore": True, "sql": True, "dictionary": True,
@@ -86,7 +85,7 @@ class DkanAdapter(Adapter):
             document = as_dict(answer.document)
             results = document.get("results")
             if answer.status != 200 or not isinstance(results, (dict, list)):
-                return Got("error", detail=f"search answered {answer.status}: {_message(answer.document)}", seqs=seqs,
+                return Got("error", detail=f"search answered {answer.status}: {self._message(answer.document)}", seqs=seqs,
                            status=answer.status)
             total = as_int(document.get("total"), total)
             entries = results.items() if isinstance(results, dict) else ((None, item) for item in results)
@@ -122,14 +121,17 @@ class DkanAdapter(Adapter):
             return failure
         document = answer.document
         if answer.status != 200 or not isinstance(document, dict):
-            return self.got("error", answer, detail=f"the dataset answered {answer.status}: {_message(document)}")
+            return self.got("error", answer, detail=f"the dataset answered {answer.status}: {self._message(document)}")
         entries = as_list(document.get("distribution"))
-        distributions = []
+        distributions, unusable = [], 0
         for index, entry in enumerate(entries[:MAX_DISTRIBUTIONS]):
             entry = as_dict(entry)
             # With show-reference-ids each entry is {identifier, data}; without it, the data alone.
             data = as_dict(entry["data"]) if isinstance(entry.get("data"), dict) else entry
-            key = entry.get("identifier") if valid_key(entry.get("identifier")) else None
+            key = entry.get("identifier")
+            if key is not None and not valid_key(key):
+                unusable += 1  # an identifier this tool will not use: the distribution is left out
+                continue
             dictionary = url_text(data.get("describedBy"))
             distributions.append(Distribution(
                 ref=ResourceRef(key, handle, index), title=text(data.get("title")),
@@ -141,7 +143,7 @@ class DkanAdapter(Adapter):
             ref=DatasetRef(handle, "dkan"), title=text(document.get("title")),
             description=text(document.get("description"), 2000), licence=text(licence, 300),
             modified=text(document.get("modified"), 40), distributions=tuple(distributions),
-            skipped_distributions=max(0, len(entries) - MAX_DISTRIBUTIONS)))
+            skipped_distributions=max(0, len(entries) - MAX_DISTRIBUTIONS) + unusable))
 
     # -- datastore --------------------------------------------------------
 
@@ -161,13 +163,13 @@ class DkanAdapter(Adapter):
             return failure
         document = answer.document
         if answer.status != 200 or not isinstance(document, dict):
-            message = _message(document)
+            message = self._message(document)
             if _EMPTY_DATASTORE in message:
                 return self.got("ok", answer, value=Rows(total=0))
             if any(marker in message for marker in _NO_DATASTORE):
                 return self.got("unsupported", answer, detail=message)
             return replace(self.got("error", answer, detail=f"the query answered {answer.status}: {message}"),
-                           raw=text(as_dict(document).get("message"), 4000))
+                           raw=text(as_dict(document).get("message"), 4000))  # read by a check, never written
         if not isinstance(document.get("results"), list):
             return self.got("error", answer, detail="the query answered 200 without a list of rows")
         rows = tuple(row for row in document["results"] if isinstance(row, dict))
@@ -196,7 +198,7 @@ class DkanAdapter(Adapter):
             return self.got("ok", answer, value={"rows": len(answer.document)})
         if answer.status == 404:
             return self.got("unsupported", answer, detail="the SQL endpoint is not there")
-        return self.got("error", answer, detail=f"the SQL endpoint answered {answer.status}: {_message(answer.document)}")
+        return self.got("error", answer, detail=f"the SQL endpoint answered {answer.status}: {self._message(answer.document)}")
 
     def row_limit(self) -> Got:
         failure, answer = self.get_json(self.url("/api/1/datastore/query/schema"), purpose="row-limit")

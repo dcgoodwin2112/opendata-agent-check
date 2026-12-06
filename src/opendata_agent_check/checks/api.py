@@ -131,6 +131,8 @@ def dictionary(run) -> None:
     items, seen = [], {}
     from_datastore = run.adapter.capabilities().get("dictionary") == "datastore"
     for sampled in run.sampled:
+        for label in sampled.missing_distributions:
+            items.append(Item(label, "not-tested", "the distribution saved in the earlier sample was not found", "missing"))
         for distribution in sampled.distributions:
             label = distribution.ref.label
             earlier = run.queries.get(label)
@@ -150,7 +152,13 @@ def dictionary(run) -> None:
 def download(run) -> None:
     items = []
     for sampled in run.sampled:
-        distribution = next((d for d in sampled.distributions if d.download_url), None)
+        if sampled.requested and sampled.requested[0] in sampled.missing_distributions:
+            # A replay tests what the earlier run tested: its first distribution, or nothing.
+            items.append(Item(sampled.requested[0], "not-tested", "the distribution saved in the earlier sample was not found",
+                              "missing"))
+            continue
+        first = sampled.distributions[:1] if sampled.requested else sampled.distributions
+        distribution = next((d for d in first if d.download_url), None)
         if distribution is None:
             if sampled.dataset is not None:
                 items.append(Item(sampled.label, "not-applicable", "no sampled distribution has a download URL"))

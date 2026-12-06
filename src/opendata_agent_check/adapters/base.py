@@ -10,7 +10,7 @@ from ..results import OUTCOME_TO_FINDING
 
 JSON = "application/json"
 ENUMERATION_LIMIT = 500
-MAX_DISTRIBUTIONS = 50  # read from one dataset's metadata
+MAX_DISTRIBUTIONS = 500  # read from one dataset's metadata
 
 
 @dataclass(frozen=True)
@@ -64,6 +64,13 @@ class Adapter:
             return Got("error", detail="the response was larger than the size limit or could not be decoded",
                        seqs=seqs, status=response.status), None
         return None, Answer(response.status, jsonio.loads(response.body), seqs, response)
+
+    def portal_text(self, value, bound: int = 240) -> str:
+        """Free text from the portal that will be written (an error message):
+        redacted whole, and only then cut to the bound."""
+        if not isinstance(value, str):
+            return ""
+        return self.fetcher.redactor.text(jsonio.text(value, 100_000), limit=bound)
 
     def got(self, outcome, answer, value=None, detail="", reason=None) -> Got:
         return Got(outcome, value=value, detail=detail, reason=reason, seqs=answer.seqs, status=answer.status)

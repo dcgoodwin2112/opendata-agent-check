@@ -439,8 +439,8 @@
   {
     "id": "f-latch-after-body",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            self._latch_on_headers(st, hop.status, hop.headers)\n            if method != \"HEAD\":\n                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers, hop.parts)\n",
-    "new": "            if method != \"HEAD\":\n                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers, hop.parts)\n            self._latch_on_headers(st, hop.status, hop.headers)\n",
+    "old": "            if not hop.auth_pending:\n                self._latch_on_headers(st, hop.status, hop.headers)\n            if method != \"HEAD\":\n                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers, hop.parts)\n",
+    "new": "            if method != \"HEAD\":\n                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers, hop.parts)\n            if not hop.auth_pending:\n                self._latch_on_headers(st, hop.status, hop.headers)\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1743,15 +1743,6 @@
     ]
   },
   {
-    "id": "dkan-distribution-key-unchecked",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "key = entry.get(\"identifier\") if valid_key(entry.get(\"identifier\")) else None",
-    "new": "key = entry.get(\"identifier\")",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
     "id": "dkan-empty-datastore-is-error",
     "file": "src/opendata_agent_check/adapters/dkan.py",
     "old": "            if _EMPTY_DATASTORE in message:\n                return self.got(\"ok\", answer, value=Rows(total=0))\n",
@@ -1873,15 +1864,6 @@
     "file": "src/opendata_agent_check/adapters/ckan.py",
     "old": "        if not valid_key(key):\n            return self.got(\"error\", answer, detail=\"the package has no usable id\")\n",
     "new": "",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
-    "id": "ckan-resource-id-unchecked",
-    "file": "src/opendata_agent_check/adapters/ckan.py",
-    "old": "ref=ResourceRef(entry.get(\"id\") if valid_key(entry.get(\"id\")) else None, key, index),",
-    "new": "ref=ResourceRef(entry.get(\"id\"), key, index),",
     "tests": [
       "tests.test_adapters"
     ]
@@ -2058,15 +2040,6 @@
     ]
   },
   {
-    "id": "html-links-unbounded",
-    "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": " and len(self.links) < MAX_LINKS:",
-    "new": ":",
-    "tests": [
-      "tests.test_htmlinfo"
-    ]
-  },
-  {
     "id": "html-any-type-is-dataset",
     "file": "src/opendata_agent_check/htmlinfo.py",
     "old": "if any(kind in _DATASET_TYPES for kind in kinds if isinstance(kind, str)):",
@@ -2157,28 +2130,10 @@
     ]
   },
   {
-    "id": "robots-agents-allowed-reported",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "blocked = sorted(token for token, allowed in named.items() if not allowed)",
-    "new": "blocked = sorted(token for token, allowed in named.items())",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "robots-agents-unread-passes",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "        if st is None or st.rules is None:\n            return None\n",
     "new": "        if st is None or st.rules is None:\n            return {}\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "dcat-absent-fails-on-ckan",
-    "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "if run.adapter.capabilities().get(\"dcat_us\") == \"extension\":",
-    "new": "if False:",
     "tests": [
       "tests.test_run"
     ]
@@ -2367,7 +2322,7 @@
     "id": "results-untested-item-complete",
     "file": "src/opendata_agent_check/results.py",
     "old": "                and not any(item[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings for item in finding[\"items\"]),\n",
-    "new": "",
+    "new": "                and True,\n",
     "tests": [
       "tests.test_run"
     ]
@@ -2487,24 +2442,6 @@
     "new": "    if True:\n        run.results.add_finding(finding_id, 4, \"not-applicable\", why, **kwargs)",
     "tests": [
       "tests.test_run"
-    ]
-  },
-  {
-    "id": "clip-mid-token",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "    return cut[:end].rstrip() if end > 0 else \"\"",
-    "new": "    return text[:bound]",
-    "tests": [
-      "tests.test_jsonio"
-    ]
-  },
-  {
-    "id": "redact-prebound-mid-token",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "self._known(_encodable(clip_at_token(str(value), 8000)))",
-    "new": "self._known(_encodable(str(value)[:8000]))",
-    "tests": [
-      "tests.test_redact"
     ]
   },
   {
@@ -2640,6 +2577,141 @@
     "new": "if isinstance(result, dict):\n            return self.got(\"ok\", answer, value={\"rows\": 1})",
     "tests": [
       "tests.test_run"
+    ]
+  },
+  {
+    "id": "clip-mid-token",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "    cut = cut[:end].rstrip() if end > 0 else \"\"\n",
+    "new": "    cut = text[:bound]\n",
+    "tests": [
+      "tests.test_jsonio"
+    ]
+  },
+  {
+    "id": "clip-open-quote-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "    if cut.count('\"') % 2:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-prebound-mid-token",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "clip_at_token(str(value), MAX_INPUT)",
+    "new": "str(value)[:MAX_INPUT]",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "adapter-error-clipped-before-redaction",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "return self.fetcher.redactor.text(jsonio.text(value, 100_000), limit=bound)",
+    "new": "return jsonio.text(value, bound)",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "pace-floor-lost-on-refused-answer",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                st.floored = True  # an address that is not loopback was seen, even though it was refused\n",
+    "new": "",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "robots-agents-default-rules-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(\"/\"),\n                        token.lower() in st.rules.agents) for token in tokens}",
+    "new": "        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(\"/\")\n                        or token.lower() not in st.rules.agents, token.lower() in st.rules.agents) for token in tokens}",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-agents-allowed-reported",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if by_name and not allowed)",
+    "new": "if by_name)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dkan-bad-distribution-id-kept",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "            if key is not None and not valid_key(key):\n                unusable += 1  # an identifier this tool will not use: the distribution is left out\n                continue",
+    "new": "            if key is not None and not valid_key(key):\n                key = None",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-bad-resource-id-kept",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "                unusable += 1  # an identifier this tool will not use: the resource is left out\n                continue",
+    "new": "                entry = dict(entry, id=None)",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "replay-download-replaced",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        if sampled.requested and sampled.requested[0] in sampled.missing_distributions:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-dictionary-omits-missing",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        for label in sampled.missing_distributions:\n            items.append(Item(label, \"not-tested\", \"the distribution saved in the earlier sample was not found\", \"missing\"))\n        for distribution in sampled.distributions:\n            label = distribution.ref.label\n            earlier",
+    "new": "        for distribution in sampled.distributions:\n            label = distribution.ref.label\n            earlier",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "html-hidden-links-counted",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": " and len(self.links) < MAX_LINKS and not self._skip:",
+    "new": " and len(self.links) < MAX_LINKS:",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "dcat-ckan-error-is-absence",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "if response.status in (404, 410) and run.adapter",
+    "new": "if run.adapter",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dcat-truncated-any-dataset-key",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "re.search(rb'\"dataset\"\\s*:\\s*\\[', response.body) is not None",
+    "new": "b'\"dataset\"' in response.body",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "cmp-different-items-is-change",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif {k for k in items_before if not k.endswith(_UNMATCHED)} != {k for k in items_after if not k.endswith(_UNMATCHED)}:\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests.test_compare"
     ]
   }
 ]

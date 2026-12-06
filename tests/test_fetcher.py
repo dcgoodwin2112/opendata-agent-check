@@ -1198,6 +1198,21 @@ class PacingFloor(Case):
             self.assertTrue(0.9 < wiring.sleeps[-1] <= 1.0, (answers, wiring.sleeps))
             self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 1.0, answers)
 
+    def test_the_floor_holds_after_an_answer_that_was_refused_for_a_private_address(self):
+        # loopback, then a mixed answer the address policy refuses, then loopback again.
+        portal = self.portal({"/a": page(), "/b": page(), "/c": page()})
+        answers = [["127.0.0.1"], ["127.0.0.1", "10.0.0.5"], ["127.0.0.1"]]
+        wiring = Wiring(names={"portal.test": lambda n: answers[max(0, min(n - 2, 2))]}, routes={"127.0.0.1": portal.port})
+        fetcher = make_fetcher(portal, wiring, limits=Limits(min_interval=0.25, hop_timeout=5, io_timeout=3), allow_private=False)
+        fetcher.allow_private = True
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        fetcher.allow_private = False
+        self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "blocked-address")
+        fetcher.allow_private = True
+        fetcher.fetch("https://portal.test/c", purpose="x")
+        self.assertTrue(0.9 < wiring.sleeps[-1] <= 1.0, wiring.sleeps)
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 1.0)
+
     def test_the_interval_is_measured_from_the_end_of_the_previous_request(self):
         # A slow connection must not use up the interval before the request is even sent.
         portal = self.portal({"/a": page()})

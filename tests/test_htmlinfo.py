@@ -26,6 +26,11 @@ class HtmlInfo(unittest.TestCase):
                                   "<noscript>Enable JavaScript</noscript><div id='root'></div>"))
         self.assertEqual(info["text"], "")
 
+    def test_links_a_browser_would_not_show_are_not_counted(self):
+        info = htmlinfo.read(page(body="<template><a href='/files/a.csv'>CSV</a></template><noscript><a href='/b'>b</a></noscript>"
+                                       "<a href='/shown'>shown</a>"))
+        self.assertEqual(info["links"], ["/shown"])
+
     def test_schema_org_dataset_is_found_in_its_usual_forms(self):
         for document in ({"@context": "https://schema.org", "@type": "Dataset", "name": "x"},
                          {"@type": ["Thing", "schema:Dataset"]},

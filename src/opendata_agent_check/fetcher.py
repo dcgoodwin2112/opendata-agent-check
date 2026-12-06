@@ -342,16 +342,17 @@ class Fetcher:
         return self.limits.max_requests * len(self.allowed)
 
     def robots_agents(self, origin, tokens):
-        """For each of `tokens` that the origin's robots.txt names: whether that
-        agent may request "/". None when no robots.txt was read (a missing file
-        is read: it names nobody)."""
+        """For each of `tokens`: (may that agent request "/", is it named in the
+        file). An agent the file does not name falls under its "*" group, as
+        RFC 9309 says. None when no robots.txt was read (a missing file is
+        read: it forbids nothing)."""
         st = self._states.get(origin)
         if st is None or st.rules is None:
             return None
         if st.robots_body is None:
-            return {}
-        return {token: robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed("/")
-                for token in tokens if token.lower() in st.rules.agents}
+            return {token: (True, False) for token in tokens}
+        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed("/"),
+                        token.lower() in st.rules.agents) for token in tokens}
 
     def state_summary(self) -> dict:
         out = {}
@@ -412,6 +413,7 @@ class Fetcher:
             try:
                 addresses = self._vetted_addresses(origin, deadline)
             except AddressBlocked as exc:
+                st.floored = True  # an address that is not loopback was seen, even though it was refused
                 return blocked("blocked-address", str(exc), origin)
             except (OSError, _Deadline) as exc:
                 return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)

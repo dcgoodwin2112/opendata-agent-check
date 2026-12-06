@@ -106,6 +106,8 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="one run could not test this"))
         elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:
             coverage.append(dict(entry, why="the runs requested different target pages"))
+        elif {k for k in items_before if not k.endswith(_UNMATCHED)} != {k for k in items_after if not k.endswith(_UNMATCHED)}:
+            coverage.append(dict(entry, why="the runs checked different datasets or distributions"))
         elif anonymous:
             if _label(before) == _label(after) and not moved:
                 unchanged += 1

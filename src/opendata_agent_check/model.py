@@ -52,7 +52,7 @@ class Dataset:
     licence: str = ""
     modified: str = ""
     distributions: tuple = ()
-    skipped_distributions: int = 0  # beyond the bound
+    skipped_distributions: int = 0  # beyond the bound, or with an identifier the tool will not use
 
 
 @dataclass(frozen=True)

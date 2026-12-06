@@ -250,14 +250,26 @@ class Dkan(Contract, Platform):
             document["distribution"][0]["identifier"] = "../../admin"
             return 200, document
         self.portal.routes[f"/api/1/metastore/schemas/dataset/items/{BY_NAME['air-quality']['id']}"] = fixtures.route(item)
-        first, second = self.dataset("air-quality").distributions
-        self.assertEqual((first.ref.key, second.ref.key), (None, BY_NAME["air-quality"]["resources"][1]["id"]))
+        dataset = self.dataset("air-quality")
+        # An identifier the tool will not use: the distribution is left out and counted, not kept without a name.
+        self.assertEqual([d.ref.key for d in dataset.distributions], [BY_NAME["air-quality"]["resources"][1]["id"]])
+        self.assertEqual(dataset.skipped_distributions, 1)
 
     def test_a_data_dictionary_with_no_fields_is_an_error(self):
         first = self.dataset("air-quality").distributions[0]
         for body in ({"identifier": "d", "data": {"title": "t", "fields": []}}, {"data": "x"}, []):
             self.portal.routes[urlsplit(first.dictionary_url).path] = fixtures.route(lambda query, body=body: (200, body))
             self.assertEqual(DkanAdapter(make_fetcher(self.portal)).data_dictionary(first).outcome, "error", body)
+
+    def test_an_error_is_redacted_whole_before_it_is_cut(self):
+        item = f"/api/1/metastore/schemas/dataset/items/{BY_NAME['budget']['id']}"
+        for pad in range(180, 236, 4):
+            message = "x" * pad + ' failed: password="correct horse battery staple hunter2" for the datastore user'
+            self.portal.routes[item] = fixtures.route(lambda query, message=message: fixtures._dkan_error(500, message))
+            got = DkanAdapter(make_fetcher(self.portal)).metadata(BY_NAME["budget"]["id"])
+            self.assertEqual(got.outcome, "error")
+            for word in ("correct", "horse", "battery", "staple", "hunter2"):
+                self.assertNotIn(word, got.detail, pad)
 
     def test_dataset_page_and_requests_use_the_identifier(self):
         dataset = self.dataset("budget")
@@ -341,7 +353,7 @@ class Ckan(Contract, Platform):
         def package_show(query):
             package = fixtures._ckan_package(self.served["air-quality"])
             for resource in package["resources"]:
-                resource["id"] = "../" + resource["id"]
+                del resource["id"]
             return fixtures._ckan_ok(package)
         self.portal.routes["/api/3/action/package_show"] = fixtures.route(package_show)
 
@@ -379,6 +391,28 @@ class Ckan(Contract, Platform):
             self.portal.routes["/api/3/action/package_show"] = fixtures.route(package_show)
             got = CkanAdapter(make_fetcher(self.portal)).metadata("budget")
             self.assertEqual((got.outcome, got.value), ("error", None), bad)
+
+    def test_resources_with_unusable_ids_are_left_out_and_counted(self):
+        def package_show(query):
+            package = fixtures._ckan_package(self.served["transit"])
+            package["resources"][0]["id"] = "../../admin"
+            package["resources"][2]["id"] = 7
+            return fixtures._ckan_ok(package)
+        self.portal.routes["/api/3/action/package_show"] = fixtures.route(package_show)
+        dataset = self.dataset("transit")
+        self.assertEqual([d.ref.key for d in dataset.distributions], [BY_NAME["transit"]["resources"][n]["id"] for n in (1, 3)])
+        self.assertEqual(dataset.skipped_distributions, 2)
+
+    def test_an_error_is_redacted_whole_before_it_is_cut(self):
+        # A quoted credential that the cut would split is no longer recognisable as one value.
+        for pad in range(180, 236, 4):
+            message = "x" * pad + ' failed: password="correct horse battery staple hunter2" for the datastore user'
+            self.portal.routes["/api/3/action/package_show"] = fixtures.route(
+                lambda query, message=message: fixtures._ckan_error(409, "Validation Error", message))
+            got = CkanAdapter(make_fetcher(self.portal)).metadata("budget")
+            self.assertEqual(got.outcome, "error")
+            for word in ("correct", "horse", "battery", "staple", "hunter2"):
+                self.assertNotIn(word, got.detail, pad)
 
     def test_no_api_description_and_no_request_for_one(self):
         got = self.adapter.api_description()

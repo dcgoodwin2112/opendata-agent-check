@@ -83,7 +83,8 @@ class Compare(unittest.TestCase):
         self.assertIn("the runs sampled different datasets or distributions", result["notes"])
         sampled = {name for name in self.ids(result["changed"]) if name.startswith(("pages.", "catalogue.d", "catalogue.l", "api.d"))}
         self.assertEqual(sampled, set())
-        self.assertTrue(all(entry["why"] in ("the runs sampled different datasets", "one run could not test this")
+        self.assertTrue(all(entry["why"] in ("the runs sampled different datasets", "one run could not test this",
+                                             "the runs checked different datasets or distributions")
                             for entry in result["coverage"]))
 
     def test_an_incomplete_or_refused_run_is_a_difference_in_coverage(self):
@@ -141,6 +142,19 @@ class Compare(unittest.TestCase):
         self.assertEqual(result["changed"], [])
         self.assertEqual(result["coverage"][0]["why"], "resources without identifiers cannot be matched across runs")
         self.assertEqual(result["coverage"][0]["items"], [])
+
+    def test_checking_another_resource_under_the_same_sample_is_coverage(self):
+        # The saved sample is the same, but the first run tested resource A and the second, with A gone, tested B.
+        before = self.document(datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        for document, key, status in ((before, "resource-a", "fail"), (after, "resource-b", "pass")):
+            finding = next(f for f in document["findings"] if f["id"] == "api.download")
+            finding["items"] = [{"key": key, "status": status, "reason": None, "detail": ""}]
+            finding["status"] = status
+        result = compare.compare(before, after)
+        self.assertEqual(result["changed"], [])
+        self.assertEqual(self.ids(result["coverage"]), {"api.download": ("fail", "pass")})
+        self.assertEqual(result["coverage"][0]["why"], "the runs checked different datasets or distributions")
 
     def test_a_phase_0_result_can_be_compared(self):
         old = {"schema_version": "0.1", "tool": {"name": "opendata-agent-check", "version": "0.0.1"},
