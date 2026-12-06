@@ -229,6 +229,15 @@ class Platforms(Case):
         self.assertEqual([p.split("?")[0] for p in portal.paths()],
                          ["/robots.txt", "/", "/api/1", "/api/3/action/status_show", "/llms.txt", "/"])
 
+    def test_a_refused_probe_is_reported_as_refused_and_ends_detection(self):
+        portal = self.portal("ckan")
+        portal.routes["/api/1"] = (403, {}, b"")
+        document, fetcher = self.run_on(portal)
+        finding = self.by_id(document)["api.platform"]
+        self.assertEqual((label(finding), finding["requests"]), ("refused", [3]))
+        self.assertEqual(portal.paths(), ["/robots.txt", "/", "/api/1"])
+        self.assertEqual(len(fetcher.log.entries), 3 + 2)  # llms.txt and the Markdown request, blocked; no second probe
+
     def test_named_platform_is_confirmed_not_assumed(self):
         portal = self.portal("dkan")
         document, _ = self.run_on(portal, platform="ckan")
@@ -380,6 +389,41 @@ class Checks(Case):
         items = {item["key"]: label(item) for item in findings["pages.content"]["items"]}
         self.assertEqual((items[BY_NAME["budget"]["id"]], label(findings["pages.content"])), ("fail", "fail"))
         self.assertEqual(sum(1 for status in items.values() if status == "pass"), 5)
+        details = {item["key"]: item["detail"] for item in findings["pages.content"]["items"]}
+        self.assertEqual(details[BY_NAME["budget"]["id"]], "the page answered 500")
+
+    def test_a_page_without_the_description_fails_for_that_dataset(self):
+        shell = page(b"<html><head><title>Adopted budget</title></head><body><a href='/files/"
+                     + BY_NAME["budget"]["resources"][0]["id"].encode() + b".csv'>CSV</a></body></html>")
+        findings, _ = self._one("ckan", routes={"/dataset/budget": shell})
+        details = {item["key"]: (item["status"], item["detail"]) for item in findings["pages.content"]["items"]}
+        self.assertEqual(details[BY_NAME["budget"]["id"]], ("fail", "3 readable characters; lacks the dataset's description"))
+
+    def test_an_offset_that_is_ignored_fails_pagination(self):
+        rows = [{"station": f"s{n}"} for n in range(5)]
+
+        def search(query):
+            limit = int(query.get("limit", [100])[0])
+            return fixtures._ckan_ok({"fields": [{"id": "station", "type": "text"}], "records": rows[:limit], "total": 5})
+        findings, _ = self._one("ckan", routes={"/api/3/action/datastore_search": fixtures.route(search)})
+        self.assertEqual(label(findings["api.pagination"]), "fail")
+        self.assertIn("did not return it", findings["api.pagination"]["summary"])
+
+    def test_sql_is_tried_on_a_table_that_has_a_row(self):
+        saved = [{"key": BY_NAME[name]["id"], "distributions": [BY_NAME[name]["resources"][0]["id"]]} for name in ("parks", "air-quality")]
+        portal = self.portal("ckan", sql=True)
+        document, _ = self.run_on(portal, saved_sample=saved)
+        self.assertEqual(label(self.by_id(document)["api.sql"]), "pass")
+        self.assertIn(BY_NAME["air-quality"]["resources"][0]["id"], portal.paths()[[p.split("?")[0] for p in portal.paths()].index(
+            "/api/3/action/datastore_search_sql")])
+
+    def test_download_is_a_ranged_read_and_an_error_status_fails(self):
+        gone = BY_NAME["budget"]["resources"][0]["id"]
+        findings, portal = self._one("dkan", routes={f"/files/{gone}.csv": (404, {"Content-Type": "text/html"}, b"gone")})
+        items = {item["key"]: (item["status"], item["detail"]) for item in findings["api.download"]["items"]}
+        self.assertEqual(items[gone], ("fail", "the download answered 404"))
+        ranges = [hit[2].get("range") for hit in portal.hits if hit[1].startswith("/files/")]
+        self.assertEqual(ranges, ["bytes=0-1023"] * 5)
 
     def test_empty_catalogue_fails_native_and_samples_nothing(self):
         findings, _ = self._one("ckan", routes={"/api/3/action/package_list": fixtures.route(lambda q: fixtures._ckan_ok([]))})

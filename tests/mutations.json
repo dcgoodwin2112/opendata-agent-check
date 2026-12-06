@@ -2020,5 +2020,401 @@
     "tests": [
       "tests.test_adapters"
     ]
+  },
+  {
+    "id": "sample-ignores-seed",
+    "file": "src/opendata_agent_check/sample.py",
+    "old": "f\"{seed}:{handle}\"",
+    "new": "f\"{handle}\"",
+    "tests": [
+      "tests.test_sample"
+    ]
+  },
+  {
+    "id": "sample-first-n",
+    "file": "src/opendata_agent_check/sample.py",
+    "old": "sorted(set(handles), key=rank)",
+    "new": "sorted(set(handles))",
+    "tests": [
+      "tests.test_sample"
+    ]
+  },
+  {
+    "id": "html-script-text-counted",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "_SKIPPED = (\"script\", \"style\", \"template\", \"noscript\", \"svg\")",
+    "new": "_SKIPPED = (\"style\",)",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-any-script-is-json-ld",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if tag == \"script\" and attrs.get(\"type\", \"\").split(\";\")[0].strip().lower() == \"application/ld+json\":",
+    "new": "if tag == \"script\":",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-graph-not-searched",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "    return _has_dataset(node.get(\"@graph\"), depth + 1)",
+    "new": "    return False",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-depth-unbounded",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "    if depth > 6:\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-links-unbounded",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": " and len(self.links) < MAX_LINKS:",
+    "new": ":",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-any-type-is-dataset",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if any(kind in _DATASET_TYPES for kind in kinds if isinstance(kind, str)):",
+    "new": "if any(isinstance(kind, str) for kind in kinds):",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "agg-untested-hides-fail",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "return (\"pass\" if all(item.status == \"pass\" for item in tested) else \"fail\"), None",
+    "new": "return (\"pass\" if any(item.status == \"pass\" for item in tested) else \"fail\"), None",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "agg-nothing-tested-passes",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "    for item in items:\n        if item.status != \"not-applicable\":\n            return item.status, item.reason\n",
+    "new": "",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "check-unsupported-passes",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "status, detail = unsupported or (\"fail\", got.detail)",
+    "new": "status, detail = unsupported or (\"pass\", got.detail)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "check-error-passes",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "    if got.outcome == \"error\":\n        return Item(key, \"fail\", got.detail, seqs=got.seqs)",
+    "new": "    if got.outcome == \"error\":\n        return Item(key, \"pass\", got.detail, seqs=got.seqs)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "llms-soft-404-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif _is_html(response):\n",
+    "new": "    elif False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "llms-any-status-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not 200 <= response.status < 300:\n        status, summary = \"fail\", f\"There is no llms.txt",
+    "new": "    if False:\n        status, summary = \"fail\", f\"There is no llms.txt",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "llms-empty-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif not response.body.strip():",
+    "new": "    elif False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "markdown-any-type-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "served = 200 <= response.status < 300 and response.headers.get(\"content-type\", \"\").lower().startswith(\"text/markdown\")",
+    "new": "served = 200 <= response.status < 300",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "markdown-wrong-accept",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "purpose=\"markdown\", accept=\"text/markdown\"",
+    "new": "purpose=\"markdown\", accept=\"text/html\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-agents-allowed-reported",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "blocked = sorted(token for token, allowed in named.items() if not allowed)",
+    "new": "blocked = sorted(token for token, allowed in named.items())",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-agents-unread-passes",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if st is None or st.rules is None:\n            return None\n",
+    "new": "        if st is None or st.rules is None:\n            return {}\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dcat-absent-fails-on-ckan",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "if run.adapter.capabilities().get(\"dcat_us\") == \"extension\":",
+    "new": "if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dcat-not-a-catalogue-passes",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if not isinstance(datasets, list):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dcat-conforms-not-needed",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "problems = ([] if conforms else [\"conformsTo is not declared\"]) + (",
+    "new": "problems = [] + (",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dcat-missing-fields-pass",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "lacking = [f\"{name} ({count})\" for name, count in missing.items() if count]",
+    "new": "lacking = []",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "native-empty-passes",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "\"pass\" if count else \"fail\", seqs=got.seqs)",
+    "new": "\"pass\", seqs=got.seqs)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "meta-empty-field-passes",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "items.append(Item(key, \"pass\" if value else \"fail\", \"\" if value else \"empty\"))",
+    "new": "items.append(Item(key, \"pass\", \"\"))",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "pages-description-not-needed",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "        if wanted and wanted not in visible and wanted not in _flat(page[\"description\"]):\n            lacking.append(\"the dataset's description\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "pages-link-not-needed",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "        if (targets or keys) and not linked:\n            lacking.append(\"a link to a distribution\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "pages-error-status-read",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "        if not 200 <= response.status < 300:\n            content.append",
+    "new": "        if False:\n            content.append",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "jsonld-absent-passes",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "        if page[\"json_ld_dataset\"]:",
+    "new": "        if True:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "datastore-hint-ignored",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            if distribution.datastore_hint is False:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "pagination-same-row-passes",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "elif len(got.value.rows) != 1 or got.value.rows[0] != first.rows[1] or got.value.rows[0] == first.rows[0]:",
+    "new": "elif len(got.value.rows) != 1:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "wrong-column-accepted-passes",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        item = Item(label, \"fail\", \"a column that does not exist was accepted without an error\", seqs=got.seqs)",
+    "new": "        item = Item(label, \"pass\", \"a column that does not exist was accepted without an error\", seqs=got.seqs)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "error-always-names-columns",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "named = [name for name in first.fields if len(name) >= 3 and name in got.detail]",
+    "new": "named = list(first.fields)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "sql-probes-empty-table",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    distribution, _ = _first_table(run, rows_needed=1)\n    if distribution is None:\n        run.results.add_finding(\"api.sql\"",
+    "new": "    distribution, _ = _first_table(run, rows_needed=0)\n    if distribution is None:\n        run.results.add_finding(\"api.sql\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dictionary-requested-per-distribution",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            if where not in seen:  # one request per dictionary, however many distributions share it\n",
+    "new": "            if True:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "download-error-status-passes",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        elif 200 <= result.response.status < 300:\n            how =",
+    "new": "        elif True:\n            how =",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "download-not-ranged",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "purpose=\"download\", ranged=True, max_bytes=DOWNLOAD_BYTES)",
+    "new": "purpose=\"download\")",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-detect-after-refusal",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "            if got.outcome in (\"refused\", \"not-tested\"):\n                break  # no usable answer",
+    "new": "            if False:\n                break  # no usable answer",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-forced-platform-probes-all",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "for name in ((self.options.platform,) if forced else DETECT_ORDER):",
+    "new": "for name in DETECT_ORDER:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-sample-all-distributions",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "sampled.distributions = list(available[:MAX_DISTRIBUTIONS])",
+    "new": "sampled.distributions = list(available)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-same-sample-replaces-missing",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "sampled.distributions = [by_key[key] for key in saved_distributions if key in by_key]",
+    "new": "sampled.distributions = list(available[:len(saved_distributions)])",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-missing-not-reported",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "sampled.missing_distributions = [key for key in saved_distributions if key not in by_key]",
+    "new": "sampled.missing_distributions = []",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "results-items-unredacted",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"detail\": self._clean(str(item.get(\"detail\") or \"\"), 240)})",
+    "new": "\"detail\": str(item.get(\"detail\") or \"\")})",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "results-untested-item-complete",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "                and not any(item[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings for item in finding[\"items\"]),\n",
+    "new": "",
+    "tests": [
+      "tests.test_run"
+    ]
   }
 ]
