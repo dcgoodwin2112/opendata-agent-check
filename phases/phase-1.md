@@ -144,7 +144,7 @@ codex `review_plan` (gpt-6.2-sol), 6 December 2026: request changes, 9 major and
 | 5 | 46c3b39 | covered by the phase-end roles |
 | phase end | e66ee46, 7a90f27, bf5b52d, 03e521e | see the tally |
 
-After the phase-end fixes: 426 tests, 318 of 318 mutations killed (run locally on Python 3.15; CI runs both on 3.11).
+Counts at the head of the branch are in the pull request; CI runs the suite and the mutation check on Python 3.11.
 
 ## Review tally
 
@@ -157,7 +157,12 @@ After the phase-end fixes: 426 tests, 318 of 318 mutations killed (run locally o
 | plan-vs-diff | codex gpt-6.2-sol | 12 deviations | 9 | 3: the 401 body rule is narrower than the plan (logged); page checks skip a criterion the metadata cannot supply (logged); the README link was to a file not yet committed |
 | cold-read | claude-opus-5-5, fresh, exported copy | 10, plus 4 test gaps | 10 (2 already fixed by plan-vs-diff), 3 gaps closed | 1 gap (a redundant condition) |
 | final-adversarial | claude-opus-5-5, fresh | 6 | 6 | 0 |
-| second-audit | claude-fable-5-2, fresh | see below | | |
+| second-audit | claude-fable-5-2, fresh | 8 | 7 (1 already fixed by confirmation round 1) | 0 |
+| confirmation, round 1 | codex gpt-6.2-sol | 7 | 7 | 0 |
+| confirmation, round 2 | codex gpt-6.2-sol | 5 | 5 | 0 |
+| confirmation, round 3 (the cap) | codex gpt-6.2-sol | 2 | 2 | 0 |
+
+The round 3 fixes (an unbroken run of over 2,000 characters is replaced whole; a repeated distribution identifier belongs to the first distribution only) were checked by tests and mutations only: `REVIEWERS.md` caps confirmation at three rounds. Every confirmation round still found something, two of the three in the redactor; that is the area most likely to hold more.
 
 Mutation testing found test gaps at every stage (8, 7, 8 and 2 survivors on first runs); each was closed with a test, or the mutation was removed as equivalent with the reason in the commit.
 

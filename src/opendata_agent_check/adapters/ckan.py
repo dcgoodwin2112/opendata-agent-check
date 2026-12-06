@@ -116,13 +116,16 @@ class CkanAdapter(Adapter):
             return self.got("error", answer, detail="the package has no usable id")
         name = result.get("name") if valid_key(result.get("name")) else ""
         entries = as_list(result.get("resources"))
-        distributions, unusable = [], 0
+        distributions, unusable, seen = [], 0, set()
         for index, entry in enumerate(entries[:MAX_DISTRIBUTIONS]):
             entry = as_dict(entry)
             active = entry.get("datastore_active")
-            if entry.get("id") is not None and not valid_key(entry.get("id")):
-                unusable += 1  # an identifier this tool will not use: the resource is left out
+            if entry.get("id") is not None and (not valid_key(entry.get("id")) or entry["id"] in seen):
+                # An identifier this tool will not use, or one already taken by an earlier
+                # resource (the first keeps it): left out, so one key always means one resource.
+                unusable += 1
                 continue
+            seen.add(entry.get("id"))
             distributions.append(Distribution(
                 ref=ResourceRef(entry.get("id"), key, index),
                 title=text(entry.get("name")), media_type=text(entry.get("mimetype"), 100),

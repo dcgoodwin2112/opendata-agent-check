@@ -1249,7 +1249,9 @@ class PacingFloor(Case):
         fetcher.fetch("https://portal.test/a", purpose="x")
         before = len(wiring.sleeps)
         fetcher.fetch("https://second.test/b", purpose="x")
-        self.assertTrue(wiring.sleeps[before:] and 0.9 < wiring.sleeps[before] <= 1.0, wiring.sleeps)
+        waits = wiring.sleeps[before:]
+        self.assertEqual(len(waits), 2)  # its robots.txt waits too: the server was just asked under its other address form
+        self.assertTrue(all(0.9 < wait <= 1.0 for wait in waits), waits)
 
     def test_the_interval_is_measured_from_the_end_of_the_previous_request(self):
         # A slow connection must not use up the interval before the request is even sent.

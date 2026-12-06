@@ -2544,24 +2544,6 @@
     ]
   },
   {
-    "id": "dkan-bad-distribution-id-kept",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "            if key is not None and not valid_key(key):\n                unusable += 1  # an identifier this tool will not use: the distribution is left out\n                continue",
-    "new": "            if key is not None and not valid_key(key):\n                key = None",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
-    "id": "ckan-bad-resource-id-kept",
-    "file": "src/opendata_agent_check/adapters/ckan.py",
-    "old": "                unusable += 1  # an identifier this tool will not use: the resource is left out\n                continue",
-    "new": "                entry = dict(entry, id=None)",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
     "id": "replay-dictionary-omits-missing",
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "        for label in sampled.missing_distributions:\n            items.append(Item(label, \"not-tested\", \"the distribution saved in the earlier sample was not found\", \"missing\"))\n        for distribution in sampled.distributions:\n            label = distribution.ref.label\n            earlier",
@@ -3079,6 +3061,51 @@
     "file": "src/opendata_agent_check/redact.py",
     "old": "    spans = [(m.start(), m.end(), f\"{m.group(2)}={MARK}\") for m in _PAIR.finditer(text)]\n",
     "new": "    spans = []\n",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "dkan-duplicate-id-kept",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "(not valid_key(key) or key in seen)",
+    "new": "(not valid_key(key))",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-duplicate-id-kept",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "(not valid_key(entry.get(\"id\")) or entry[\"id\"] in seen)",
+    "new": "(not valid_key(entry.get(\"id\")))",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-bad-distribution-id-kept",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "                unusable += 1\n                continue\n            seen.add(key)",
+    "new": "                key = None",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-bad-resource-id-kept",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "                unusable += 1\n                continue\n            seen.add(entry.get(\"id\"))",
+    "new": "                entry = dict(entry, id=None)",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "redact-long-token-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        text = _LONG_TOKEN.sub(MARK, text)\n",
+    "new": "",
     "tests": [
       "tests.test_redact"
     ]

@@ -27,6 +27,14 @@ class LooseCredentials(unittest.TestCase):
             self.assertNotIn("Hunter2", out, text)
             self.assertNotIn("Secretpart", out, text)
 
+    def test_very_long_userinfo_with_a_labelled_value_inside(self):
+        from opendata_agent_check.redact import Redactor
+        for length in (400, 600, 1500, 2500):
+            text = "connect //dkan:Hunter2" + "x" * length + ";token=Secretpart@db.internal/dkan failed"
+            out = Redactor().text(text, limit=300)
+            self.assertNotIn("Hunter2", out, length)
+            self.assertNotIn("Secretpart", out, length)
+
     def test_a_labelled_value_that_holds_an_at_sign_is_redacted_whole(self):
         from opendata_agent_check.redact import Redactor
         for text in ("api_key:abc123@Hunter2Secret", "token=abc:def@Hunter2Secret", "failed with password: p:q@Hunter2Secret now",

@@ -120,6 +120,14 @@ class Contract:
         got = self.adapter.query(Query(resource, limit=5))
         self.assertEqual((got.outcome, len(got.value.rows)), ("ok", 5))
 
+    def test_a_repeated_identifier_belongs_to_the_first_distribution_only(self):
+        resources = [dict(r) for r in BY_NAME["transit"]["resources"]]
+        resources[2]["id"] = resources[0]["id"]  # the third claims the first one's identifier, with another URL
+        self.rebuild(datasets=[dict(BY_NAME["transit"], resources=resources)])
+        dataset = ADAPTERS[self.platform](make_fetcher(self.portal)).metadata(self.handle("transit")).value
+        self.assertEqual([d.ref.key for d in dataset.distributions], [resources[n]["id"] for n in (0, 1, 3)])
+        self.assertEqual(dataset.skipped_distributions, 1)
+
     def test_field_names_are_kept_exactly(self):
         odd = "two  spaces"
         table = BY_NAME["air-quality"]["resources"][0]["table"]

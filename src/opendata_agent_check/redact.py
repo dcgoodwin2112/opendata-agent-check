@@ -53,9 +53,10 @@ _PAIR = re.compile(
 _PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})(?:=|%3d)[^\s/;&?#]+")
 # C0 and C1 controls, and the format characters that reorder or hide text (bidi, zero width).
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\xad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+_LONG_TOKEN = re.compile(r"\S{2001,}")
 # "user:password@" wherever an authority can start, with or without "scheme://":
 # "//u:p@host", "https:/u:p@host", "mailto:u:p@host".
-_LOOSE_USERINFO = re.compile(r"(?<![^\s/:(\[\"'=,;])(?!mailto:[^\s:@]{1,200}@)[^\s/@:\"'()\[\]]{1,200}:[^\s/@]{1,500}@(?=[\w\[])")
+_LOOSE_USERINFO = re.compile(r"(?<![^\s/:(\[\"'=,;])(?!mailto:[^\s:@]{1,200}@)[^\s/@:\"'()\[\]]{1,200}:[^\s/@]{1,2000}@(?=[\w\[])")
 
 
 def clip_at_token(text: str, bound: int) -> str:
@@ -229,6 +230,9 @@ class Redactor:
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)
         text = _QUERY.sub(self._query_in_text, text)
+        # An unbroken run this long is no evidence anyone reads, and the bounded
+        # patterns below cannot see a credential that spans it.
+        text = _LONG_TOKEN.sub(MARK, text)
         text = _pairs_and_userinfo(text)
         text = _CONTROL.sub("", text)
         if len(text) > limit:

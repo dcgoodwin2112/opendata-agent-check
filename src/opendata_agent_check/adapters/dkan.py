@@ -123,15 +123,18 @@ class DkanAdapter(Adapter):
         if answer.status != 200 or not isinstance(document, dict):
             return self.got("error", answer, detail=f"the dataset answered {answer.status}: {self._message(document)}")
         entries = as_list(document.get("distribution"))
-        distributions, unusable = [], 0
+        distributions, unusable, seen = [], 0, set()
         for index, entry in enumerate(entries[:MAX_DISTRIBUTIONS]):
             entry = as_dict(entry)
             # With show-reference-ids each entry is {identifier, data}; without it, the data alone.
             data = as_dict(entry["data"]) if isinstance(entry.get("data"), dict) else entry
             key = entry.get("identifier")
-            if key is not None and not valid_key(key):
-                unusable += 1  # an identifier this tool will not use: the distribution is left out
+            if key is not None and (not valid_key(key) or key in seen):
+                # An identifier this tool will not use, or one already taken by an earlier
+                # distribution (the first keeps it): left out, so one key always means one resource.
+                unusable += 1
                 continue
+            seen.add(key)
             dictionary = url_text(data.get("describedBy"))
             distributions.append(Distribution(
                 ref=ResourceRef(key, handle, index), title=text(data.get("title")),

@@ -51,6 +51,13 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. Up to 500 distributions are read from one dataset's metadata** (so a replay can find a saved one); three are sampled.
 - **2026-12-06. Docs: `docs/checks.md` gives each check's reason, source and evidence strength.** Sources were verified by a research pass on the day; two AI tokens (`Bytespider`, `cohere-ai`) have no first-party page and are kept, marked as such.
 
+- **2026-12-06. A path with an encoded `/` or `\` , or a dot segment followed by `;` or `%3b`, is not requested either;** some servers decode or strip these before resolving the path.
+- **2026-12-06. Pacing is kept per server address as well as per origin,** so two allowed origins on one address share the one-second floor.
+- **2026-12-06. In free text, an unbroken run of more than 2,000 characters is replaced whole,** and labelled values and loose `user:password@` are found in the same pass and merged where they overlap. Bounded patterns cannot see a credential longer than their bound.
+- **2026-12-06. A distribution identifier that repeats within a dataset belongs to the first distribution;** later ones are left out and counted.
+- **2026-12-06. When no table could be probed and any sampled read failed, the probe checks are `not-tested`,** not `not-applicable`: the table might have been in what was not read.
+- **2026-12-06. `compare` prints ids and keys redacted one by one,** so a key such as `public-key-registry` is not read together with its status as a secret.
+
 ## Parked for the owner
 
 - **Docker Compose fixture portals (DKAN and CKAN, pinned).** Building them pulls images, an outside request. Phase 1 uses loopback fixtures written from the platforms' source instead. To decide: whether that satisfies the plan's fixture gate for a 0.1 release, or the Docker fixtures come first.
