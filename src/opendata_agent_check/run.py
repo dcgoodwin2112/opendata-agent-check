@@ -130,15 +130,15 @@ class Run:
     def _sample(self, listing) -> None:
         saved = self.options.saved_sample
         if saved is not None:
-            wanted = [(entry["key"], entry["distributions"]) for entry in saved]
+            wanted = [(entry["key"], entry["distributions"], entry.get("found", True)) for entry in saved]
         elif listing.ok:
-            wanted = [(handle, None) for handle in choose(listing.value.handles, self.options.sample_size, self.options.seed)]
+            wanted = [(handle, None, False) for handle in choose(listing.value.handles, self.options.sample_size, self.options.seed)]
         else:
             wanted = []
-        for handle, saved_distributions in wanted:
+        for handle, saved_distributions, found_before in wanted:
             got = self.adapter.metadata(handle)
-            # Gone means the portal said so (404), not any failure to read it.
-            sampled = Sampled(handle, got, missing=saved is not None and got.outcome == "error" and got.status == 404,
+            # Gone means the earlier run read it and the portal now says it is not there (404).
+            sampled = Sampled(handle, got, missing=found_before and got.outcome == "error" and got.status == 404,
                               requested=saved_distributions)
             if got.ok:
                 available = self.adapter.distributions(got.value)

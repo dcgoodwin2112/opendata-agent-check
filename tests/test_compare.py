@@ -155,6 +155,11 @@ class Compare(unittest.TestCase):
         self.assertEqual(result["changed"], [])
         self.assertEqual(self.ids(result["coverage"]), {"api.download": ("fail", "pass")})
         self.assertEqual(result["coverage"][0]["why"], "the runs checked different datasets or distributions")
+        # The same holds when both runs passed: they still looked at different things.
+        next(f for f in before["findings"] if f["id"] == "api.download").update(status="pass")
+        next(f for f in before["findings"] if f["id"] == "api.download")["items"][0]["status"] = "pass"
+        result = compare.compare(before, after)
+        self.assertEqual((result["changed"], self.ids(result["coverage"])), ([], {"api.download": ("pass", "pass")}))
 
     def test_a_dataset_gone_in_one_run_is_coverage_even_with_the_same_saved_sample(self):
         before = self.document(datasets=DATASETS[:3])
@@ -200,6 +205,19 @@ class Compare(unittest.TestCase):
             self.assertIn("opendata-agent-check:", err)
         self.assertEqual(cli(["compare", directory, str(Path(self.tmp.name) / "missing")])[0], 2)
         self.assertEqual(cli(["compare", directory])[0], 2)
+
+    def test_a_key_that_holds_a_secret_word_is_printed_whole_with_both_statuses(self):
+        before = self.document(datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        for document, status in ((before, "fail"), (after, "pass")):
+            finding = next(f for f in document["findings"] if f["id"] == "pages.json-ld")
+            finding["items"] = [{"key": "public-key-registry", "status": status, "reason": None, "detail": ""},
+                                {"key": "design-standards", "status": status, "reason": None, "detail": ""}]
+            finding["status"] = status
+        code, out, _ = cli(["compare", self.save(before, "a"), self.save(after, "b")])
+        self.assertEqual(code, 0)
+        self.assertIn("      public-key-registry: fail -> pass", out)
+        self.assertIn("      design-standards: fail -> pass", out)
 
     def test_text_from_a_results_file_is_redacted_when_printed(self):
         document = self.document(datasets=DATASETS[:3])

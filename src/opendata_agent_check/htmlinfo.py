@@ -17,6 +17,7 @@ class _Reader(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.title, self.description, self.text, self.links, self.blocks = [], "", [], [], []
         self._skip = []  # open elements whose text is not shown
+        self._open = {}  # how many of each are open, so an unmatched end tag costs nothing
         self._in_title = False
         self._block = None
 
@@ -26,6 +27,7 @@ class _Reader(HTMLParser):
             self._block = []
         if tag in _SKIPPED:
             self._skip.append(tag)
+            self._open[tag] = self._open.get(tag, 0) + 1
         elif tag == "title" and not self.title and not self._skip:
             self._in_title = True
         elif tag == "meta" and attrs.get("name", "").lower() == "description" and not self.description:
@@ -40,10 +42,13 @@ class _Reader(HTMLParser):
             if len(self.blocks) < MAX_BLOCKS:
                 self.blocks.append("".join(self._block))
             self._block = None
-        if tag in self._skip:
-            # Close it and anything left open inside it.
-            while self._skip.pop() != tag:
-                pass
+        if self._open.get(tag):
+            # Close it and anything left open inside it. Each entry is popped once.
+            while True:
+                closed = self._skip.pop()
+                self._open[closed] -= 1
+                if closed == tag:
+                    break
 
     def handle_data(self, data):
         if self._block is not None:

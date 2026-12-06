@@ -57,9 +57,9 @@ def _no_table(run, finding_id, why, **kwargs) -> None:
     """No table to probe. That is "not applicable" only when the sample was
     read and holds none: when a read was refused or not made, it is untested."""
     answers = [sampled.got for sampled in run.sampled] + list(run.queries.values())
-    # A query that ended in an error might have been the table; a dataset the portal has no metadata for is not one.
+    # A read that failed, of a dataset or of a table, might have been the table.
     cause = next((got for got in answers if got.outcome in ("refused", "not-tested")), None) or next(
-        (got for got in run.queries.values() if got.outcome == "error"), None)
+        (got for got in answers if got.outcome == "error"), None)
     if cause is None:
         run.results.add_finding(finding_id, 4, "not-applicable", why, **kwargs)
     else:
@@ -80,6 +80,8 @@ def pagination(run) -> None:
     label = distribution.ref.label
     if not got.ok:
         item = from_got(label, got)
+    elif got.value.returned > 1:
+        item = Item(label, "fail", f"one row was asked for and {got.value.returned} came back: the limit was ignored", seqs=got.seqs)
     elif len(got.value.rows) != 1 or got.value.rows[0] != first.rows[1] or got.value.rows[0] == first.rows[0]:
         item = Item(label, "fail", "a request for the second row alone did not return it", seqs=got.seqs)
     elif got.value.total is None:
@@ -165,13 +167,22 @@ def download(run) -> None:
         if sampled.dataset is None:
             items.extend(unread_distributions(sampled)[:1])
             continue
-        if sampled.requested and sampled.requested[0] in sampled.missing_distributions:
-            # A replay tests what the earlier run tested: its first distribution, or nothing.
-            items.append(Item(sampled.requested[0], "not-tested", "the distribution saved in the earlier sample was not found",
-                              "missing"))
+        # The first sampled distribution that has a download URL, on a fresh run and on a replay alike.
+        # On a replay, one that is gone and comes before it may have been that one: nothing is tested in its place.
+        distribution, gone = None, None
+        by_key = {d.ref.key: d for d in sampled.distributions}
+        for key in (sampled.requested if sampled.requested is not None else [d.ref.key for d in sampled.distributions]):
+            if key in sampled.missing_distributions:
+                gone = key
+                break
+            if key in by_key and by_key[key].download_url:
+                distribution = by_key[key]
+                break
+        if distribution is None and sampled.requested is None:
+            distribution = next((d for d in sampled.distributions if d.download_url), None)  # unmatched ones have no key
+        if gone is not None:
+            items.append(Item(gone, "not-tested", "the distribution saved in the earlier sample was not found", "missing"))
             continue
-        first = sampled.distributions[:1] if sampled.requested else sampled.distributions
-        distribution = next((d for d in first if d.download_url), None)
         if distribution is None:
             items.append(Item(sampled.label, "not-applicable", "no sampled distribution has a download URL"))
             continue

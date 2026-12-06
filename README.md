@@ -56,7 +56,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There 
 | `robots-disallowed`, `robots-unreachable` | `robots.txt` forbids the request, or could not be read |
 | `off-origin` | the URL is on an origin the run may not request (see `--allow-origin`) |
 | `budget` | the request budget was used up |
-| `blocked` | the URL or its address is not allowed (see `--allow-private`) |
+| `blocked` | the address is not allowed (see `--allow-private`), or the URL is one the tool will not request (a path with `.`, `..`, `//` or an encoded `/`) |
 | `no-platform` | the portal did not answer as DKAN or CKAN |
 | `no-sample` | no dataset could be sampled |
 | `missing` | a dataset or distribution named by `--same-sample` is no longer there |
@@ -89,7 +89,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
-| | `api.download` | the first distribution of each sampled dataset answers a read of its first kilobyte |
+| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte |
 
 Exit status: 0 when the run finished and the files were written, whatever the findings; 2 for a usage error (nothing is requested); 1 for an unexpected failure.
 

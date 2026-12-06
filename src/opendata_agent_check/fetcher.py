@@ -307,6 +307,7 @@ class Fetcher:
             # Trusted in addition to the system's authorities (a fixture's test certificate).
             self._context.load_verify_locations(cafile=ca_file)
         self._states: dict = {}
+        self._address_last: dict = {}  # address -> when the last request to it ended
 
     # -- public -----------------------------------------------------------
 
@@ -425,8 +426,11 @@ class Fetcher:
             st.interval = self.limits.min_interval
             if st.floored and not st.interval >= PACING_FLOOR:
                 st.interval = PACING_FLOOR
-            if st.last_request is not None:
-                wait = st.last_request + st.interval - self._monotonic()
+            # Paced per origin, and per address: two allowed origins on one server share its floor.
+            last = [st.last_request] + [self._address_last.get(address) for address in addresses]
+            last = [moment for moment in last if moment is not None]
+            if last:
+                wait = max(last) + st.interval - self._monotonic()
                 if wait > 0:
                     self._sleep(wait)
                     deadline += wait
@@ -438,6 +442,8 @@ class Fetcher:
                              auth_answer if redirects == 0 else None)
             # Paced from the end of a request: a slow connection does not eat the interval.
             st.last_request = self._monotonic()
+            if hop.address is not None:
+                self._address_last[hop.address] = st.last_request
             elapsed = int((st.last_request - sent_at) * 1000)
             url_now = f"{origin}{target}"
             # "sent" means a connection was made; a failed dial still used budget.

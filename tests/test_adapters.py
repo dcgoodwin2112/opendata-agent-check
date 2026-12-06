@@ -333,11 +333,14 @@ class Dkan(Contract, Platform):
         elsewhere = dataclasses.replace(first, dictionary_url=f"{BASE}/admin/secret")
         got = self.adapter.data_dictionary(elsewhere)
         self.assertEqual((got.outcome, got.reason, self.fetcher.state_summary()[BASE]["stopped"]), ("refused", None, "refused-earlier"))
-        fresh = DkanAdapter(make_fetcher(self.portal))
         from urllib.parse import urlsplit as split
         self.portal.routes[split(first.dictionary_url).path] = challenge
-        got = fresh.data_dictionary(first)
-        self.assertEqual((got.outcome, got.reason, fresh.fetcher.state_summary()[BASE]["stopped"]), ("refused", "auth-required", None))
+        # The portal's own endpoint, however its origin is spelled.
+        for url in (first.dictionary_url, first.dictionary_url.replace("portal.test", "PORTAL.test:443")):
+            fresh = DkanAdapter(make_fetcher(self.portal))
+            got = fresh.data_dictionary(dataclasses.replace(first, dictionary_url=url))
+            self.assertEqual((got.outcome, got.reason, fresh.fetcher.state_summary()[BASE]["stopped"]),
+                             ("refused", "auth-required", None), url)
 
     def test_data_dictionary_on_another_origin_is_not_requested(self):
         import dataclasses

@@ -95,7 +95,9 @@ def compare(a: dict, b: dict) -> dict:
         moved = [{"key": key, "before": _label(items_before[key]), "after": _label(items_after[key])}
                  for key in sorted(set(items_before) & set(items_after))
                  if not key.endswith(_UNMATCHED) and _label(items_before[key]) != _label(items_after[key])]
-        if _label(before) == _label(after) and not moved and not anonymous:
+        other_items = ({k for k in items_before if not k.endswith(_UNMATCHED)}
+                       != {k for k in items_after if not k.endswith(_UNMATCHED)})
+        if _label(before) == _label(after) and not moved and not anonymous and not other_items:
             unchanged += 1
             continue
         entry = {"id": finding_id, "before": _label(before), "after": _label(after), "items": moved[:50]}
@@ -109,7 +111,7 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="the runs requested different target pages"))
         elif finding_id in _SAMPLED and not same_sample:
             coverage.append(dict(entry, why="the runs sampled different datasets"))
-        elif {k for k in items_before if not k.endswith(_UNMATCHED)} != {k for k in items_after if not k.endswith(_UNMATCHED)}:
+        elif other_items:
             coverage.append(dict(entry, why="the runs checked different datasets or distributions"))
         elif anonymous:
             if _label(before) == _label(after) and not moved:
@@ -121,8 +123,10 @@ def compare(a: dict, b: dict) -> dict:
     return {"notes": _coverage(a, b), "changed": changed, "coverage": coverage, "unchanged": unchanged}
 
 
-def render(result: dict) -> list:
-    """Lines to print. Text from the files is the caller's to redact."""
+def render(result: dict, clean=str) -> list:
+    """Lines to print. `clean` redacts one piece of text from the files (an id, a
+    key); the pieces are cleaned one by one so that a key is never read together
+    with the status after it as a "name: value" pair."""
     lines = []
     if result["notes"]:
         lines.append("The runs differ in what they covered:")
@@ -134,9 +138,9 @@ def render(result: dict) -> list:
         lines.append(f"{title}: {len(entries)}")
         for entry in entries:
             why = f" [{entry['why']}]" if with_why else ""
-            lines.append(f"  {entry['id']}: {entry['before']} -> {entry['after']}{why}")
+            lines.append(f"  {clean(entry['id'])}: {entry['before']} -> {entry['after']}{why}")
             for item in entry.get("items", []):
-                lines.append(f"      {item['key']}: {item['before']} -> {item['after']}")
+                lines.append(f"      {clean(item['key'])}: {item['before']} -> {item['after']}")
 
     block("Findings that changed", result["changed"], False)
     block("Differences in coverage, not in the portal", result["coverage"], True)

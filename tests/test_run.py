@@ -212,6 +212,44 @@ class Sampling(Case):
             self.assertEqual(download[budget["resources"][0]["id"]], "not-tested (missing)")
             self.assertEqual(document["sample"]["datasets"][1]["found"], False)
 
+    def test_download_choice_is_the_same_on_a_fresh_run_and_a_replay(self):
+        # The first distribution has no download URL; the second does.
+        air = BY_NAME["air-quality"]
+        for platform in ("dkan", "ckan"):
+            portal = self.portal(platform, datasets=[air])
+            if platform == "dkan":
+                def item(query, portal=portal):
+                    document = fixtures._dkan_dataset(portal.routes["__datasets__"][0], BASE)
+                    del document["distribution"][0]["data"]["downloadURL"]
+                    return 200, document
+                portal.routes[f"/api/1/metastore/schemas/dataset/items/{air['id']}"] = fixtures.route(item)
+            else:
+                def package_show(query, portal=portal):
+                    package = fixtures._ckan_package(portal.routes["__datasets__"][0])
+                    package["resources"][0]["url"] = ""
+                    return fixtures._ckan_ok(package)
+                portal.routes["/api/3/action/package_show"] = fixtures.route(package_show)
+            fresh, _ = self.run_on(portal, sample_size=7)
+            saved = [{"key": d["key"], "distributions": d["distributions"]} for d in fresh["sample"]["datasets"]
+                     if d["key"] == air["id"]][:1]
+            self.assertEqual(len(saved), 1, platform)
+            replay, _ = self.run_on(portal, saved_sample=saved)
+            rows = lambda document: [(i["key"], label(i)) for i in self.by_id(document)["api.download"]["items"]]
+            self.assertIn((air["resources"][1]["id"], "pass"), rows(fresh), platform)
+            self.assertEqual(rows(replay), [(air["resources"][1]["id"], "pass")], platform)
+
+    def test_a_dataset_the_first_run_never_read_is_not_called_missing_on_replay(self):
+        # The catalogue lists a dataset whose metadata answers 404 in both runs: a failure both times, not "gone".
+        portal = self.portal("dkan")
+        fresh, _ = self.run_on(portal, sample_size=7)
+        saved = [{"key": d["key"], "found": d["found"], "distributions": d["distributions"] if d["found"] else None}
+                 for d in fresh["sample"]["datasets"]]
+        replay, _ = self.run_on(portal, saved_sample=saved)
+        rows = lambda document: {i["key"]: label(i) for i in self.by_id(document)["api.metadata"]["items"]}
+        self.assertEqual(rows(replay), rows(fresh))
+        self.assertEqual(rows(fresh)[BROKEN["id"]], "fail")
+        self.assertEqual(label(self.by_id(replay)["api.metadata"]), "fail")
+
     def test_same_sample_reports_what_is_gone_and_replaces_nothing(self):
         for platform in ("dkan", "ckan"):
             portal = self.portal(platform)
@@ -510,11 +548,17 @@ class Checks(Case):
 
     def test_no_table_to_probe_is_not_applicable(self):
         only_files = [dict(BY_NAME["budget"], resources=BY_NAME["budget"]["resources"][1:])]
+        saved = [{"key": BY_NAME["budget"]["id"], "distributions": [BY_NAME["budget"]["resources"][1]["id"]]}]
         for platform in ("dkan", "ckan"):
-            findings, _ = self._one(platform, datasets=only_files)
+            document, _ = self.run_on(self.portal(platform, datasets=only_files), saved_sample=saved)
+            findings = self.by_id(document)
             for name in ("api.pagination", "api.error-names-columns", "api.sql"):
                 self.assertEqual(label(findings[name]), "not-applicable", (platform, name))
             self.assertEqual(label(findings["api.datastore"]), "fail")
+            # With a dataset in the sample that could not be read, the table might have been there: untested.
+            findings, _ = self._one(platform, datasets=only_files)
+            for name in ("api.pagination", "api.error-names-columns", "api.sql"):
+                self.assertEqual(label(findings[name]), "not-tested (error)", (platform, name))
 
     def test_sql_enabled_on_ckan_passes(self):
         findings, _ = self._one("ckan", sql=True)
@@ -569,7 +613,8 @@ class Checks(Case):
         self.assertEqual(portal_saying(generic, ["column", "amount"]), "fail")  # a word of the message, not a list
         self.assertEqual(portal_saying("Unknown field. Valid fields: id, fy, amount", ["id", "fy", "amount"]), "pass")
         self.assertEqual(portal_saying("Unknown field. Did you mean 'amount'?", ["id", "fy", "amount"]), "fail")
-        self.assertEqual(portal_saying("Unknown field; valid: only", ["only"]), "not-applicable")
+        # One column is too few to judge by; and the sample holds a dataset that could not be read, so: untested.
+        self.assertEqual(portal_saying("Unknown field; valid: only", ["only"]), "not-tested (error)")
         self.assertEqual(portal_saying("Unknown field: paid, fyi are not here", ["id", "fy"]), "fail")  # inside other words
 
     def test_sql_must_return_the_row(self):
@@ -633,6 +678,16 @@ class Checks(Case):
                                                 b"<a href='/files/" + budget["resources"][0]["id"].encode() + b".csv'>CSV</a></body></html>")
         document, _ = self.run_on(portal, saved_sample=[{"key": budget["id"], "distributions": [budget["resources"][0]["id"]]}])
         self.assertEqual(label(self.by_id(document)["pages.content"]), "fail")  # the same words in another order
+
+    def test_a_limit_that_is_ignored_fails_pagination(self):
+        rows = [{"station": f"s{n}", "reading": str(n)} for n in range(5)]
+
+        def search(query):
+            offset = int(query.get("offset", [0])[0])
+            return fixtures._ckan_ok({"fields": [{"id": "station"}, {"id": "reading"}], "records": rows[offset:], "total": 5})
+        findings, _ = self._one("ckan", routes={"/api/3/action/datastore_search": fixtures.route(search)})
+        self.assertEqual(label(findings["api.pagination"]), "fail")
+        self.assertIn("the limit was ignored", findings["api.pagination"]["summary"])
 
     def test_an_offset_that_is_ignored_fails_pagination(self):
         rows = [{"station": f"s{n}"} for n in range(5)]

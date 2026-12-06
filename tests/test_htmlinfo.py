@@ -65,6 +65,17 @@ class HtmlInfo(unittest.TestCase):
                                   '<script>{"@type": "Dataset"}</script>'))
         self.assertEqual((info["json_ld_blocks"], info["json_ld_dataset"]), (0, False))
 
+    def test_unmatched_end_tags_inside_deep_hidden_elements_cost_linear_time(self):
+        import time
+
+        def seconds(n):
+            body = b"<svg>" * n + b"</p>" * n
+            started = time.perf_counter()
+            htmlinfo.read(body)
+            return time.perf_counter() - started
+        small, large = seconds(20000), seconds(80000)
+        self.assertLess(large, max(small, 0.01) * 10)  # four times the input: about four times the work, not sixteen
+
     def test_hostile_markup_raises_nothing_and_is_bounded(self):
         deep = {"@graph": None}
         node = deep

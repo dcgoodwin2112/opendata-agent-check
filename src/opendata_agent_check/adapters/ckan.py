@@ -169,7 +169,7 @@ class CkanAdapter(Adapter):
             # `_links.next` is always present, so the total decides whether there is more.
             next_offset=after if rows and total is not None and after < total else None,
             limit_applied=as_int(result.get("limit")),
-            dictionary_fields=sum(1 for field in described if as_dict(field.get("info")))))
+            dictionary_fields=sum(1 for field in described if as_dict(field.get("info"))), returned=len(result["records"])))
 
     def sql_probe(self, resource) -> Got:
         """One row through the SQL action, by a fixed template."""

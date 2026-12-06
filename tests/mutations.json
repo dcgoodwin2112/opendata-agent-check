@@ -1165,15 +1165,6 @@
     ]
   },
   {
-    "id": "redact-long-name-hides-word",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "r\"(?i)(?<![\\w.\\-])([\\\"']?)([\\w.\\-]{0,120}?\"",
-    "new": "r\"(?i)(?<![\\w.\\-])([\\\"']?)([\\w.\\-]{0,40}?\"",
-    "tests": [
-      "tests.test_redact"
-    ]
-  },
-  {
     "id": "redact-path-userinfo-kept",
     "file": "src/opendata_agent_check/redact.py",
     "old": "        path = _PATH_USERINFO.sub(lambda m: m.group(1) + (\"/\" if m.group(0).startswith(\"//\") else \"\"), path)\n",
@@ -1371,15 +1362,6 @@
     "new": "why = \"\"",
     "tests": [
       "tests.test_cli"
-    ]
-  },
-  {
-    "id": "pace-uses-requested-interval",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "wait = st.last_request + st.interval - self._monotonic()",
-    "new": "wait = st.last_request + self.limits.min_interval - self._monotonic()",
-    "tests": [
-      "tests.test_fetcher"
     ]
   },
   {
@@ -1639,15 +1621,6 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "return isinstance(document, dict) and (challenged",
     "new": "return (challenged",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "pace-from-start-of-request",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            st.last_request = self._monotonic()\n            elapsed",
-    "new": "            st.last_request = sent_at\n            elapsed",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -2328,15 +2301,6 @@
     ]
   },
   {
-    "id": "cmp-items-ignored",
-    "file": "src/opendata_agent_check/compare.py",
-    "old": "if _label(before) == _label(after) and not moved and not anonymous:",
-    "new": "if _label(before) == _label(after) and not anonymous:",
-    "tests": [
-      "tests.test_compare"
-    ]
-  },
-  {
     "id": "cmp-untested-item-is-change",
     "file": "src/opendata_agent_check/compare.py",
     "old": "before[\"status\"] in _UNTESTED or after[\"status\"] in _UNTESTED\n                    or any(items[move[\"key\"]][\"status\"] in _UNTESTED for move in moved for items in (items_before, items_after)))",
@@ -2490,15 +2454,6 @@
     ]
   },
   {
-    "id": "run-any-error-is-missing",
-    "file": "src/opendata_agent_check/run.py",
-    "old": " and got.outcome == \"error\" and got.status == 404,",
-    "new": " and got.outcome == \"error\",",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "run-replay-drops-missing-ids",
     "file": "src/opendata_agent_check/run.py",
     "old": "\"distributions\": list(s.requested) if s.requested is not None else\n                       [d.ref.key",
@@ -2616,15 +2571,6 @@
     ]
   },
   {
-    "id": "replay-download-replaced",
-    "file": "src/opendata_agent_check/checks/api.py",
-    "old": "        if sampled.requested and sampled.requested[0] in sampled.missing_distributions:",
-    "new": "        if False:",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "replay-dictionary-omits-missing",
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "        for label in sampled.missing_distributions:\n            items.append(Item(label, \"not-tested\", \"the distribution saved in the earlier sample was not found\", \"missing\"))\n        for distribution in sampled.distributions:\n            label = distribution.ref.label\n            earlier",
@@ -2661,28 +2607,10 @@
     ]
   },
   {
-    "id": "cmp-different-items-is-change",
-    "file": "src/opendata_agent_check/compare.py",
-    "old": "        elif {k for k in items_before if not k.endswith(_UNMATCHED)} != {k for k in items_after if not k.endswith(_UNMATCHED)}:\n",
-    "new": "        elif False:\n",
-    "tests": [
-      "tests.test_compare"
-    ]
-  },
-  {
     "id": "url-dot-segments-allowed",
     "file": "src/opendata_agent_check/netpolicy.py",
     "old": "    if any(_DOT_SEGMENT.match(segment) for segment in segments) or \"\" in segments[:-1]:",
     "new": "    if \"\" in segments[:-1]:",
-    "tests": [
-      "tests.test_netpolicy"
-    ]
-  },
-  {
-    "id": "url-encoded-dot-allowed",
-    "file": "src/opendata_agent_check/netpolicy.py",
-    "old": "_DOT_SEGMENT = re.compile(r\"(\\.|%2e){1,2}\\Z\", re.I)",
-    "new": "_DOT_SEGMENT = re.compile(r\"\\.{1,2}\\Z\")",
     "tests": [
       "tests.test_netpolicy"
     ]
@@ -2712,24 +2640,6 @@
     "new": "result[\"records\"]",
     "tests": [
       "tests.test_adapters"
-    ]
-  },
-  {
-    "id": "redact-loose-userinfo-kept",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "        text = _LOOSE_USERINFO.sub(\"\", text)\n",
-    "new": "",
-    "tests": [
-      "tests.test_redact"
-    ]
-  },
-  {
-    "id": "redact-pwd-not-a-secret",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "|pwd|session",
-    "new": "|session",
-    "tests": [
-      "tests.test_redact"
     ]
   },
   {
@@ -2769,28 +2679,10 @@
     ]
   },
   {
-    "id": "dkan-any-dictionary-url-marked",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "purpose=\"dictionary\", marked=own)",
-    "new": "purpose=\"dictionary\", marked=True)",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
     "id": "html-svg-title-counts",
     "file": "src/opendata_agent_check/htmlinfo.py",
     "old": "elif tag == \"title\" and not self.title and not self._skip:",
     "new": "elif tag == \"title\" and not self.title:",
-    "tests": [
-      "tests.test_htmlinfo"
-    ]
-  },
-  {
-    "id": "html-unclosed-hidden-leaks",
-    "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "        if tag in self._skip:\n            # Close it and anything left open inside it.\n            while self._skip.pop() != tag:\n                pass",
-    "new": "        if self._skip and self._skip[-1] == tag:\n            self._skip.pop()",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -2841,15 +2733,6 @@
     ]
   },
   {
-    "id": "probe-error-is-not-applicable",
-    "file": "src/opendata_agent_check/checks/api.py",
-    "old": "(got for got in run.queries.values() if got.outcome == \"error\"), None)",
-    "new": "(got for got in () if got.outcome == \"error\"), None)",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "row-limit-unread-ignored",
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "    if limit.outcome in (\"refused\", \"not-tested\", \"error\"):",
@@ -2874,15 +2757,6 @@
     "new": "item = checks.from_got(\"platform\", got)",
     "tests": [
       "tests.test_run"
-    ]
-  },
-  {
-    "id": "replay-unread-dataset-keeps-empty-list",
-    "file": "src/opendata_agent_check/cli.py",
-    "old": "d[\"distributions\"] if d[\"found\"] else None}",
-    "new": "d[\"distributions\"]}",
-    "tests": [
-      "tests.test_cli"
     ]
   },
   {
@@ -2928,6 +2802,231 @@
     "new": "    if False and any(",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "redact-loose-before-labels",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        text = _QUERY.sub(self._query_in_text, text)\n        text = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", text)\n        # After the labelled values: \"api_key:abc@def\" is a label and a value, not userinfo.\n        text = _LOOSE_USERINFO.sub(\"\", text)\n",
+    "new": "        text = _LOOSE_USERINFO.sub(\"\", text)\n        text = _QUERY.sub(self._query_in_text, text)\n        text = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", text)\n",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-loose-userinfo-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        text = _LOOSE_USERINFO.sub(\"\", text)\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-controls-stripped-last",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _CONTROL.sub(\"\", self._known(_encodable(clip_at_token(str(value), MAX_INPUT))))",
+    "new": "text = self._known(_encodable(clip_at_token(str(value), MAX_INPUT)))",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-arrow-separator",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "(?:=>|[:=])",
+    "new": "[:=]",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-mailto-eaten",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "(?!mailto:[^\\s:@]{1,200}@)",
+    "new": "",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "html-unmatched-close-scans",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "        if self._open.get(tag):\n",
+    "new": "        if tag in self._skip:\n",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-unclosed-hidden-leaks",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "                if closed == tag:\n                    break",
+    "new": "                break",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "pagination-ignored-limit-passes",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    elif got.value.returned > 1:\n",
+    "new": "    elif False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-download-other-rule",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            if key in by_key and by_key[key].download_url:\n                distribution = by_key[key]\n                break",
+    "new": "            if key in by_key:\n                distribution = by_key[key] if by_key[key].download_url else None\n                break",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-download-replaced",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            if key in sampled.missing_distributions:\n                gone = key\n                break",
+    "new": "            if False:\n                gone = key\n                break",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "replay-of-replay-drops-ids",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "\"distributions\": d[\"distributions\"] if d[\"found\"] or d[\"distributions\"] else None}",
+    "new": "\"distributions\": d[\"distributions\"] if d[\"found\"] else None}",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "replay-unread-dataset-keeps-empty-list",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "\"distributions\": d[\"distributions\"] if d[\"found\"] or d[\"distributions\"] else None}",
+    "new": "\"distributions\": d[\"distributions\"]}",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "replay-never-read-called-missing",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "missing=found_before and got.outcome == \"error\" and got.status == 404,",
+    "new": "missing=saved is not None and got.outcome == \"error\" and got.status == 404,",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-any-error-is-missing",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "missing=found_before and got.outcome == \"error\" and got.status == 404,",
+    "new": "missing=found_before and got.outcome == \"error\",",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "probe-unread-dataset-not-applicable",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        (got for got in answers if got.outcome == \"error\"), None)",
+    "new": "        (got for got in run.queries.values() if got.outcome == \"error\"), None)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "cmp-same-status-other-items-unchanged",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": " and not moved and not anonymous and not other_items:",
+    "new": " and not moved and not anonymous:",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-different-items-is-change",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif other_items:\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-items-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if _label(before) == _label(after) and not moved and not anonymous and not other_items:",
+    "new": "if _label(before) == _label(after) and not anonymous and not other_items:",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-line-redacted-whole",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "            print(line.encode(\"utf-8\", \"replace\").decode(\"utf-8\"))",
+    "new": "            say(line)",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-keys-unredacted",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "clean=lambda value: redactor.text(value, limit=140)",
+    "new": "clean=str",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "dkan-dictionary-origin-by-prefix",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "own = origin == self.fetcher.origin and target.startswith",
+    "new": "own = distribution.dictionary_url.startswith(self.base) and target.startswith",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-any-dictionary-url-marked",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "target.startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
+    "new": "True",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "url-encoded-separator-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if _ENCODED_SEPARATOR.search(target.split(\"?\", 1)[0]):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "url-dot-with-params-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "(\\.|%2e){1,2}(;.*)?\\Z",
+    "new": "(\\.|%2e){1,2}\\Z",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "pace-address-not-shared",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            last = [st.last_request] + [self._address_last.get(address) for address in addresses]",
+    "new": "            last = [st.last_request]",
+    "tests": [
+      "tests.test_fetcher"
     ]
   }
 ]

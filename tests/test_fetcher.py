@@ -1230,6 +1230,17 @@ class PacingFloor(Case):
         self.assertTrue(0.9 < wiring.sleeps[-1] <= 1.0, wiring.sleeps)
         self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 1.0)
 
+    def test_two_origins_on_one_address_share_the_floor(self):
+        portal = self.portal({"/a": page(), "/b": page()})
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP], "second.test": [PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://second.test"])
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        before = len(wiring.sleeps)
+        fetcher.fetch("https://second.test/b", purpose="x")
+        waits = wiring.sleeps[before:]
+        self.assertEqual(len(waits), 2)  # before its robots.txt and before the page: the server was just asked
+        self.assertTrue(all(0.9 < wait <= 1.0 for wait in waits), waits)
+
     def test_the_interval_is_measured_from_the_end_of_the_previous_request(self):
         # A slow connection must not use up the interval before the request is even sent.
         portal = self.portal({"/a": page()})

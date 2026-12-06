@@ -6,7 +6,7 @@ Shapes were read from DKAN's source; see phases/phase-1.md, "Platform facts".
 import re
 from dataclasses import replace
 
-from .. import jsonio
+from .. import jsonio, netpolicy
 from ..jsonio import INVALID, as_dict, as_int, as_list, field_names, text, url_text
 from ..model import Dataset, DatasetRef, Distribution, Enumeration, Got, ResourceRef, Rows, valid_key
 from .base import ENUMERATION_LIMIT, MAX_DISTRIBUTIONS, Adapter
@@ -185,7 +185,7 @@ class DkanAdapter(Adapter):
         return self.got("ok", answer, value=Rows(
             fields=fields, rows=rows, total=total,
             next_offset=after if rows and total is not None and after < total else None,
-            limit_applied=as_int(as_dict(document.get("query")).get("limit"))))
+            limit_applied=as_int(as_dict(document.get("query")).get("limit")), returned=len(document["results"])))
 
     def sql_probe(self, resource) -> Got:
         """One row through the SQL endpoint, by a fixed template."""
@@ -216,7 +216,11 @@ class DkanAdapter(Adapter):
             return Got("unsupported", detail="the distribution links to no data dictionary")
         # Only the portal's own dictionary endpoint may answer "authentication required"
         # without stopping its origin; any other URL a publisher put there is an ordinary request.
-        own = distribution.dictionary_url.startswith(f"{self.base}/api/1/metastore/schemas/data-dictionary/")
+        try:
+            origin, target = netpolicy.parse_url(distribution.dictionary_url)
+            own = origin == self.fetcher.origin and target.startswith("/api/1/metastore/schemas/data-dictionary/")
+        except netpolicy.UrlError:
+            own = False  # the fetcher will refuse it
         failure, answer = self.get_json(distribution.dictionary_url, purpose="dictionary", marked=own)
         if failure is not None:
             return failure
