@@ -309,7 +309,7 @@ class Fetcher:
             st.stopped = ("blocked-address", result.detail)
         else:
             st.robots_status = "unreachable"
-            reason = f"status {response.status}" if response is not None else f"{result.outcome}: {result.detail}"
+            reason = f"status {response.status}" if result.outcome == "fetched" else f"{result.outcome}: {result.detail}"
             st.stopped = ("robots-unreachable", f"robots.txt could not be read ({reason}); treated as disallow-all")
 
     # -- one hop ----------------------------------------------------------

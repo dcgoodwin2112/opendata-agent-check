@@ -1,0 +1,128 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from opendata_agent_check import USER_AGENT, __version__
+from opendata_agent_check.fetcher import FetchResult
+from opendata_agent_check.results import OUTCOME_TO_FINDING, Results, load_schema, validate
+
+from .support import ROBOTS_NONE, Portal, make_fetcher, page
+
+SECRET = "s3cr3t-Zx9Qv7Lp2"
+
+
+class Validator(unittest.TestCase):
+    SCHEMA = {
+        "type": "object", "additionalProperties": False, "required": ["a", "b"],
+        "properties": {
+            "a": {"type": "integer"},
+            "b": {"enum": [None, "x"]},
+            "c": {"type": "array", "items": {"type": ["string", "null"]}},
+            "d": {"type": "object", "additionalProperties": {"type": "boolean"}},
+            "e": {"type": "number"},
+        },
+    }
+
+    def test_valid(self):
+        self.assertEqual(validate({"a": 1, "b": None, "c": ["s", None], "d": {"k": True}, "e": 1.5}, self.SCHEMA), [])
+
+    def test_each_kind_of_error(self):
+        bad = {
+            "missing required": {"a": 1},
+            "wrong type": {"a": "1", "b": "x"},
+            "bool is not an integer": {"a": True, "b": "x"},
+            "bool is not a number": {"a": 1, "b": "x", "e": False},
+            "enum": {"a": 1, "b": "y"},
+            "enum does not confuse 0 and False": {"a": 1, "b": 0},
+            "unexpected property": {"a": 1, "b": "x", "z": 1},
+            "array item": {"a": 1, "b": "x", "c": [1]},
+            "additional property schema": {"a": 1, "b": "x", "d": {"k": "no"}},
+            "not an object": [1],
+        }
+        for name, instance in bad.items():
+            self.assertTrue(validate(instance, self.SCHEMA), name)
+
+    def test_packaged_schema_loads(self):
+        schema = load_schema()
+        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.1"])
+        statuses = schema["properties"]["findings"]["items"]["properties"]["status"]["enum"]
+        self.assertEqual(statuses, ["pass", "fail", "refused", "not-applicable", "not-tested"])
+        reasons = set(schema["properties"]["findings"]["items"]["properties"]["reason"]["enum"])
+        for status, reason in OUTCOME_TO_FINDING.values():
+            self.assertIn(status, statuses)
+            self.assertIn(reason, reasons)
+
+
+class Documents(unittest.TestCase):
+    def setUp(self):
+        self.portal = Portal(routes={"/robots.txt": ROBOTS_NONE, "/": page(), "/blocked": (403, {}, b"")})
+        self.addCleanup(self.portal.close)
+        self.fetcher = make_fetcher(self.portal)
+
+    def test_document_matches_the_schema_and_names_the_client(self):
+        results = Results(self.fetcher, target=f"https://user:{SECRET}@portal.test/?key={SECRET}", vantage="office laptop")
+        home = self.fetcher.fetch("https://portal.test/", purpose="home")
+        results.add_finding("access.home", 1, "pass", "served", evidence={"status": 200, "note": f"token={SECRET}"},
+                            requests=home.seqs)
+        document = results.document()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual(document["client"], {"user_agent": USER_AGENT, "vantage": "office laptop"})
+        self.assertEqual(document["tool"]["version"], __version__)
+        self.assertEqual(document["run"]["target"], "https://portal.test/?key=REDACTED")
+        self.assertEqual((document["run"]["complete"], document["run"]["requests_sent"]), (True, 2))
+        self.assertEqual(document["run"]["limits"]["request_upper_bound"], 60)
+        self.assertEqual(document["findings"][0]["evidence"], {"status": 200, "note": "token=REDACTED"})
+        self.assertNotIn(SECRET, json.dumps(document))
+
+    def test_refusal_makes_the_run_incomplete_and_the_report_says_so(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        refused = self.fetcher.fetch("https://portal.test/blocked", purpose="home")
+        results.add_fetch_failure("access.home", 1, refused, "The page was not read")
+        later = self.fetcher.fetch("https://portal.test/", purpose="other")
+        results.add_fetch_failure("access.other", 1, later, "The page was not read")
+        with tempfile.TemporaryDirectory() as tmp:
+            document = results.write(tmp)
+            names = sorted(path.name for path in Path(tmp).iterdir())
+            report = (Path(tmp) / "report.md").read_text()
+            saved = json.loads((Path(tmp) / "results.json").read_text())
+            lines = (Path(tmp) / "requests.jsonl").read_text().splitlines()
+        self.assertEqual(names, ["report.md", "requests.jsonl", "results.json"])
+        self.assertEqual(saved, document)
+        self.assertEqual(len(lines), 3)
+        self.assertEqual([(f["status"], f["reason"]) for f in document["findings"]],
+                         [("refused", None), ("not-tested", "refused-earlier")])
+        self.assertFalse(document["run"]["complete"])
+        self.assertLess(report.index("## Limits of this run"), report.index("## Findings"))
+        self.assertIn("The run is incomplete", report)
+        self.assertIn("load the same page in your own browser", report)
+        self.assertIn("| access.other | not-tested (refused-earlier) |", report)
+        self.assertIn(USER_AGENT, report)
+
+    def test_report_cells_cannot_carry_markup(self):
+        results = Results(self.fetcher, target="https://portal.test/", vantage="lab | <script>alert(1)</script> `x`")
+        results.add_finding("x", 1, "fail", "a | b\n# heading <img src=x> `code` \\| end")
+        report = results.report(results.document())
+        row = next(line for line in report.splitlines() if line.startswith("| x |"))
+        self.assertEqual(row, "| x | fail | a \\| b # heading &lt;img src=x&gt; 'code' \\\\\\| end |")
+        self.assertNotIn("<script>", report)
+
+    def test_unknown_status_and_invalid_documents_are_refused(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        with self.assertRaises(ValueError):
+            results.add_finding("x", 1, "great", "summary")
+        results.add_finding("x", "one", "pass", "summary")
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            results.write(tmp)
+
+    def test_every_fetch_outcome_maps_to_a_finding(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        for outcome in OUTCOME_TO_FINDING:
+            results.add_fetch_failure(f"check.{outcome}", 1, FetchResult(outcome, None, f"key={SECRET}", [1]), "Not read")
+        document = results.document()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertNotIn(SECRET, json.dumps(document))
+
+
+if __name__ == "__main__":
+    unittest.main()

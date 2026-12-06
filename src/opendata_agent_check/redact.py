@@ -29,7 +29,7 @@ _CONTENT_RANGE = re.compile(r"\s*bytes (\d{1,15})-(\d{1,15})/(\d{1,15}|\*)\s*\Z"
 _ENCODINGS = frozenset({"gzip", "deflate", "br", "zstd", "compress", "identity"})
 _WAF_ACTIONS = frozenset({"challenge", "captcha", "block", "allow"})
 
-_SECRET_WORD = r"(?:api[_-]?key|access[_-]?key|token|secret|passw(?:or)?d|passwd|session|signature|sig|credential|auth)"
+_SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|passwd|session|signature|sig|credential|auth)"
 # Quantifiers are bounded and matches start at a token boundary, so the work is
 # linear in the length of the text.
 _AUTH_LINE = re.compile(
@@ -102,13 +102,26 @@ class Redactor:
         path = parts.path
         if "://" in path and _depth < 3:
             # A path can itself hold a URL (a joined header, a proxy-style link).
-            path = _URL.sub(lambda m: self.url(m.group(0), _depth=_depth + 1), path)
+            path = _URL.sub(lambda m: self._url_in_text(m, _depth + 1), path)
         elif "://" in path:
             path = MARK
         out += path
         if parts.query:
             out += "?" + self._query(parts.query, safe)
         return out
+
+    def _url_in_text(self, match, depth=0) -> str:
+        # Punctuation that ends a sentence or a list item is not part of the URL.
+        raw = match.group(0)
+        url = raw.rstrip(".,;:!?)]}")
+        return self.url(url, _depth=depth) + raw[len(url):]
+
+    def _query_in_text(self, match) -> str:
+        raw = match.group(1)
+        query = raw.rstrip(".,;:!?)]}")
+        if not query:
+            return match.group(0)
+        return "?" + self._query(query, self._safe_query) + raw[len(query):]
 
     def headers(self, headers) -> dict:
         """Keep an allow-list of response headers, each reduced to a parsed value."""
@@ -142,8 +155,8 @@ class Redactor:
         text = self._known(str(value)[:8000])
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(lambda m: f"{m.group(1)} {MARK}", text)
-        text = _URL.sub(lambda m: self.url(m.group(0)), text)
-        text = _QUERY.sub(lambda m: "?" + self._query(m.group(1), self._safe_query), text)
+        text = _URL.sub(self._url_in_text, text)
+        text = _QUERY.sub(self._query_in_text, text)
         text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
         text = _CONTROL.sub("", text)
         if len(text) > limit:

@@ -142,6 +142,12 @@ class Text(unittest.TestCase):
             self.assertNotIn(SECRET, out, given)
             self.assertIn(MARK, out, given)
 
+    def test_url_followed_by_punctuation(self):
+        self.assertEqual(
+            self.r.text(f"requests to http://127.0.0.1:8080, https://e.org/a?k={SECRET}. Done (see https://e.org/b)."),
+            f"requests to http://127.0.0.1:8080, https://e.org/a?k={MARK}. Done (see https://e.org/b).",
+        )
+
     def test_ordinary_text_is_unchanged(self):
         plain = "Dataset 'Water quality 2024' has 1,204 rows; see /api/1/metastore (limit=5). Why? Because."
         self.assertEqual(self.r.text(plain), plain)

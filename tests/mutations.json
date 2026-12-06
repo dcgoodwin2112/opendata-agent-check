@@ -200,7 +200,7 @@
   {
     "id": "redact-url-in-text-off",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "text = _URL.sub(lambda m: self.url(m.group(0)), text)",
+    "old": "text = _URL.sub(self._url_in_text, text)",
     "new": "pass",
     "tests": [
       "tests.test_redact"
@@ -254,7 +254,7 @@
   {
     "id": "redact-relative-query-off",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "text = _QUERY.sub(lambda m: \"?\" + self._query(m.group(1), self._safe_query), text)",
+    "old": "text = _QUERY.sub(self._query_in_text, text)",
     "new": "pass",
     "tests": [
       "tests.test_redact"
@@ -734,6 +734,226 @@
     "new": "        if False:",
     "tests": [
       "tests.test_redact"
+    ]
+  },
+  {
+    "id": "res-summary-raw",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"summary\": self._redactor.text(summary), \"evidence\"",
+    "new": "\"summary\": str(summary), \"evidence\"",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-evidence-raw",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "self._redactor.text(value, limit=200) if isinstance(value, str) else value",
+    "new": "value",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-target-raw",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "self._target = self._redactor.url(target)",
+    "new": "self._target = str(target)",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-vantage-raw",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "self._vantage = self._redactor.text(vantage, limit=80)",
+    "new": "self._vantage = str(vantage)",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-schema-not-enforced",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if errors:\n            raise ValueError(\"results do not match",
+    "new": "        if False:\n            raise ValueError(\"results do not match",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-cell-pipe-unescaped",
+    "file": "src/opendata_agent_check/results.py",
+    "old": ".replace(\"|\", \"\\\\|\")",
+    "new": "",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-cell-html-unescaped",
+    "file": "src/opendata_agent_check/results.py",
+    "old": ".replace(\"<\", \"&lt;\")",
+    "new": "",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-bool-counts-as-integer",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "    if name in (\"integer\", \"number\") and isinstance(value, bool):\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-additional-properties-ignored",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            elif extra is False:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-required-ignored",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        for name in schema.get(\"required\", []):",
+    "new": "        for name in []:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-incomplete-not-flagged",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"complete\": not any(state[\"stopped\"] for state in origins.values()),",
+    "new": "\"complete\": True,",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-browser-hint-missing",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if any(state[\"stopped\"] == \"refused-earlier\" for state in document[\"origins\"].values()):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-usage-echoes",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        print(USAGE_ERROR, file=sys.stderr)\n        raise SystemExit(2)\n",
+    "new": "        super().error(message)\n",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-prints-unredacted",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        print(redactor.text(text, limit=1000), file=stream)",
+    "new": "        print(text, file=stream)",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-exception-unredacted",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "say(f\"opendata-agent-check: failed: {redactor.exception(exc)}\", sys.stderr)",
+    "new": "print(f\"opendata-agent-check: failed: {exc}\", file=sys.stderr)",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-overwrites-results",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if os.path.exists(os.path.join(args.out, \"results.json\")):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-fast-interval-allowed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.interval < 0 or (args.interval < 1.0 and not args.allow_private):",
+    "new": "        if args.interval < 0:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-budget-unbounded",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if not 1 <= args.max_requests <= 1000:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "cli-non-2xx-passes",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "\"pass\" if served else \"fail\",",
+    "new": "\"pass\",",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "f-robots-reason-misreports-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "reason = f\"status {response.status}\" if result.outcome == \"fetched\" else",
+    "new": "reason = f\"status {response.status}\" if response is not None else",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
     ]
   }
 ]
