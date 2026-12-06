@@ -508,10 +508,9 @@ class Checks(Case):
         document, fetcher = self.run_on(portal)
         findings = self.by_id(document)
         finding = findings["access.robots-api"]
-        self.assertEqual((label(finding), finding["evidence"]["this_client_allowed"], finding["evidence"]["ai_tokens_disallowed"]),
-                         ("fail", False, 18))
-        self.assertIn("/api/3/action/status_show", finding["summary"])
-        self.assertEqual(finding["evidence"]["platforms_judged"], "ckan, dkan")
+        self.assertEqual((label(finding), finding["evidence"]["api_requests_judged"], finding["evidence"]["disallowed_to_this_client"]),
+                         ("fail", 2, 2))
+        self.assertIn("(/api/1, /api/3/action/status_show)", finding["summary"])
         self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)")
         self.assertEqual(portal.paths(), ["/robots.txt", "/", "/llms.txt", "/"])
         self.assertEqual(document["origins"][BASE]["crawl_delay_seconds"], 10)
@@ -520,13 +519,14 @@ class Checks(Case):
 
     def test_robots_api_passes_or_fails_for_named_agents_and_needs_robots(self):
         findings, _ = self._one("ckan")
-        self.assertEqual((label(findings["access.robots-api"]), findings["access.robots-api"]["evidence"]["platforms_judged"]),
-                         ("pass", "ckan"))
+        self.assertEqual((label(findings["access.robots-api"]), findings["access.robots-api"]["evidence"]["disallowed_to_this_client"]),
+                         ("pass", 0))
+        self.assertGreater(findings["access.robots-api"]["evidence"]["api_requests_judged"], 10)
         only_us = b"User-agent: opendata-agent-check\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
         findings, _ = self._one("ckan", routes={"/robots.txt": page(only_us, content_type="text/plain")})
         finding = findings["access.robots-api"]
-        self.assertEqual((label(finding), finding["evidence"]["this_client_allowed"], finding["evidence"]["ai_tokens_disallowed"]),
-                         ("fail", True, 18))
+        self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"], finding["evidence"]["ai_tokens_disallowed"]),
+                         ("fail", 0, 18))
         self.assertEqual(label(findings["api.platform"]), "pass")
         findings, _ = self._one("ckan", routes={"/robots.txt": (503, {}, b"")})
         self.assertEqual(label(findings["access.robots-api"]), "not-tested (robots-unreachable)")
@@ -539,7 +539,7 @@ class Checks(Case):
         findings, portal = self._one("ckan", routes={"/robots.txt": page(partly, content_type="text/plain")})
         finding = findings["access.robots-api"]
         self.assertEqual((label(findings["api.platform"]), label(finding)), ("pass", "fail"))
-        self.assertIn("/api/3/action/package_list, /api/3/action/package_show.", finding["summary"])
+        self.assertIn("(/api/3/action/package_list)", finding["summary"])
         self.assertNotIn("status_show", finding["summary"])
         self.assertEqual(label(findings["catalogue.native"]), "not-tested (robots-disallowed)")
 
@@ -552,11 +552,35 @@ class Checks(Case):
         # The operator named the platform whose paths are closed: the other platform's open paths do not count.
         portal = self.portal("ckan")
         portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/3/\n", content_type="text/plain")
-        document, _ = self.run_on(portal, platform="ckan")
-        finding = self.by_id(document)["access.robots-api"]
-        self.assertEqual((label(finding), finding["evidence"]["platforms_judged"]), ("fail", "ckan"))
-        document, _ = self.run_on(portal)  # detecting: DKAN's paths are open, CKAN's are not, and no platform answers
-        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-applicable")
+        for options in ({"platform": "ckan"}, {}):
+            # Named or detected: the CKAN probe was stopped by robots.txt, so this is a failure, not "no API".
+            document, _ = self.run_on(portal, **options)
+            findings = self.by_id(document)
+            self.assertEqual(label(findings["access.robots-api"]), "fail", options)
+            self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)", options)
+
+    def test_robots_api_is_judged_on_the_requests_as_they_were_built(self):
+        # A rule that matches only the request with its query string, and one that matches only one dataset.
+        with_query = b"User-agent: *\nDisallow: /api/3/action/package_list?\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(with_query, content_type="text/plain")})
+        self.assertEqual((label(findings["access.robots-api"]), label(findings["catalogue.native"])),
+                         ("fail", "not-tested (robots-disallowed)"))
+        bare_only = b"User-agent: *\nDisallow: /api/3/action/package_list$\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(bare_only, content_type="text/plain")})
+        self.assertEqual((label(findings["access.robots-api"]), label(findings["catalogue.native"])), ("pass", "pass"))
+        one_dataset = b"User-agent: *\nDisallow: /api/3/action/package_show?id=budget\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(one_dataset, content_type="text/plain")})
+        self.assertEqual(label(findings["access.robots-api"]), "fail")
+        self.assertIn("1 of the", findings["access.robots-api"]["summary"])
+        schema = b"User-agent: *\nDisallow: /api/1/datastore/query/schema\n"
+        findings, _ = self._one("dkan", routes={"/robots.txt": page(schema, content_type="text/plain")})
+        self.assertEqual(label(findings["access.robots-api"]), "fail")
+
+    def test_robots_api_untested_when_the_run_never_reached_the_api(self):
+        portal = self.portal("ckan")
+        portal.routes["/"] = (403, {}, b"")
+        document, _ = self.run_on(portal)
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (error)")
 
     def test_a_plain_http_download_link_is_a_failure_even_when_plain_http_is_allowed(self):
         air = BY_NAME["air-quality"]

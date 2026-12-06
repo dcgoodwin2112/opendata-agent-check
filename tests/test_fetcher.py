@@ -1177,6 +1177,22 @@ class RobotsAndRewrittenPaths(Case):
         self.assertEqual(portal.count("/private/x.csv"), 0)
 
 
+class RobotsForOtherAgents(Case):
+    def test_agents_the_file_does_not_name_share_one_parse(self):
+        robots = b"User-agent: GPTBot\nDisallow: /a\n\nUser-agent: *\n" + b"Disallow: /x%d\n" * 2000 % tuple(range(2000))
+        portal = self.portal({"/robots.txt": page(robots, content_type="text/plain"), "/": page()})
+        fetcher = make_fetcher(portal)
+        fetcher.fetch("https://portal.test/", purpose="home")
+        tokens = [f"Agent-{chr(97 + n)}" for n in range(18)] + ["GPTBot"]
+        answers = fetcher.robots_agents(fetcher.origin, tokens, "/x7")
+        self.assertEqual(answers["Agent-a"], (False, False))
+        self.assertEqual(answers["GPTBot"], (True, True))
+        state = fetcher._states[fetcher.origin]
+        self.assertEqual(list(state.token_rules), ["GPTBot"])  # one parse for the named agent, one shared by the rest
+        self.assertIsNotNone(state.unnamed_rules)
+        self.assertEqual(fetcher.robots_decisions(fetcher.origin), [("home", "/", True)])
+
+
 class PacingFloor(Case):
     def _waits(self, addresses, interval, allow_private=True):
         portal = self.portal({"/a": page(), "/b": page()})

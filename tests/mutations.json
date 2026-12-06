@@ -428,15 +428,6 @@
     ]
   },
   {
-    "id": "f-robots-not-applied",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                if st.rules is None or not st.rules.allowed(target):",
-    "new": "                if False:",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
     "id": "f-robots-5xx-means-no-rules",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "        elif result.outcome == \"fetched\" and 400 <= response.status < 500:",
@@ -3219,60 +3210,6 @@
     ]
   },
   {
-    "id": "robots-agents-default-rules-ignored",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            answers[token] = (st.token_rules[token].allowed(path), token.lower() in st.rules.agents)",
-    "new": "            answers[token] = (st.token_rules[token].allowed(path) or token.lower() not in st.rules.agents, token.lower() in st.rules.agents)",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-always-passes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if all(closed[name] for name in platforms):\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-any-platform-open-passes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "        platforms = [run.options.platform]\n",
-    "new": "        platforms = sorted(API_PATHS)\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-no-platform-passes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    elif run.adapter is None:\n",
-    "new": "    elif False:\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-ignores-agents",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    elif shut_out:\n",
-    "new": "    elif False:\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-probe-only",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    \"ckan\": (\"/api/3/action/status_show\", \"/api/3/action/package_list\", \"/api/3/action/package_show\",",
-    "new": "    \"ckan\": (\"/api/3/action/status_show\", \"/api/3/action/status_show\", \"/api/3/action/status_show\",",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "download-plain-http-requested",
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "        if distribution.download_url[:7].lower() == \"http://\" and run.fetcher.origin.scheme == \"https\":",
@@ -3297,6 +3234,87 @@
     "new": "why = (\"its address is not loopback\" if",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "robots-api-always-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if stopped:\n        paths =",
+    "new": "    if False:\n        paths =",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-no-platform-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if run.adapter is None:\n        # The probes were allowed",
+    "new": "    if False:\n        # The probes were allowed",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-ignores-agents",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if shut_out:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-all-purposes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "                 if purpose in API_PURPOSES]",
+    "new": "                 ]",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-unreached-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not targets:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-bare-paths",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    st.judged.append((str(purpose), target, allowed))",
+    "new": "                    st.judged.append((str(purpose), target.split(\"?\")[0], st.rules is not None and st.rules.allowed(target.split(\"?\")[0])))",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-agents-default-rules-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            answers[token] = (rules.allowed(path), named)",
+    "new": "            answers[token] = (rules.allowed(path) or not named, named)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-unnamed-parsed-per-token",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if not named:\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-robots-not-applied",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                allowed = st.rules is not None and st.rules.allowed(target)\n",
+    "new": "                allowed = True\n",
+    "tests": [
+      "tests.test_fetcher"
     ]
   }
 ]

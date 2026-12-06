@@ -27,6 +27,7 @@ REFUSAL_STATUSES = frozenset({401, 403, 429})
 # Below this interval a run is only paced faster against loopback addresses.
 PACING_FLOOR = 1.0
 # "Authentication required" answers one origin may give before it is stopped anyway.
+MAX_JUDGED = 2000  # robots decisions remembered per origin
 CRAWL_DELAY_CAP = 10.0  # the longest robots.txt crawl-delay that is followed in full
 MAX_AUTH_ANSWERS = 3
 AUTH_STATUSES = frozenset({401, 403})
@@ -127,7 +128,9 @@ class _OriginState:
     robots_status: str = "not-fetched"
     robots_body: bytes = None  # kept to answer what the file says to other agents
     robots_cut: bool = False
-    token_rules: dict = field(default_factory=dict)  # other agents' rules, parsed when asked about
+    token_rules: dict = field(default_factory=dict)  # named agents' rules, parsed when asked about
+    unnamed_rules: robots.Rules = None  # the rules every agent the file does not name shares
+    judged: list = field(default_factory=list)  # (purpose, request target, allowed) for each robots decision
     interval: float = None  # the pacing interval last applied, once an address was checked
     floored: bool = False  # an address that is not loopback was seen: the floor holds for the run
     auth_answers: int = 0
@@ -364,10 +367,23 @@ class Fetcher:
             return {token: (True, False) for token in tokens}
         answers = {}
         for token in tokens:
-            if token not in st.token_rules:  # parsed once per agent, however many paths are asked about
-                st.token_rules[token] = robots.parse(st.robots_body, truncated=st.robots_cut, token=token)
-            answers[token] = (st.token_rules[token].allowed(path), token.lower() in st.rules.agents)
+            named = token.lower() in st.rules.agents
+            if not named:
+                # One parse serves every agent the file does not name: they share its "*" group.
+                if st.unnamed_rules is None:
+                    st.unnamed_rules = robots.parse(st.robots_body, truncated=st.robots_cut, token="-unnamed-")
+                rules = st.unnamed_rules
+            else:
+                if token not in st.token_rules:
+                    st.token_rules[token] = robots.parse(st.robots_body, truncated=st.robots_cut, token=token)
+                rules = st.token_rules[token]
+            answers[token] = (rules.allowed(path), named)
         return answers
+
+    def robots_decisions(self, origin) -> list:
+        """(purpose, request target, allowed) for each request robots.txt was consulted about."""
+        st = self._states.get(origin)
+        return list(st.judged) if st is not None else []
 
     def state_summary(self) -> dict:
         out = {}
@@ -416,7 +432,10 @@ class Fetcher:
                     self._discover_robots(origin, st)
                     if st.stopped:
                         return blocked(st.stopped[0], st.stopped[1], origin)
-                if st.rules is None or not st.rules.allowed(target):
+                allowed = st.rules is not None and st.rules.allowed(target)
+                if len(st.judged) < MAX_JUDGED:
+                    st.judged.append((str(purpose), target, allowed))
+                if not allowed:
                     return blocked("robots-disallowed", "disallowed by robots.txt", origin)
             if target in st.auth_denied:
                 return blocked("auth-required", f"not requested again: it answered {st.auth_denied[target]}, "
