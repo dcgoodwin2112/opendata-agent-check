@@ -39,6 +39,18 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. CKAN's sample is chosen by package name; the saved sample holds package ids.** `package_list` gives names in one request; listing ids needs full search pages. A rename can change a fresh sample but not a `--same-sample` rerun.
 - **2026-12-06. Phase 1 is gated on loopback fixture portals written from platform source,** not on the Docker Compose fixtures the plan names (see Parked).
 
+- **2026-12-06. A URL whose path holds a `.` or `..` segment (encoded or not) or an empty segment is not requested.** Servers rewrite such paths, so robots.txt rules would be matched against a path other than the one served. A reviewer reached a disallowed path through `/files/../private/`. Cost: a portal that links `//` paths has those links reported `not-tested (blocked)`.
+- **2026-12-06. Portal text is cut only between tokens, and never inside a quoted value;** error messages are redacted whole before they are cut. A URL or quoted password cut in the middle is no longer recognisable as a secret.
+- **2026-12-06. Redaction also covers `user:password@` without a full scheme, `pwd`, and `pass` before `=`.** A bare `pass:` is left alone because it is the tool's own status word.
+- **2026-12-06. `access.robots-agents` counts an agent that robots.txt does not name as falling under its `*` group,** as RFC 9309 says; so a site that allows only named bots fails this check.
+- **2026-12-06. A distribution whose identifier fails validation is left out and counted;** one with no identifier at all is kept as "unmatched" and is not compared across runs.
+- **2026-12-06. `pages.content` skips a criterion the metadata cannot supply** (no description to look for, or no distribution URL). The plan lists all three as required; a page cannot be asked to show what the catalogue does not hold. The description is matched as its first eight words in order, so Markdown or HTML in the metadata does not matter.
+- **2026-12-06. `api.error-names-columns` passes only when the error text holds every column name of the table as a whole word,** and is run only on a table with two or more columns. It is a reading of free text and can be wrong; the README says so.
+- **2026-12-06. A dataset that could not be read is reported `not-tested` in every finding that depends on it;** on replay, "missing" means the portal answered 404, and a dataset the earlier run could not read is sampled afresh.
+- **2026-12-06. On CKAN, a `/data.json` that answers 404, 410 or a page that is not JSON is "no export" (`not-applicable`);** any other answer is judged.
+- **2026-12-06. Up to 500 distributions are read from one dataset's metadata** (so a replay can find a saved one); three are sampled.
+- **2026-12-06. Docs: `docs/checks.md` gives each check's reason, source and evidence strength.** Sources were verified by a research pass on the day; two AI tokens (`Bytespider`, `cohere-ai`) have no first-party page and are kept, marked as such.
+
 ## Parked for the owner
 
 - **Docker Compose fixture portals (DKAN and CKAN, pinned).** Building them pulls images, an outside request. Phase 1 uses loopback fixtures written from the platforms' source instead. To decide: whether that satisfies the plan's fixture gate for a 0.1 release, or the Docker fixtures come first.

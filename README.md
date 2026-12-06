@@ -46,6 +46,7 @@ It first prints a ceiling on the requests the run can make (not a prediction). A
 
 A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There is no score. A finding over the sample lists each dataset or distribution it looked at; it passes only when every one that could be tested passes.
 
+- A dataset whose metadata could not be read is `not-tested` in every check that depends on it.
 - `refused`: the portal refused this request (401, 403, 429, `Retry-After`, a challenge page). With the reason `auth-required`, the application answered that one API resource needs a login; the run carries on (see below).
 - `not-tested` carries a reason:
 
@@ -71,21 +72,21 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 |---|---|---|
 | 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
 | | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
-| | `access.robots-agents` | `robots.txt` disallows no AI agent token from `/` (18 published tokens are checked) |
+| | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
 | | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
 | 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |
 | | `catalogue.dcat-us` | `/data.json` is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
 | | `catalogue.dcat-us-fields` | `conformsTo` is declared and the first 20 datasets carry the DCAT-US 1.1 required fields. Presence only: nothing is validated against the schema |
 | | `catalogue.description`, `.licence`, `.modified`, `.distribution`, `.dictionary-link` | every sampled dataset has the field. `.dictionary-link` is `not-applicable` on CKAN, which keeps dictionaries in its datastore |
-| 3 Dataset pages | `pages.content` | without JavaScript, every sampled page has a title, the dataset's description and a link to a distribution |
+| 3 Dataset pages | `pages.content` | without JavaScript, every sampled page has a title, the start of the dataset's description and a link to one of its distributions (a criterion the metadata cannot supply is skipped) |
 | | `pages.json-ld` | every sampled page carries schema.org `Dataset` JSON-LD |
 | 4 Data API | `api.platform` | the portal answers as DKAN or CKAN; the version is recorded where exposed |
 | | `api.description` | the portal publishes a machine-readable API description (DKAN's OpenAPI). CKAN publishes none; one written by this tool is never counted |
 | | `api.metadata` | every sampled dataset's metadata is readable without a key |
 | | `api.datastore` | every sampled distribution can be queried, not only downloaded |
 | | `api.pagination` | an offset returns the row it should and the answer gives a total; evidence: the row limit where published |
-| | `api.error-names-columns` | the error for a column that does not exist lists the valid columns |
+| | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
 | | `api.download` | the first distribution of each sampled dataset answers a read of its first kilobyte |
@@ -128,7 +129,7 @@ To compare like with like, make the second run with `--same-sample` pointing at 
 - **No refusal is retried or worked around.** A 401, 403, 429, any `Retry-After`, or a recognised challenge page ends all requests to that origin for the run. To compare, load the same page in your own browser.
 - **One narrow exception: "this resource needs a login".** On a request for dataset metadata, a datastore query, the SQL endpoint or a data dictionary, an answer that is plainly the application's own (a 401 with `WWW-Authenticate` and an empty or JSON body, or CKAN's JSON authorisation error at 403) is recorded as `refused (auth-required)` and the run carries on. That URL is not requested again and no credential is ever sent. The third such answer from an origin stops it. A DKAN site that answers with Drupal's HTML login page is treated as a refusal.
 - **It stays on the portal's origin.** A link or redirect to another origin is not followed unless that origin was named with `--allow-origin`. Loopback, private and link-local addresses are refused unless `--allow-private` is given; the connection goes to the address that was checked.
-- **GET only.** No cookies, no credentials, no proxy from the environment. Identifiers from the portal are checked before they are put in a URL; the SQL check sends one fixed query.
+- **GET only.** No cookies, no credentials, no proxy from the environment. Identifiers from the portal are checked before they are put in a URL; the SQL check sends one fixed query. A URL whose path holds `.`, `..` or an empty segment is not requested, because a server would serve another path than the one `robots.txt` was checked against.
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
 

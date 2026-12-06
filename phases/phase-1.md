@@ -136,10 +136,29 @@ codex `review_plan` (gpt-6.2-sol), 6 December 2026: request changes, 9 major and
 
 ## Stage log
 
-| Stage | Commit | Tests | Mutations (killed/total) | Review (received/reproduced/dropped) |
-|---|---|---|---|---|
+| Stage | Commits | Review (received/reproduced/dropped) |
+|---|---|---|
+| 1 | 75abaa9, 7b7431b | codex security: 4 / 4 / 0 |
+| 2 | 21117d9, 826e555 | codex: 6 / 6 / 0 |
+| 3 and 4 | 113a64d, d6ba9d9, 6a22646, 6fc1f18 | codex: 12 / 11 / 1 (schema 0.2 changed shape: it has never been on `main`, so no 0.2 file exists) |
+| 5 | 46c3b39 | covered by the phase-end roles |
+| phase end | e66ee46, 7a90f27, bf5b52d, 03e521e | see the tally |
+
+After the phase-end fixes: 426 tests, 318 of 318 mutations killed (run locally on Python 3.15; CI runs both on 3.11).
 
 ## Review tally
 
 | Role | Ran (id) | Received | Reproduced | Dropped |
 |---|---|---|---|---|
+| plan-review | codex gpt-6.2-sol | 12 | 11 accepted (4 on stage 1 code, shown by failing tests) | 1 (ban on allow-listed origins for downloads) |
+| stage-review, stage 1 (security) | codex gpt-6.2-sol | 4 | 4 | 0 |
+| stage-review, stage 2 | codex gpt-6.2-sol | 6 | 6 | 0 |
+| stage-review, stages 3 and 4 | codex gpt-6.2-sol | 12 | 11 | 1 |
+| plan-vs-diff | codex gpt-6.2-sol | 12 deviations | 9 | 3: the 401 body rule is narrower than the plan (logged); page checks skip a criterion the metadata cannot supply (logged); the README link was to a file not yet committed |
+| cold-read | claude-opus-5-5, fresh, exported copy | 10, plus 4 test gaps | 10 (2 already fixed by plan-vs-diff), 3 gaps closed | 1 gap (a redundant condition) |
+| final-adversarial | claude-opus-5-5, fresh | 6 | 6 | 0 |
+| second-audit | claude-fable-5-2, fresh | see below | | |
+
+Mutation testing found test gaps at every stage (8, 7, 8 and 2 survivors on first runs); each was closed with a test, or the mutation was removed as equivalent with the reason in the commit.
+
+One process fault: a stage 1 edit removed the usage error that had kept one CLI test from running, and two local runs of that test may have resolved and requested a public host (`e.org`: robots.txt and the home page, with the tool's User-Agent). `tests/__init__.py` now fails the suite if any test tries to resolve a name or connect past loopback; that guard later caught a second such test on Linux before it sent anything.
