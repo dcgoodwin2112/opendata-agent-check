@@ -1,0 +1,209 @@
+"""One redaction policy for everything the tool writes or prints.
+
+Limit: a secret with no marker (not registered, not in a URL query, not beside a
+secret-like name, not in an authentication header) cannot be recognised in free
+text. That is why evidence fields are short and response bodies are not written
+to the results, the request log or the report.
+"""
+
+import re
+from email.utils import parsedate_to_datetime
+from urllib.parse import quote, urlsplit
+
+MARK = "REDACTED"
+
+# Query parameters whose values are kept by default: paging and shape only.
+# Identifiers and search text are free-form, so a caller that built the URL
+# itself and knows they are public passes them as `extra_safe`.
+SAFE_QUERY = frozenset(
+    {
+        "limit", "offset", "rows", "start", "page", "sort", "format", "count",
+        "schema", "results", "keys", "show-reference-ids",
+    }
+)
+
+_NAME = re.compile(r"[A-Za-z0-9_.\-\[\]]{1,40}\Z")
+_SAFE_VALUE = re.compile(r"[A-Za-z0-9_.,:+%\- ]{0,80}\Z")
+_MEDIA_TYPE = re.compile(r"\s*([A-Za-z0-9!#$&^_.+\-]{1,60}/[A-Za-z0-9!#$&^_.+\-]{1,60})")
+_CONTENT_RANGE = re.compile(r"\s*bytes (\d{1,15})-(\d{1,15})/(\d{1,15}|\*)\s*\Z")
+_ENCODINGS = frozenset({"gzip", "deflate", "br", "zstd", "compress", "identity"})
+_WAF_ACTIONS = frozenset({"challenge", "captcha", "block", "allow"})
+
+_SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|passwd|session|signature|sig|credential|auth)"
+# Quantifiers are bounded and matches start at a token boundary, so the work is
+# linear in the length of the text.
+_AUTH_LINE = re.compile(
+    r"(?i)(?<![\w\-])((?:proxy-)?authorization|(?:set-)?cookie|x-(?:ckan-)?api-key|api-key)[\"']?\s*[:=][^\r\n]*"
+)
+_SCHEME_TOKEN = re.compile(r"(?i)\b(?:(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{4,}|(token)\s+[A-Za-z0-9._~+/=\-]{8,})")
+_URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{1,20}:[/\\]{2}[^\s\"'<>]+")
+_PATH_USERINFO = re.compile(r"(^|/)(?:[^/@\s]{0,500}:[^/@\s]{0,2000}@|(?<=/)/[^/@\s]{0,2000}@)")
+# A query string on a relative or bare reference: "/path?a=b", "?a=b".
+_QUERY = re.compile(r"\?([^\s\"'<>\\?#]+)")
+_PAIR = re.compile(
+    r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
+)
+# In a path only "name=value" counts: "author:smith" is an ordinary segment.
+_PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})=[^\s/;&?#]+")
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+class Redactor:
+    def __init__(self, safe_query=SAFE_QUERY):
+        self._safe_query = frozenset(name.lower() for name in safe_query)
+        self._secrets: list = []
+
+    def register_secret(self, value) -> None:
+        """Any later text containing this exact value has it replaced."""
+        value = str(value or "")
+        if len(value) < 6:
+            return
+        for form in {value, quote(value, safe="")}:
+            if form not in self._secrets:
+                self._secrets.append(form)
+        self._secrets.sort(key=len, reverse=True)
+
+    def _known(self, text: str) -> str:
+        for secret in self._secrets:
+            text = text.replace(secret, MARK)
+        return text
+
+    def _query(self, query: str, safe) -> str:
+        pairs = []
+        for pair in query.split("&"):
+            name, sep, val = pair.partition("=")
+            if not sep and name.lower() in safe and _NAME.match(name):
+                pairs.append(name)  # a valueless flag such as "show-reference-ids"
+            elif not sep or not _NAME.match(name):
+                pairs.append(MARK)
+            elif name.lower() in safe and _SAFE_VALUE.match(val):
+                pairs.append(f"{name}={val}")
+            else:
+                pairs.append(f"{name}={MARK}")
+        return "&".join(pairs)
+
+    def url(self, value, extra_safe=(), _depth=0) -> str:
+        """Drop userinfo and fragment; redact query values not on the safe list.
+
+        `extra_safe` names parameters the caller put there itself and knows to be
+        public. Never pass it for a URL that came from a portal.
+        """
+        safe = self._safe_query | {name.lower() for name in extra_safe}
+        value = _encodable(str(value))
+        if len(value) > 65536:
+            return "[url-too-long]"
+        # Parse the whole value: cutting it first could drop the "@" that marks userinfo.
+        # Browsers read "\\" as "/", so "https:\\\\user:pw@host" carries userinfo too.
+        value = self._known(_CONTROL.sub("", value))
+        if "\\" in value:
+            if "@" in value:
+                # Where the userinfo ends depends on how the reader treats "\\": show nothing.
+                return "[url-with-backslash]"
+            value = value.replace("\\", "/")
+        try:
+            parts = urlsplit(value)
+            host = parts.hostname or ""
+            port = parts.port
+        except ValueError:
+            return "[unparseable-url]"
+        if ":" in host:
+            host = f"[{host}]"
+        netloc = host + (f":{port}" if port is not None else "")
+        out = ""
+        if parts.scheme:
+            out += parts.scheme.lower() + ":"
+        if netloc or parts.scheme in ("http", "https"):
+            out += "//" + netloc
+        path = parts.path
+        if "://" in path and _depth < 3:
+            # A path can itself hold a URL (a joined header, a proxy-style link).
+            path = _URL.sub(lambda m: self._url_in_text(m, _depth + 1), path)
+        elif "://" in path:
+            path = MARK
+        # An authority-like piece inside a path ("//user:pw@host") loses its userinfo.
+        path = _PATH_USERINFO.sub(lambda m: m.group(1) + ("/" if m.group(0).startswith("//") else ""), path)
+        # A path is free text when the value was not really a URL.
+        path = _SCHEME_TOKEN.sub(_scheme_token, path)
+        path = _PATH_PAIR.sub(lambda m: f"{m.group(1)}={MARK}", path)
+        out += path
+        if parts.query:
+            out += "?" + self._query(parts.query, safe)
+        return out if len(out) <= 2000 else out[:1999] + "\u2026"
+
+    def _url_in_text(self, match, depth=0) -> str:
+        # Punctuation that ends a sentence or a list item is not part of the URL.
+        raw = match.group(0)
+        url = raw.rstrip(".,;:!?)]}")
+        # Keep the bracket that closes an IPv6 host.
+        url += "]" * min(url.count("[") - url.count("]"), raw[len(url):].count("]"))
+        return self.url(url, _depth=depth) + raw[len(url):]
+
+    def _query_in_text(self, match) -> str:
+        raw = match.group(1)
+        query = raw.rstrip(".,;:!?)]}")
+        if not query:
+            return match.group(0)
+        return "?" + self._query(query, self._safe_query) + raw[len(query):]
+
+    def headers(self, headers) -> dict:
+        """Keep an allow-list of response headers, each reduced to a parsed value."""
+        kept = {}
+        for name, value in dict(headers).items():
+            name = str(name).lower()
+            value = str(value)
+            if name == "content-type":
+                m = _MEDIA_TYPE.match(value)
+                kept[name] = m.group(1).lower() if m else "other"
+            elif name == "content-length":
+                kept[name] = value.strip() if re.fullmatch(r"\s*\d{1,15}\s*", value) else "malformed"
+            elif name == "content-range":
+                m = _CONTENT_RANGE.match(value)
+                kept[name] = f"bytes {m.group(1)}-{m.group(2)}/{m.group(3)}" if m else "malformed"
+            elif name == "content-encoding":
+                kept[name] = value.strip().lower() if value.strip().lower() in _ENCODINGS else "other"
+            elif name == "cf-mitigated":
+                kept[name] = "challenge" if value.strip().lower() == "challenge" else "other"
+            elif name == "x-amzn-waf-action":
+                kept[name] = value.strip().lower() if value.strip().lower() in _WAF_ACTIONS else "other"
+            elif name == "location":
+                kept[name] = self.url(value)
+            elif name == "retry-after":
+                kept[name] = retry_after(value)
+        return {name: self._known(value) for name, value in kept.items()}
+
+    def text(self, value, limit: int = 300) -> str:
+        """Redact free text from a portal, a server or an exception, and bound its length."""
+        # Bound the work first; everything past `limit` is dropped below anyway.
+        text = self._known(_encodable(str(value)[:8000]))
+        text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
+        text = _SCHEME_TOKEN.sub(_scheme_token, text)
+        text = _URL.sub(self._url_in_text, text)
+        text = _QUERY.sub(self._query_in_text, text)
+        text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
+        text = _CONTROL.sub("", text)
+        if len(text) > limit:
+            text = text[: max(limit - 1, 0)] + "…"
+        return text
+
+    def exception(self, exc: BaseException) -> str:
+        return f"{type(exc).__name__}: {self.text(exc)}"
+
+
+def _encodable(text: str) -> str:
+    """Arguments can carry bytes that are not text; output must always be writable."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def _scheme_token(match) -> str:
+    return f"{match.group(1) or match.group(2)} {MARK}"
+
+
+def retry_after(value) -> str:
+    """Seconds, an ISO date, or "malformed". Never the raw text."""
+    value = str(value).strip()
+    if re.fullmatch(r"\d{1,9}", value):
+        return str(int(value))
+    try:
+        return parsedate_to_datetime(value).isoformat()
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return "malformed"

@@ -1,0 +1,240 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from opendata_agent_check import cli
+from opendata_agent_check.results import Results, load_schema, validate
+
+from .support import ROBOTS_NONE, Portal, page
+
+SECRET = "s3cr3t-Zx9Qv7Lp2"
+
+
+def document_complete(out):
+    return json.loads((Path(out) / "results.json").read_text())["run"]["complete"]
+
+
+def run(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = cli.main(argv)
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+class Cli(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.out = str(Path(self.tmp.name) / "out")
+
+    def portal(self, routes):
+        routes.setdefault("/robots.txt", ROBOTS_NONE)
+        portal = Portal(tls=False, routes=routes)
+        self.addCleanup(portal.close)
+        return portal, f"http://127.0.0.1:{portal.port}"
+
+    def check(self, base, *extra):
+        return run(["check", base + "/", "--allow-private", "--interval", "0", "--out", self.out, *extra])
+
+    def load(self):
+        return json.loads((Path(self.out) / "results.json").read_text())
+
+    def test_preflight_writes_three_files_and_prints_the_bound_first(self):
+        portal, base = self.portal({"/robots.txt": page(b"User-agent: *\nAllow: /\n", content_type="text/plain"), "/": page()})
+        code, out, err = self.check(base, "--vantage", "ci runner")
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s per origin.")
+        self.assertEqual(lines[1:3], ["access.robots: pass", "access.home: pass"])
+        self.assertTrue(document_complete(self.out))
+        self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
+        document = self.load()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual(document["client"]["vantage"], "ci runner")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/"])
+        self.assertEqual([f["requests"] for f in document["findings"]], [[1], [2]])
+
+    def test_refused_home_page(self):
+        _, base = self.portal({"/": (403, {}, b"")})
+        code, out, _ = self.check(base)
+        self.assertEqual(code, 0)
+        self.assertIn("access.home: refused: The page at the target URL was not read: refused (the portal answered 403)", out)
+        document = self.load()
+        self.assertFalse(document["run"]["complete"])
+        self.assertIn("own browser", (Path(self.out) / "report.md").read_text())
+
+    def test_robots_outcomes(self):
+        cases = {
+            "refused": ((403, {}, b""), ("refused", None), ("not-tested", "refused-earlier")),
+            "unreachable": ((500, {}, b""), ("fail", None), ("not-tested", "robots-unreachable")),
+            "disallowed": (page(b"User-agent: *\nDisallow: /\n", content_type="text/plain"), ("pass", None), ("not-tested", "robots-disallowed")),
+        }
+        for name, (robots, expected_robots, expected_home) in cases.items():
+            self.out = str(Path(self.tmp.name) / name)
+            portal, base = self.portal({"/robots.txt": robots, "/": page()})
+            self.assertEqual(self.check(base)[0], 0, name)
+            findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
+            self.assertEqual(findings, {"access.robots": expected_robots, "access.home": expected_home}, name)
+            self.assertEqual(portal.paths(), ["/robots.txt"], name)
+
+    def test_non_2xx_home_page_fails(self):
+        _, base = self.portal({"/": page(b"gone", status=404)})
+        self.check(base)
+        home = self.load()["findings"][1]
+        self.assertEqual((home["status"], home["evidence"]["status"]), ("fail", 404))
+
+    def test_private_target_without_allow_private_sends_nothing(self):
+        portal, base = self.portal({"/": page()})
+        code, out, _ = run(["check", base + "/", "--out", self.out])
+        self.assertEqual(code, 0)
+        self.assertEqual(portal.count(), 0)
+        findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
+        self.assertEqual(findings["access.home"], ("not-tested", "blocked"))
+        # Nothing was tested, so the run is not complete, and the console says why.
+        self.assertFalse(document_complete(self.out))
+        self.assertIn("--allow-private", out)
+        self.assertEqual(code, 0)
+
+    def test_usage_errors_do_not_echo_arguments(self):
+        for argv in (
+            [],
+            ["check"],
+            ["check", f"https://e.org/?token={SECRET}", f"--bogus={SECRET}"],
+            ["check", "https://e.org/", "--max-requests", SECRET],
+            [f"--{SECRET}"],
+            ["frobnicate", SECRET],
+        ):
+            code, out, err = run(argv)
+            self.assertEqual(code, 2, argv)
+            self.assertEqual((out, err), ("", cli.USAGE_ERROR + "\n"), argv)
+
+    def test_invalid_values_are_reported_without_a_request(self):
+        portal, base = self.portal({"/": page()})
+        for extra in (["--max-requests", "0"], ["--max-requests", "5000"], ["--allow-origin", "not an origin"],
+                      ["--allow-origin", "https://e.org/path"]):
+            code, _, err = run(["check", base + "/", "--allow-private", "--out", self.out, *extra])
+            self.assertEqual(code, 2, extra)
+            self.assertTrue(err.startswith("opendata-agent-check: "), extra)
+        for url in ("ftp://e.org/", f"https://exa mple.org/?token={SECRET}", "https://127.1/"):
+            code, _, err = run(["check", url, "--out", self.out])
+            self.assertEqual(code, 2, url)
+            self.assertNotIn(SECRET, err)
+        self.assertEqual(portal.count(), 0)
+        self.assertFalse(Path(self.out).exists())
+
+    def test_non_finite_interval_is_rejected_before_any_request(self):
+        portal, base = self.portal({"/": page()})
+        for value in ("nan", "inf", "-inf", "-1"):
+            code, _, err = run(["check", base + "/", "--allow-private", "--interval", value, "--out", self.out])
+            self.assertEqual(code, 2, value)
+        self.assertEqual(portal.count(), 0)
+
+    def test_unusable_ca_file_is_a_plain_error(self):
+        portal, base = self.portal({"/": page()})
+        bad = Path(self.tmp.name) / "bad.pem"
+        bad.write_text("not a certificate")
+        for ca in (str(Path(self.tmp.name) / "missing.pem"), str(bad)):
+            code, out, err = run(["check", base + "/", "--allow-private", "--out", self.out, "--ca-file", ca])
+            self.assertEqual(code, 2, ca)
+            self.assertNotIn("Traceback", err)
+            self.assertIn("--ca-file", err)
+        self.assertEqual(portal.count(), 0)
+
+    def test_any_existing_output_file_stops_the_run_before_a_request(self):
+        import os
+
+        portal, base = self.portal({"/": page()})
+        victim = Path(self.tmp.name) / "victim.txt"
+        victim.write_text("keep me")
+        for name in ("report.md", "requests.jsonl", "results.json"):
+            out = Path(self.tmp.name) / f"shared-{name}"
+            out.mkdir()
+            os.symlink(victim, out / name)
+            code, _, err = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", str(out)])
+            self.assertEqual(code, 2, name)
+            self.assertIn("already holds results", err)
+        self.assertEqual((victim.read_text(), portal.count()), ("keep me", 0))
+
+    def test_argument_that_is_not_valid_text_is_a_plain_error(self):
+        for url in ("https://e.org/\udcff", "https://e.org/?q=\udcfe"):
+            code, out, err = run(["check", url, "--out", self.out])
+            self.assertEqual(code, 2, ascii(url))
+            self.assertNotIn("Traceback", err)
+        code, out, err = run(["check", "https://e.org/", "--interval", "0.5", "--out", self.out + "\udcff"])
+        self.assertEqual(code, 2)
+
+    def test_unusable_output_directory_is_found_before_any_request(self):
+        import os
+
+        portal, base = self.portal({"/": page()})
+        a_file = Path(self.tmp.name) / "a-file"
+        a_file.write_text("x")
+        locked = Path(self.tmp.name) / "locked"
+        locked.mkdir()
+        os.chmod(locked, 0o500)
+        self.addCleanup(os.chmod, locked, 0o700)
+        for out in (str(a_file), str(locked / "sub"), str(locked)):
+            code, _, err = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", out])
+            self.assertEqual(code, 2, out)
+            self.assertIn("--out", err)
+        self.assertEqual(portal.count(), 0)
+
+    def test_vantage_that_is_not_valid_text_still_writes_all_three_files(self):
+        _, base = self.portal({"/": page()})
+        code, _, err = self.check(base, "--vantage", "caf\udce9")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
+        self.assertGreater((Path(self.out) / "report.md").stat().st_size, 0)
+
+    def test_fast_interval_needs_allow_private(self):
+        code, _, err = run(["check", "https://e.org/", "--interval", "0.1", "--out", self.out])
+        self.assertEqual(code, 2)
+        self.assertIn("--interval", err)
+
+    def test_existing_results_are_not_overwritten(self):
+        portal, base = self.portal({"/": page()})
+        self.assertEqual(self.check(base)[0], 0)
+        before = (Path(self.out) / "results.json").read_text()
+        hits = portal.count()
+        code, _, err = self.check(base)
+        self.assertEqual(code, 2)
+        self.assertIn("already holds results", err)
+        self.assertEqual(((Path(self.out) / "results.json").read_text(), portal.count()), (before, hits))
+
+    def test_unexpected_failure_prints_a_redacted_line_and_no_traceback(self):
+        _, base = self.portal({"/": page()})
+        with mock.patch.object(Results, "write", side_effect=RuntimeError(f"disk full writing https://e.org/?token={SECRET}")):
+            code, out, err = self.check(base)
+        self.assertEqual(code, 1)
+        self.assertNotIn(SECRET, out + err)
+        self.assertNotIn("Traceback", err)
+        self.assertIn("RuntimeError: disk full writing https://e.org/?token=REDACTED", err)
+
+    def test_everything_printed_passes_through_the_redactor(self):
+        _, base = self.portal({"/": page()})
+        self.out = str(Path(self.tmp.name) / f"run-token={SECRET}")
+        code, out, err = self.check(base)
+        self.assertEqual(code, 0)
+        self.assertNotIn(SECRET, out + err)
+        self.assertIn("run-token=REDACTED", out)
+
+    def test_module_entry_point(self):
+        import subprocess
+        import sys
+
+        root = Path(__file__).resolve().parent.parent
+        done = subprocess.run([sys.executable, "-m", "opendata_agent_check", "--version"], capture_output=True, text=True,
+                              cwd=root, env={"PYTHONPATH": str(root / "src")})
+        self.assertEqual(done.returncode, 0)
+        self.assertTrue(done.stdout.startswith("opendata-agent-check "))
+
+
+if __name__ == "__main__":
+    unittest.main()

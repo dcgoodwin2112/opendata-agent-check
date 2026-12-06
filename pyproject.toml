@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opendata-agent-check"
+dynamic = ["version"]
+description = "Checks how well an open data portal (DKAN or CKAN) serves AI agents."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "GPL-2.0-or-later"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+opendata-agent-check = "opendata_agent_check.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "opendata_agent_check.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+opendata_agent_check = ["schema/*.json"]
