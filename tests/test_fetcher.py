@@ -743,10 +743,15 @@ class PlanConformance(Case):
     def test_small_page_that_only_names_the_marker_does_not_latch(self):
         portal = self.portal({"/doc": page(b"<p>Blocked pages embed _Incapsula_Resource in an iframe.</p>"),
                               "/example": page(b"<pre>&lt;script src=\"/_Incapsula_Resource?x\"&gt;&lt;/script&gt;</pre>"),
+                              "/inert": page(b"<div data-src=\"/_Incapsula_Resource\"></div><script data-src='/_Incapsula_Resource'></script><img src='/docs/_Incapsula_Resource.png'>"),
+                              "/comment": page(b"<!-- <script src=\"/_Incapsula_Resource\"></script> -->"),
+                              "/quoted": page(b"<iframe title=\"a > b\" SRC='/_Incapsula_Resource?x=1'></iframe>"),
                               "/real": page(b"<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script></html>")})
         fetcher = make_fetcher(portal)
         self.assertEqual(fetcher.fetch("https://portal.test/doc", purpose="x").outcome, "fetched")
-        self.assertEqual(fetcher.fetch("https://portal.test/example", purpose="x").outcome, "fetched")
+        for path in ("/example", "/inert", "/comment"):
+            self.assertEqual(fetcher.fetch(f"https://portal.test{path}", purpose="x").outcome, "fetched", path)
+        self.assertEqual(make_fetcher(portal).fetch("https://portal.test/quoted", purpose="x").outcome, "refused")
         self.assertEqual(fetcher.fetch("https://portal.test/real", purpose="x").outcome, "refused")
 
     def test_robots_redirect_blocked_by_address_is_robots_unreachable(self):
@@ -913,6 +918,26 @@ class SecondAudit(Case):
         self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused")
         self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier")
         self.assertEqual(portal.count("/b"), 0)
+
+    def test_headers_cut_off_by_a_clean_close_stop_the_origin(self):
+        cases = {
+            "robots 404": {"/robots.txt": raw(b"HTTP/1.1 404 Not Found\r\nServer: x\r\n"), "/page": page()},
+            "robots 404, status line only": {"/robots.txt": raw(b"HTTP/1.1 404 Not Found\r\n"), "/page": page()},
+        }
+        for name, routes in cases.items():
+            portal = self.portal(routes)
+            fetcher = make_fetcher(portal)
+            self.assertNotEqual(fetcher.fetch("https://portal.test/page", purpose="x").outcome, "fetched", name)
+            self.assertEqual(portal.paths(), ["/robots.txt"], name)
+        portal = self.portal({"/a": raw(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"), "/b": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier")
+
+    def test_response_with_no_headers_at_all_is_still_a_response(self):
+        portal = self.portal({"/a": raw(b"HTTP/1.0 200 OK\r\n\r\nbody")})
+        result = make_fetcher(portal).fetch("https://portal.test/a", purpose="x")
+        self.assertEqual((result.outcome, result.response.body), ("fetched", b"body"))
 
     def test_multipart_content_type_is_not_a_header_defect(self):
         portal = self.portal({"/a": page(b"--x--", content_type="multipart/mixed")})

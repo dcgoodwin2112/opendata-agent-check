@@ -412,7 +412,7 @@
   {
     "id": "f-latch-2xx-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX.search(head):",
+    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and _loads_challenge_resource(body):",
     "new": "            if False:",
     "tests": [
       "tests.test_fetcher"
@@ -421,8 +421,8 @@
   {
     "id": "f-latch-2xx-any-size",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX.search(head):",
-    "new": "            if CHALLENGE_MARKER_2XX.search(head):",
+    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and _loads_challenge_resource(body):",
+    "new": "            if _loads_challenge_resource(body):",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1075,15 +1075,6 @@
     ]
   },
   {
-    "id": "f-2xx-marker-anywhere",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "CHALLENGE_MARKER_2XX = re.compile(rb\"<(?:script|iframe)\\b[^>]{0,300}?\\bsrc\\s*=\\s*[\\\"']?[^\\\"'>\\s]{0,200}_incapsula_resource\")",
-    "new": "CHALLENGE_MARKER_2XX = re.compile(rb\"_incapsula_resource\")",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
     "id": "f-robots-redirect-block-misattributed",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "        elif result.outcome == \"blocked-address\" and result.last_origin == origin:",
@@ -1321,10 +1312,28 @@
     ]
   },
   {
-    "id": "f-2xx-marker-outside-a-tag",
+    "id": "f-2xx-marker-any-attribute",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "rb\"<(?:script|iframe)\\b[^>]{0,300}?\\bsrc",
-    "new": "rb\"(?:script|iframe)\\b[^>]{0,300}?\\bsrc",
+    "old": "any(name == \"src\" and value and",
+    "new": "any(value and",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-2xx-marker-any-tag",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if tag in (\"script\", \"iframe\"):",
+    "new": "        if True:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-headers-eof-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if self.fp.line_hit_eof:",
+    "new": "                if False:",
     "tests": [
       "tests.test_fetcher"
     ]

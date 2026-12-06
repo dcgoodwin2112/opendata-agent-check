@@ -6,12 +6,12 @@ whole-hop deadline and a size cap. Nothing is retried.
 """
 
 import http.client
-import re
 import socket
 import ssl
 import threading
 import time
 import zlib
+from html.parser import HTMLParser
 from dataclasses import dataclass, field
 from urllib.parse import urljoin
 
@@ -36,7 +36,30 @@ CHALLENGE_MARKERS = (
 )
 # On a 2xx only this one counts, and only as a resource a small page loads:
 # ordinary pages embed the other vendors' scripts, or mention the name in text.
-CHALLENGE_MARKER_2XX = re.compile(rb"<(?:script|iframe)\b[^>]{0,300}?\bsrc\s*=\s*[\"']?[^\"'>\s]{0,200}_incapsula_resource")
+CHALLENGE_MARKER_2XX = "_incapsula_resource"
+
+
+class _ResourceFinder(HTMLParser):
+    """Finds a script or iframe whose real `src` attribute loads the marker."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "iframe"):
+            self.found = self.found or any(name == "src" and value and CHALLENGE_MARKER_2XX in value.lower()
+                                           for name, value in attrs)
+
+
+def _loads_challenge_resource(body: bytes) -> bool:
+    finder = _ResourceFinder()
+    try:
+        finder.feed(body.decode("latin-1"))
+        finder.close()
+    except Exception:  # the parser's own failure on hostile markup is not a signal
+        return finder.found
+    return finder.found
 CHALLENGE_SCAN = 8192
 CHALLENGE_2XX_MAX = 4096
 
@@ -100,6 +123,7 @@ class _LimitedReader:
     def __init__(self, fp, limit: int):
         self._fp = fp
         self._left = limit
+        self.line_hit_eof = False  # a readline returned nothing: the stream ended mid-structure
 
     def _allow(self, n):
         if self._left <= 0:
@@ -117,7 +141,10 @@ class _LimitedReader:
         return self._took(self._fp.read1(self._allow(n)))
 
     def readline(self, n=-1):
-        return self._took(self._fp.readline(self._allow(n)))
+        line = self._took(self._fp.readline(self._allow(n)))
+        if not line.endswith(b"\n"):
+            self.line_hit_eof = True
+        return line
 
     def readinto(self, buffer):
         count = self._fp.readinto(memoryview(buffer)[: self._allow(len(buffer))])
@@ -148,6 +175,9 @@ class _Response(http.client.HTTPResponse):
         try:
             for _ in range(MAX_INTERIM + 1):
                 super().begin()
+                if self.fp.line_hit_eof:
+                    # http.client takes end-of-stream as the end of the headers; it is not.
+                    raise http.client.HTTPException("the headers ended without a blank line")
                 if not 100 < self.status < 200 or self.status == 101:
                     break
                 # An interim response (103 Early Hints): the real one follows.
@@ -443,7 +473,7 @@ class Fetcher:
             return
         head = body[:CHALLENGE_SCAN].lower()
         if 200 <= status < 300:
-            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX.search(head):
+            if not truncated and len(body) < CHALLENGE_2XX_MAX and _loads_challenge_resource(body):
                 st.stopped = ("refused-earlier", f"challenge page (status {status})")
         elif any(marker in head for marker in CHALLENGE_MARKERS):
             st.stopped = ("refused-earlier", f"challenge page (status {status})")
