@@ -1,0 +1,9 @@
+[
+  {
+    "id": "pkg-user-agent-names-tool",
+    "file": "src/opendata_agent_check/__init__.py",
+    "old": "USER_AGENT = f\"opendata-agent-check/",
+    "new": "USER_AGENT = f\"Mozilla/5.0 opendata-agent-check/",
+    "tests": ["tests.test_package"]
+  }
+]
