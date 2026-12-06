@@ -1190,7 +1190,7 @@ class RobotsForOtherAgents(Case):
         state = fetcher._states[fetcher.origin]
         self.assertEqual(list(state.token_rules), ["GPTBot"])  # one parse for the named agent, one shared by the rest
         self.assertIsNotNone(state.unnamed_rules)
-        self.assertEqual(fetcher.robots_decisions(fetcher.origin), [("home", "/", True)])
+        self.assertEqual(fetcher.robots_decisions(), [(fetcher.origin, "home", "/", True)])
 
 
 class PacingFloor(Case):

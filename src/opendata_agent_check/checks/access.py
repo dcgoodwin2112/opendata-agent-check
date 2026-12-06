@@ -97,7 +97,10 @@ def robots_agents(run) -> None:
 
 # Request purposes that are calls to the portal's data API.
 API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary"})
-MAX_TARGETS = 100  # distinct API requests re-judged for the AI agent tokens
+MAX_TARGETS = 500  # distinct API requests re-judged for the AI agent tokens; more than a default run makes
+_PURPOSE_WORDS = {"detect-dkan": "the DKAN platform probe", "detect-ckan": "the CKAN platform probe",
+                  "enumerate": "listing the catalogue", "metadata": "dataset metadata", "datastore-query": "datastore queries",
+                  "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries"}
 
 
 def robots_api(run) -> None:
@@ -111,37 +114,48 @@ def robots_api(run) -> None:
         run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt was not read, so what it says about the data "
                                 "API is unknown.", reason=reason)
         return
-    decisions = [(target, allowed) for purpose, target, allowed in fetcher.robots_decisions(fetcher.origin)
-                 if purpose in API_PURPOSES]
-    targets = list(dict.fromkeys(target for target, _ in decisions))
-    stopped = [target for target in targets if not dict(decisions)[target]]
-    evidence = {"api_requests_judged": len(targets), "disallowed_to_this_client": len(stopped), "tokens_checked": len(AI_TOKENS)}
-    if not targets:
+    # Every origin the API requests reached: a redirect may have led to another one the operator allowed.
+    decisions = {}
+    for origin, purpose, target, allowed in fetcher.robots_decisions():
+        if purpose in API_PURPOSES:
+            decisions.setdefault((origin, target), (purpose, allowed))
+    stopped = [purpose for purpose, allowed in decisions.values() if not allowed]
+    evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped), "tokens_checked": len(AI_TOKENS)}
+    if not decisions:
         run.results.add_finding("access.robots-api", 1, "not-tested", "No API request was reached in this run, so robots.txt "
                                 "was not consulted about the API.", reason="error", evidence=evidence)
         return
     if stopped:
-        paths = ", ".join(dict.fromkeys(target.split("?", 1)[0] for target in stopped))
+        # Named by what they were for, not by their paths: a path can be the portal's own text.
+        kinds = ", ".join(dict.fromkeys(_PURPOSE_WORDS[purpose] for purpose in stopped))
         run.results.add_finding(
-            "access.robots-api", 1, "fail", f"robots.txt disallowed {len(stopped)} of the {len(targets)} API requests this run "
-            f"set out to make ({paths}). An agent that follows robots.txt cannot make them, and the checks that need them "
-            "were not run.", evidence=evidence)
+            "access.robots-api", 1, "fail", f"robots.txt disallowed {len(stopped)} of the {len(decisions)} API requests this run "
+            f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
+            "were not run. The requests are in requests.jsonl.", evidence=evidence)
         return
     if run.adapter is None:
         # The probes were allowed and made; nothing answered as a supported platform.
         run.results.add_finding("access.robots-api", 1, "not-applicable", "No supported platform was detected, so there is no "
                                 "data API to judge robots.txt against.", evidence=evidence)
         return
-    shut_out = sum(1 for token in AI_TOKENS
-                   if any(not fetcher.robots_agents(fetcher.origin, (token,), target)[token][0] for target in targets[:MAX_TARGETS]))
-    evidence["ai_tokens_disallowed"] = shut_out
+    judged = list(decisions)[:MAX_TARGETS]
+    shut_out = 0
+    for token in AI_TOKENS:
+        for origin, target in judged:
+            answer = fetcher.robots_agents(origin, (token,), target)
+            if answer is not None and not answer[token][0]:
+                shut_out += 1
+                break
+    evidence.update(ai_tokens_disallowed=shut_out, requests_judged_for_ai_tokens=len(judged))
+    partial = "" if len(judged) == len(decisions) else (f" Only the first {len(judged)} of the {len(decisions)} requests were "
+                                                        "judged for the AI agent tokens.")
     if shut_out:
         run.results.add_finding(
             "access.robots-api", 1, "fail", f"robots.txt allowed this client every API request it made, but disallows one or "
-            f"more of the same requests to {shut_out} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
+            f"more of the same requests to {shut_out} of the {len(AI_TOKENS)} AI agent tokens checked.{partial}", evidence=evidence)
     else:
-        run.results.add_finding("access.robots-api", 1, "pass", f"robots.txt allowed all {len(targets)} API requests this run "
-                                "made, to this client and to the AI agent tokens checked.", evidence=evidence)
+        run.results.add_finding("access.robots-api", 1, "pass", f"robots.txt allowed all {len(decisions)} API requests this run "
+                                f"made, to this client and to the AI agent tokens checked.{partial}", evidence=evidence)
 
 
 def _is_html(response) -> bool:

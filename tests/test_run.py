@@ -510,7 +510,7 @@ class Checks(Case):
         finding = findings["access.robots-api"]
         self.assertEqual((label(finding), finding["evidence"]["api_requests_judged"], finding["evidence"]["disallowed_to_this_client"]),
                          ("fail", 2, 2))
-        self.assertIn("(/api/1, /api/3/action/status_show)", finding["summary"])
+        self.assertIn("(the DKAN platform probe, the CKAN platform probe)", finding["summary"])
         self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)")
         self.assertEqual(portal.paths(), ["/robots.txt", "/", "/llms.txt", "/"])
         self.assertEqual(document["origins"][BASE]["crawl_delay_seconds"], 10)
@@ -539,8 +539,7 @@ class Checks(Case):
         findings, portal = self._one("ckan", routes={"/robots.txt": page(partly, content_type="text/plain")})
         finding = findings["access.robots-api"]
         self.assertEqual((label(findings["api.platform"]), label(finding)), ("pass", "fail"))
-        self.assertIn("(/api/3/action/package_list)", finding["summary"])
-        self.assertNotIn("status_show", finding["summary"])
+        self.assertIn("(listing the catalogue)", finding["summary"])
         self.assertEqual(label(findings["catalogue.native"]), "not-tested (robots-disallowed)")
 
     def test_robots_api_with_no_platform(self):
@@ -575,6 +574,54 @@ class Checks(Case):
         schema = b"User-agent: *\nDisallow: /api/1/datastore/query/schema\n"
         findings, _ = self._one("dkan", routes={"/robots.txt": page(schema, content_type="text/plain")})
         self.assertEqual(label(findings["access.robots-api"]), "fail")
+
+    def test_a_portal_supplied_path_that_robots_blocks_is_not_quoted(self):
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        secret = "Hunter2Secret"
+
+        def item(query):
+            document = fixtures._dkan_dataset(portal.routes["__datasets__"][0], BASE)
+            document["distribution"][0]["data"]["describedBy"] = f"{BASE}/api/1/metastore/schemas/data-dictionary/items/api_key%3D{secret}"
+            return 200, document
+        portal.routes[f"/api/1/metastore/schemas/dataset/items/{air['id']}"] = fixtures.route(item)
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/1/metastore/schemas/data-dictionary/\n", content_type="text/plain")
+        document, fetcher = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual(label(finding), "fail")
+        self.assertIn("(data dictionaries)", finding["summary"])
+        self.assertNotIn(secret, json.dumps(document) + fetcher.log.dumps())
+
+    def test_a_group_for_a_made_up_name_does_not_stand_in_for_unnamed_agents(self):
+        robots = b"User-agent: -unnamed-\nUser-agent: unnamed\nAllow: /\n\nUser-agent: opendata-agent-check\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(robots, content_type="text/plain")})
+        finding = findings["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("fail", 18))
+
+    def test_a_denial_on_an_origin_a_redirect_led_to_counts(self):
+        files = Portal(routes={"/robots.txt": page(b"User-agent: *\nDisallow: /dict/\n", content_type="text/plain")})
+        self.addCleanup(files.close)
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
+        portal.routes[dictionary] = (302, {"Location": "https://files.test/dict/a.json"}, b"")
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        document, _ = self.run_on(portal, wiring, allow_origins=["https://files.test"],
+                                  saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"]), ("fail", 1))
+        self.assertEqual(files.paths(), ["/robots.txt"])
+
+    def test_robots_api_says_when_not_every_request_was_judged_for_the_ai_tokens(self):
+        from opendata_agent_check.checks import access
+        portal = self.portal("ckan")
+        original = access.MAX_TARGETS
+        access.MAX_TARGETS = 3
+        self.addCleanup(setattr, access, "MAX_TARGETS", original)
+        document, _ = self.run_on(portal)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual(finding["evidence"]["requests_judged_for_ai_tokens"], 3)
+        self.assertIn("Only the first 3 of the", finding["summary"])
 
     def test_robots_api_untested_when_the_run_never_reached_the_api(self):
         portal = self.portal("ckan")

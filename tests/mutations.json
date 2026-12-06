@@ -45,15 +45,6 @@
     ]
   },
   {
-    "id": "robots-star-over-specific",
-    "file": "src/opendata_agent_check/robots.py",
-    "old": "    if token in groups:\n        selected",
-    "new": "    if False:\n        selected",
-    "tests": [
-      "tests.test_robots"
-    ]
-  },
-  {
     "id": "robots-own-file-not-exempt",
     "file": "src/opendata_agent_check/robots.py",
     "old": "if path == \"/robots.txt\":",
@@ -3237,15 +3228,6 @@
     ]
   },
   {
-    "id": "robots-api-always-passes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if stopped:\n        paths =",
-    "new": "    if False:\n        paths =",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "robots-api-no-platform-passes",
     "file": "src/opendata_agent_check/checks/access.py",
     "old": "    if run.adapter is None:\n        # The probes were allowed",
@@ -3258,24 +3240,6 @@
     "id": "robots-api-ignores-agents",
     "file": "src/opendata_agent_check/checks/access.py",
     "old": "    if shut_out:\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-all-purposes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "                 if purpose in API_PURPOSES]",
-    "new": "                 ]",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-unreached-passes",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if not targets:\n",
     "new": "    if False:\n",
     "tests": [
       "tests.test_run"
@@ -3315,6 +3279,69 @@
     "new": "                allowed = True\n",
     "tests": [
       "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "robots-api-always-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if stopped:\n        # Named by what",
+    "new": "    if False:\n        # Named by what",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-all-purposes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if purpose in API_PURPOSES:\n",
+    "new": "        if True:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-unreached-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not decisions:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-partial-not-said",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "partial = \"\" if len(judged) == len(decisions) else (",
+    "new": "partial = \"\" if True else (",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-unnamed-by-made-up-name",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "robots.parse(st.robots_body, truncated=st.robots_cut, token=None)",
+    "new": "robots.parse(st.robots_body, truncated=st.robots_cut, token=\"-unnamed-\")",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-decisions-first-origin-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return [(origin, purpose, target, allowed) for origin, st in self._states.items()\n",
+    "new": "        return [(origin, purpose, target, allowed) for origin, st in list(self._states.items())[:1]\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-star-over-specific",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "    if token is not None and token in groups:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_robots"
     ]
   }
 ]

@@ -371,7 +371,7 @@ class Fetcher:
             if not named:
                 # One parse serves every agent the file does not name: they share its "*" group.
                 if st.unnamed_rules is None:
-                    st.unnamed_rules = robots.parse(st.robots_body, truncated=st.robots_cut, token="-unnamed-")
+                    st.unnamed_rules = robots.parse(st.robots_body, truncated=st.robots_cut, token=None)
                 rules = st.unnamed_rules
             else:
                 if token not in st.token_rules:
@@ -380,10 +380,11 @@ class Fetcher:
             answers[token] = (rules.allowed(path), named)
         return answers
 
-    def robots_decisions(self, origin) -> list:
-        """(purpose, request target, allowed) for each request robots.txt was consulted about."""
-        st = self._states.get(origin)
-        return list(st.judged) if st is not None else []
+    def robots_decisions(self) -> list:
+        """(origin, purpose, request target, allowed) for each request a robots.txt
+        was consulted about, on every origin the run reached."""
+        return [(origin, purpose, target, allowed) for origin, st in self._states.items()
+                for purpose, target, allowed in st.judged]
 
     def state_summary(self) -> dict:
         out = {}

@@ -35,6 +35,13 @@ class CrawlDelay(unittest.TestCase):
         small, large = seconds(4000), seconds(16000)
         self.assertLess(large, max(small, 0.005) * 10)
 
+    def test_an_unnamed_agent_gets_the_star_group_whatever_names_the_file_uses(self):
+        from opendata_agent_check.robots import parse
+        body = b"User-agent: none\nUser-agent: -unnamed-\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
+        rules = parse(body, token=None)
+        self.assertEqual((rules.group, rules.allowed("/api/x"), rules.allowed("/")), ("star", False, True))
+        self.assertEqual(parse(b"User-agent: gptbot\nDisallow: /\n", token=None).group, "none")
+
     def test_absent_or_malformed_crawl_delay_is_none(self):
         from opendata_agent_check.robots import parse
         for line in (b"", b"Crawl-delay: soon", b"Crawl-delay: -1", b"Crawl-delay: 1e9", b"Crawl-delay: 99999", b"Crawl-delay:"):

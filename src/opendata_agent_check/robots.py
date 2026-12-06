@@ -129,7 +129,10 @@ class Rules:
 
 
 def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) -> Rules:
-    """Parse a robots.txt body. `truncated` means the fetcher already cut the body short."""
+    """Parse a robots.txt body. `truncated` means the fetcher already cut the body short.
+
+    `token=None` gives the rules for an agent the file does not name (its "*"
+    group, if any): no name the file could use stands in for it."""
     if len(body) > MAX_BYTES:
         body = body[:MAX_BYTES]
         truncated = True
@@ -179,8 +182,8 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
                 current[1] = max(current[1] or 0.0, float(value))
         # Any other record (sitemap, unknown) is ignored and closes nothing.
 
-    token = token.lower()
-    if token in groups:
+    token = token.lower() if token is not None else None
+    if token is not None and token in groups:
         selected, group = groups[token], "specific"
     elif "*" in groups:
         selected, group = groups["*"], "star"
