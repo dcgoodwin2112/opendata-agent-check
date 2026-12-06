@@ -23,6 +23,19 @@ def text(value, bound: int = 200) -> str:
     return " ".join(value.translate(_CONTROL).split())[:bound]
 
 
+def url_text(value, bound: int = 8000) -> str:
+    """A portal-supplied URL, whole. A URL is never shortened, because a shorter
+    one is another address: over the bound, or holding white space, it is dropped."""
+    if not isinstance(value, str) or not 0 < len(value) <= bound or any(c <= " " or c == "\x7f" for c in value):
+        return ""
+    return value
+
+
+def field_names(names, bound: int = 500) -> tuple:
+    """Column names exactly as the portal gave them: they are keys into its rows."""
+    return tuple(name for name in names if isinstance(name, str) and name and len(name) <= bound)[:2000]
+
+
 def as_dict(value) -> dict:
     return value if isinstance(value, dict) else {}
 

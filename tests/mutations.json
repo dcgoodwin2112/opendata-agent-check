@@ -1743,42 +1743,6 @@
     ]
   },
   {
-    "id": "dkan-enumerate-keeps-bad-ids",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "                if not valid_key(identifier):\n                    skipped += 1\n                elif",
-    "new": "                if False:\n                    skipped += 1\n                elif",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
-    "id": "dkan-enumerate-one-page",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "            if count < PAGE_SIZE:\n                break",
-    "new": "            break",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
-    "id": "dkan-enumerate-unbounded",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "                elif len(found) + skipped < limit:",
-    "new": "                elif True:",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
-    "id": "dkan-truncated-never",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "truncated = total > seen if total is not None else seen >= limit",
-    "new": "truncated = False",
-    "tests": [
-      "tests.test_adapters"
-    ]
-  },
-  {
     "id": "dkan-distribution-key-unchecked",
     "file": "src/opendata_agent_check/adapters/dkan.py",
     "old": "key = entry.get(\"identifier\") if valid_key(entry.get(\"identifier\")) else None",
@@ -1981,6 +1945,78 @@
     "file": "src/opendata_agent_check/adapters/ckan.py",
     "old": "purpose=\"datastore-query\", marked=True,",
     "new": "purpose=\"datastore-query\",",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-enumerate-one-page",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "            if count < PAGE_SIZE or inspected >= limit:\n                break",
+    "new": "            break",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-enumerate-unbounded",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "                if inspected >= limit:\n                    beyond = True  # the portal has entries past the window\n                    break\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-enumerate-keeps-bad-ids",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "                if valid_key(identifier):\n                    found.add(identifier)",
+    "new": "                if isinstance(identifier, str):\n                    found.add(identifier)",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-truncated-ignores-beyond",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "truncated = beyond or (total",
+    "new": "truncated = (total",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-truncated-ignores-total",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "(total is not None and total > inspected) or ",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "dkan-results-not-a-list-ok",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "        if not isinstance(document.get(\"results\"), list):\n            return self.got(\"error\", answer, detail=\"the query answered 200 without a list of rows\")\n        rows = tuple(row for row in document[\"results\"] if isinstance(row, dict))",
+    "new": "        rows = tuple(row for row in as_list(document.get(\"results\")) if isinstance(row, dict))",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "ckan-records-not-a-list-ok",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "        if not isinstance(result.get(\"records\"), list):\n            return self.got(\"error\", answer, detail=\"datastore_search succeeded without a list of records\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_adapters"
+    ]
+  },
+  {
+    "id": "url-cut-not-dropped",
+    "file": "src/opendata_agent_check/jsonio.py",
+    "old": "        return \"\"\n    return value\n\n\ndef field_names",
+    "new": "        return value[:bound] if isinstance(value, str) else \"\"\n    return value\n\n\ndef field_names",
     "tests": [
       "tests.test_adapters"
     ]

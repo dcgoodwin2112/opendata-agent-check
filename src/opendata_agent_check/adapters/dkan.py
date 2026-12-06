@@ -6,7 +6,7 @@ Shapes were read from DKAN's source; see phases/phase-1.md, "Platform facts".
 import re
 
 from .. import jsonio
-from ..jsonio import INVALID, as_dict, as_int, as_list, text
+from ..jsonio import INVALID, as_dict, as_int, as_list, field_names, text, url_text
 from ..model import Dataset, DatasetRef, Distribution, Enumeration, Got, ResourceRef, Rows, valid_key
 from .base import ENUMERATION_LIMIT, MAX_DISTRIBUTIONS, Adapter
 
@@ -72,10 +72,9 @@ class DkanAdapter(Adapter):
     # -- catalogue --------------------------------------------------------
 
     def enumerate(self, limit: int = ENUMERATION_LIMIT) -> Got:
-        found, skipped, total, seqs = set(), 0, None, ()
-        for page in range(1, limit // PAGE_SIZE + 2):
-            if len(found) + skipped >= limit:
-                break
+        found, skipped, inspected, beyond, total, seqs = set(), 0, 0, False, None, ()
+        # Never more pages than the limit needs, whatever the portal answers.
+        for page in range(1, -(-limit // PAGE_SIZE) + 1):
             url = self.url("/api/1/search", {"page-size": PAGE_SIZE, "page": page, "sort": "nid",
                                              "sort-order": "asc", "facets": "false"})
             failure, answer = self.get_json(url, purpose="enumerate", extra_safe=("page-size", "sort-order", "facets"))
@@ -93,18 +92,21 @@ class DkanAdapter(Adapter):
             count = 0
             for name, item in entries:
                 count += 1
+                if inspected >= limit:
+                    beyond = True  # the portal has entries past the window
+                    break
+                inspected += 1
                 identifier = as_dict(item).get("identifier")
                 if identifier is None and isinstance(name, str):
                     # Results are keyed "dkan_dataset/{identifier}".
                     identifier = name.partition("/")[2]
-                if not valid_key(identifier):
-                    skipped += 1
-                elif len(found) + skipped < limit:
+                if valid_key(identifier):
                     found.add(identifier)
-            if count < PAGE_SIZE:
+                else:
+                    skipped += 1
+            if count < PAGE_SIZE or inspected >= limit:
                 break
-        seen = len(found) + skipped
-        truncated = total > seen if total is not None else seen >= limit
+        truncated = beyond or (total is not None and total > inspected) or (total is None and inspected >= limit)
         return Got("ok", value=Enumeration(tuple(sorted(found)), total, truncated, skipped), seqs=seqs, status=200)
 
     def dataset_page_url(self, dataset) -> str:
@@ -127,11 +129,11 @@ class DkanAdapter(Adapter):
             # With show-reference-ids each entry is {identifier, data}; without it, the data alone.
             data = as_dict(entry["data"]) if isinstance(entry.get("data"), dict) else entry
             key = entry.get("identifier") if valid_key(entry.get("identifier")) else None
-            dictionary = text(data.get("describedBy"), 2000)
+            dictionary = url_text(data.get("describedBy"))
             distributions.append(Distribution(
                 ref=ResourceRef(key, handle, index), title=text(data.get("title")),
                 media_type=text(data.get("mediaType"), 100), format=text(data.get("format"), 50),
-                download_url=text(data.get("downloadURL"), 2000), access_url=text(data.get("accessURL"), 2000),
+                download_url=url_text(data.get("downloadURL")), access_url=url_text(data.get("accessURL")),
                 dictionary_url=dictionary))
         licence = document.get("license")
         return self.got("ok", answer, value=Dataset(
@@ -164,13 +166,15 @@ class DkanAdapter(Adapter):
             if any(marker in message for marker in _NO_DATASTORE):
                 return self.got("unsupported", answer, detail=message)
             return self.got("error", answer, detail=f"the query answered {answer.status}: {message}")
-        rows = tuple(row for row in as_list(document.get("results")) if isinstance(row, dict))
+        if not isinstance(document.get("results"), list):
+            return self.got("error", answer, detail="the query answered 200 without a list of rows")
+        rows = tuple(row for row in document["results"] if isinstance(row, dict))
         fields = ()
         for schema in as_dict(document.get("schema")).values():
-            fields = tuple(text(name, 100) for name in as_dict(as_dict(schema).get("fields")) if isinstance(name, str))
+            fields = field_names(as_dict(as_dict(schema).get("fields")))
             break
         if not fields and rows:
-            fields = tuple(text(name, 100) for name in rows[0])
+            fields = field_names(rows[0])
         total = as_int(document.get("count"))
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(

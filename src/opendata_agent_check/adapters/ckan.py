@@ -6,7 +6,7 @@ Shapes were read from CKAN's source; see phases/phase-1.md, "Platform facts".
 import json
 import re
 
-from ..jsonio import as_dict, as_int, as_list, text
+from ..jsonio import as_dict, as_int, as_list, field_names, text, url_text
 from ..model import Dataset, DatasetRef, Distribution, Enumeration, Got, ResourceRef, Rows, valid_key
 from .base import ENUMERATION_LIMIT, MAX_DISTRIBUTIONS, Adapter
 
@@ -115,7 +115,7 @@ class CkanAdapter(Adapter):
             distributions.append(Distribution(
                 ref=ResourceRef(entry.get("id") if valid_key(entry.get("id")) else None, key, index),
                 title=text(entry.get("name")), media_type=text(entry.get("mimetype"), 100),
-                format=text(entry.get("format"), 50), download_url=text(entry.get("url"), 2000),
+                format=text(entry.get("format"), 50), download_url=url_text(entry.get("url")),
                 datastore_hint=active if isinstance(active, bool) else None))
         licence = text(result.get("license_id"), 100) or text(result.get("license_title"), 300)
         return self.got("ok", answer, value=Dataset(
@@ -145,13 +145,15 @@ class CkanAdapter(Adapter):
             if answer.status == 404:
                 return self.got("unsupported", answer, detail="the resource is not in the datastore")
             return self._failed(answer, "datastore_search")
+        if not isinstance(result.get("records"), list):
+            return self.got("error", answer, detail="datastore_search succeeded without a list of records")
         described = [as_dict(field) for field in as_list(result.get("fields"))]
         described = [field for field in described if isinstance(field.get("id"), str) and field["id"] != "_id"]
-        rows = tuple(row for row in as_list(result.get("records")) if isinstance(row, dict))
+        rows = tuple(row for row in result["records"] if isinstance(row, dict))
         total = as_int(result.get("total"))
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(
-            fields=tuple(text(field["id"], 100) for field in described), rows=rows, total=total,
+            fields=field_names(field["id"] for field in described), rows=rows, total=total,
             # `_links.next` is always present, so the total decides whether there is more.
             next_offset=after if rows and total is not None and after < total else None,
             limit_applied=as_int(result.get("limit")),

@@ -5,6 +5,7 @@ facts"). They are doubles, not the platforms: a field the source does not show
 is not invented here.
 """
 
+import copy
 import json
 from urllib.parse import parse_qs, urlsplit
 
@@ -54,8 +55,6 @@ DATASETS = [
 # A dataset the catalogue lists but whose metadata call fails.
 BROKEN = {"id": _uuid(7), "name": "zoning"}
 
-BY_RESOURCE = {r["id"]: r for d in DATASETS for r in d["resources"]}
-
 
 def send(handler, status, body, content_type=JSON, headers=None):
     if not isinstance(body, bytes):
@@ -83,10 +82,20 @@ def _page(title, body, extra_head=""):
             f"<body>{body}</body></html>").encode()
 
 
+def _local(base, routes, datasets):
+    """A private copy of the datasets with this portal's URLs, and its resources by id."""
+    datasets = copy.deepcopy(list(datasets))
+    _files(base, routes, datasets)
+    routes["__datasets__"] = datasets  # not a path: lets a test see what this portal serves
+    return datasets, {r["id"]: r for d in datasets for r in d["resources"]}
+
+
 def _files(base, routes, datasets):
     for dataset in datasets:
         for resource in dataset["resources"]:
-            if resource["kind"] == "offsite":
+            if resource.get("url_override"):
+                resource_url = resource["url_override"]
+            elif resource["kind"] == "offsite":
                 resource_url = f"https://files.test/{resource['id']}.csv"
             else:
                 path = f"/files/{resource['id']}.{resource['format']}"
@@ -146,6 +155,8 @@ def _dkan_query(resource):
             if name.endswith("[property]"):
                 wanted = query[name.replace("[property]", "[value]")][0]
                 rows = [row for row in rows if row[values[0]] == wanted]
+        if asked_columns := [v for name, values in query.items() if name.startswith("properties[") for v in values]:
+            rows = [{c: row[c] for c in asked_columns} for row in rows]
         return 200, {
             "results": rows[offset:offset + limit], "count": len(rows),
             "schema": {resource["id"]: {"fields": {c: {"type": "text", "mysql_type": "text"} for c in table["fields"]}}},
@@ -155,14 +166,14 @@ def _dkan_query(resource):
 
 
 def dkan_routes(base, datasets=DATASETS, home_markdown=False):
-    listed = list(datasets) + [BROKEN]
     routes = {
         "/robots.txt": (200, {"Content-Type": "text/plain"}, DKAN_ROBOTS),
         "/llms.txt": (200, {"Content-Type": "text/plain; charset=utf-8"}, b"# Fixture portal\n\n- [API](/api/1)\n"),
         "/api/1/datastore/query/schema": (200, {"Content-Type": JSON}, json.dumps(
             {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": DKAN_ROW_LIMIT}}}).encode()),
     }
-    _files(base, routes, datasets)
+    datasets, by_resource = _local(base, routes, datasets)
+    listed = datasets + [BROKEN]
 
     def home(handler):
         if home_markdown and "text/markdown" in handler.headers.get("Accept", ""):
@@ -203,7 +214,7 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False):
 
     def sql(query):
         text = query.get("query", [""])[0]
-        for resource in BY_RESOURCE.values():
+        for resource in by_resource.values():
             if text == f"[SELECT * FROM {resource['id']}][LIMIT 1];" and resource["kind"] == "table":
                 return 200, resource["table"]["rows"][:1]
         return _dkan_error(400, "Invalid query string.")
@@ -248,8 +259,6 @@ def _ckan_package(dataset):
 
 
 def ckan_routes(base, datasets=DATASETS, sql=False, structured_data=True):
-    listed = sorted([d["name"] for d in datasets] + [BROKEN["name"]])
-    by_handle = {**{d["id"]: d for d in datasets}, **{d["name"]: d for d in datasets}}
     routes = {
         "/robots.txt": (200, {"Content-Type": "text/plain"}, b"User-agent: *\nDisallow: /dataset/rate/\nAllow: /\n"),
         # No llms.txt: CKAN answers an unknown path with its HTML 404 page; this theme sends it with a 200.
@@ -258,7 +267,9 @@ def ckan_routes(base, datasets=DATASETS, sql=False, structured_data=True):
               _page("Fixture CKAN portal", "<h1>Welcome</h1><a href='/dataset/'>Datasets</a>")),
         "/api/1": (404, {"Content-Type": "text/html; charset=utf-8"}, _page("Not found", "<h1>404</h1>")),
     }
-    _files(base, routes, datasets)
+    datasets, by_resource = _local(base, routes, datasets)
+    listed = sorted([d["name"] for d in datasets] + [BROKEN["name"]])
+    by_handle = {**{d["id"]: d for d in datasets}, **{d["name"]: d for d in datasets}}
     action = "/api/3/action"
     routes[f"{action}/status_show"] = route(lambda query: _ckan_ok(
         {"site_title": "Fixture CKAN portal", "site_description": "", "site_url": base, "error_emails_to": None,
@@ -279,7 +290,7 @@ def ckan_routes(base, datasets=DATASETS, sql=False, structured_data=True):
     routes[f"{action}/package_show"] = route(package_show)
 
     def datastore_search(query):
-        resource = BY_RESOURCE.get(query.get("resource_id", [""])[0])
+        resource = by_resource.get(query.get("resource_id", [""])[0])
         if resource is None or resource["kind"] in ("file", "offsite"):
             return _ckan_error(404, "Not Found Error", 'Not found: Resource "x" was not found.')
         if resource["kind"] == "locked":
@@ -295,6 +306,8 @@ def ckan_routes(base, datasets=DATASETS, sql=False, structured_data=True):
         limit = min(int(query.get("limit", [100])[0]), 32000)
         offset = int(query.get("offset", [0])[0])
         rows = [dict(row, _id=n) for n, row in enumerate(table["rows"], 1) if all(row[k] == v for k, v in filters.items())]
+        if fields:
+            rows = [{c: row[c] for c in ["_id", *fields]} for row in rows]
         described = [{"id": "_id", "type": "int"}]
         for column in table["fields"]:
             field = {"id": column, "type": "text"}
@@ -311,7 +324,7 @@ def ckan_routes(base, datasets=DATASETS, sql=False, structured_data=True):
     def datastore_search_sql(query):
         if not sql:
             return 400, "Bad request - Action name not known: datastore_search_sql", CKAN_JSON
-        for resource in BY_RESOURCE.values():
+        for resource in by_resource.values():
             if query.get("sql", [""])[0] == f'SELECT * FROM "{resource["id"]}" LIMIT 1' and resource["kind"] == "table":
                 return _ckan_ok({"fields": [], "records": resource["table"]["rows"][:1]})
         return _ckan_error(409, "Validation Error", "bad query")

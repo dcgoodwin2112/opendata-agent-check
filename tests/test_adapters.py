@@ -20,10 +20,15 @@ class Platform(unittest.TestCase):
     def setUp(self):
         self.portal = Portal(routes={})
         self.addCleanup(self.portal.close)
-        build = fixtures.dkan_routes if self.platform == "dkan" else fixtures.ckan_routes
-        self.portal.routes.update(build(BASE))
+        self.rebuild()
         self.fetcher = make_fetcher(self.portal)
         self.adapter = ADAPTERS[self.platform](self.fetcher)
+
+    def rebuild(self, **kwargs):
+        """Serve the sample datasets as they are now."""
+        build = fixtures.dkan_routes if self.platform == "dkan" else fixtures.ckan_routes
+        self.portal.routes.update(build(BASE, **kwargs))
+        self.served = {d["name"]: d for d in self.portal.routes["__datasets__"]}
 
     def handle(self, name):
         return BY_NAME[name]["id"] if self.platform == "dkan" else name
@@ -72,7 +77,7 @@ class Contract:
         self.assertEqual([d.ref.index for d in dataset.distributions], [0, 1, 2, 3])
         first = dataset.distributions[0]
         self.assertEqual((first.media_type, first.format.lower(), first.download_url),
-                         ("text/csv", "csv", BY_NAME["transit"]["resources"][0]["url"]))
+                         ("text/csv", "csv", self.served["transit"]["resources"][0]["url"]))
         self.assertEqual(self.adapter.distributions(dataset), dataset.distributions)
 
     def test_missing_fields_are_empty_not_invented(self):
@@ -94,6 +99,36 @@ class Contract:
         resource = self.dataset("air-quality").distributions[0].ref
         got = self.adapter.query(Query(resource, columns=("station",), filters=(("station", "station-2"),)))
         self.assertEqual((got.outcome, got.value.total, got.value.rows[0]["station"]), ("ok", 1, "station-2"))
+        self.assertEqual(set(got.value.rows[0]) - {"_id"}, {"station"})
+
+    def test_a_200_without_a_list_of_rows_is_not_a_successful_query(self):
+        resource = self.dataset("air-quality").distributions[0].ref
+        path = next(p for p in self.portal.routes if p.endswith((f"/query/{resource.key}", "/datastore_search")))
+        bodies = [{"message": "something went wrong"}, {"results": "x", "records": "x"}, {"results": None},
+                  {"success": True, "result": {"records": "x"}}, {"success": True, "result": {"fields": []}}]
+        for body in bodies:
+            self.portal.routes[path] = fixtures.route(lambda query, body=body: (200, body))
+            got = ADAPTERS[self.platform](make_fetcher(self.portal)).query(Query(resource))
+            self.assertEqual((got.outcome, got.value), ("error", None), body)
+
+    def test_field_names_are_kept_exactly(self):
+        odd = "two  spaces"
+        table = BY_NAME["air-quality"]["resources"][0]["table"]
+        saved = dict(table)
+        self.addCleanup(table.update, saved)
+        table.update(fields=[odd], rows=[{odd: "v"}])
+        self.rebuild()
+        rows = self.adapter.query(Query(self.dataset("air-quality").distributions[0].ref)).value
+        self.assertEqual(rows.fields, (odd,))
+        self.assertEqual(rows.rows[0][rows.fields[0]], "v")
+
+    def test_long_urls_are_kept_whole_or_dropped_never_cut(self):
+        resource = BY_NAME["air-quality"]["resources"][0]
+        for length, kept in ((3000, True), (9000, False)):
+            long_url = f"{BASE}/files/x.csv?" + "a" * length + "&last=1"
+            self.rebuild(datasets=[dict(BY_NAME["air-quality"], resources=[dict(resource, url_override=long_url)])])
+            first = ADAPTERS[self.platform](make_fetcher(self.portal)).metadata(self.handle("air-quality")).value.distributions[0]
+            self.assertEqual(first.download_url, long_url if kept else "", length)
 
     def test_download_only_resource_is_unsupported(self):
         resource = self.dataset("budget").distributions[1].ref
@@ -129,6 +164,7 @@ class Contract:
         before = {d.ref.key: d.title for d in self.dataset("transit").distributions}
         BY_NAME["transit"]["resources"].reverse()
         self.addCleanup(BY_NAME["transit"]["resources"].reverse)
+        self.rebuild()
         fresh = ADAPTERS[self.platform](make_fetcher(self.portal))
         after = fresh.metadata(self.handle("transit")).value.distributions
         self.assertEqual({d.ref.key: d.title for d in after}, before)
@@ -193,7 +229,7 @@ class Dkan(Contract, Platform):
     def break_identifiers(self):
         item = f"/api/1/metastore/schemas/dataset/items/{BY_NAME['air-quality']['id']}"
         self.portal.routes[item] = fixtures.route(
-            lambda query: (200, fixtures._dkan_dataset(BY_NAME["air-quality"], BASE, references=False)))
+            lambda query: (200, fixtures._dkan_dataset(self.served["air-quality"], BASE, references=False)))
 
     def test_api_description_is_the_portals_own_and_costs_no_second_request(self):
         self.adapter.detect()
@@ -210,7 +246,7 @@ class Dkan(Contract, Platform):
 
     def test_distribution_identifiers_are_validated(self):
         def item(query):
-            document = fixtures._dkan_dataset(BY_NAME["air-quality"], BASE)
+            document = fixtures._dkan_dataset(self.served["air-quality"], BASE)
             document["distribution"][0]["identifier"] = "../../admin"
             return 200, document
         self.portal.routes[f"/api/1/metastore/schemas/dataset/items/{BY_NAME['air-quality']['id']}"] = fixtures.route(item)
@@ -238,6 +274,22 @@ class Dkan(Contract, Platform):
         self.assertEqual(list(got.value.handles), sorted(got.value.handles))
         capped = ADAPTERS["dkan"](make_fetcher(self.portal)).enumerate(limit=200)
         self.assertEqual((len(capped.value.handles), capped.value.truncated), (200, True))
+
+    def test_enumeration_never_sends_more_pages_than_the_limit_needs(self):
+        # A portal that repeats one full page for ever: five requests for 500, no more.
+        page = {f"dkan_dataset/same-{n}": {"identifier": f"same-{n}"} for n in range(100)}
+        self.portal.routes["/api/1/search"] = fixtures.route(lambda query: (200, {"total": "100000", "results": page}))
+        got = self.adapter.enumerate()
+        self.assertEqual(len(self.api_paths()), 5)
+        self.assertEqual((len(got.value.handles), got.value.truncated), (100, True))
+
+    def test_truncation_counts_entries_not_only_usable_ones(self):
+        entries = {"dkan_dataset/a": {"identifier": "a"}, "dkan_dataset/b": {"identifier": "b"}, "dkan_dataset/c": {"identifier": "../c"}}
+        for total in (3, None, 2):  # 2: a total that understates what the page holds
+            body = {"results": entries} if total is None else {"results": entries, "total": total}
+            self.portal.routes["/api/1/search"] = fixtures.route(lambda query, body=body: (200, body))
+            got = DkanAdapter(make_fetcher(self.portal)).enumerate(limit=2)
+            self.assertEqual((got.value.handles, got.value.truncated, got.value.skipped), (("a", "b"), True, 0), total)
 
     def test_unsafe_identifiers_in_search_results_are_skipped_and_counted(self):
         self.portal.routes["/api/1/search"] = fixtures.route(lambda query: (200, {"total": 3, "results": {
@@ -287,7 +339,7 @@ class Ckan(Contract, Platform):
 
     def break_identifiers(self):
         def package_show(query):
-            package = fixtures._ckan_package(BY_NAME["air-quality"])
+            package = fixtures._ckan_package(self.served["air-quality"])
             for resource in package["resources"]:
                 resource["id"] = "../" + resource["id"]
             return fixtures._ckan_ok(package)
@@ -306,6 +358,12 @@ class Ckan(Contract, Platform):
             got = CkanAdapter(make_fetcher(self.portal)).detect()
             self.assertEqual((got.outcome, got.value["version"]), ("ok", None))
 
+    def test_two_fixture_portals_do_not_share_state(self):
+        first = fixtures.ckan_routes("https://one.test")
+        fixtures.ckan_routes("https://two.test")
+        package = json.loads(json.dumps(fixtures._ckan_package(first["__datasets__"][0])))
+        self.assertTrue(package["resources"][0]["url"].startswith("https://one.test/"))
+
     def test_metadata_keys_by_package_id_and_pages_by_name(self):
         by_name = self.dataset("budget")
         by_id = self.adapter.metadata(BY_NAME["budget"]["id"]).value
@@ -317,7 +375,7 @@ class Ckan(Contract, Platform):
     def test_a_package_without_a_usable_id_is_an_error(self):
         for bad in ("../../admin", None, 5, ""):
             def package_show(query, bad=bad):
-                return fixtures._ckan_ok(dict(fixtures._ckan_package(BY_NAME["budget"]), id=bad))
+                return fixtures._ckan_ok(dict(fixtures._ckan_package(self.served["budget"]), id=bad))
             self.portal.routes["/api/3/action/package_show"] = fixtures.route(package_show)
             got = CkanAdapter(make_fetcher(self.portal)).metadata("budget")
             self.assertEqual((got.outcome, got.value), ("error", None), bad)
