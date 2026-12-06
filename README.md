@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: Phase 0.** The tool has its request layer and a preflight only: it reads `robots.txt`, then requests one page, and writes its results. The portal checks (catalogue, dataset pages, data API, MCP server, task test) are not built yet.
+**Status: Phase 0.** The tool has its request layer and a preflight only: it reads `robots.txt`, then requests the one URL you give it, and writes its results. A pass means only that `robots.txt` was readable and that URL answered 2xx to this client. The portal checks (catalogue, dataset pages, data API, MCP server, task test) are not built yet.
 
 ## Install
 
@@ -18,7 +18,13 @@ pip install .
 opendata-agent-check check https://data.example.gov/ --out results
 ```
 
-It prints the most requests the run can make before it starts, then writes three files to `--out`:
+For a site on your own machine or network, add `--allow-private` (without it, loopback and private addresses and plain `http` are blocked and nothing is requested):
+
+```bash
+opendata-agent-check check http://127.0.0.1:8080/ --allow-private --out results
+```
+
+It first prints a ceiling on the requests the run can make (not a prediction), then each finding, then writes three files to `--out`:
 
 | File | Holds |
 |---|---|
@@ -26,18 +32,24 @@ It prints the most requests the run can make before it starts, then writes three
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
-A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested` (with the reason). There is no score.
+A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There is no score.
+
+- `refused`: the portal refused this request (401, 403, 429, `Retry-After`, a challenge page).
+- `not-tested` carries a reason: `refused-earlier` (the origin already refused), `robots-disallowed`, `robots-unreachable`, `off-origin`, `budget`, `blocked` (the URL or its address is not allowed; see `--allow-private`), `error`.
+- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early.
+
+Exit status: 0 when the run finished and the files were written, whatever the findings; 2 for a usage error (nothing is requested); 1 for an unexpected failure.
 
 Options:
 
 | Option | Meaning |
 |---|---|
-| `--out DIR` | Output directory (default `oac-results`). Existing results are never overwritten |
+| `--out DIR` | Output directory (default `oac-results`). If it already holds results the run is refused before any request: choose another directory or remove them |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]`. Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
-| `--max-requests N` | Request budget per origin (default 60) |
+| `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
 | `--interval S` | Seconds between requests to one origin (default 1; below 1 needs `--allow-private`) |
-| `--vantage LABEL` | A label for where the run was made from. The tool does not record the machine's name or address |
+| `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
 
 ## What the tool will and will not do

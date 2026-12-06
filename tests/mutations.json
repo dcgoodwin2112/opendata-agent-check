@@ -838,8 +838,8 @@
   {
     "id": "res-incomplete-not-flagged",
     "file": "src/opendata_agent_check/results.py",
-    "old": "\"complete\": not any(state[\"stopped\"] for state in origins.values()),",
-    "new": "\"complete\": True,",
+    "old": "\"complete\": not any(state[\"stopped\"] for state in origins.values())\n",
+    "new": "\"complete\": True\n",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -1363,6 +1363,25 @@
     "new": "value.lower()",
     "tests": [
       "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "res-untested-run-called-complete",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "                and not any(finding[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings),",
+    "new": ",",
+    "tests": [
+      "tests.test_cli",
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "cli-reason-not-printed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "why = \"\" if finding[\"status\"] == \"pass\" else f\": {finding['summary']}\"",
+    "new": "why = \"\"",
+    "tests": [
+      "tests.test_cli"
     ]
   }
 ]

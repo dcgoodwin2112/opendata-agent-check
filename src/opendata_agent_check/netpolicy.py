@@ -105,7 +105,7 @@ def parse_url(url: str):
         raise UrlError("URL cannot be parsed") from None
     scheme = parts.scheme.lower()
     if scheme not in _DEFAULT_PORTS:
-        raise UrlError("only http and https URLs are requested")
+        raise UrlError("only http and https URLs are requested; include the scheme, for example https://")
     if not raw_host:
         raise UrlError("no host")
     host = canonical_host(raw_host)

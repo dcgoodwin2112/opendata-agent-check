@@ -100,6 +100,12 @@ class Documents(unittest.TestCase):
         self.assertIn("| `access.other` | not-tested (refused-earlier) |", report)
         self.assertIn(USER_AGENT, report)
 
+    def test_stopped_origin_alone_makes_the_run_incomplete(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        self.fetcher.fetch("https://portal.test/blocked", purpose="probe")
+        results.add_finding("x", 1, "pass", "an earlier check passed")
+        self.assertFalse(results.document()["run"]["complete"])
+
     def test_report_cells_cannot_carry_markup(self):
         results = Results(self.fetcher, target="https://portal.test/", vantage="lab | <script>alert(1)</script> `x`")
         results.add_finding("x", 1, "fail", "a | b\n# heading <img src=x> `code` \\| end")

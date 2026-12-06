@@ -12,7 +12,8 @@ from .netpolicy import UrlError
 from .redact import Redactor
 from .results import OUTPUT_FILES, Results
 
-USAGE_ERROR = "opendata-agent-check: invalid arguments. Run with --help for usage."
+USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options]. "
+               "Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -94,7 +95,7 @@ def main(argv=None) -> int:
         if args.interval < 1.0 and not args.allow_private:
             raise UrlError("--interval below 1 second needs --allow-private")
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
-            raise UrlError("the output directory already holds results; choose another --out")
+            raise UrlError("the output directory already holds results; choose another --out or remove them")
         try:
             fetcher = Fetcher(
                 args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
@@ -117,7 +118,8 @@ def main(argv=None) -> int:
         document = results.write(args.out)
         for finding in document["findings"]:
             reason = f" ({finding['reason']})" if finding["reason"] else ""
-            say(f"{finding['id']}: {finding['status']}{reason}")
+            why = "" if finding["status"] == "pass" else f": {finding['summary']}"
+            say(f"{finding['id']}: {finding['status']}{reason}{why}")
         say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
         return 0
     except UrlError as exc:

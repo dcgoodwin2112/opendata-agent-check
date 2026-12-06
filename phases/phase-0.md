@@ -88,7 +88,7 @@ codex `review_plan` (gpt-6.2-sol), 6 December 2026: request changes, 12 major an
 | 5 | 74619bb and the fix commit after it | 33 | 24/24 | 7 / 7 / 0 |
 | 6 | 4422048 | n/a (docs) | n/a | covered by the phase-end roles |
 
-Counts are as each stage was committed. After the phase-end fixes: 221 tests, 144 of 144 mutations killed.
+Counts are as each stage was committed. After the phase-end fixes: 222 tests, 146 of 146 mutations killed.
 
 ## Review tally
 
@@ -103,5 +103,6 @@ Counts are as each stage was committed. After the phase-end fixes: 221 tests, 14
 | confirmation, round 1 | codex gpt-6.2-sol | 4 | 3 | 1 (repeated `100 Continue`: bounded by the read limit and the deadline) |
 | confirmation, round 2 | codex gpt-6.2-sol | 2 | 2 | 0 |
 | confirmation, round 3 (the cap) | codex gpt-6.2-sol | 2 | 2 | 0 |
+| README trial (utility) | claude-sonnet-5-5, README only, loopback site | 4 wrong or contradicted, 10 unclear, 4 messages | fixed: the `complete` flag, console reasons, usage and scheme messages, README (local example, reasons, exit status, defaults) | left: finding id `access.home`; the usage error still does not name the bad argument, by design |
 
 The round 3 fixes were checked by tests and mutations only; no fourth confirmation round was run (`REVIEWERS.md` caps it at three).

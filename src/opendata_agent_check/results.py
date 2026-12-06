@@ -126,7 +126,9 @@ class Results:
                 "origin": str(fetcher.origin),
                 "allowed_origins": sorted(str(origin) for origin in fetcher.allowed),
                 "allow_private": fetcher.allow_private,
-                "complete": not any(state["stopped"] for state in origins.values()),
+                # Complete means every check ran: no origin stopped, nothing refused or left untested.
+                "complete": not any(state["stopped"] for state in origins.values())
+                and not any(finding["status"] in ("refused", "not-tested") for finding in self._findings),
                 "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"]),
                 "limits": {
                     "max_requests_per_origin": limits.max_requests,
@@ -159,7 +161,8 @@ class Results:
             "or whose only signal is in a body that was not read (a HEAD request, a truncated body), reads as an ordinary response.",
         ]
         if not run["complete"]:
-            lines.append("- **The run is incomplete.** At least one origin stopped early; see Origins below.")
+            lines.append("- **The run is incomplete.** A check was refused or not tested, or an origin stopped early; "
+                         "see Findings and Origins below.")
         if any(state["stopped"] == "refused-earlier" for state in document["origins"].values()):
             lines.append(
                 "- The portal refused this client and no further request was made to it. "

@@ -14,6 +14,10 @@ from .support import ROBOTS_NONE, Portal, page
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
 
+def document_complete(out):
+    return json.loads((Path(out) / "results.json").read_text())["run"]["complete"]
+
+
 def run(argv):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -49,6 +53,7 @@ class Cli(unittest.TestCase):
         lines = out.splitlines()
         self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s per origin.")
         self.assertEqual(lines[1:3], ["access.robots: pass", "access.home: pass"])
+        self.assertTrue(document_complete(self.out))
         self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
         document = self.load()
         self.assertEqual(validate(document, load_schema()), [])
@@ -60,7 +65,7 @@ class Cli(unittest.TestCase):
         _, base = self.portal({"/": (403, {}, b"")})
         code, out, _ = self.check(base)
         self.assertEqual(code, 0)
-        self.assertIn("access.home: refused", out)
+        self.assertIn("access.home: refused: The page at the target URL was not read: refused (the portal answered 403)", out)
         document = self.load()
         self.assertFalse(document["run"]["complete"])
         self.assertIn("own browser", (Path(self.out) / "report.md").read_text())
@@ -87,11 +92,15 @@ class Cli(unittest.TestCase):
 
     def test_private_target_without_allow_private_sends_nothing(self):
         portal, base = self.portal({"/": page()})
-        code, out, _ = run(["check", base.replace("http://", "https://") + "/", "--out", self.out])
+        code, out, _ = run(["check", base + "/", "--out", self.out])
         self.assertEqual(code, 0)
         self.assertEqual(portal.count(), 0)
         findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
         self.assertEqual(findings["access.home"], ("not-tested", "blocked"))
+        # Nothing was tested, so the run is not complete, and the console says why.
+        self.assertFalse(document_complete(self.out))
+        self.assertIn("--allow-private", out)
+        self.assertEqual(code, 0)
 
     def test_usage_errors_do_not_echo_arguments(self):
         for argv in (
