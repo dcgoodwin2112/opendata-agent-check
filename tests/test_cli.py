@@ -54,13 +54,14 @@ class Cli(unittest.TestCase):
         lines = out.splitlines()
         self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s to a loopback address, 1 s to any other per origin.")
         self.assertEqual(lines[1:3], ["access.robots: pass", "access.home: pass"])
-        self.assertTrue(document_complete(self.out))
+        self.assertIn("api.platform: fail: No supported platform was detected", out)
+        self.assertFalse(document_complete(self.out))  # the platform checks could not run
         self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
         document = self.load()
         self.assertEqual(validate(document, load_schema()), [])
         self.assertEqual(document["client"]["vantage"], "ci runner")
-        self.assertEqual(portal.paths(), ["/robots.txt", "/"])
-        self.assertEqual([f["requests"] for f in document["findings"]], [[1], [2]])
+        self.assertEqual(portal.paths()[:2], ["/robots.txt", "/"])
+        self.assertEqual([f["requests"] for f in document["findings"]][:3], [[1], [2], [3, 4]])  # both platform probes
 
     def test_refused_home_page(self):
         _, base = self.portal({"/": (403, {}, b"")})
@@ -82,7 +83,9 @@ class Cli(unittest.TestCase):
             portal, base = self.portal({"/robots.txt": robots, "/": page()})
             self.assertEqual(self.check(base)[0], 0, name)
             findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
-            self.assertEqual(findings, {"access.robots": expected_robots, "access.home": expected_home}, name)
+            self.assertEqual({k: findings[k] for k in ("access.robots", "access.home")},
+                             {"access.robots": expected_robots, "access.home": expected_home}, name)
+            self.assertEqual(len(findings), 24, name)  # every check is reported, run or not
             self.assertEqual(portal.paths(), ["/robots.txt"], name)
 
     def test_non_2xx_home_page_fails(self):

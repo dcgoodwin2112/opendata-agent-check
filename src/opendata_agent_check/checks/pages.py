@@ -1,0 +1,62 @@
+"""Layer 3: the dataset pages, as a client without JavaScript reads them."""
+
+from .. import htmlinfo
+from . import Item, add, from_fetch, share
+
+PAGE_BYTES = 2 * 1024 * 1024
+_MATCH = 60  # characters of the description looked for in the page text
+
+
+def _flat(value: str) -> str:
+    return " ".join(value.split()).lower()
+
+
+def dataset_pages(run) -> None:
+    content, json_ld = [], []
+    for sampled in run.sampled:
+        key, dataset = sampled.label, sampled.dataset
+        if dataset is None:
+            untested = Item(key, "not-tested", "the dataset's metadata was not read", "missing" if sampled.missing else "error")
+            content.append(untested)
+            json_ld.append(untested)
+            continue
+        result = run.fetcher.fetch(run.adapter.dataset_page_url(dataset), purpose="dataset-page",
+                                   accept="text/html, */*;q=0.1", max_bytes=PAGE_BYTES)
+        if result.outcome != "fetched":
+            item = from_fetch(key, result)
+            content.append(item)
+            json_ld.append(Item(key, item.status, item.detail, item.reason))
+            continue
+        response = result.response
+        seqs = tuple(result.seqs)
+        if not 200 <= response.status < 300:
+            content.append(Item(key, "fail", f"the page answered {response.status}", seqs=seqs))
+            json_ld.append(Item(key, "fail", f"the page answered {response.status}"))
+            continue
+        page = htmlinfo.read(response.body)
+        visible = _flat(page["text"])
+        wanted = _flat(dataset.description)[:_MATCH]
+        targets = [d.download_url or d.access_url for d in dataset.distributions if d.download_url or d.access_url]
+        keys = [d.ref.key for d in dataset.distributions if d.ref.key]
+        linked = sum(1 for href in page["links"] if href in targets or any(k in href for k in keys))
+        lacking = []
+        if not page["title"]:
+            lacking.append("a title")
+        if wanted and wanted not in visible and wanted not in _flat(page["description"]):
+            lacking.append("the dataset's description")
+        if (targets or keys) and not linked:
+            lacking.append("a link to a distribution")
+        detail = f"{len(page['text'])} readable characters" + (f"; lacks {', '.join(lacking)}" if lacking else "")
+        if response.truncated:
+            detail += "; only the first part of the page was read"
+        content.append(Item(key, "fail" if lacking else "pass", detail, seqs=seqs))
+        if page["json_ld_dataset"]:
+            json_ld.append(Item(key, "pass", "schema.org Dataset found"))
+        elif page["json_ld_invalid"]:
+            json_ld.append(Item(key, "fail", "the page has JSON-LD that cannot be parsed"))
+        else:
+            json_ld.append(Item(key, "fail", "no schema.org Dataset in the page" + (
+                f" ({page['json_ld_blocks']} JSON-LD block(s) of another type)" if page["json_ld_blocks"] else "")))
+    add(run, "pages.content", 3, content, f"{share(content)} sampled dataset pages show their title, description and a "
+        "distribution link without JavaScript.")
+    add(run, "pages.json-ld", 3, json_ld, f"{share(json_ld)} sampled dataset pages carry schema.org Dataset JSON-LD.")

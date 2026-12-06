@@ -1,0 +1,150 @@
+{
+ "requests": 41,
+ "findings": {
+  "access.robots": {
+   "status": "pass",
+   "items": {}
+  },
+  "access.home": {
+   "status": "pass",
+   "items": {}
+  },
+  "api.platform": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "catalogue.native": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "access.robots-agents": {
+   "status": "fail",
+   "items": {}
+  },
+  "access.llms-txt": {
+   "status": "pass",
+   "items": {}
+  },
+  "access.markdown": {
+   "status": "fail",
+   "items": {}
+  },
+  "catalogue.dcat-us": {
+   "status": "pass",
+   "items": {}
+  },
+  "catalogue.dcat-us-fields": {
+   "status": "fail",
+   "items": {}
+  },
+  "api.description": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "api.metadata": {
+   "status": "fail",
+   "items": {
+    "pass": 6,
+    "fail": 1
+   }
+  },
+  "catalogue.description": {
+   "status": "fail",
+   "items": {
+    "pass": 5,
+    "not-tested (error)": 1,
+    "fail": 1
+   }
+  },
+  "catalogue.licence": {
+   "status": "fail",
+   "items": {
+    "pass": 5,
+    "not-tested (error)": 1,
+    "fail": 1
+   }
+  },
+  "catalogue.modified": {
+   "status": "pass",
+   "items": {
+    "pass": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "catalogue.dictionary-link": {
+   "status": "fail",
+   "items": {
+    "fail": 4,
+    "not-tested (error)": 1,
+    "pass": 2
+   }
+  },
+  "catalogue.distribution": {
+   "status": "pass",
+   "items": {
+    "pass": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "pages.content": {
+   "status": "fail",
+   "items": {
+    "fail": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "pages.json-ld": {
+   "status": "fail",
+   "items": {
+    "fail": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "api.datastore": {
+   "status": "fail",
+   "items": {
+    "pass": 7,
+    "refused (auth-required)": 1,
+    "fail": 2
+   }
+  },
+  "api.pagination": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "api.error-names-columns": {
+   "status": "fail",
+   "items": {
+    "fail": 1
+   }
+  },
+  "api.sql": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "api.dictionary": {
+   "status": "fail",
+   "items": {
+    "fail": 8,
+    "pass": 2
+   }
+  },
+  "api.download": {
+   "status": "pass",
+   "items": {
+    "pass": 5,
+    "not-tested (off-origin)": 1
+   }
+  }
+ }
+}

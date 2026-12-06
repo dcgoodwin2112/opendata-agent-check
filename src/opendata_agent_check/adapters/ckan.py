@@ -27,8 +27,13 @@ def _error(document) -> str:
     kind = text(error.get("__type"), 60)
     message = text(error.get("message"), 240)
     if not message:
-        # A validation error names the offending fields as keys.
-        message = ", ".join(text(name, 40) for name in error if name != "__type")[:240]
+        # A validation error is {field: [what is wrong with it]}.
+        parts = []
+        for name, problems in error.items():
+            if name != "__type":
+                first = problems[0] if isinstance(problems, list) and problems else problems
+                parts.append(f"{text(name, 40)}: {text(first, 200)}".rstrip(": "))
+        message = "; ".join(parts)[:240]
     return f"{kind}: {message}".strip(": ") or "the portal gave no message"
 
 

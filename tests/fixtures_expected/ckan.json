@@ -1,0 +1,149 @@
+{
+ "requests": 37,
+ "findings": {
+  "access.robots": {
+   "status": "pass",
+   "items": {}
+  },
+  "access.home": {
+   "status": "pass",
+   "items": {}
+  },
+  "api.platform": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "catalogue.native": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "access.robots-agents": {
+   "status": "pass",
+   "items": {}
+  },
+  "access.llms-txt": {
+   "status": "fail",
+   "items": {}
+  },
+  "access.markdown": {
+   "status": "fail",
+   "items": {}
+  },
+  "catalogue.dcat-us": {
+   "status": "not-applicable",
+   "items": {}
+  },
+  "catalogue.dcat-us-fields": {
+   "status": "not-applicable",
+   "items": {}
+  },
+  "api.description": {
+   "status": "fail",
+   "items": {
+    "fail": 1
+   }
+  },
+  "api.metadata": {
+   "status": "fail",
+   "items": {
+    "pass": 6,
+    "fail": 1
+   }
+  },
+  "catalogue.description": {
+   "status": "fail",
+   "items": {
+    "pass": 5,
+    "not-tested (error)": 1,
+    "fail": 1
+   }
+  },
+  "catalogue.licence": {
+   "status": "fail",
+   "items": {
+    "pass": 5,
+    "not-tested (error)": 1,
+    "fail": 1
+   }
+  },
+  "catalogue.modified": {
+   "status": "pass",
+   "items": {
+    "pass": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "catalogue.dictionary-link": {
+   "status": "not-applicable",
+   "items": {
+    "not-applicable": 7
+   }
+  },
+  "catalogue.distribution": {
+   "status": "pass",
+   "items": {
+    "pass": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "pages.content": {
+   "status": "pass",
+   "items": {
+    "pass": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "pages.json-ld": {
+   "status": "pass",
+   "items": {
+    "pass": 6,
+    "not-tested (error)": 1
+   }
+  },
+  "api.datastore": {
+   "status": "fail",
+   "items": {
+    "pass": 7,
+    "refused (auth-required)": 1,
+    "fail": 2
+   }
+  },
+  "api.pagination": {
+   "status": "pass",
+   "items": {
+    "pass": 1
+   }
+  },
+  "api.error-names-columns": {
+   "status": "fail",
+   "items": {
+    "fail": 1
+   }
+  },
+  "api.sql": {
+   "status": "fail",
+   "items": {
+    "fail": 1
+   }
+  },
+  "api.dictionary": {
+   "status": "fail",
+   "items": {
+    "fail": 7,
+    "refused (auth-required)": 1,
+    "pass": 2
+   }
+  },
+  "api.download": {
+   "status": "pass",
+   "items": {
+    "pass": 5,
+    "not-tested (off-origin)": 1
+   }
+  }
+ }
+}

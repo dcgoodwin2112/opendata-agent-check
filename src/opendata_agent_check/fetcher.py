@@ -124,6 +124,8 @@ class _OriginState:
     rules: robots.Rules = None
     robots_started: bool = False
     robots_status: str = "not-fetched"
+    robots_body: bytes = None  # kept to answer what the file says to other agents
+    robots_cut: bool = False
     interval: float = None  # the pacing interval last applied, once an address was checked
     floored: bool = False  # an address that is not loopback was seen: the floor holds for the run
     auth_answers: int = 0
@@ -339,6 +341,18 @@ class Fetcher:
         """The most requests this run can send."""
         return self.limits.max_requests * len(self.allowed)
 
+    def robots_agents(self, origin, tokens):
+        """For each of `tokens` that the origin's robots.txt names: whether that
+        agent may request "/". None when no robots.txt was read (a missing file
+        is read: it names nobody)."""
+        st = self._states.get(origin)
+        if st is None or st.rules is None:
+            return None
+        if st.robots_body is None:
+            return {}
+        return {token: robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed("/")
+                for token in tokens if token.lower() in st.rules.agents}
+
     def state_summary(self) -> dict:
         out = {}
         for origin, st in sorted(self._states.items(), key=lambda item: str(item[0])):
@@ -478,6 +492,7 @@ class Fetcher:
             st.stopped = ("robots-unreachable", "robots.txt has a content coding this tool does not decode; treated as disallow-all")
         elif result.outcome == "fetched" and 200 <= response.status < 300:
             st.rules = robots.parse(response.body, truncated=response.truncated)
+            st.robots_body, st.robots_cut = response.body, response.truncated
             st.robots_status = "rules" if st.rules.group != "none" else "no-rules-for-this-client"
         elif result.outcome == "fetched" and 400 <= response.status < 500:
             st.rules = robots.Rules()

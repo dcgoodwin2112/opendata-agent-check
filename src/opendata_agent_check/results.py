@@ -10,6 +10,8 @@ from . import USER_AGENT, __version__
 SCHEMA_VERSION = "0.2"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
+MAX_ITEMS = 60  # rows kept under one finding
+LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API"}
 
 # How a fetch outcome that produced no usable response maps to a finding.
 OUTCOME_TO_FINDING = {
@@ -97,19 +99,51 @@ class Results:
         self._vantage = self._redactor.text(vantage, limit=80)
         self._started = _now()
         self._findings = []
+        self._platform = None
+        self._sample = None
 
-    def add_finding(self, finding_id, layer, status, summary, *, reason=None, evidence=None, requests=()) -> None:
+    def _clean(self, value, limit=200):
+        """Everything stored passes through here: text is redacted and bounded,
+        other scalars are kept, anything else is dropped."""
+        if isinstance(value, str):
+            return self._redactor.text(value, limit=limit)
+        if value is None or isinstance(value, (bool, int)):
+            return value
+        if isinstance(value, float):
+            return value if value == value and abs(value) != float("inf") else None
+        return None
+
+    def add_finding(self, finding_id, layer, status, summary, *, reason=None, evidence=None, requests=(), items=()) -> None:
         if status not in STATUSES:
             raise ValueError("unknown status")
         cleaned = {}
         for name, value in list((evidence or {}).items())[:20]:
-            cleaned[str(name)[:40]] = self._redactor.text(value, limit=200) if isinstance(value, str) else value
+            cleaned[str(name)[:40]] = self._clean(value)
+        rows = []
+        for item in list(items)[:MAX_ITEMS]:
+            if item["status"] not in STATUSES:
+                raise ValueError("unknown status")
+            rows.append({"key": self._clean(str(item["key"]), 140), "status": item["status"],
+                         "reason": item.get("reason"), "detail": self._clean(str(item.get("detail") or ""), 240)})
         self._findings.append(
             {
                 "id": finding_id, "layer": layer, "status": status, "reason": reason,
-                "summary": self._redactor.text(summary), "evidence": cleaned, "requests": list(requests),
+                "summary": self._redactor.text(summary, limit=400), "evidence": cleaned, "requests": list(requests),
+                "items": rows, "items_omitted": max(0, len(list(items)) - MAX_ITEMS),
             }
         )
+
+    def set_platform(self, name, version, detected_by) -> None:
+        self._platform = {"name": self._clean(name, 20), "version": self._clean(version, 40),
+                          "detected_by": self._clean(detected_by, 80)}
+
+    def set_sample(self, *, seed, reused, enumerated, truncated, datasets) -> None:
+        self._sample = {
+            "seed": self._clean(str(seed), 100), "reused": bool(reused), "enumerated": enumerated, "truncated": truncated,
+            "datasets": [{"key": self._clean(str(d["key"]), 140), "found": bool(d["found"]),
+                          "distributions": [self._clean(str(key), 140) for key in d["distributions"][:50]],
+                          "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
+        }
 
     def add_fetch_failure(self, finding_id, layer, result, what) -> None:
         """Record a finding for a fetch that gave no usable response."""
@@ -134,7 +168,8 @@ class Results:
                 "allow_private": fetcher.allow_private,
                 # Complete means every check ran: no origin stopped, nothing refused or left untested.
                 "complete": not any(state["stopped"] for state in origins.values())
-                and not any(finding["status"] in ("refused", "not-tested") for finding in self._findings),
+                and not any(finding["status"] in ("refused", "not-tested") for finding in self._findings)
+                and not any(item["status"] in ("refused", "not-tested") for finding in self._findings for item in finding["items"]),
                 "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"]),
                 "limits": {
                     "max_requests_per_origin": limits.max_requests,
@@ -145,6 +180,8 @@ class Results:
                     "request_upper_bound": fetcher.upper_bound(),
                 },
             },
+            "platform": self._platform,
+            "sample": self._sample,
             "origins": origins,
             "findings": self._findings,
         }
@@ -163,7 +200,21 @@ class Results:
             f"- Requests sent: {run['requests_sent']} of at most {run['limits']['request_upper_bound']} "
             f"({run['limits']['max_requests_per_origin']} per origin, one every {run['limits']['min_interval_seconds']:g} s requested; "
             "the interval used is in Origins below).",
-            "- This version runs only the preflight: robots.txt and the page at the target URL.",
+            "- The checks cover access, the catalogue, dataset pages and the data API (layers 1 to 4). There is no score.",
+        ]
+        platform, sample = document["platform"], document["sample"]
+        if platform:
+            lines.append(f"- Platform: {_cell(platform['name'])}, version {_cell(platform['version'] or 'not exposed')} "
+                         f"({platform['detected_by']}).")
+        if sample:
+            listed = "an unknown number of" if sample["enumerated"] is None else sample["enumerated"]
+            more = " (the portal has more; only these were listed)" if sample["truncated"] else ""
+            how = "reused from an earlier run" if sample["reused"] else f"chosen with seed {_cell(sample['seed'])}"
+            lines.append(f"- Sample: {len(sample['datasets'])} of {listed} listed datasets{more}, {how}. "
+                         "Results over the sample say nothing certain about the rest of the catalogue.")
+        lines += [
+            "- Dataset and API shapes follow the platforms' documentation and source. A portal that differs from them "
+            "may be reported as failing a check it would pass in practice.",
             "- Challenge pages are recognised from a short list of vendor signals. One that is not on the list, "
             "or whose only signal is in a body that was not read (a HEAD request, a truncated body), reads as an ordinary response.",
         ]
@@ -175,10 +226,25 @@ class Results:
                 "- The portal refused this client and no further request was made to it. "
                 "To compare, load the same page in your own browser."
             )
-        lines += ["", "## Findings", "", "| Check | Status | Summary |", "|---|---|---|"]
-        for finding in document["findings"]:
-            status = finding["status"] + (f" ({finding['reason']})" if finding["reason"] else "")
-            lines.append(f"| {_cell(finding['id'])} | {status} | {_cell(finding['summary'])} |")
+        lines += ["", "## Findings"]
+        details = []
+        for layer in sorted({finding["layer"] for finding in document["findings"]}):
+            lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]
+            for finding in document["findings"]:
+                if finding["layer"] != layer:
+                    continue
+                status = finding["status"] + (f" ({finding['reason']})" if finding["reason"] else "")
+                lines.append(f"| {_cell(finding['id'])} | {status} | {_cell(finding['summary'])} |")
+                shown = [item for item in finding["items"] if item["status"] != "pass"]
+                if len(finding["items"]) > 1 and shown:
+                    details += ["", f"{_cell(finding['id'])}:", "", "| Item | Status | Detail |", "|---|---|---|"]
+                    for item in shown:
+                        status = item["status"] + (f" ({item['reason']})" if item["reason"] else "")
+                        details.append(f"| {_cell(item['key'])} | {status} | {_cell(item['detail'])} |")
+                    if finding["items_omitted"]:
+                        details.append(f"| | | {finding['items_omitted']} more item(s) are not listed |")
+        if details:
+            lines += ["", "## Items that did not pass"] + details
         lines += ["", "## Origins", "", "| Origin | Requests | Interval used | robots.txt | Stopped |", "|---|---|---|---|---|"]
         for origin, state in document["origins"].items():
             stopped = f"{state['stopped']}: {state['stop_detail']}" if state["stopped"] else "no"

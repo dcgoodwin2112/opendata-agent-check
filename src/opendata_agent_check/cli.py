@@ -7,10 +7,16 @@ import ssl
 import sys
 
 from . import __version__
+from . import jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
+from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
-from .results import OUTPUT_FILES, Results
+from .results import OUTPUT_FILES, SCHEMA_VERSION, Results, load_schema, validate
+from .run import Options, Run
+from .sample import DEFAULT_SEED, DEFAULT_SIZE
+
+MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
 USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options]. "
                "Run opendata-agent-check check --help for the options.")
@@ -37,42 +43,34 @@ def build_parser():
     check.add_argument("--max-requests", type=int, default=60, help="request budget per origin (default 60)")
     check.add_argument("--interval", type=float, default=1.0, help="seconds between requests to one origin (default 1)")
     check.add_argument("--vantage", default="unspecified", help="a label for where this run was made from")
+    check.add_argument("--platform", choices=("auto", "dkan", "ckan"), default="auto",
+                       help="the portal's platform (default: detect it)")
+    check.add_argument("--sample", type=int, default=DEFAULT_SIZE, metavar="N",
+                       help=f"datasets to look at (default {DEFAULT_SIZE}; 1 to 20)")
+    check.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes which datasets are sampled")
+    check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
+                       help="look at the datasets an earlier run sampled (its results.json)")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
     return parser
 
 
-def _preflight(fetcher, results, url) -> None:
-    """Phase 0: robots.txt (fetched by the fetcher before anything else) and the target page."""
-    home = fetcher.fetch(url, purpose="home", accept="text/html, */*;q=0.1")
-    state = fetcher.state_summary().get(str(fetcher.origin), {})
-    robots = state.get("robots", "not-fetched")
-    robots_seqs = [entry["seq"] for entry in fetcher.log.entries if entry["purpose"] == "robots"]
-    if robots == "refused":
-        results.add_finding("access.robots", 1, "refused", "The portal refused the request for robots.txt.", requests=robots_seqs)
-    elif robots == "unreachable":
-        results.add_finding("access.robots", 1, "fail", state.get("stop_detail") or "robots.txt could not be read.",
-                            requests=robots_seqs)
-    elif robots == "not-fetched":
-        results.add_finding("access.robots", 1, "not-tested", "robots.txt was not requested.", reason="blocked")
-    else:
-        results.add_finding("access.robots", 1, "pass", f"robots.txt was read: {robots}.",
-                            evidence={"robots": robots, "group": state.get("robots_group")}, requests=robots_seqs)
-
-    if home.outcome != "fetched":
-        results.add_fetch_failure("access.home", 1, home, "The page at the target URL was not read")
-        return
-    response = home.response
-    served = 200 <= response.status < 300
-    results.add_finding(
-        "access.home", 1, "pass" if served else "fail",
-        f"The page at the target URL answered {response.status} to a client that declares itself automated.",
-        evidence={
-            "status": response.status, "bytes": len(response.body), "truncated": response.truncated,
-            "redirects": response.redirects, "final_url": fetcher.redactor.url(response.url),
-            "content_type": fetcher.redactor.headers(response.headers).get("content-type"),
-        },
-        requests=home.seqs,
-    )
+def _saved_sample(path) -> list:
+    """The sample of an earlier run, from its results.json."""
+    try:
+        with open(path, "rb") as handle:
+            document = jsonio.loads(handle.read(MAX_RESULTS_BYTES + 1), limit=MAX_RESULTS_BYTES)
+    except OSError:
+        raise UrlError("--same-sample: the file could not be read") from None
+    if document is jsonio.INVALID or not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION \
+            or validate(document, load_schema()):
+        raise UrlError(f"--same-sample: not a results.json of schema version {SCHEMA_VERSION}")
+    sample = document["sample"]
+    if not sample or not sample["datasets"]:
+        raise UrlError("--same-sample: that run sampled no dataset")
+    entries = [{"key": d["key"], "distributions": d["distributions"]} for d in sample["datasets"]]
+    if not all(valid_key(e["key"]) and all(valid_key(k) for k in e["distributions"]) for e in entries):
+        raise UrlError("--same-sample: that run's sample holds an identifier this tool will not request")
+    return entries
 
 
 def main(argv=None) -> int:
@@ -92,6 +90,11 @@ def main(argv=None) -> int:
             raise UrlError("--max-requests must be between 1 and 1000")
         if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
             raise UrlError("--interval must be a number of seconds between 0 and 3600")
+        if not 1 <= args.sample <= 20:
+            raise UrlError("--sample must be between 1 and 20")
+        if not 0 < len(args.seed) <= 100:
+            raise UrlError("--seed must be 1 to 100 characters")
+        saved = _saved_sample(args.same_sample) if args.same_sample else None
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
         try:
@@ -114,7 +117,8 @@ def main(argv=None) -> int:
         pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
-        _preflight(fetcher, results, args.url)
+        Run(fetcher, results, args.url, Options(platform=args.platform, sample_size=args.sample, seed=args.seed,
+                                                saved_sample=saved)).run()
         document = results.write(args.out)
         for finding in document["findings"]:
             reason = f" ({finding['reason']})" if finding["reason"] else ""

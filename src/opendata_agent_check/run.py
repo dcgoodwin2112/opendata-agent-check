@@ -1,0 +1,151 @@
+"""One run: the order of work, and what the checks share."""
+
+from dataclasses import dataclass, field
+
+from . import checks
+from .adapters import ADAPTERS, DETECT_ORDER
+from .checks import access, api, catalogue, pages
+from .model import valid_key
+from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, choose
+
+# Findings that need a platform, and those that also need sampled datasets.
+PLATFORM_FINDINGS = (
+    ("catalogue.native", 2), ("catalogue.dcat-us", 2), ("catalogue.dcat-us-fields", 2), ("api.description", 4))
+SAMPLE_FINDINGS = (
+    ("api.metadata", 4), ("catalogue.description", 2), ("catalogue.licence", 2), ("catalogue.modified", 2),
+    ("catalogue.dictionary-link", 2), ("catalogue.distribution", 2), ("pages.content", 3), ("pages.json-ld", 3),
+    ("api.datastore", 4), ("api.pagination", 4), ("api.error-names-columns", 4), ("api.sql", 4), ("api.dictionary", 4),
+    ("api.download", 4))
+
+
+@dataclass
+class Options:
+    platform: str = "auto"
+    sample_size: int = DEFAULT_SIZE
+    seed: str = DEFAULT_SEED
+    saved_sample: list = None  # [{"key": ..., "distributions": [...]}] from an earlier run
+
+
+@dataclass
+class Sampled:
+    handle: str
+    got: object  # the adapter's answer for the dataset's metadata
+    missing: bool = False  # named by a saved sample and no longer there
+    distributions: list = field(default_factory=list)  # the ones this run looks at
+    missing_distributions: list = field(default_factory=list)
+
+    @property
+    def dataset(self):
+        return self.got.value if self.got.ok else None
+
+    @property
+    def label(self) -> str:
+        return self.dataset.ref.key if self.dataset is not None else self.handle
+
+
+class Run:
+    def __init__(self, fetcher, results, target, options=None):
+        self.fetcher = fetcher
+        self.results = results
+        self.target = target
+        self.options = options or Options()
+        self.adapter = None
+        self.sampled = []
+        self.queries = {}  # distribution label -> the adapter's answer to its first query
+
+    # -- the order of work ------------------------------------------------
+
+    def run(self) -> None:
+        """robots.txt and the home page, platform detection, bounded enumeration, then everything else."""
+        access.home_and_robots(self)
+        detected = self._detect()
+        if self.adapter is None:
+            status, reason = (detected.outcome, detected.reason) if detected.outcome in ("refused", "not-tested") else (
+                "not-tested", "no-platform")
+            self._untested(PLATFORM_FINDINGS + SAMPLE_FINDINGS, status, reason, "no supported platform was detected")
+        else:
+            listing = self.adapter.enumerate()
+            catalogue.native(self, listing)
+            self._sample(listing)
+        access.robots_agents(self)
+        access.llms_txt(self)
+        access.markdown(self)
+        if self.adapter is None:
+            return
+        catalogue.dcat_us(self)
+        api.description(self)
+        if not self.sampled:
+            self._untested(SAMPLE_FINDINGS, "not-tested", "no-sample", "no dataset was sampled")
+            return
+        catalogue.metadata(self)
+        pages.dataset_pages(self)
+        api.datastore(self)
+        api.pagination(self)
+        api.error_names_columns(self)
+        api.sql(self)
+        # Last: the two that can need the most requests, so a short budget falls on them.
+        api.dictionary(self)
+        api.download(self)
+
+    # -- steps ------------------------------------------------------------
+
+    def _untested(self, findings, status, reason, why) -> None:
+        for finding_id, layer in findings:
+            self.results.add_finding(finding_id, layer, status, f"Not run: {why}.", reason=reason if status == "not-tested" else None)
+
+    def _detect(self):
+        forced = self.options.platform != "auto"
+        got, seqs = None, ()
+        for name in ((self.options.platform,) if forced else DETECT_ORDER):
+            adapter = ADAPTERS[name](self.fetcher)
+            got = adapter.detect()
+            seqs += tuple(got.seqs)
+            if got.ok:
+                self.adapter = adapter
+                break
+            if got.outcome in ("refused", "not-tested"):
+                break  # no usable answer: asking again another way would not be one either
+        if self.adapter is None:
+            item = checks.from_got("platform", got)
+            item = checks.Item(item.key, item.status, item.detail, item.reason, seqs)  # every probe that was made
+            summary = ("The platform could not be detected: " + item.detail if item.status != "fail" else
+                       "No supported platform was detected: the portal does not answer as " +
+                       (self.options.platform.upper() if forced else "DKAN or CKAN") + ".")
+            checks.add(self, "api.platform", 4, [item], summary)
+            return got
+        value = got.value
+        self.results.set_platform(value["platform"], value["version"], "named with --platform and confirmed" if forced else "detected")
+        version = f" {value['version']}" if value["version"] else " (the portal does not expose its version)"
+        checks.add(self, "api.platform", 4, [checks.Item("platform", "pass", seqs=seqs)],
+                   f"The portal is {value['platform'].upper()}{version}.",
+                   evidence={"platform": value["platform"], "version": value["version"], "generator": value["generator"]})
+        return got
+
+    def _sample(self, listing) -> None:
+        saved = self.options.saved_sample
+        if saved is not None:
+            wanted = [(entry["key"], entry["distributions"]) for entry in saved]
+        elif listing.ok:
+            wanted = [(handle, None) for handle in choose(listing.value.handles, self.options.sample_size, self.options.seed)]
+        else:
+            wanted = []
+        for handle, saved_distributions in wanted:
+            got = self.adapter.metadata(handle)
+            sampled = Sampled(handle, got, missing=saved is not None and got.outcome == "error")
+            if got.ok:
+                available = self.adapter.distributions(got.value)
+                if saved_distributions is None:
+                    sampled.distributions = list(available[:MAX_DISTRIBUTIONS])
+                else:
+                    by_key = {d.ref.key: d for d in available if d.ref.key}
+                    sampled.distributions = [by_key[key] for key in saved_distributions if key in by_key]
+                    sampled.missing_distributions = [key for key in saved_distributions if key not in by_key]
+            self.sampled.append(sampled)
+        self.results.set_sample(
+            seed=self.options.seed, reused=saved is not None,
+            enumerated=len(listing.value.handles) if listing.ok else None,
+            truncated=listing.value.truncated if listing.ok else None,
+            datasets=[{"key": s.label, "found": s.dataset is not None,
+                       "distributions": [d.ref.key for d in s.distributions if valid_key(d.ref.key)],
+                       "unmatched_distributions": sum(1 for d in s.distributions if not valid_key(d.ref.key))}
+                      for s in self.sampled])
