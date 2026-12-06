@@ -21,6 +21,7 @@ from .redact import Redactor
 from .requestlog import RequestLog
 
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
+MAX_INTERIM = 5  # 1xx responses skipped before the final one
 REFUSAL_STATUSES = frozenset({401, 403, 429})
 
 # Vendor interstitial markers, looked for in the first 8 KiB of an HTML body on
@@ -145,12 +146,25 @@ class _Response(http.client.HTTPResponse):
 
     def begin(self):
         try:
-            super().begin()
+            for _ in range(MAX_INTERIM + 1):
+                super().begin()
+                if not 100 < self.status < 200 or self.status == 101:
+                    break
+                # An interim response (103 Early Hints): the real one follows.
+                self.headers = self.msg = None
         except http.client.HTTPException:
-            if isinstance(self.status, int):
-                # The status line was read but the headers were not: remember it.
-                self._owner.status_before_header_failure = self.status
+            self._remember("parse")
             raise
+        except OSError:
+            self._remember("io")
+            raise
+        if 100 <= self.status < 200:
+            raise http.client.HTTPException("no final response")
+
+    def _remember(self, kind):
+        # The status line was read but the headers were not.
+        if isinstance(self.status, int):
+            self._owner.header_failure = (self.status, kind)
 
 
 class _PinnedConnection(http.client.HTTPConnection):
@@ -160,7 +174,7 @@ class _PinnedConnection(http.client.HTTPConnection):
     def __init__(self, host, port, *, addresses, dial, timeout, time_left, read_limit, context=None):
         super().__init__(host, port, timeout=timeout)
         self.response_class = lambda sock, **kwargs: _Response(sock, owner=self, limit=read_limit, **kwargs)
-        self.status_before_header_failure = None
+        self.header_failure = None  # (status, "parse" or "io") when headers could not be read
         self._addresses = list(addresses)
         self._dial = dial
         self._io_timeout = timeout
@@ -473,6 +487,17 @@ class Fetcher:
                 hop.headers[name] = f"{hop.headers[name]}, {value}" if name in hop.headers else value
             if hop.repeated_location:
                 del hop.headers["location"]
+            elif "location" in hop.headers:
+                # http.client decodes headers as Latin-1; a server that sent raw UTF-8 meant UTF-8.
+                try:
+                    hop.headers["location"] = hop.headers["location"].encode("latin-1").decode("utf-8")
+                except UnicodeError:
+                    pass
+            if any("ultipart" not in type(defect).__name__ and "Boundary" not in type(defect).__name__
+                   for defect in raw.msg.defects):
+                # The header parser stopped early: headers after that point were never seen.
+                conn.header_failure = (hop.status, "parse")
+                raise http.client.HTTPException("malformed header")
             # Latch before reading the body: a body that fails must not hide a refusal.
             self._latch_on_headers(st, hop.status, hop.headers)
             if method != "HEAD":
@@ -490,10 +515,23 @@ class Fetcher:
                 hop.error = f"{type(exc).__name__}: the response was not valid HTTP"
             else:
                 hop.error = self.redactor.exception(exc)
-            if hop.status is None and conn.status_before_header_failure is not None:
-                hop.status = conn.status_before_header_failure
+            # http.client keeps what arrived on the exception, and for a chunked body
+            # on the exception that caused it.
+            cause = exc
+            for _ in range(3):
+                if isinstance(cause, http.client.IncompleteRead) and cause.partial:
+                    hop.parts.append(cause.partial)
+                cause = cause.__cause__ or cause.__context__
+                if cause is None:
+                    break
+            failure = conn.header_failure
+            if failure and failure[1] == "parse":
+                hop.status = failure[0]
                 st.stopped = ("refused-earlier", f"the response headers could not be read (status {hop.status}), "
                                                  "so a refusal cannot be ruled out")
+            elif failure and failure[0] in REFUSAL_STATUSES:
+                hop.status = failure[0]
+                st.stopped = ("refused-earlier", f"the portal answered {hop.status}")
             elif hop.status is not None and hop.parts:
                 # The body failed part-way: what did arrive may still be a challenge page.
                 self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True)

@@ -155,8 +155,8 @@
   {
     "id": "redact-valueless-query-kept",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "if not sep or not _NAME.match(name):",
-    "new": "if sep and not _NAME.match(name):",
+    "old": "            elif not sep or not _NAME.match(name):",
+    "new": "            elif sep and not _NAME.match(name):",
     "tests": [
       "tests.test_redact"
     ]
@@ -1041,8 +1041,8 @@
   {
     "id": "robots-allow-gains-from-decoding",
     "file": "src/opendata_agent_check/robots.py",
-    "old": "                loose = None if allow else normalise(value, decode_reserved=True)",
-    "new": "                loose = normalise(value, decode_reserved=True)",
+    "old": "                loose = None if allow else _loose_rule(value)",
+    "new": "                loose = _loose_rule(value)",
     "tests": [
       "tests.test_robots"
     ]
@@ -1123,7 +1123,7 @@
   {
     "id": "redact-path-pairs-kept",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        path = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", path)\n        out += path",
+    "old": "        path = _PATH_PAIR.sub(lambda m: f\"{m.group(1)}={MARK}\", path)\n        out += path",
     "new": "        out += path",
     "tests": [
       "tests.test_redact",
@@ -1142,7 +1142,7 @@
   {
     "id": "f-header-failure-not-latched",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if hop.status is None and conn.status_before_header_failure is not None:",
+    "old": "            if failure and failure[1] == \"parse\":",
     "new": "            if False:",
     "tests": [
       "tests.test_fetcher"
@@ -1176,16 +1176,6 @@
     ]
   },
   {
-    "id": "redact-backslash-userinfo",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": ".replace(\"\\\\\", \"/\")\n        try:",
-    "new": "\n        try:",
-    "tests": [
-      "tests.test_redact",
-      "tests.test_fetcher"
-    ]
-  },
-  {
     "id": "redact-short-basic-kept",
     "file": "src/opendata_agent_check/redact.py",
     "old": "(bearer|basic)\\s+[A-Za-z0-9._~+/=\\-]{4,}",
@@ -1197,8 +1187,8 @@
   {
     "id": "redact-long-name-hides-word",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "([\\w.\\-]{0,120}?",
-    "new": "([\\w.\\-]{0,40}?",
+    "old": "r\"(?i)(?<![\\w.\\-])([\\\"']?)([\\w.\\-]{0,120}?\"",
+    "new": "r\"(?i)(?<![\\w.\\-])([\\\"']?)([\\w.\\-]{0,40}?\"",
     "tests": [
       "tests.test_redact"
     ]
@@ -1206,7 +1196,7 @@
   {
     "id": "redact-path-userinfo-kept",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        path = _PATH_USERINFO.sub(\"//\", path)\n",
+    "old": "        path = _PATH_USERINFO.sub(lambda m: m.group(1) + (\"/\" if m.group(0).startswith(\"//\") else \"\"), path)\n",
     "new": "",
     "tests": [
       "tests.test_redact"
@@ -1219,6 +1209,106 @@
     "new": "                if False:",
     "tests": [
       "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-header-defects-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                conn.header_failure = (hop.status, \"parse\")\n                raise http.client.HTTPException(\"malformed header\")",
+    "new": "                pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-interim-taken-as-final",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not 100 < self.status < 200 or self.status == 101:\n                    break",
+    "new": "                break",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-interim-only-is-a-response",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if 100 <= self.status < 200:\n            raise http.client.HTTPException(\"no final response\")",
+    "new": "        pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-chunked-partial-lost",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                cause = cause.__cause__ or cause.__context__",
+    "new": "                cause = None",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-refusal-then-reset-not-latched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif failure and failure[0] in REFUSAL_STATUSES:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-location-mojibake",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.headers[\"location\"] = hop.headers[\"location\"].encode(\"latin-1\").decode(\"utf-8\")",
+    "new": "pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "redact-safe-flag-redacted",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "            if not sep and name.lower() in safe and _NAME.match(name):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-drive-letter-as-url",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "[A-Za-z][A-Za-z0-9+.\\-]{1,20}:[/\\\\]{2}",
+    "new": "[A-Za-z][A-Za-z0-9+.\\-]{0,20}:[/\\\\]{2}",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-unencodable-output",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        value = _encodable(str(value))\n",
+    "new": "        value = str(value)\n",
+    "tests": [
+      "tests.test_redact",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "cli-out-checked-late",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if not os.access(args.out, os.W_OK | os.X_OK):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "robots-loose-syntax-chars",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": ".replace(\"*\", \"%2A\").replace(\"$\", \"%24\")",
+    "new": "",
+    "tests": [
+      "tests.test_robots"
     ]
   }
 ]

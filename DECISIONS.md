@@ -24,6 +24,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. The RFC 9309 reserved-character example is honoured for disallow rules only.** A disallow also matches when both sides agree after decoding encoded reserved characters; an allow never gains that way. The cautious reading of two RFC statements that pull against each other.
 - **2026-12-06. Untrusted text in `report.md` is written inside code spans,** the one place Markdown renders nothing, including automatic links.
 - **2026-12-06. `http.client` error messages are replaced by the error's kind,** because they quote what the server sent.
+- **2026-12-06. Interim responses (1xx other than 101) are skipped, at most five;** a response with a malformed header line stops the origin, because headers after that line were never seen.
+- **2026-12-06. `tools/mutation_check.py` mutates temporary copies in parallel** and never touches the working tree.
 
 ## Parked for the owner
 

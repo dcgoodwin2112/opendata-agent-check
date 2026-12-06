@@ -881,6 +881,111 @@ class PhaseEndReviews(Case):
         self.assertEqual((result.outcome, result.response.body), ("fetched", b"direct"))
 
 
+def raw(*chunks, close=True):
+    """A route that writes exact bytes to the socket."""
+    def handler(h):
+        for chunk in chunks:
+            h.wfile.write(chunk)
+            h.wfile.flush()
+    return handler
+
+
+class SecondAudit(Case):
+    """Cases from the second audit, each reproduced before the fix."""
+
+    def test_malformed_header_line_stops_the_origin(self):
+        robots = gzip.compress(b"User-agent: *\nDisallow: /\n")
+        portal = self.portal({
+            "/robots.txt": raw(b"HTTP/1.1 200 OK\r\nX Bad Header\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n" % len(robots), robots),
+            "/private": page(),
+        })
+        fetcher = make_fetcher(portal)
+        self.assertNotEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "fetched")
+        self.assertEqual(portal.count("/private"), 0)
+
+        portal = self.portal({"/a": raw(b"HTTP/1.1 200 OK\r\nX Bad Header\r\nRetry-After: 120\r\nContent-Length: 2\r\n\r\nok"), "/b": page()})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier")
+        self.assertEqual(portal.count("/b"), 0)
+
+    def test_multipart_content_type_is_not_a_header_defect(self):
+        portal = self.portal({"/a": page(b"--x--", content_type="multipart/mixed")})
+        self.assertEqual(make_fetcher(portal).fetch("https://portal.test/a", purpose="x").outcome, "fetched")
+
+    def test_interim_responses_are_skipped(self):
+        hints = b"HTTP/1.1 103 Early Hints\r\nLink: </s.css>; rel=preload\r\n\r\n"
+        portal = self.portal({
+            "/ok": raw(hints, hints, b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"),
+            "/no": raw(hints, b"HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno"),
+            "/other": page(),
+        })
+        fetcher = make_fetcher(portal)
+        ok = fetcher.fetch("https://portal.test/ok", purpose="x")
+        self.assertEqual((ok.outcome, ok.response.status, ok.response.body), ("fetched", 200, b"ok"))
+        self.assertEqual(fetcher.fetch("https://portal.test/no", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch("https://portal.test/other", purpose="x").outcome, "refused-earlier")
+
+    def test_endless_interim_responses_and_protocol_switch_are_errors(self):
+        hints = b"HTTP/1.1 103 Early Hints\r\n\r\n"
+        portal = self.portal({"/loop": raw(hints * 50), "/switch": raw(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\n\r\n")})
+        fetcher = make_fetcher(portal)
+        for path in ("/loop", "/switch"):
+            self.assertEqual(fetcher.fetch(f"https://portal.test{path}", purpose="x").outcome, "error", path)
+
+    def test_cut_off_chunked_challenge_latches(self):
+        head = b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n"
+        marker = b"<html><title>Just a moment...</title>"
+        cases = {
+            "cut inside a chunk": raw(head, b"2000\r\n" + marker),
+            "cut after a chunk": raw(head, b"%x\r\n" % len(marker) + marker + b"\r\n", b"2000\r\nmore"),
+        }
+        for name, route in cases.items():
+            portal = self.portal({"/a": route, "/b": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/a", purpose="x").outcome, "refused", name)
+            self.assertEqual(fetcher.fetch("https://portal.test/b", purpose="x").outcome, "refused-earlier", name)
+
+    def test_refusal_status_then_reset_latches_but_a_plain_reset_does_not(self):
+        import struct
+
+        def reset_after(data):
+            def handler(h):
+                h.wfile.write(data)
+                h.wfile.flush()
+                time.sleep(0.2)
+                h.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                h.connection.close()
+            return handler
+
+        portal = self.portal({"/a": reset_after(b"HTTP/1.1 403 Forbidden\r\nServer: x\r\n"), "/b": page()}, tls=False)
+        base = f"http://127.0.0.1:{portal.port}"
+        fetcher = Fetcher(base + "/", allow_private=True, sleep=lambda s: None, limits=Limits(hop_timeout=3, io_timeout=2))
+        self.assertEqual(fetcher.fetch(base + "/a", purpose="x").outcome, "refused")
+        self.assertEqual(fetcher.fetch(base + "/b", purpose="x").outcome, "refused-earlier")
+
+        portal = self.portal({"/a": reset_after(b"HTTP/1.1 200 OK\r\nServer: x\r\n"), "/b": page()}, tls=False)
+        base = f"http://127.0.0.1:{portal.port}"
+        fetcher = Fetcher(base + "/", allow_private=True, sleep=lambda s: None, limits=Limits(hop_timeout=3, io_timeout=2))
+        self.assertEqual(fetcher.fetch(base + "/a", purpose="x").outcome, "error")
+        self.assertEqual(fetcher.fetch(base + "/b", purpose="x").outcome, "fetched")
+
+    def test_location_with_raw_utf8_bytes_is_requested_as_sent(self):
+        portal = self.portal({"/": raw(b"HTTP/1.1 302 Found\r\nLocation: /donn\xc3\xa9es\r\nContent-Length: 0\r\n\r\n"),
+                              "/donn%C3%A9es": page(b"found")})
+        result = make_fetcher(portal).fetch("https://portal.test/", purpose="x")
+        self.assertEqual(portal.paths()[-1], "/donn%C3%A9es")
+        self.assertEqual(result.response.body, b"found")
+
+    def test_userinfo_in_odd_location_forms_is_not_logged(self):
+        for location in (f"http:///user:{SECRET}@127.0.0.1/x", f"https:user:{SECRET}@portal.test/x", f"https:/user:{SECRET}@portal.test/x"):
+            portal = self.portal({"/": redirect(location), "/x": page()})
+            fetcher = make_fetcher(portal)
+            result = fetcher.fetch("https://portal.test/", purpose="x")
+            shown = fetcher.redactor.url(result.response.url) if result.response else ""
+            self.assertNotIn(SECRET, repr(fetcher.log.entries) + result.detail + shown, location)
+
+
 class AddressPolicy(Case):
     def test_answer_changes_between_check_and_connect(self):
         # First answer public, every later answer private: the hop that was vetted

@@ -49,6 +49,28 @@ class Urls(unittest.TestCase):
     def test_userinfo_inside_a_path_is_removed(self):
         self.assertEqual(self.r.url(f"https://portal.test///admin:{SECRET}@internal.test/x"), "https://portal.test///internal.test/x")
 
+    def test_ordinary_paths_and_valueless_safe_parameters_are_kept(self):
+        for url in ("https://portal.test/search/author:smith", "https://h/monkey:1/",
+                    "https://portal.test/api/1/metastore/schemas/dataset/items?show-reference-ids",
+                    "https://portal.test/keys/overview"):
+            self.assertEqual(self.r.url(url), url)
+        self.assertEqual(self.r.url(f"https://h/app;jsessionid={SECRET}"), f"https://h/app;jsessionid={MARK}")
+        self.assertEqual(self.r.url(f"https://h/x?{SECRET}"), f"https://h/x?{MARK}")
+
+    def test_userinfo_without_a_double_slash(self):
+        for given in (f"http:///user:{SECRET}@127.0.0.1/x", f"https:user:{SECRET}@portal.test/x", f"https:/user:{SECRET}@portal.test/x",
+                      f"http://127.0.0.1:5000/user:{SECRET}@127.0.0.1/x"):
+            self.assertNotIn(SECRET, self.r.url(given), given)
+
+    def test_output_is_always_encodable(self):
+        for value in ("caf\udce9", "https://e.org/\udcff?x=\udcfe"):
+            self.r.text(value).encode("utf-8")
+            self.r.url(value).encode("utf-8")
+
+    def test_windows_paths_are_not_taken_for_urls(self):
+        text = r"[Errno 17] File exists: 'C:\\Users\\dg\\out\\results.json'"
+        self.assertEqual(self.r.text(text), text)
+
     def test_long_safe_value_is_redacted(self):
         self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
 

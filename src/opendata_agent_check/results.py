@@ -182,16 +182,18 @@ class Results:
         errors = validate(document, load_schema())
         if errors:
             raise ValueError("results do not match the schema: " + "; ".join(errors[:5]))
-        text = json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n"
-        report = self.report(document)
+        # Compose everything before creating anything, so a failure leaves no partial set.
+        contents = {
+            "results.json": json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n",
+            "requests.jsonl": self._fetcher.log.dumps(),
+            "report.md": self.report(document),
+        }
         os.makedirs(directory, exist_ok=True)
         existing = [name for name in OUTPUT_FILES if os.path.lexists(os.path.join(directory, name))]
         if existing:
             raise FileExistsError(f"the output directory already holds {existing[0]}")
         # "x" creates each file exclusively and never follows a link someone else left there.
-        with open(os.path.join(directory, "results.json"), "x", encoding="utf-8") as handle:
-            handle.write(text)
-        self._fetcher.log.write(os.path.join(directory, "requests.jsonl"))
-        with open(os.path.join(directory, "report.md"), "x", encoding="utf-8") as handle:
-            handle.write(report)
+        for name in OUTPUT_FILES:
+            with open(os.path.join(directory, name), "x", encoding="utf-8") as handle:
+                handle.write(contents[name])
         return document

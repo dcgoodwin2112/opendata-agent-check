@@ -161,6 +161,29 @@ class Cli(unittest.TestCase):
         code, out, err = run(["check", "https://e.org/", "--interval", "0.5", "--out", self.out + "\udcff"])
         self.assertEqual(code, 2)
 
+    def test_unusable_output_directory_is_found_before_any_request(self):
+        import os
+
+        portal, base = self.portal({"/": page()})
+        a_file = Path(self.tmp.name) / "a-file"
+        a_file.write_text("x")
+        locked = Path(self.tmp.name) / "locked"
+        locked.mkdir()
+        os.chmod(locked, 0o500)
+        self.addCleanup(os.chmod, locked, 0o700)
+        for out in (str(a_file), str(locked / "sub"), str(locked)):
+            code, _, err = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", out])
+            self.assertEqual(code, 2, out)
+            self.assertIn("--out", err)
+        self.assertEqual(portal.count(), 0)
+
+    def test_vantage_that_is_not_valid_text_still_writes_all_three_files(self):
+        _, base = self.portal({"/": page()})
+        code, _, err = self.check(base, "--vantage", "caf\udce9")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
+        self.assertGreater((Path(self.out) / "report.md").stat().st_size, 0)
+
     def test_fast_interval_needs_allow_private(self):
         code, _, err = run(["check", "https://e.org/", "--interval", "0.1", "--out", self.out])
         self.assertEqual(code, 2)

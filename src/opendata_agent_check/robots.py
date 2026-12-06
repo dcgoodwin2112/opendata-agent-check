@@ -4,7 +4,9 @@ Reserved characters: RFC 9309 compares an encoded reserved character as written
 ("%2F" is not "/"), yet its second encoding example expects a rule holding
 "https://" to match a URL holding "https%3A%2F%2F". Both are honoured in the
 cautious direction: a disallow rule also matches when the two sides agree once
-encoded reserved characters are decoded; an allow rule never does.
+encoded reserved characters are decoded; an allow rule never does. In that
+second comparison a literal "*" or "$" that is not rule syntax is compared in
+its encoded form, so "%24" and "$" agree as well.
 """
 
 from dataclasses import dataclass, field
@@ -18,6 +20,17 @@ _RESERVED = frozenset(":/?#[]@!$&'()*+,;=")
 _TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")
 _HEX = frozenset("0123456789abcdefABCDEF")
 _BLANK = " \t"
+
+
+def _loose_path(path: str) -> str:
+    return normalise(path, decode_reserved=True).replace("*", "%2A").replace("$", "%24")
+
+
+def _loose_rule(value: str) -> str:
+    rule = normalise(value, decode_reserved=True)
+    end = "$" if rule.endswith("$") else ""
+    body = rule[: len(rule) - len(end)]
+    return body.replace("$", "%24") + end  # "$" is syntax only at the end; "*" always is
 
 
 def normalise(value: str, decode_reserved: bool = False) -> str:
@@ -99,7 +112,7 @@ class Rules:
         path = normalise(path_and_query or "/")
         if path == "/robots.txt":
             return True
-        loose_path = normalise(path_and_query or "/", decode_reserved=True)
+        loose_path = _loose_path(path_and_query or "/")
         best_length = -1
         best_allow = True
         for allow, pattern, loose in self.rules:
@@ -152,7 +165,7 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
             in_rules = True
             if value and current_agents:
                 allow = key == "allow"
-                loose = None if allow else normalise(value, decode_reserved=True)
+                loose = None if allow else _loose_rule(value)
                 current_rules.append((allow, normalise(value), loose))
         # Any other record (sitemap, crawl-delay, unknown) is ignored and closes nothing.
 

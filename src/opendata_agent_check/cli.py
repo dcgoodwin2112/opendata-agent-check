@@ -103,6 +103,13 @@ def main(argv=None) -> int:
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None
+        # Find an unusable output directory now, not after the requests have been made.
+        try:
+            os.makedirs(args.out, exist_ok=True)
+        except OSError:
+            raise UrlError("--out cannot be created as a directory") from None
+        if not os.access(args.out, os.W_OK | os.X_OK):
+            raise UrlError("--out is not a writable directory")
         results = Results(fetcher, target=args.url, vantage=args.vantage)
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {args.interval:g} s per origin.")

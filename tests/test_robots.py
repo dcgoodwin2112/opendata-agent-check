@@ -229,6 +229,14 @@ class Syntax(unittest.TestCase):
         for url in ("https://p.test/search?fq=tags[]=x", "https://p.test/a[1]", "https://p.test/a%5B1%5D"):
             self.assertFalse(r.allowed(parse_url(url)[1]), url)
 
+    def test_disallow_matches_encoded_or_literal_rule_syntax_characters(self):
+        self.assertFalse(star("Disallow: /a%24b").allowed("/a$b"))
+        self.assertFalse(star("Disallow: /a$b").allowed("/a%24b"))
+        self.assertFalse(star("Disallow: /a%2Ab").allowed("/a*b"))
+        self.assertTrue(star("Disallow: /a%2Ab").allowed("/aXb"))
+        self.assertTrue(star("Disallow: /a%24").allowed("/a"))
+        self.assertFalse(star("Disallow: /a$").allowed("/a"))
+
     def test_allow_never_gains_from_decoding_reserved_characters(self):
         r = star("Disallow: /files", "Allow: /files%2Fpublic")
         self.assertTrue(r.allowed("/files%2Fpublic"))

@@ -36,13 +36,15 @@ _AUTH_LINE = re.compile(
     r"(?i)(?<![\w\-])((?:proxy-)?authorization|(?:set-)?cookie|x-(?:ckan-)?api-key|api-key)[\"']?\s*[:=][^\r\n]*"
 )
 _SCHEME_TOKEN = re.compile(r"(?i)\b(?:(bearer|basic)\s+[A-Za-z0-9._~+/=\-]{4,}|(token)\s+[A-Za-z0-9._~+/=\-]{8,})")
-_URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{0,20}:[/\\]{2}[^\s\"'<>]+")
-_PATH_USERINFO = re.compile(r"//[^/@\s]{0,2000}@")
+_URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{1,20}:[/\\]{2}[^\s\"'<>]+")
+_PATH_USERINFO = re.compile(r"(^|/)(?:[^/@\s]{0,500}:[^/@\s]{0,2000}@|(?<=/)/[^/@\s]{0,2000}@)")
 # A query string on a relative or bare reference: "/path?a=b", "?a=b".
 _QUERY = re.compile(r"\?([^\s\"'<>\\?#]+)")
 _PAIR = re.compile(
     r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
 )
+# In a path only "name=value" counts: "author:smith" is an ordinary segment.
+_PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})=[^\s/;&?#]+")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
@@ -70,7 +72,9 @@ class Redactor:
         pairs = []
         for pair in query.split("&"):
             name, sep, val = pair.partition("=")
-            if not sep or not _NAME.match(name):
+            if not sep and name.lower() in safe and _NAME.match(name):
+                pairs.append(name)  # a valueless flag such as "show-reference-ids"
+            elif not sep or not _NAME.match(name):
                 pairs.append(MARK)
             elif name.lower() in safe and _SAFE_VALUE.match(val):
                 pairs.append(f"{name}={val}")
@@ -85,7 +89,7 @@ class Redactor:
         public. Never pass it for a URL that came from a portal.
         """
         safe = self._safe_query | {name.lower() for name in extra_safe}
-        value = str(value)
+        value = _encodable(str(value))
         if len(value) > 65536:
             return "[url-too-long]"
         # Parse the whole value: cutting it first could drop the "@" that marks userinfo.
@@ -112,10 +116,10 @@ class Redactor:
         elif "://" in path:
             path = MARK
         # An authority-like piece inside a path ("//user:pw@host") loses its userinfo.
-        path = _PATH_USERINFO.sub("//", path)
+        path = _PATH_USERINFO.sub(lambda m: m.group(1) + ("/" if m.group(0).startswith("//") else ""), path)
         # A path is free text when the value was not really a URL.
         path = _SCHEME_TOKEN.sub(_scheme_token, path)
-        path = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", path)
+        path = _PATH_PAIR.sub(lambda m: f"{m.group(1)}={MARK}", path)
         out += path
         if parts.query:
             out += "?" + self._query(parts.query, safe)
@@ -165,7 +169,7 @@ class Redactor:
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
         # Bound the work first; everything past `limit` is dropped below anyway.
-        text = self._known(str(value)[:8000])
+        text = self._known(_encodable(str(value)[:8000]))
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)
@@ -178,6 +182,11 @@ class Redactor:
 
     def exception(self, exc: BaseException) -> str:
         return f"{type(exc).__name__}: {self.text(exc)}"
+
+
+def _encodable(text: str) -> str:
+    """Arguments can carry bytes that are not text; output must always be writable."""
+    return text.encode("utf-8", "replace").decode("utf-8")
 
 
 def _scheme_token(match) -> str:

@@ -37,7 +37,9 @@ class RequestLog:
         )
         return seq
 
+    def dumps(self) -> str:
+        return "".join(json.dumps(entry, sort_keys=True) + "\n" for entry in self.entries)
+
     def write(self, path) -> None:
         with open(path, "x", encoding="utf-8") as handle:
-            for entry in self.entries:
-                handle.write(json.dumps(entry, sort_keys=True) + "\n")
+            handle.write(self.dumps())
