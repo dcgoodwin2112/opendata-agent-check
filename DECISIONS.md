@@ -30,8 +30,18 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. A URL with a backslash and an `@` is shown as `[url-with-backslash]`.** Readers disagree on where its userinfo ends, so no part of it is shown.
 - **2026-12-06. Not changed: repeated `100 Continue` responses are not counted against the five-interim limit.** `http.client` consumes them itself; they are bounded by the read limit and the hop deadline.
 
+- **2026-12-06. A request to a URL that already asked for authentication is answered from memory,** for marked and unmarked callers alike: the plan says that URL is not retried.
+- **2026-12-06. A DKAN 401 with an HTML body stays a refusal.** Drupal's own "authentication required" page is HTML, which cannot be told from a gateway's login page, so the narrow case does not cover it. On a DKAN site that closes its API to anonymous users, the first API request therefore stops the run. Reverse: recognise Drupal's page in the DKAN adapter.
+- **2026-12-06. Tests cannot reach past this machine.** `tests/__init__.py` replaces the default resolver and dial with guards. Added after a test of mine, during this change, let two runs resolve and possibly request a public host.
+- **2026-12-06. A download or dictionary on an origin named with `--allow-origin` is requested.** The plan says "same-origin only" in layer 4 and, in the fetcher section, that operator-named origins may be requested; the second is the operator's explicit choice. Reverse: a per-request restriction in `Fetcher.fetch`.
+- **2026-12-06. CKAN's sample is chosen by package name; the saved sample holds package ids.** `package_list` gives names in one request; listing ids needs full search pages. A rename can change a fresh sample but not a `--same-sample` rerun.
+- **2026-12-06. Phase 1 is gated on loopback fixture portals written from platform source,** not on the Docker Compose fixtures the plan names (see Parked).
+
 ## Parked for the owner
 
-Nothing open.
+- **Docker Compose fixture portals (DKAN and CKAN, pinned).** Building them pulls images, an outside request. Phase 1 uses loopback fixtures written from the platforms' source instead. To decide: whether that satisfies the plan's fixture gate for a 0.1 release, or the Docker fixtures come first.
+- **Smoke test on one public DKAN and one public CKAN portal.** Outside requests; needs the owner to name the portals. The adapters' shapes were read from source and have not been seen on a running portal.
+- **The `[validate]` extra** (`jsonschema`, vendored DCAT-US 1.1 and 3.0 schemas): a new optional dependency. Without it the tool reports required-field presence only, and says so.
+- **Release 0.1:** no tag is made.
 
 Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "authentication required" case, which replaces "a 401 on one API path stops the whole origin"; and pacing below one second for loopback addresses only, which replaces "`--allow-private` also unlocks pacing below one second".

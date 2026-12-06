@@ -7,7 +7,7 @@ import ssl
 import sys
 
 from . import __version__
-from .fetcher import Fetcher, Limits
+from .fetcher import PACING_FLOOR, Fetcher, Limits
 from .netpolicy import UrlError
 from .redact import Redactor
 from .results import OUTPUT_FILES, Results
@@ -92,8 +92,6 @@ def main(argv=None) -> int:
             raise UrlError("--max-requests must be between 1 and 1000")
         if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
             raise UrlError("--interval must be a number of seconds between 0 and 3600")
-        if args.interval < 1.0 and not args.allow_private:
-            raise UrlError("--interval below 1 second needs --allow-private")
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
         try:
@@ -113,13 +111,19 @@ def main(argv=None) -> int:
             raise UrlError("--out is not a writable directory")
         results = Results(fetcher, target=args.url, vantage=args.vantage)
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
-        say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {args.interval:g} s per origin.")
+        pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
+            f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
+        say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
         _preflight(fetcher, results, args.url)
         document = results.write(args.out)
         for finding in document["findings"]:
             reason = f" ({finding['reason']})" if finding["reason"] else ""
             why = "" if finding["status"] == "pass" else f": {finding['summary']}"
             say(f"{finding['id']}: {finding['status']}{reason}{why}")
+        for origin, state in document["origins"].items():
+            if state["min_interval_seconds"] is not None and state["min_interval_seconds"] > args.interval:
+                say(f"Requests to {origin} were paced at {state['min_interval_seconds']:g} s, not {args.interval:g} s: "
+                    "its address is not loopback.")
         say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
         return 0
     except UrlError as exc:

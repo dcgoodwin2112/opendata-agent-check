@@ -45,7 +45,10 @@ class Validator(unittest.TestCase):
 
     def test_packaged_schema_loads(self):
         schema = load_schema()
-        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.1"])
+        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.2"])
+        self.assertEqual(load_schema("0.1")["properties"]["schema_version"]["enum"], ["0.1"])
+        with self.assertRaises(ValueError):
+            load_schema("9.9")
         statuses = schema["properties"]["findings"]["items"]["properties"]["status"]["enum"]
         self.assertEqual(statuses, ["pass", "fail", "refused", "not-applicable", "not-tested"])
         reasons = set(schema["properties"]["findings"]["items"]["properties"]["reason"]["enum"])
@@ -99,6 +102,19 @@ class Documents(unittest.TestCase):
         self.assertIn("Challenge pages are recognised from a short list", report)
         self.assertIn("| `access.other` | not-tested (refused-earlier) |", report)
         self.assertIn(USER_AGENT, report)
+
+    def test_auth_required_is_a_refusal_of_one_resource_with_its_reason(self):
+        self.portal.routes["/api"] = (401, {"WWW-Authenticate": "Basic"}, b"")
+        results = Results(self.fetcher, target="https://portal.test/")
+        answer = self.fetcher.fetch("https://portal.test/api", purpose="api", auth_answer=lambda status, document: False)
+        results.add_fetch_failure("api.query", 4, answer, "The datastore was not queried")
+        document = results.document()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual([(f["status"], f["reason"]) for f in document["findings"]], [("refused", "auth-required")])
+        self.assertEqual(document["origins"]["https://portal.test"]["auth_required"], 1)
+        self.assertEqual(document["origins"]["https://portal.test"]["stopped"], None)
+        self.assertFalse(document["run"]["complete"])
+        self.assertIn("refused (auth-required)", results.report(document))
 
     def test_stopped_origin_alone_makes_the_run_incomplete(self):
         results = Results(self.fetcher, target="https://portal.test/")

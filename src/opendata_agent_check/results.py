@@ -7,13 +7,14 @@ from importlib import resources
 
 from . import USER_AGENT, __version__
 
-SCHEMA_VERSION = "0.1"
+SCHEMA_VERSION = "0.2"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 
 # How a fetch outcome that produced no usable response maps to a finding.
 OUTCOME_TO_FINDING = {
     "refused": ("refused", None),
+    "auth-required": ("refused", "auth-required"),
     "refused-earlier": ("not-tested", "refused-earlier"),
     "robots-disallowed": ("not-tested", "robots-disallowed"),
     "robots-unreachable": ("not-tested", "robots-unreachable"),
@@ -31,8 +32,13 @@ _TYPES = {
 }
 
 
-def load_schema() -> dict:
-    text = resources.files("opendata_agent_check").joinpath(f"schema/results-{SCHEMA_VERSION}.schema.json").read_text("utf-8")
+SUPPORTED_SCHEMAS = ("0.1", "0.2")
+
+
+def load_schema(version: str = SCHEMA_VERSION) -> dict:
+    if version not in SUPPORTED_SCHEMAS:
+        raise ValueError("unsupported results schema version")
+    text = resources.files("opendata_agent_check").joinpath(f"schema/results-{version}.schema.json").read_text("utf-8")
     return json.loads(text)
 
 

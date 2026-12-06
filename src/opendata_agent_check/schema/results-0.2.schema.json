@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "opendata-agent-check results, schema version 0.2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tool", "client", "run", "origins", "findings"],
+  "properties": {
+    "schema_version": {"enum": ["0.2"]},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {"name": {"enum": ["opendata-agent-check"]}, "version": {"type": "string"}}
+    },
+    "client": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_agent", "vantage"],
+      "properties": {"user_agent": {"type": "string"}, "vantage": {"type": "string"}}
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["started", "finished", "target", "origin", "allowed_origins", "allow_private", "complete", "requests_sent", "limits"],
+      "properties": {
+        "started": {"type": "string"},
+        "finished": {"type": "string"},
+        "target": {"type": "string"},
+        "origin": {"type": "string"},
+        "allowed_origins": {"type": "array", "items": {"type": "string"}},
+        "allow_private": {"type": "boolean"},
+        "complete": {"type": "boolean"},
+        "requests_sent": {"type": "integer"},
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_requests_per_origin", "min_interval_seconds", "max_redirects", "max_bytes", "hop_timeout_seconds", "request_upper_bound"],
+          "properties": {
+            "max_requests_per_origin": {"type": "integer"},
+            "min_interval_seconds": {"type": "number"},
+            "max_redirects": {"type": "integer"},
+            "max_bytes": {"type": "integer"},
+            "hop_timeout_seconds": {"type": "number"},
+            "request_upper_bound": {"type": "integer"}
+          }
+        }
+      }
+    },
+    "origins": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["requests", "stopped", "stop_detail", "robots", "robots_group", "min_interval_seconds", "auth_required"],
+        "properties": {
+          "requests": {"type": "integer"},
+          "stopped": {"enum": [null, "refused-earlier", "robots-unreachable", "blocked-address"]},
+          "stop_detail": {"type": "string"},
+          "robots": {"type": "string"},
+          "robots_group": {"enum": [null, "specific", "star", "none"]},
+          "min_interval_seconds": {"type": ["number", "null"]},
+          "auth_required": {"type": "integer"}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "layer", "status", "reason", "summary", "evidence", "requests"],
+        "properties": {
+          "id": {"type": "string"},
+          "layer": {"type": "integer"},
+          "status": {"enum": ["pass", "fail", "refused", "not-applicable", "not-tested"]},
+          "reason": {"enum": [null, "auth-required", "budget", "off-origin", "refused-earlier", "no-profile", "robots-disallowed", "robots-unreachable", "blocked", "error"]},
+          "summary": {"type": "string"},
+          "evidence": {"type": "object", "additionalProperties": {"type": ["string", "integer", "number", "boolean", "null"]}},
+          "requests": {"type": "array", "items": {"type": "integer"}}
+        }
+      }
+    }
+  }
+}

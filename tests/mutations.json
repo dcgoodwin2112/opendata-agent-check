@@ -601,8 +601,8 @@
   {
     "id": "f-abort-reads-as-success",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                raise _Deadline()\n            self._latch_on_body",
-    "new": "                pass\n            self._latch_on_body",
+    "old": "                raise _Deadline()\n            if hop.auth_pending:\n                hop.auth_pending = False\n                if self._is_auth_answer",
+    "new": "                pass\n            if hop.auth_pending:\n                hop.auth_pending = False\n                if self._is_auth_answer",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -894,17 +894,6 @@
     "id": "cli-overwrites-results",
     "file": "src/opendata_agent_check/cli.py",
     "old": "        if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):",
-    "new": "        if False:",
-    "tests": [
-      "tests.test_results",
-      "tests.test_cli",
-      "tests.test_secrets_e2e"
-    ]
-  },
-  {
-    "id": "cli-fast-interval-allowed",
-    "file": "src/opendata_agent_check/cli.py",
-    "old": "        if args.interval < 1.0 and not args.allow_private:",
     "new": "        if False:",
     "tests": [
       "tests.test_results",
@@ -1382,6 +1371,285 @@
     "new": "why = \"\"",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "pace-uses-requested-interval",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "wait = st.last_request + st.interval - self._monotonic()",
+    "new": "wait = st.last_request + self.limits.min_interval - self._monotonic()",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-cap-does-not-stop",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if st.auth_answers >= MAX_AUTH_ANSWERS:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-predicate-skipped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "return isinstance(document, dict) and auth_answer(hop.status, document) is True",
+    "new": "return isinstance(document, dict)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-truthy-predicate",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "auth_answer(hop.status, document) is True",
+    "new": "bool(auth_answer(hop.status, document))",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-non-object-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "return isinstance(document, dict) and auth_answer",
+    "new": "return auth_answer",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-failed-body-not-latched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.auth_pending = False\n                self._latch_on_headers(st, hop.status, hop.headers)\n            if conn.aborted or",
+    "new": "                hop.auth_pending = False\n            if conn.aborted or",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-unrecognised-not-latched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                else:\n                    self._latch_on_headers(st, hop.status, hop.headers)\n            self._latch_on_body",
+    "new": "            self._latch_on_body",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-outcome-lost",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if hop.auth_required:\n                st.auth_denied[target] = hop.status",
+    "new": "            if False:\n                st.auth_denied[target] = hop.status",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-finding-reason",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"auth-required\": (\"refused\", \"auth-required\"),",
+    "new": "\"auth-required\": (\"refused\", None),",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "cli-pacing-notice",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "state[\"min_interval_seconds\"] > args.interval:",
+    "new": "state[\"min_interval_seconds\"] > 3600:",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "pace-floor-ignores-address",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if not all(netpolicy.is_loopback(a) for a in addresses):\n                st.floored = True",
+    "new": "            if not self.allow_private:\n                st.floored = True",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "pace-floor-any-loopback",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if not all(netpolicy.is_loopback(a) for a in addresses):",
+    "new": "if not any(netpolicy.is_loopback(a) for a in addresses):",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "pace-floor-not-sticky",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                st.floored = True\n",
+    "new": "                st.floored = True\n            else:\n                st.floored = False\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "pace-floor-removed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                st.interval = PACING_FLOOR\n",
+    "new": "                pass\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-unmarked-counts",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "return (auth_answer is not None and method == \"GET\" and",
+    "new": "return (method == \"GET\" and",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-head-counts",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "auth_answer is not None and method == \"GET\" and",
+    "new": "auth_answer is not None and",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-any-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and status in AUTH_STATUSES\n",
+    "new": "and status in REFUSAL_STATUSES\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-retry-after-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                and \"retry-after\" not in headers\n",
+    "new": "",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-cf-header-ignored2",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": " and not _tokens(headers.get(\"cf-mitigated\", \"\")) and",
+    "new": " and",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-waf-header-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": " and not _tokens(headers.get(\"x-amzn-waf-action\", \"\")))",
+    "new": ")",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-html-sniff-removed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": " or start == b\"<\":  # an HTML",
+    "new": ":  # an HTML",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-bom-not-skipped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.body.lstrip(b\"\\xef\\xbb\\xbf \\t\\r\\n\")[:1]",
+    "new": "hop.body.lstrip()[:1]",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-truncated-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.truncated or hop.undecoded or",
+    "new": "if hop.undecoded or",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-undecoded-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.truncated or hop.undecoded or",
+    "new": "if hop.truncated or",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-401-without-challenge-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.status == 401 and hop.headers.get(\"www-authenticate\"):",
+    "new": "if hop.status == 401:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-www-authenticate-on-403",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.status == 401 and hop.headers.get(\"www-authenticate\"):",
+    "new": "if hop.headers.get(\"www-authenticate\"):",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-untyped-body-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "return not hop.body or is_json or content_type == \"text/plain\"",
+    "new": "return True",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-json-type-not-needed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if not is_json or len(hop.body) > AUTH_BODY_MAX:",
+    "new": "if len(hop.body) > AUTH_BODY_MAX:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-size-limit-removed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if not is_json or len(hop.body) > AUTH_BODY_MAX:",
+    "new": "if not is_json:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-marking-follows-redirect",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "auth_answer if redirects == 0 else None)",
+    "new": "auth_answer)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-denied-url-requested-again",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if target in st.auth_denied:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_fetcher"
     ]
   }
 ]

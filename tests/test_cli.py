@@ -1,4 +1,5 @@
 import contextlib
+import functools
 import io
 import json
 import tempfile
@@ -9,7 +10,7 @@ from unittest import mock
 from opendata_agent_check import cli
 from opendata_agent_check.results import Results, load_schema, validate
 
-from .support import ROBOTS_NONE, Portal, page
+from .support import PUBLIC_IP, ROBOTS_NONE, Portal, Wiring, page, tls_files
 
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
@@ -51,7 +52,7 @@ class Cli(unittest.TestCase):
         code, out, err = self.check(base, "--vantage", "ci runner")
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
-        self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s per origin.")
+        self.assertEqual(lines[0], f"Up to 60 requests to {base}, at most one every 0 s to a loopback address, 1 s to any other per origin.")
         self.assertEqual(lines[1:3], ["access.robots: pass", "access.home: pass"])
         self.assertTrue(document_complete(self.out))
         self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
@@ -193,10 +194,31 @@ class Cli(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in Path(self.out).iterdir()), ["report.md", "requests.jsonl", "results.json"])
         self.assertGreater((Path(self.out) / "report.md").stat().st_size, 0)
 
-    def test_fast_interval_needs_allow_private(self):
-        code, _, err = run(["check", "https://e.org/", "--interval", "0.1", "--out", self.out])
-        self.assertEqual(code, 2)
-        self.assertIn("--interval", err)
+    def test_fast_interval_is_kept_for_loopback_and_recorded(self):
+        _, base = self.portal({"/": page()})
+        code, out, _ = self.check(base)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.load()["origins"][base]["min_interval_seconds"], 0)
+        self.assertNotIn("were paced at", out)
+
+    def test_fast_interval_is_raised_for_any_other_address_and_said(self):
+        # --allow-private no longer changes pacing: only a loopback address does.
+        portal = Portal(tls=True, routes={"/robots.txt": ROBOTS_NONE, "/": page()})
+        self.addCleanup(portal.close)
+        for address in (PUBLIC_IP, "10.0.0.5"):
+            wiring = Wiring(names={"portal.test": [address]}, routes={address: portal.port})
+            wired = functools.partial(cli.Fetcher, resolver=wiring.resolver, dial=wiring.dial, sleep=wiring.sleep)
+            out_dir = f"{self.out}-{address}"
+            with mock.patch.object(cli, "Fetcher", wired):
+                code, out, err = run(["check", "https://portal.test/", "--interval", "0.1", "--allow-private",
+                                      "--ca-file", tls_files()[0], "--out", out_dir])
+            self.assertEqual((code, err), (0, ""), address)
+            self.assertIn("at most one every 0.1 s to a loopback address, 1 s to any other per origin.", out)
+            self.assertIn("Requests to https://portal.test were paced at 1 s, not 0.1 s", out)
+            document = json.loads((Path(out_dir) / "results.json").read_text())
+            self.assertEqual(document["origins"]["https://portal.test"]["min_interval_seconds"], 1.0)
+            self.assertEqual(document["run"]["limits"]["min_interval_seconds"], 0.1)
+            self.assertTrue(wiring.sleeps and all(0.9 < wait <= 1.0 for wait in wiring.sleeps), wiring.sleeps)
 
     def test_existing_results_are_not_overwritten(self):
         portal, base = self.portal({"/": page()})

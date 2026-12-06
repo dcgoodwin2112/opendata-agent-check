@@ -168,6 +168,13 @@ def classify(address) -> str:
     return "public"
 
 
+def is_loopback(address) -> bool:
+    ip = ipaddress.ip_address(str(address))
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
 def vet(addresses, allow_private: bool) -> list:
     """Return the addresses if every one is acceptable; otherwise raise.
 

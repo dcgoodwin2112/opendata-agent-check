@@ -28,7 +28,7 @@ It first prints a ceiling on the requests the run can make (not a prediction), t
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, each origin's state, and the findings. Schema: `src/opendata_agent_check/schema/results-0.1.schema.json` |
+| `results.json` | The client, the limits of the run, each origin's state, and the findings. Schema: `src/opendata_agent_check/schema/results-0.2.schema.json` |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
