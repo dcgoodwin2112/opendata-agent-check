@@ -156,6 +156,18 @@ class Compare(unittest.TestCase):
         self.assertEqual(self.ids(result["coverage"]), {"api.download": ("fail", "pass")})
         self.assertEqual(result["coverage"][0]["why"], "the runs checked different datasets or distributions")
 
+    def test_a_dataset_gone_in_one_run_is_coverage_even_with_the_same_saved_sample(self):
+        before = self.document(datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        after["sample"]["datasets"][0]["found"] = False
+        finding = next(f for f in after["findings"] if f["id"] == "api.datastore")
+        finding["items"] = finding["items"][2:]
+        finding["status"] = "pass"
+        result = compare.compare(before, after)
+        self.assertIn("the runs sampled different datasets or distributions", result["notes"])
+        self.assertEqual(result["changed"], [])
+        self.assertIn("api.datastore", self.ids(result["coverage"]))
+
     def test_a_phase_0_result_can_be_compared(self):
         old = {"schema_version": "0.1", "tool": {"name": "opendata-agent-check", "version": "0.0.1"},
                "client": {"user_agent": "opendata-agent-check/0.0.1", "vantage": "unspecified"},

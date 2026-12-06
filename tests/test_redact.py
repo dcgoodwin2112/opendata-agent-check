@@ -5,6 +5,26 @@ from opendata_agent_check.redact import MARK, Redactor, retry_after
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
 
+class LooseCredentials(unittest.TestCase):
+    def test_userinfo_without_a_full_scheme_and_short_secret_names(self):
+        from opendata_agent_check.redact import Redactor
+        redact = Redactor().text
+        for text in ("could not connect to //dkan:Hunter2Secret@db.internal:3306/dkan", "proxy https:/svc:Hunter2Secret@cache.internal/",
+                     "mailto:user:Hunter2Secret@h.test", "https:u:Hunter2Secret@host.test", "dsn (root:Hunter2Secret@db)",
+                     "pass=Hunter2Secret", "pwd=Hunter2Secret", "pwd: Hunter2Secret", "db_pass=Hunter2Secret",
+                     "passphrase=Hunter2Secret"):
+            self.assertNotIn("Hunter2Secret", redact(text), text)
+        self.assertNotIn("Hunter2Secret", Redactor().url("https://portal.test/dl/api_key%3DHunter2Secret/file.csv"))
+        # Ordinary text is left alone.
+        for text in ("at 12:30 see note", "user@example.test wrote", "ratio 3:1 @ noon", "access.home: pass", "api.sql: pass: ok"):
+            self.assertEqual(redact(text), text)
+
+    def test_control_and_direction_characters_are_removed(self):
+        from opendata_agent_check.redact import Redactor
+        text = Redactor().text("ok \x9b2J\x9b31mPASS \u202eedoc\u202c \u200bzero \ufeffbom \x1b[2J")
+        self.assertEqual(text, "ok 2J31mPASS edoc zero bom [2J")
+
+
 class ClipQuoted(unittest.TestCase):
     def test_a_cut_never_leaves_half_a_quoted_value(self):
         from opendata_agent_check.redact import clip_at_token
@@ -19,7 +39,8 @@ class ClipBoundary(unittest.TestCase):
     def test_long_text_is_not_cut_inside_a_credential(self):
         from opendata_agent_check.redact import Redactor
         secret = "4815162342"  # cut inside it, the digits that remain read as a port
-        for pad in range(7970, 7990):
+        from opendata_agent_check.redact import MAX_INPUT
+        for pad in range(MAX_INPUT - 30, MAX_INPUT - 10):
             text = Redactor().text("x" * pad + f" https://user:{secret}@host.test/a", limit=20000)
             self.assertNotIn(secret[:4], text, pad)
 

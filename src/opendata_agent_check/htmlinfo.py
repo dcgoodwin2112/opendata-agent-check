@@ -26,7 +26,7 @@ class _Reader(HTMLParser):
             self._block = []
         if tag in _SKIPPED:
             self._skip.append(tag)
-        elif tag == "title" and not self.title:
+        elif tag == "title" and not self.title and not self._skip:
             self._in_title = True
         elif tag == "meta" and attrs.get("name", "").lower() == "description" and not self.description:
             self.description = attrs.get("content", "")
@@ -40,8 +40,10 @@ class _Reader(HTMLParser):
             if len(self.blocks) < MAX_BLOCKS:
                 self.blocks.append("".join(self._block))
             self._block = None
-        if self._skip and self._skip[-1] == tag:
-            self._skip.pop()
+        if tag in self._skip:
+            # Close it and anything left open inside it.
+            while self._skip.pop() != tag:
+                pass
 
     def handle_data(self, data):
         if self._block is not None:

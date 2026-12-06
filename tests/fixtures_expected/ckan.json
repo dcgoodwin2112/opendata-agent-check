@@ -109,7 +109,8 @@
    "items": {
     "pass": 7,
     "refused (auth-required)": 1,
-    "fail": 2
+    "fail": 2,
+    "not-tested (error)": 1
    }
   },
   "api.pagination": {
@@ -135,13 +136,15 @@
    "items": {
     "fail": 7,
     "refused (auth-required)": 1,
-    "pass": 2
+    "pass": 2,
+    "not-tested (error)": 1
    }
   },
   "api.download": {
    "status": "pass",
    "items": {
     "pass": 5,
+    "not-tested (error)": 1,
     "not-tested (off-origin)": 1
    }
   }

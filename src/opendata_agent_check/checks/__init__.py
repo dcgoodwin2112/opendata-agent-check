@@ -35,6 +35,25 @@ def from_fetch(key, result) -> Item:
     return Item(key, status, result.detail, reason, tuple(result.seqs))
 
 
+def unread(sampled, key=None) -> Item:
+    """The item every dependent finding reports for a sampled dataset whose
+    metadata was not read: untested, for the reason the read gave."""
+    key = key or sampled.label
+    if sampled.missing:
+        return Item(key, "not-tested", "the dataset saved in the earlier sample was not found", "missing")
+    got = sampled.got
+    reason = got.reason if got.outcome == "not-tested" else "refused-earlier" if got.outcome == "refused" and not got.reason else "error"
+    return Item(key, "not-tested", f"the dataset's metadata was not read ({got.outcome}{': ' + got.reason if got.reason else ''})", reason)
+
+
+def unread_distributions(sampled) -> list:
+    """Items for the distributions of an unread dataset: the ones a saved sample
+    named, or one row for the dataset when the sample was fresh."""
+    if sampled.dataset is not None:
+        return []
+    return [unread(sampled, key) for key in (sampled.requested or [sampled.label])]
+
+
 def aggregate(items) -> tuple:
     """(status, reason) of a finding over items: pass when every tested item
     passes, fail when any fails; with nothing tested, what the first untested

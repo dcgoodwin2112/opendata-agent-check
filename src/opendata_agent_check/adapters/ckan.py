@@ -160,7 +160,8 @@ class CkanAdapter(Adapter):
             return self.got("error", answer, detail="datastore_search succeeded without a list of records")
         described = [as_dict(field) for field in as_list(result.get("fields"))]
         described = [field for field in described if isinstance(field.get("id"), str) and field["id"] != "_id"]
-        rows = tuple(row for row in result["records"] if isinstance(row, dict))
+        # No more rows are kept than were asked for, whatever the portal sends.
+        rows = tuple(row for row in result["records"][:max(0, int(query.limit))] if isinstance(row, dict))
         total = as_int(result.get("total"))
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(

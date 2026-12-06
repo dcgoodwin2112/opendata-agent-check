@@ -111,6 +111,15 @@ class Contract:
             got = ADAPTERS[self.platform](make_fetcher(self.portal)).query(Query(resource))
             self.assertEqual((got.outcome, got.value), ("error", None), body)
 
+    def test_no_more_rows_are_kept_than_were_asked_for(self):
+        resource = self.dataset("air-quality").distributions[0].ref
+        path = next(p for p in self.portal.routes if p.endswith((f"/query/{resource.key}", "/datastore_search")))
+        rows = [{"station": f"s{n}"} for n in range(5000)]
+        body = {"results": rows, "count": 5000, "success": True, "result": {"records": rows, "total": 5000, "fields": [{"id": "station"}]}}
+        self.portal.routes[path] = fixtures.route(lambda query: (200, body))
+        got = self.adapter.query(Query(resource, limit=5))
+        self.assertEqual((got.outcome, len(got.value.rows)), ("ok", 5))
+
     def test_field_names_are_kept_exactly(self):
         odd = "two  spaces"
         table = BY_NAME["air-quality"]["resources"][0]["table"]
@@ -315,6 +324,20 @@ class Dkan(Contract, Platform):
         self.assertEqual(self.adapter.data_dictionary(first).value, {"fields": 3})
         self.assertEqual(self.adapter.data_dictionary(second).outcome, "unsupported")
         self.assertEqual(len([p for p in self.api_paths() if "data-dictionary" in p]), 1)
+
+    def test_only_the_portals_own_dictionary_endpoint_may_ask_for_authentication(self):
+        import dataclasses
+        first = self.dataset("air-quality").distributions[0]
+        challenge = (401, {"WWW-Authenticate": "Basic"}, b"")
+        self.portal.routes["/admin/secret"] = challenge
+        elsewhere = dataclasses.replace(first, dictionary_url=f"{BASE}/admin/secret")
+        got = self.adapter.data_dictionary(elsewhere)
+        self.assertEqual((got.outcome, got.reason, self.fetcher.state_summary()[BASE]["stopped"]), ("refused", None, "refused-earlier"))
+        fresh = DkanAdapter(make_fetcher(self.portal))
+        from urllib.parse import urlsplit as split
+        self.portal.routes[split(first.dictionary_url).path] = challenge
+        got = fresh.data_dictionary(first)
+        self.assertEqual((got.outcome, got.reason, fresh.fetcher.state_summary()[BASE]["stopped"]), ("refused", "auth-required", None))
 
     def test_data_dictionary_on_another_origin_is_not_requested(self):
         import dataclasses

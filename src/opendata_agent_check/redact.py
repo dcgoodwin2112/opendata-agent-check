@@ -30,7 +30,9 @@ _CONTENT_RANGE = re.compile(r"\s*bytes (\d{1,15})-(\d{1,15})/(\d{1,15}|\*)\s*\Z"
 _ENCODINGS = frozenset({"gzip", "deflate", "br", "zstd", "compress", "identity"})
 _WAF_ACTIONS = frozenset({"challenge", "captcha", "block", "allow"})
 
-_SECRET_WORD = r"(?:key|token|secret|passw(?:or)?d|passwd|session|signature|sig|credential|auth)"
+# A bare "pass" counts only before "=" ("db_pass=..."): "pass:" is also this tool's own status word.
+_SECRET_WORD = (r"(?:key|token|secret|pass(?:w(?:or)?d|wd|phrase)|pass(?=[\w.\-]{0,40}[\"']?\s*=)|pwd|session|signature|sig"
+                r"|credential|auth)")
 # Quantifiers are bounded and matches start at a token boundary, so the work is
 # linear in the length of the text.
 _AUTH_LINE = re.compile(
@@ -45,8 +47,12 @@ _PAIR = re.compile(
     r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
 )
 # In a path only "name=value" counts: "author:smith" is an ordinary segment.
-_PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})=[^\s/;&?#]+")
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[\w.\-]{0,40})(?:=|%3d)[^\s/;&?#]+")
+# C0 and C1 controls, and the format characters that reorder or hide text (bidi, zero width).
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]")
+# "user:password@" wherever an authority can start, with or without "scheme://":
+# "//u:p@host", "https:/u:p@host", "mailto:u:p@host".
+_LOOSE_USERINFO = re.compile(r"(?<![^\s/:(\[\"'=,;])[^\s/@:\"'()\[\]]{1,200}:[^\s/@]{1,500}@(?=[\w\[])")
 
 
 def clip_at_token(text: str, bound: int) -> str:
@@ -194,6 +200,7 @@ class Redactor:
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)
+        text = _LOOSE_USERINFO.sub("", text)
         text = _QUERY.sub(self._query_in_text, text)
         text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
         text = _CONTROL.sub("", text)

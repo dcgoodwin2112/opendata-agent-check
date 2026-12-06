@@ -329,6 +329,25 @@ class CheckOptions(unittest.TestCase):
             self.assertTrue(stderr.startswith("opendata-agent-check:"), case)
         self.assertEqual(self.portal.count(), 0)
 
+    def test_a_dataset_the_earlier_run_could_not_read_is_sampled_afresh_on_replay(self):
+        from . import fixtures
+        served = self.portal.routes["/api/3/action/package_show"]
+        failing = {"on": True}
+
+        def package_show(handler):
+            if failing["on"] and "id=air-quality" in handler.path:
+                return fixtures.send(handler, 500, {"success": False, "error": {"message": "down"}}, fixtures.CKAN_JSON)
+            served(handler)
+        self.portal.routes["/api/3/action/package_show"] = package_show
+        _, _, _, first, out = self.check("a", "--sample", "7")
+        entry = next(d for d in first["sample"]["datasets"] if d["key"] == "air-quality")
+        self.assertEqual((entry["found"], entry["distributions"]), (False, []))
+        failing["on"] = False
+        _, _, _, second, _ = self.check("b", "--same-sample", str(Path(out) / "results.json"))
+        entry = next(d for d in second["sample"]["datasets"] if d["found"] and len(d["distributions"]) == 2 and d["key"].endswith("1"))
+        downloads = {item["key"] for f in second["findings"] if f["id"] == "api.download" for item in f["items"]}
+        self.assertIn(entry["distributions"][0], downloads)
+
     def test_same_sample_refuses_more_than_a_run_can_sample(self):
         _, _, _, document, _ = self.check("a", "--sample", "1")
         saved = Path(self.tmp.name) / "saved.json"

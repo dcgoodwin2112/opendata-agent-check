@@ -5,7 +5,9 @@ import json
 from .redact import clip_at_token
 
 INVALID = object()
-_CONTROL = {code: " " for code in list(range(0, 32)) + [127]}
+# Controls (C0, DEL, C1) become spaces; characters that reorder or hide text are dropped.
+_CONTROL = {code: " " for code in list(range(0, 32)) + list(range(127, 160))}
+_CONTROL.update({code: None for code in [0x61C, 0xFEFF, *range(0x200B, 0x2010), *range(0x202A, 0x202F), *range(0x2060, 0x206A)]})
 
 
 def loads(body: bytes, limit: int = 8 * 1024 * 1024):

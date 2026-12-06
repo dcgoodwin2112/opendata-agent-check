@@ -71,10 +71,11 @@ def _saved_sample(path) -> list:
     sample = document["sample"]
     if not sample or not sample["datasets"]:
         raise UrlError("--same-sample: that run sampled no dataset")
-    entries = [{"key": d["key"], "distributions": d["distributions"]} for d in sample["datasets"]]
-    if len(entries) > MAX_SAMPLE or any(len(e["distributions"]) > MAX_DISTRIBUTIONS for e in entries):
+    # A dataset the earlier run could not read has no distributions on record: it is sampled afresh.
+    entries = [{"key": d["key"], "distributions": d["distributions"] if d["found"] else None} for d in sample["datasets"]]
+    if len(entries) > MAX_SAMPLE or any(len(e["distributions"] or ()) > MAX_DISTRIBUTIONS for e in entries):
         raise UrlError("--same-sample: that file names more than a run samples")
-    if not all(valid_key(e["key"]) and all(valid_key(k) for k in e["distributions"]) for e in entries):
+    if not all(valid_key(e["key"]) and all(valid_key(k) for k in e["distributions"] or ()) for e in entries):
         raise UrlError("--same-sample: that run's sample holds an identifier this tool will not request")
     return entries
 

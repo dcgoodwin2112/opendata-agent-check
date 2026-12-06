@@ -1160,6 +1160,23 @@ DENIED = json.dumps({"success": False, "error": {"__type": "Authorization Error"
 JSON = "application/json;charset=utf-8"
 
 
+class RobotsAndRewrittenPaths(Case):
+    def test_a_path_that_resolves_into_a_disallowed_one_is_not_requested(self):
+        portal = self.portal({"/robots.txt": page(b"User-agent: *\nDisallow: /private/\n", content_type="text/plain"),
+                              "/private/x.csv": page(b"secret"), "/files/x.csv": page(b"ok")})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/private/x.csv", purpose="x").outcome, "robots-disallowed")
+        for path in ("/files/../private/x.csv", "/./private/x.csv", "//private/x.csv", "/files/%2e%2e/private/x.csv"):
+            self.assertEqual(fetcher.fetch("https://portal.test" + path, purpose="x").outcome, "blocked-url", path)
+        self.assertEqual(portal.paths(), ["/robots.txt"])
+        # A redirect is resolved first, then judged by robots like any other URL.
+        portal.routes["/go"] = redirect("../private/x.csv")
+        portal.routes["/a/go"] = redirect("../files/x.csv")
+        self.assertEqual(fetcher.fetch("https://portal.test/go", purpose="x").outcome, "robots-disallowed")
+        self.assertEqual(fetcher.fetch("https://portal.test/a/go", purpose="x").outcome, "fetched")
+        self.assertEqual(portal.count("/private/x.csv"), 0)
+
+
 class PacingFloor(Case):
     def _waits(self, addresses, interval, allow_private=True):
         portal = self.portal({"/a": page(), "/b": page()})

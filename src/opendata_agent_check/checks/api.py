@@ -3,7 +3,7 @@
 import re
 
 from ..model import Query
-from . import Item, add, from_fetch, from_got, share
+from . import Item, add, from_fetch, from_got, share, unread_distributions
 
 BOGUS_COLUMN = "oac_no_such_column"
 DOWNLOAD_BYTES = 1024
@@ -26,6 +26,7 @@ def datastore(run) -> None:
     """Query every sampled distribution once; later checks reuse the answers."""
     items = []
     for sampled in run.sampled:
+        items.extend(unread_distributions(sampled))
         for label in sampled.missing_distributions:
             items.append(Item(label, "not-tested", "the distribution saved in the earlier sample was not found", "missing"))
         for distribution in sampled.distributions:
@@ -56,11 +57,13 @@ def _no_table(run, finding_id, why, **kwargs) -> None:
     """No table to probe. That is "not applicable" only when the sample was
     read and holds none: when a read was refused or not made, it is untested."""
     answers = [sampled.got for sampled in run.sampled] + list(run.queries.values())
-    cause = next((got for got in answers if got.outcome in ("refused", "not-tested")), None)
+    # A query that ended in an error might have been the table; a dataset the portal has no metadata for is not one.
+    cause = next((got for got in answers if got.outcome in ("refused", "not-tested")), None) or next(
+        (got for got in run.queries.values() if got.outcome == "error"), None)
     if cause is None:
         run.results.add_finding(finding_id, 4, "not-applicable", why, **kwargs)
     else:
-        reason = cause.reason if cause.outcome == "not-tested" else "refused-earlier"
+        reason = cause.reason if cause.outcome == "not-tested" else "error" if cause.outcome == "error" else "refused-earlier"
         run.results.add_finding(finding_id, 4, "not-tested", f"Not run: a table that could have been used was not read "
                                 f"({cause.outcome}).", reason=reason, **kwargs)
 
@@ -84,7 +87,13 @@ def pagination(run) -> None:
     else:
         item = Item(label, "pass", f"offset works and the total ({got.value.total}) is given", seqs=got.seqs)
     evidence["limit_echoed"] = first.limit_applied
-    add(run, "api.pagination", 4, [Item(item.key, item.status, item.detail, item.reason, tuple(limit.seqs) + tuple(item.seqs))],
+    extra = []
+    if limit.outcome in ("refused", "not-tested", "error"):
+        # Not read is not the same as not published.
+        evidence["row_limit_source"] = f"not read ({limit.outcome})"
+        extra = [Item("row-limit", "not-tested", "the portal's row limit was not read",
+                      limit.reason if limit.outcome == "not-tested" else "error")]
+    add(run, "api.pagination", 4, [Item(item.key, item.status, item.detail, item.reason, tuple(limit.seqs) + tuple(item.seqs))] + extra,
         f"Paging through a table by offset: {item.detail}.", evidence=evidence)
 
 
@@ -131,6 +140,7 @@ def dictionary(run) -> None:
     items, seen = [], {}
     from_datastore = run.adapter.capabilities().get("dictionary") == "datastore"
     for sampled in run.sampled:
+        items.extend(unread_distributions(sampled))
         for label in sampled.missing_distributions:
             items.append(Item(label, "not-tested", "the distribution saved in the earlier sample was not found", "missing"))
         for distribution in sampled.distributions:
@@ -152,6 +162,9 @@ def dictionary(run) -> None:
 def download(run) -> None:
     items = []
     for sampled in run.sampled:
+        if sampled.dataset is None:
+            items.extend(unread_distributions(sampled)[:1])
+            continue
         if sampled.requested and sampled.requested[0] in sampled.missing_distributions:
             # A replay tests what the earlier run tested: its first distribution, or nothing.
             items.append(Item(sampled.requested[0], "not-tested", "the distribution saved in the earlier sample was not found",
@@ -160,8 +173,7 @@ def download(run) -> None:
         first = sampled.distributions[:1] if sampled.requested else sampled.distributions
         distribution = next((d for d in first if d.download_url), None)
         if distribution is None:
-            if sampled.dataset is not None:
-                items.append(Item(sampled.label, "not-applicable", "no sampled distribution has a download URL"))
+            items.append(Item(sampled.label, "not-applicable", "no sampled distribution has a download URL"))
             continue
         label = distribution.ref.label
         result = run.fetcher.fetch(distribution.download_url, purpose="download", ranged=True, max_bytes=DOWNLOAD_BYTES)

@@ -1,16 +1,22 @@
 """Layer 3: the dataset pages, as a client without JavaScript reads them."""
 
+import re
 from urllib.parse import urljoin, urlsplit
 
 from .. import htmlinfo
-from . import Item, add, from_fetch, share
+from . import Item, add, from_fetch, share, unread
 
 PAGE_BYTES = 2 * 1024 * 1024
-_MATCH = 60  # characters of the description looked for in the page text
+_MATCH = 8  # words of the description looked for, in order, in the page text
+_TAG = re.compile(r"<[^>]{0,500}>")
+_LINK_TARGET = re.compile(r"\]\([^)\s]{0,2000}\)")
 
 
-def _flat(value: str) -> str:
-    return " ".join(value.split()).lower()
+def _words(value: str) -> str:
+    """Plain words, so a description written in Markdown or HTML still matches the page that renders it."""
+    value = _TAG.sub(" ", value)
+    value = _LINK_TARGET.sub("] ", value)
+    return " ".join(re.findall(r"\w+", value.lower()))
 
 
 def _is_distribution_link(href, page_url, targets, keys) -> bool:
@@ -29,7 +35,7 @@ def dataset_pages(run) -> None:
     for sampled in run.sampled:
         key, dataset = sampled.label, sampled.dataset
         if dataset is None:
-            untested = Item(key, "not-tested", "the dataset's metadata was not read", "missing" if sampled.missing else "error")
+            untested = unread(sampled)
             content.append(untested)
             json_ld.append(untested)
             continue
@@ -47,15 +53,16 @@ def dataset_pages(run) -> None:
             json_ld.append(Item(key, "fail", f"the page answered {response.status}"))
             continue
         page = htmlinfo.read(response.body)
-        visible = _flat(page["text"])
-        wanted = _flat(dataset.description)[:_MATCH]
+        visible = f" {_words(page['text'])} "
+        wanted = " ".join(_words(dataset.description).split()[:_MATCH])
+        wanted = f" {wanted} " if wanted else ""
         targets = [d.download_url or d.access_url for d in dataset.distributions if d.download_url or d.access_url]
         keys = [d.ref.key for d in dataset.distributions if d.ref.key]
         linked = sum(1 for href in page["links"] if _is_distribution_link(href, response.url, targets, keys))
         lacking = []
         if not page["title"]:
             lacking.append("a title")
-        if wanted and wanted not in visible and wanted not in _flat(page["description"]):
+        if wanted and wanted not in visible and wanted not in f" {_words(page['description'])} ":
             lacking.append("the dataset's description")
         if (targets or keys) and not linked:
             lacking.append("a link to a distribution")

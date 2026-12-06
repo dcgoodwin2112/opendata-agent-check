@@ -44,7 +44,8 @@ def _sample(document):
     sample = document.get("sample")
     if not sample:
         return None
-    return sorted((d["key"], tuple(sorted(d["distributions"]))) for d in sample["datasets"])
+    return sorted((d["key"], tuple(sorted(d["distributions"])), d["found"], tuple(sorted(d.get("missing_distributions", []))))
+                  for d in sample["datasets"])
 
 
 def _coverage(a, b) -> list:
@@ -106,6 +107,8 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="one run could not test this"))
         elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:
             coverage.append(dict(entry, why="the runs requested different target pages"))
+        elif finding_id in _SAMPLED and not same_sample:
+            coverage.append(dict(entry, why="the runs sampled different datasets"))
         elif {k for k in items_before if not k.endswith(_UNMATCHED)} != {k for k in items_after if not k.endswith(_UNMATCHED)}:
             coverage.append(dict(entry, why="the runs checked different datasets or distributions"))
         elif anonymous:
@@ -113,8 +116,6 @@ def compare(a: dict, b: dict) -> dict:
                 unchanged += 1
                 continue
             coverage.append(dict(entry, why="resources without identifiers cannot be matched across runs"))
-        elif finding_id in _SAMPLED and not same_sample:
-            coverage.append(dict(entry, why="the runs sampled different datasets"))
         else:
             changed.append(entry)
     return {"notes": _coverage(a, b), "changed": changed, "coverage": coverage, "unchanged": unchanged}

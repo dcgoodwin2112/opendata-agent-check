@@ -172,7 +172,8 @@ class DkanAdapter(Adapter):
                            raw=text(as_dict(document).get("message"), 4000))  # read by a check, never written
         if not isinstance(document.get("results"), list):
             return self.got("error", answer, detail="the query answered 200 without a list of rows")
-        rows = tuple(row for row in document["results"] if isinstance(row, dict))
+        # No more rows are kept than were asked for, whatever the portal sends.
+        rows = tuple(row for row in document["results"][:max(0, int(query.limit))] if isinstance(row, dict))
         fields = ()
         for schema in as_dict(document.get("schema")).values():
             fields = field_names(as_dict(as_dict(schema).get("fields")))
@@ -213,7 +214,10 @@ class DkanAdapter(Adapter):
     def data_dictionary(self, distribution, rows=None) -> Got:
         if not distribution.dictionary_url:
             return Got("unsupported", detail="the distribution links to no data dictionary")
-        failure, answer = self.get_json(distribution.dictionary_url, purpose="dictionary", marked=True)
+        # Only the portal's own dictionary endpoint may answer "authentication required"
+        # without stopping its origin; any other URL a publisher put there is an ordinary request.
+        own = distribution.dictionary_url.startswith(f"{self.base}/api/1/metastore/schemas/data-dictionary/")
+        failure, answer = self.get_json(distribution.dictionary_url, purpose="dictionary", marked=own)
         if failure is not None:
             return failure
         document = as_dict(answer.document)

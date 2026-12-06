@@ -96,11 +96,13 @@ class Run:
 
     def _detect(self):
         forced = self.options.platform != "auto"
-        got, seqs = None, ()
+        got, seqs, untested = None, (), None
         for name in ((self.options.platform,) if forced else DETECT_ORDER):
             adapter = ADAPTERS[name](self.fetcher)
             got = adapter.detect()
             seqs += tuple(got.seqs)
+            if got.outcome in ("refused", "not-tested") and untested is None:
+                untested = got
             if got.ok:
                 self.adapter = adapter
                 break
@@ -109,13 +111,14 @@ class Run:
                 break  # nothing more can be asked of this origin
             # Otherwise the next probe is tried: robots.txt may disallow one probe's path and not the other's.
         if self.adapter is None:
-            item = checks.from_got("platform", got)
+            # A probe that could not be made leaves the question open: that is not "no platform".
+            item = checks.from_got("platform", untested or got)
             item = checks.Item(item.key, item.status, item.detail, item.reason, seqs)  # every probe that was made
             summary = ("The platform could not be detected: " + item.detail if item.status != "fail" else
                        "No supported platform was detected: the portal does not answer as " +
                        (self.options.platform.upper() if forced else "DKAN or CKAN") + ".")
             checks.add(self, "api.platform", 4, [item], summary)
-            return got
+            return untested or got
         value = got.value
         self.results.set_platform(value["platform"], value["version"], "named with --platform and confirmed" if forced else "detected")
         version = f" {value['version']}" if value["version"] else " (the portal does not expose its version)"

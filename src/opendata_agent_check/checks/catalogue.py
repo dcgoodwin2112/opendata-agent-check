@@ -4,7 +4,7 @@ import re
 
 from .. import jsonio
 from ..jsonio import as_dict, text
-from . import Item, add, from_fetch, from_got, share
+from . import Item, add, from_fetch, from_got, share, unread
 
 # DCAT-US 1.1 fields required of every dataset. Presence only: the core does
 # not validate against the schema.
@@ -44,7 +44,12 @@ def dcat_us(run) -> None:
         results.add_finding("catalogue.dcat-us", 2, status, summary, evidence={"status": response.status}, requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US export to read fields from.")
         return
-    if response.truncated or response.undecoded:
+    if response.undecoded:
+        for finding_id in ("catalogue.dcat-us", "catalogue.dcat-us-fields"):
+            results.add_finding(finding_id, 2, "not-tested", "/data.json came in a content coding this tool does not decode, "
+                                "so it was not read.", reason="error", requests=seqs)
+        return
+    if response.truncated:
         looks = response.body.lstrip()[:1] == b"{" and re.search(rb'"dataset"\s*:\s*\[', response.body) is not None
         results.add_finding(
             "catalogue.dcat-us", 2, "pass" if looks else "fail",
@@ -57,8 +62,14 @@ def dcat_us(run) -> None:
     document = jsonio.loads(response.body)
     datasets = as_dict(document).get("dataset")
     if not isinstance(datasets, list):
-        results.add_finding("catalogue.dcat-us", 2, "fail", "/data.json is served but is not a DCAT-US catalogue "
-                            "(a JSON object with a dataset list).", evidence={"status": response.status}, requests=seqs)
+        if document is jsonio.INVALID and run.adapter.capabilities().get("dcat_us") == "extension":
+            # A theme that answers unknown paths with a page and a success status: no export.
+            results.add_finding("catalogue.dcat-us", 2, "not-applicable", f"This {run.adapter.platform.upper()} portal has no "
+                                "DCAT-US export at /data.json (the answer is not JSON); on this platform one comes from an "
+                                "extension.", evidence={"status": response.status}, requests=seqs)
+        else:
+            results.add_finding("catalogue.dcat-us", 2, "fail", "/data.json is served but is not a DCAT-US catalogue "
+                                "(a JSON object with a dataset list).", evidence={"status": response.status}, requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US catalogue to read fields from.")
         return
     conforms = text(document.get("conformsTo"), 200)
@@ -95,8 +106,7 @@ def metadata(run) -> None:
             if name == "dictionary-link" and not has_links:
                 items.append(Item(key, "not-applicable", "this platform keeps data dictionaries in its datastore, not as a link"))
             elif dataset is None:
-                items.append(Item(key, "not-tested", "the dataset's metadata was not read",
-                                  "missing" if sampled.missing else reads[-1].reason or "error"))
+                items.append(unread(sampled))
             elif name == "dictionary-link":
                 linked = sum(1 for d in dataset.distributions if d.dictionary_url)
                 items.append(Item(key, "pass" if linked else "fail", f"{linked} of {len(dataset.distributions)} distributions link one"))

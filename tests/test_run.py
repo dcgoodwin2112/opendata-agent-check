@@ -180,6 +180,38 @@ class Sampling(Case):
             dictionary = {i["key"]: label(i) for i in findings["api.dictionary"]["items"]}
             self.assertEqual((dictionary[gone], set(dictionary)), ("not-tested (missing)", {gone, kept}))
 
+    def test_an_unread_dataset_is_untested_in_every_finding_that_depends_on_it(self):
+        portal = self.portal("ckan", datasets=[BY_NAME["air-quality"], BY_NAME["budget"]])
+        served = portal.routes["/api/3/action/package_show"]
+
+        def package_show(handler):
+            if "id=budget" in handler.path:
+                return fixtures.send(handler, 403, {"success": False, "error": {"__type": "Authorization Error", "message": "Access denied"}},
+                                     fixtures.CKAN_JSON)
+            served(handler)
+        portal.routes["/api/3/action/package_show"] = package_show
+        document, _ = self.run_on(portal, sample_size=7)
+        findings = self.by_id(document)
+        rows = lambda name: {label(i) for i in findings[name]["items"] if i["key"] == "budget"}
+        self.assertEqual(rows("api.metadata"), {"refused (auth-required)"})
+        for name in ("catalogue.description", "pages.content", "pages.json-ld", "api.datastore", "api.dictionary", "api.download"):
+            self.assertEqual(rows(name), {"not-tested (error)"}, name)
+        self.assertFalse(document["run"]["complete"])
+
+    def test_a_replayed_dataset_that_is_gone_is_reported_for_each_saved_distribution(self):
+        air, budget = BY_NAME["air-quality"], BY_NAME["budget"]
+        saved = [{"key": d["id"], "distributions": [r["id"] for r in d["resources"]]} for d in (air, budget)]
+        for platform in ("dkan", "ckan"):
+            document, _ = self.run_on(self.portal(platform, datasets=[air]), saved_sample=saved)
+            findings = self.by_id(document)
+            gone = {r["id"] for r in budget["resources"]}
+            for name in ("api.datastore", "api.dictionary"):
+                rows = {i["key"]: label(i) for i in findings[name]["items"]}
+                self.assertEqual({rows[key] for key in gone}, {"not-tested (missing)"}, (platform, name))
+            download = {i["key"]: label(i) for i in findings["api.download"]["items"]}
+            self.assertEqual(download[budget["resources"][0]["id"]], "not-tested (missing)")
+            self.assertEqual(document["sample"]["datasets"][1]["found"], False)
+
     def test_same_sample_reports_what_is_gone_and_replaces_nothing(self):
         for platform in ("dkan", "ckan"):
             portal = self.portal(platform)
@@ -197,8 +229,9 @@ class Sampling(Case):
             findings = self.by_id(document)
             datastore = {item["key"]: label(item) for item in findings["api.datastore"]["items"]}
             self.assertEqual(datastore[air["resources"][1]["id"]], "not-tested (missing)")
-            self.assertEqual(len(datastore), 4)  # 1 + 1 missing + 2: nothing was added in place of what is gone
-            self.assertEqual(set(datastore), {r["id"] for r in air["resources"]} | set(saved[1]["distributions"]))
+            # 1 + 1 missing + 2 + the gone dataset's one: nothing was added in place of what is gone
+            self.assertEqual(set(datastore), {r["id"] for r in air["resources"]} | set(saved[1]["distributions"]) | {"gone-resource"})
+            self.assertEqual(datastore["gone-resource"], "not-tested (missing)")
             metadata = {item["key"]: label(item) for item in findings["api.metadata"]["items"]}
             self.assertEqual(metadata["gone-dataset"], "not-tested (missing)")
             self.assertFalse(document["run"]["complete"])
@@ -296,6 +329,15 @@ class Platforms(Case):
         document, _ = self.run_on(portal)
         self.assertEqual(document["platform"]["name"], "ckan")
         self.assertNotIn("/api/1", portal.paths())
+
+    def test_a_probe_that_could_not_be_made_leaves_the_platform_untested_not_absent(self):
+        # robots.txt keeps this tool from DKAN's API root; the CKAN probe then finds nothing.
+        portal = self.portal("dkan")
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/1$\n", content_type="text/plain")
+        document, _ = self.run_on(portal)
+        findings = self.by_id(document)
+        self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)")
+        self.assertEqual(label(findings["catalogue.native"]), "not-tested (robots-disallowed)")
 
     def test_named_platform_is_confirmed_not_assumed(self):
         portal = self.portal("dkan")
@@ -409,6 +451,24 @@ class Checks(Case):
         portal.routes["/data.json"] = page(b'{"dataset": true, "x": "' + b"y" * 50000 + b'"}', content_type="application/json")
         document, _ = self.run_on(portal, limits=Limits(max_bytes=20000, hop_timeout=5, io_timeout=3), sample_size=1)
         self.assertEqual(label(self.by_id(document)["catalogue.dcat-us"]), "fail")
+
+    def test_a_page_in_place_of_data_json_is_no_export_on_ckan_and_a_failure_on_dkan(self):
+        soft = page(b"<html><h1>404 Not Found</h1></html>")
+        findings, _ = self._one("ckan", routes={"/data.json": soft})
+        self.assertEqual((label(findings["catalogue.dcat-us"]), label(findings["catalogue.dcat-us-fields"])),
+                         ("not-applicable", "not-applicable"))
+        findings, _ = self._one("dkan", routes={"/data.json": soft})
+        self.assertEqual(label(findings["catalogue.dcat-us"]), "fail")
+        # JSON that is not a catalogue is a failure on either platform: something is served there.
+        findings, _ = self._one("ckan", routes={"/data.json": fixtures.route(lambda q: (200, {"error": "x"}))})
+        self.assertEqual(label(findings["catalogue.dcat-us"]), "fail")
+
+    def test_data_json_in_a_coding_the_tool_does_not_decode_is_untested(self):
+        route = (200, {"Content-Type": "application/json", "Content-Encoding": "br"}, b"\x0b\x02\x80{}\x03")
+        findings, _ = self._one("dkan", routes={"/data.json": route})
+        self.assertEqual((label(findings["catalogue.dcat-us"]), label(findings["catalogue.dcat-us-fields"])),
+                         ("not-tested (error)", "not-tested (error)"))
+        self.assertIn("content coding", findings["catalogue.dcat-us"]["summary"])
 
     def test_data_json_larger_than_the_run_reads(self):
         body = json.dumps({"conformsTo": "x", "dataset": [{"title": "t" * 100}] * 500}).encode()
@@ -538,6 +598,41 @@ class Checks(Case):
             portal.routes["/api/3/action/datastore_search"] = search
             document, fetcher = self.run_on(portal)
             self.assertNotIn(secret[:5], json.dumps(document) + fetcher.log.dumps(), pad)
+
+    def test_queries_that_errored_leave_the_probes_untested_not_inapplicable(self):
+        for platform, path in (("dkan", "/api/1/datastore/query/"), ("ckan", "/api/3/action/datastore_search")):
+            portal = self.portal(platform)
+            broken = fixtures.route(lambda query: (500, {"message": "down", "success": False, "error": {"message": "down"}}))
+            for route in [p for p in portal.routes if p.startswith(path) and not p.endswith(("schema", "_sql"))]:
+                portal.routes[route] = broken
+            document, _ = self.run_on(portal)
+            findings = self.by_id(document)
+            for name in ("api.pagination", "api.error-names-columns", "api.sql"):
+                self.assertEqual(label(findings[name]), "not-tested (error)", (platform, name))
+            self.assertFalse(document["run"]["complete"])
+
+    def test_a_row_limit_that_was_not_read_is_untested_not_unpublished(self):
+        portal = self.portal("dkan", datasets=[BY_NAME["air-quality"]])
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/1/datastore/query/schema\n", content_type="text/plain")
+        document, _ = self.run_on(portal, saved_sample=[{"key": BY_NAME["air-quality"]["id"],
+                                                        "distributions": [BY_NAME["air-quality"]["resources"][0]["id"]]}])
+        finding = self.by_id(document)["api.pagination"]
+        self.assertEqual({i["key"]: label(i) for i in finding["items"]}["row-limit"], "not-tested (robots-disallowed)")
+        self.assertEqual(finding["evidence"]["row_limit_source"], "not read (not-tested)")
+        self.assertFalse(document["run"]["complete"])
+
+    def test_a_description_in_markdown_or_html_matches_the_page_that_renders_it(self):
+        budget = dict(BY_NAME["budget"], description="**The adopted** budget, by [department](https://x.test/d) and <em>fund</em>.")
+        portal = self.portal("ckan", datasets=[budget])
+        portal.routes["/dataset/budget"] = page(
+            ("<html><head><title>Budget</title></head><body><p><strong>The adopted</strong> budget, by <a href='https://x.test/d'>"
+             "department</a> and <em>fund</em>.</p><a href='/files/" + budget["resources"][0]["id"] + ".csv'>CSV</a></body></html>").encode())
+        document, _ = self.run_on(portal, saved_sample=[{"key": budget["id"], "distributions": [budget["resources"][0]["id"]]}])
+        self.assertEqual(label(self.by_id(document)["pages.content"]), "pass")
+        portal.routes["/dataset/budget"] = page(b"<html><head><title>Budget</title></head><body>The budget department fund adopted"
+                                                b"<a href='/files/" + budget["resources"][0]["id"].encode() + b".csv'>CSV</a></body></html>")
+        document, _ = self.run_on(portal, saved_sample=[{"key": budget["id"], "distributions": [budget["resources"][0]["id"]]}])
+        self.assertEqual(label(self.by_id(document)["pages.content"]), "fail")  # the same words in another order
 
     def test_an_offset_that_is_ignored_fails_pagination(self):
         rows = [{"station": f"s{n}"} for n in range(5)]

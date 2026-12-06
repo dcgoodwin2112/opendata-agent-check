@@ -110,6 +110,7 @@
    "status": "fail",
    "items": {
     "pass": 7,
+    "not-tested (error)": 1,
     "refused (auth-required)": 1,
     "fail": 2
    }
@@ -136,6 +137,7 @@
    "status": "fail",
    "items": {
     "fail": 8,
+    "not-tested (error)": 1,
     "pass": 2
    }
   },
@@ -143,6 +145,7 @@
    "status": "pass",
    "items": {
     "pass": 5,
+    "not-tested (error)": 1,
     "not-tested (off-origin)": 1
    }
   }

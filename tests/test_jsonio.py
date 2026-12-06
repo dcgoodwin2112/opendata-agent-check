@@ -31,6 +31,14 @@ class JsonIo(unittest.TestCase):
         self.assertEqual(jsonio.text("x" * 500, 10), "")  # one token longer than the bound is dropped, not cut
         self.assertEqual(jsonio.text("short", 10), "short")
 
+    def test_text_drops_characters_that_drive_a_terminal_or_reorder_text(self):
+        self.assertEqual(jsonio.text("a\x9b2Jb \u202eedoc\u202c \u200bz"), "a 2Jb edoc z")
+
+    def test_a_url_with_white_space_or_controls_is_dropped(self):
+        for value in ("https://a.test/x y", "https://a.test/x\n", " https://a.test/", "https://a.test/\x7f", "", None, 5, "x" * 8001):
+            self.assertEqual(jsonio.url_text(value), "", repr(value)[:30])
+        self.assertEqual(jsonio.url_text("https://a.test/x?y=1"), "https://a.test/x?y=1")
+
     def test_typed_getters_fall_back_on_the_wrong_type(self):
         self.assertEqual((jsonio.as_dict([1]), jsonio.as_dict({"a": 1})), ({}, {"a": 1}))
         self.assertEqual((jsonio.as_list({"a": 1}), jsonio.as_list([1])), ([], [1]))

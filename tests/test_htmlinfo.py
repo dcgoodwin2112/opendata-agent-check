@@ -31,6 +31,12 @@ class HtmlInfo(unittest.TestCase):
                                        "<a href='/shown'>shown</a>"))
         self.assertEqual(info["links"], ["/shown"])
 
+    def test_an_svg_title_is_not_the_page_title_and_unclosed_hidden_elements_end_with_their_parent(self):
+        info = htmlinfo.read(page(body="<svg><title>icon</title></svg><div id='root'></div>"))
+        self.assertEqual((info["title"], info["text"]), ("", ""))
+        info = htmlinfo.read(page(body="<template><svg></template><p>shown after</p>"))
+        self.assertEqual(info["text"], "shown after")
+
     def test_schema_org_dataset_is_found_in_its_usual_forms(self):
         for document in ({"@context": "https://schema.org", "@type": "Dataset", "name": "x"},
                          {"@type": ["Thing", "schema:Dataset"]},
