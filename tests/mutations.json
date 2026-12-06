@@ -133,5 +133,122 @@
     "tests": [
       "tests.test_robots"
     ]
+  },
+  {
+    "id": "redact-safe-value-shape-unchecked",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "in self._safe_query and _SAFE_VALUE.match(val):",
+    "new": "in self._safe_query:",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-query-value-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "pairs.append(f\"{name}={MARK}\")",
+    "new": "pairs.append(f\"{name}={val}\")",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-valueless-query-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "if not sep or not _NAME.match(name):",
+    "new": "if sep and not _NAME.match(name):",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-retry-after-raw",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "kept[name] = retry_after(value)",
+    "new": "kept[name] = value",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-location-raw",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "kept[name] = self.url(value)",
+    "new": "kept[name] = value",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-auth-line-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _AUTH_LINE.sub(lambda m: f\"{m.group(1)}: {MARK}\", text)",
+    "new": "pass",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-scheme-token-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _SCHEME_TOKEN.sub(lambda m: f\"{m.group(1)} {MARK}\", text)",
+    "new": "pass",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-url-in-text-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _URL.sub(lambda m: self.url(m.group(0)), text)",
+    "new": "pass",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-pair-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", text)",
+    "new": "pass",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-registered-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "            text = text.replace(secret, MARK)",
+    "new": "            pass",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-encoded-form-not-registered",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "for form in {value, quote(value, safe=\"\")}:",
+    "new": "for form in {value}:",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-unbounded",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        if len(text) > limit:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-content-type-params-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "kept[name] = m.group(1).lower() if m else \"other\"",
+    "new": "kept[name] = value",
+    "tests": [
+      "tests.test_redact"
+    ]
   }
 ]

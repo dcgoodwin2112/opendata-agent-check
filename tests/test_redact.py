@@ -1,0 +1,159 @@
+import unittest
+
+from opendata_agent_check.redact import MARK, Redactor, retry_after
+
+SECRET = "s3cr3t-Zx9Qv7Lp2"
+
+
+class Urls(unittest.TestCase):
+    def setUp(self):
+        self.r = Redactor()
+
+    def test_table(self):
+        cases = {
+            f"https://user:{SECRET}@example.org/a?limit=5": "https://example.org/a?limit=5",
+            f"https://example.org/a?api_key={SECRET}&limit=5&q=water+quality": f"https://example.org/a?api_key={MARK}&limit=5&q=water+quality",
+            f"https://example.org:8443/a?{SECRET}": f"https://example.org:8443/a?{MARK}",
+            f"https://example.org/a#{SECRET}": "https://example.org/a",
+            f"https://example.org/a?limit={SECRET}!!": f"https://example.org/a?limit={MARK}",
+            f"https://example.org/a?bad name={SECRET}": f"https://example.org/a?{MARK}",
+            f"HTTPS://Example.ORG/a?LIMIT=5&next={SECRET}": f"https://example.org/a?LIMIT=5&next={MARK}",
+            f"/relative/path?token={SECRET}": f"/relative/path?token={MARK}",
+            "https://[2001:db8::1]:8443/x?limit=1": "https://[2001:db8::1]:8443/x?limit=1",
+            "http://[bad": "[unparseable-url]",
+        }
+        for given, expected in cases.items():
+            self.assertEqual(self.r.url(given), expected, given)
+
+    def test_long_safe_value_is_redacted(self):
+        self.assertEqual(self.r.url("https://e.org/?q=" + "a" * 81), f"https://e.org/?q={MARK}")
+
+    def test_custom_safe_list(self):
+        r = Redactor(safe_query={"Fields"})
+        self.assertEqual(r.url("https://e.org/?fields=a,b&limit=1"), f"https://e.org/?fields=a,b&limit={MARK}")
+
+    def test_registered_secret_in_path(self):
+        self.r.register_secret(SECRET)
+        self.assertEqual(self.r.url(f"https://e.org/key/{SECRET}/x"), f"https://e.org/key/{MARK}/x")
+
+
+class Headers(unittest.TestCase):
+    def setUp(self):
+        self.r = Redactor()
+
+    def test_only_parsed_allow_listed_headers_survive(self):
+        kept = self.r.headers(
+            {
+                "Content-Type": f"text/html; charset=utf-8; boundary={SECRET}",
+                "Content-Length": "120",
+                "Content-Range": "bytes 0-99/1234",
+                "Content-Encoding": "gzip",
+                "Location": f"https://u:{SECRET}@example.org/next?sid={SECRET}",
+                "Retry-After": "120",
+                "CF-Mitigated": "challenge",
+                "X-Amzn-Waf-Action": "captcha",
+                "Set-Cookie": f"session={SECRET}",
+                "Authorization": f"Bearer {SECRET}",
+                "Server": SECRET,
+                "X-Request-Id": SECRET,
+            }
+        )
+        self.assertEqual(
+            kept,
+            {
+                "content-type": "text/html",
+                "content-length": "120",
+                "content-range": "bytes 0-99/1234",
+                "content-encoding": "gzip",
+                "location": f"https://example.org/next?sid={MARK}",
+                "retry-after": "120",
+                "cf-mitigated": "challenge",
+                "x-amzn-waf-action": "captcha",
+            },
+        )
+
+    def test_malformed_values_become_fixed_markers(self):
+        kept = self.r.headers(
+            {
+                "content-type": SECRET,
+                "content-length": SECRET,
+                "content-range": f"bytes {SECRET}",
+                "content-encoding": SECRET,
+                "retry-after": SECRET,
+                "cf-mitigated": SECRET,
+                "x-amzn-waf-action": SECRET,
+            }
+        )
+        self.assertNotIn(SECRET, repr(kept))
+        self.assertEqual(kept["retry-after"], "malformed")
+        self.assertEqual(kept["content-type"], "other")
+
+    def test_retry_after_forms(self):
+        self.assertEqual(retry_after(" 30 "), "30")
+        self.assertEqual(retry_after("Wed, 21 Oct 2026 07:28:00 GMT"), "2026-10-21T07:28:00+00:00")
+        for bad in ("", "soon", "1e9", "-5", "9" * 12, f"30 {SECRET}"):
+            self.assertEqual(retry_after(bad), "malformed", bad)
+
+
+class Text(unittest.TestCase):
+    def setUp(self):
+        self.r = Redactor()
+
+    def test_table(self):
+        cases = [
+            f"Authorization: Bearer {SECRET}",
+            f"request failed\nCookie: a=1; sid={SECRET}\nnext line",
+            f"set-cookie = SESSID={SECRET}; Path=/",
+            f"X-CKAN-API-Key: {SECRET}",
+            f"got Bearer {SECRET} from server",
+            f"Basic {SECRET}==",
+            f"see https://u:{SECRET}@example.org/x?access_token={SECRET}.",
+            f'{{"error": "denied", "api_key": "{SECRET}"}}',
+            f"password={SECRET}; retry",
+            f"client_secret: '{SECRET}'",
+            f"SESSION_ID={SECRET}",
+            f"X-Auth-Token:{SECRET}",
+        ]
+        for given in cases:
+            out = self.r.text(given)
+            self.assertNotIn(SECRET, out, given)
+            self.assertIn(MARK, out, given)
+
+    def test_ordinary_text_is_unchanged(self):
+        plain = "Dataset 'Water quality 2024' has 1,204 rows; see /api/1/metastore (limit=5)."
+        self.assertEqual(self.r.text(plain), plain)
+
+    def test_registered_secret_anywhere(self):
+        self.r.register_secret(SECRET)
+        self.r.register_secret("a b/c+d=e")
+        out = self.r.text(f"opaque {SECRET} and encoded a%20b%2Fc%2Bd%3De and raw a b/c+d=e")
+        self.assertEqual(out, f"opaque {MARK} and encoded {MARK} and raw {MARK}")
+
+    def test_short_values_are_not_registered(self):
+        self.r.register_secret("abc")
+        self.assertEqual(self.r.text("abc abcdef"), "abc abcdef")
+
+    def test_bounded_and_control_characters_removed(self):
+        out = self.r.text("x" * 500 + "\x00\x1b[31m")
+        self.assertEqual(len(out), 300)
+        self.assertTrue(out.endswith("…"))
+        self.assertEqual(self.r.text("a\x00b\x1bc"), "abc")
+
+    def test_idempotent(self):
+        samples = [
+            f"Authorization: Bearer {SECRET}",
+            f"https://e.org/?token={SECRET}&limit=2",
+            f'{{"token": "{SECRET}"}}',
+            "y" * 400,
+        ]
+        for given in samples:
+            once = self.r.text(given)
+            self.assertEqual(self.r.text(once), once, given)
+
+    def test_exception(self):
+        out = self.r.exception(ValueError(f"bad url https://e.org/?key={SECRET}"))
+        self.assertEqual(out, f"ValueError: bad url https://e.org/?key={MARK}")
+
+
+if __name__ == "__main__":
+    unittest.main()
