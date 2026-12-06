@@ -1198,6 +1198,22 @@ class PacingFloor(Case):
             self.assertTrue(0.9 < wiring.sleeps[-1] <= 1.0, (answers, wiring.sleeps))
             self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 1.0, answers)
 
+    def test_the_interval_is_measured_from_the_end_of_the_previous_request(self):
+        # A slow connection must not use up the interval before the request is even sent.
+        portal = self.portal({"/a": page()})
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP]}, routes={PUBLIC_IP: portal.port})
+        dial = wiring.dial
+
+        def slow_dial(address, port, timeout):
+            time.sleep(0.4)
+            return dial(address, port, timeout)
+
+        wiring.dial = slow_dial
+        fetcher = make_fetcher(portal, wiring)
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        self.assertEqual(len(wiring.sleeps), 1)
+        self.assertTrue(0.95 < wiring.sleeps[0] <= 1.0, wiring.sleeps)
+
     def test_longer_interval_is_kept_everywhere(self):
         for addresses in ([PUBLIC_IP], ["127.0.0.1"]):
             sleeps, used = self._waits(addresses, 3.0)
@@ -1237,7 +1253,7 @@ class AuthRequired(Case):
         result = self._assert_recorded((401, {"WWW-Authenticate": 'Bearer resource_metadata="x"', "Content-Type": JSON}, b'{"message": ""}'))
         self.assertIn("authentication is required", result.detail)
         self._assert_recorded((401, {"WWW-Authenticate": "Basic"}, b""), auth_answer=www_authenticate_only)
-        self._assert_recorded((401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"Login required"))
+        self._assert_recorded((401, {"WWW-Authenticate": "Basic", "Content-Type": "application/problem+json"}, b'{"title": "x"}'))
 
     def test_a_url_that_asked_for_authentication_is_not_requested_again(self):
         portal = self.portal({"/api": (403, {"Content-Type": JSON}, DENIED), "/next": page()})
@@ -1274,9 +1290,16 @@ class AuthRequired(Case):
             (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"  <html>login</html>"),
             (401, {"WWW-Authenticate": "Basic", "Content-Type": html}, b"Login required"),
             (401, {"WWW-Authenticate": "Basic"}, b"Login required"),  # a body of no declared type
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"Login required"),  # text may be a page
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain; charset=utf-16"},
+             "<html>denied</html>".encode("utf-16")),
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b"Login required"),  # declared JSON that is not
+            (401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b'"<html>denied</html>"'),  # JSON, not an object
             (401, {"WWW-Authenticate": "Basic"}, b"\xef\xbb\xbf<html>login</html>"),
             (401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"\xef\xbb\xbf \n<!doctype html>"),
             (403, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b'{"message": ""}'),
+            (403, {"Content-Type": JSON}, b""),  # nothing to recognise
+            (401, {"Content-Type": JSON}, b""),
             (403, {"Content-Type": JSON, "Retry-After": "5"}, DENIED),
             (401, {"WWW-Authenticate": "Basic", "Retry-After": "5"}, b""),
             (403, {"Content-Type": JSON, "CF-Mitigated": "challenge"}, DENIED),
@@ -1293,7 +1316,9 @@ class AuthRequired(Case):
 
     def test_truncated_or_failed_body_is_a_refusal(self):
         self._assert_refused((403, {"Content-Type": JSON}, DENIED), max_bytes=10)
-        self._assert_refused((401, {"WWW-Authenticate": "Basic", "Content-Type": "text/plain"}, b"Login required"), max_bytes=3)
+        # Cut after the object: still valid JSON, but not the whole answer.
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED + b" " * 100), max_bytes=len(DENIED))
+        self._assert_refused((401, {"WWW-Authenticate": "Basic", "Content-Type": JSON}, b'{"message": "login"}'), max_bytes=3)
         # A HEAD shows no body, so it cannot show that the answer is the application's.
         self._assert_refused((403, {"Content-Type": JSON}, DENIED), method="HEAD")
         self._assert_refused((401, {"WWW-Authenticate": "Basic"}, b""), method="HEAD")
@@ -1308,7 +1333,10 @@ class AuthRequired(Case):
         self._assert_refused(cut_short)
 
     def test_predicate_that_raises_or_returns_a_non_boolean_is_a_refusal(self):
-        self._assert_refused((403, {"Content-Type": JSON}, b"{}"))  # ckan_denied raises KeyError on this body
+        def raises(status, document):
+            raise KeyError("error")
+
+        self._assert_refused((403, {"Content-Type": JSON}, DENIED), auth_answer=raises)
         self._assert_refused((403, {"Content-Type": JSON}, DENIED), auth_answer=lambda status, document: "yes")
         anything = lambda status, document: True
         self._assert_refused((403, {"Content-Type": JSON}, b"[" + DENIED + b"]"), auth_answer=anything)

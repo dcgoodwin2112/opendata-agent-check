@@ -1392,33 +1392,6 @@
     ]
   },
   {
-    "id": "auth-predicate-skipped",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "return isinstance(document, dict) and auth_answer(hop.status, document) is True",
-    "new": "return isinstance(document, dict)",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-truthy-predicate",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "auth_answer(hop.status, document) is True",
-    "new": "bool(auth_answer(hop.status, document))",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-non-object-accepted",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "return isinstance(document, dict) and auth_answer",
-    "new": "return auth_answer",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
     "id": "auth-failed-body-not-latched",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "                hop.auth_pending = False\n                self._latch_on_headers(st, hop.status, hop.headers)\n            if conn.aborted or",
@@ -1554,87 +1527,6 @@
     ]
   },
   {
-    "id": "auth-html-sniff-removed",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": " or start == b\"<\":  # an HTML",
-    "new": ":  # an HTML",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-bom-not-skipped",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "hop.body.lstrip(b\"\\xef\\xbb\\xbf \\t\\r\\n\")[:1]",
-    "new": "hop.body.lstrip()[:1]",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-truncated-accepted",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if hop.truncated or hop.undecoded or",
-    "new": "if hop.undecoded or",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-undecoded-accepted",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if hop.truncated or hop.undecoded or",
-    "new": "if hop.truncated or",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-401-without-challenge-header",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if hop.status == 401 and hop.headers.get(\"www-authenticate\"):",
-    "new": "if hop.status == 401:",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-www-authenticate-on-403",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if hop.status == 401 and hop.headers.get(\"www-authenticate\"):",
-    "new": "if hop.headers.get(\"www-authenticate\"):",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-untyped-body-accepted",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "return not hop.body or is_json or content_type == \"text/plain\"",
-    "new": "return True",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-json-type-not-needed",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if not is_json or len(hop.body) > AUTH_BODY_MAX:",
-    "new": "if len(hop.body) > AUTH_BODY_MAX:",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "auth-size-limit-removed",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if not is_json or len(hop.body) > AUTH_BODY_MAX:",
-    "new": "if not is_json:",
-    "tests": [
-      "tests.test_fetcher"
-    ]
-  },
-  {
     "id": "auth-marking-follows-redirect",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "auth_answer if redirects == 0 else None)",
@@ -1650,6 +1542,123 @@
     "new": "            if False:",
     "tests": [
       "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-truncated-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.truncated or hop.undecoded or len(hop.body) > AUTH_BODY_MAX:",
+    "new": "if hop.undecoded or len(hop.body) > AUTH_BODY_MAX:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-undecoded-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.truncated or hop.undecoded or len(hop.body) > AUTH_BODY_MAX:",
+    "new": "if hop.truncated or len(hop.body) > AUTH_BODY_MAX:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-size-limit-removed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if hop.truncated or hop.undecoded or len(hop.body) > AUTH_BODY_MAX:",
+    "new": "if hop.truncated or hop.undecoded:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-401-without-challenge-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "challenged = hop.status == 401 and bool(hop.headers.get(\"www-authenticate\"))",
+    "new": "challenged = hop.status == 401",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-www-authenticate-on-403",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "challenged = hop.status == 401 and bool(hop.headers.get(\"www-authenticate\"))",
+    "new": "challenged = bool(hop.headers.get(\"www-authenticate\"))",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-empty-body-always-ok",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if not hop.body:\n            return challenged",
+    "new": "        if not hop.body:\n            return True",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-json-type-not-needed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if content_type != \"application/json\" and not content_type.endswith(\"+json\"):\n            return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-plain-text-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if content_type != \"application/json\" and not",
+    "new": "if content_type not in (\"application/json\", \"text/plain\") and not",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-predicate-skipped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(challenged or auth_answer(hop.status, document) is True)",
+    "new": "True",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-truthy-predicate",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "auth_answer(hop.status, document) is True)",
+    "new": "bool(auth_answer(hop.status, document)))",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "auth-non-object-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "return isinstance(document, dict) and (challenged",
+    "new": "return (challenged",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "pace-from-start-of-request",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            st.last_request = self._monotonic()\n            elapsed",
+    "new": "            st.last_request = sent_at\n            elapsed",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "report-interval-used",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "interval = \"none sent\" if used is None else f\"{used:g} s\"",
+    "new": "interval = f\"{run['limits']['min_interval_seconds']:g} s\"",
+    "tests": [
+      "tests.test_results"
     ]
   }
 ]

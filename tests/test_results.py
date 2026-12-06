@@ -7,6 +7,8 @@ from opendata_agent_check import USER_AGENT, __version__
 from opendata_agent_check.fetcher import FetchResult
 from opendata_agent_check.results import OUTCOME_TO_FINDING, Results, load_schema, validate
 
+from opendata_agent_check.fetcher import Limits
+
 from .support import ROBOTS_NONE, Portal, make_fetcher, page
 
 SECRET = "s3cr3t-Zx9Qv7Lp2"
@@ -115,6 +117,14 @@ class Documents(unittest.TestCase):
         self.assertEqual(document["origins"]["https://portal.test"]["stopped"], None)
         self.assertFalse(document["run"]["complete"])
         self.assertIn("refused (auth-required)", results.report(document))
+
+    def test_report_shows_the_interval_used_for_each_origin(self):
+        fetcher = make_fetcher(self.portal, limits=Limits(min_interval=0.1, hop_timeout=5, io_timeout=3))
+        fetcher.fetch("https://portal.test/", purpose="home")
+        results = Results(fetcher, target="https://portal.test/")
+        report = results.report(results.document())
+        self.assertIn("one every 0.1 s requested", report)
+        self.assertIn("| `https://portal.test` | 2 | 1 s |", report)
 
     def test_stopped_origin_alone_makes_the_run_incomplete(self):
         results = Results(self.fetcher, target="https://portal.test/")

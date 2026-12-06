@@ -161,7 +161,8 @@ class Results:
             f"- Target: {_cell(run['target'])}. Started {run['started']}, finished {run['finished']} (UTC). "
             f"Tool version {document['tool']['version']}.",
             f"- Requests sent: {run['requests_sent']} of at most {run['limits']['request_upper_bound']} "
-            f"({run['limits']['max_requests_per_origin']} per origin, one every {run['limits']['min_interval_seconds']:g} s).",
+            f"({run['limits']['max_requests_per_origin']} per origin, one every {run['limits']['min_interval_seconds']:g} s requested; "
+            "the interval used is in Origins below).",
             "- This version runs only the preflight: robots.txt and the page at the target URL.",
             "- Challenge pages are recognised from a short list of vendor signals. One that is not on the list, "
             "or whose only signal is in a body that was not read (a HEAD request, a truncated body), reads as an ordinary response.",
@@ -178,10 +179,12 @@ class Results:
         for finding in document["findings"]:
             status = finding["status"] + (f" ({finding['reason']})" if finding["reason"] else "")
             lines.append(f"| {_cell(finding['id'])} | {status} | {_cell(finding['summary'])} |")
-        lines += ["", "## Origins", "", "| Origin | Requests | robots.txt | Stopped |", "|---|---|---|---|"]
+        lines += ["", "## Origins", "", "| Origin | Requests | Interval used | robots.txt | Stopped |", "|---|---|---|---|---|"]
         for origin, state in document["origins"].items():
             stopped = f"{state['stopped']}: {state['stop_detail']}" if state["stopped"] else "no"
-            lines.append(f"| {_cell(origin)} | {state['requests']} | {_cell(state['robots'])} | {_cell(stopped)} |")
+            used = state["min_interval_seconds"]
+            interval = "none sent" if used is None else f"{used:g} s"
+            lines.append(f"| {_cell(origin)} | {state['requests']} | {interval} | {_cell(state['robots'])} | {_cell(stopped)} |")
         lines += ["", "Every request, sent or blocked, is in `requests.jsonl`.", ""]
         return "\n".join(lines)
 

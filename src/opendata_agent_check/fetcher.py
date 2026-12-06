@@ -415,12 +415,14 @@ class Fetcher:
                     self._sleep(wait)
                     deadline += wait
             st.used += 1
-            st.last_request = self._monotonic()
+            sent_at = self._monotonic()
 
             # The marking holds for the URL the caller named, not for where a redirect led.
             hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st,
                              auth_answer if redirects == 0 else None)
-            elapsed = int((self._monotonic() - st.last_request) * 1000)
+            # Paced from the end of a request: a slow connection does not eat the interval.
+            st.last_request = self._monotonic()
+            elapsed = int((st.last_request - sent_at) * 1000)
             url_now = f"{origin}{target}"
             # "sent" means a connection was made; a failed dial still used budget.
             entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
@@ -548,21 +550,21 @@ class Fetcher:
 
     @staticmethod
     def _is_auth_answer(auth_answer, hop) -> bool:
-        """The response must be the application's: a 401 with WWW-Authenticate whose
-        body is empty, JSON or plain text; or a JSON error body the adapter
-        recognises. Read whole; anything that could be a gateway's page is not."""
-        content_type = hop.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        start = hop.body.lstrip(b"\xef\xbb\xbf \t\r\n")[:1]
-        if hop.truncated or hop.undecoded or start == b"<":  # an HTML type fails the type tests below
+        """The response must be the application's: a 401 with WWW-Authenticate and
+        either no body or a JSON object; or a JSON error object the adapter
+        recognises. Read whole. Text of any other kind may be a gateway's page,
+        whatever its declared type, and is not accepted."""
+        if hop.truncated or hop.undecoded or len(hop.body) > AUTH_BODY_MAX:
             return False
-        is_json = content_type == "application/json" or content_type.endswith("+json")
-        if hop.status == 401 and hop.headers.get("www-authenticate"):
-            return not hop.body or is_json or content_type == "text/plain"
-        if not is_json or len(hop.body) > AUTH_BODY_MAX:
+        challenged = hop.status == 401 and bool(hop.headers.get("www-authenticate"))
+        if not hop.body:
+            return challenged
+        content_type = hop.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json" and not content_type.endswith("+json"):
             return False
         try:
             document = json.loads(hop.body.decode("utf-8"))
-            return isinstance(document, dict) and auth_answer(hop.status, document) is True
+            return isinstance(document, dict) and (challenged or auth_answer(hop.status, document) is True)
         except Exception:  # a body that is not the expected JSON, or a predicate that trips on it
             return False
 
