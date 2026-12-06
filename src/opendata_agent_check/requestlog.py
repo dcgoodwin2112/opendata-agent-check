@@ -38,6 +38,6 @@ class RequestLog:
         return seq
 
     def write(self, path) -> None:
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "x", encoding="utf-8") as handle:
             for entry in self.entries:
                 handle.write(json.dumps(entry, sort_keys=True) + "\n")

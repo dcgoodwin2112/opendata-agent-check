@@ -794,8 +794,8 @@
   {
     "id": "res-cell-pipe-unescaped",
     "file": "src/opendata_agent_check/results.py",
-    "old": ".replace(\"|\", \"\\\\|\")",
-    "new": "",
+    "old": "_MARKUP = frozenset(\"\\\\|[]()!*_#~\")",
+    "new": "_MARKUP = frozenset(\"\\\\[]()!*_#~\")",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -805,8 +805,8 @@
   {
     "id": "res-cell-html-unescaped",
     "file": "src/opendata_agent_check/results.py",
-    "old": ".replace(\"<\", \"&lt;\")",
-    "new": "",
+    "old": "return text.replace(\"<\", \"&lt;\").replace(\">\", \"&gt;\")",
+    "new": "return text",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -904,7 +904,7 @@
   {
     "id": "cli-overwrites-results",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "        if os.path.exists(os.path.join(args.out, \"results.json\")):",
+    "old": "        if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):",
     "new": "        if False:",
     "tests": [
       "tests.test_results",
@@ -915,8 +915,8 @@
   {
     "id": "cli-fast-interval-allowed",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "        if args.interval < 0 or (args.interval < 1.0 and not args.allow_private):",
-    "new": "        if args.interval < 0:",
+    "old": "        if args.interval < 1.0 and not args.allow_private:",
+    "new": "        if False:",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -954,6 +954,90 @@
       "tests.test_results",
       "tests.test_cli",
       "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "res-cell-links-render",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "_MARKUP = frozenset(\"\\\\|[]()!*_#~\")",
+    "new": "_MARKUP = frozenset(\"\\\\|*_#~\")",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "res-files-follow-links",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if existing:\n            raise FileExistsError",
+    "new": "        if False:\n            raise FileExistsError",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "res-nan-written",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "allow_nan=False",
+    "new": "allow_nan=True",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "cli-nan-interval",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:",
+    "new": "        if args.interval < 0 or args.interval > 3600:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "cli-ca-file-traceback",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        except (OSError, ssl.SSLError):",
+    "new": "        except ZeroDivisionError:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-truncate-before-parse",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        value = self._known(_CONTROL.sub(\"\", value))\n        try:",
+    "new": "        value = self._known(_CONTROL.sub(\"\", value))[:2000]\n        try:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-ipv6-bracket-trimmed",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        url += \"]\" * min(url.count(\"[\") - url.count(\"]\"), raw[len(url):].count(\"]\"))",
+    "new": "        pass",
+    "tests": [
+      "tests.test_results",
+      "tests.test_cli",
+      "tests.test_secrets_e2e",
+      "tests.test_redact"
     ]
   }
 ]

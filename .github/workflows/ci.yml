@@ -43,7 +43,9 @@ jobs:
           cd /tmp/site && python -m http.server 8765 --bind 127.0.0.1 &
           sleep 2
           cd /tmp && /tmp/bare/bin/opendata-agent-check check http://127.0.0.1:8765/ --allow-private --out /tmp/out
-          test -s /tmp/out/results.json && test -s /tmp/out/requests.jsonl && test -s /tmp/out/report.md
+          test -s /tmp/out/results.json
+          test -s /tmp/out/requests.jsonl
+          test -s /tmp/out/report.md
           /tmp/bare/bin/python -c "
           import json
           from opendata_agent_check.results import load_schema, validate

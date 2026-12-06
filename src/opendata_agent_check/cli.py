@@ -1,14 +1,16 @@
 """Command-line entry point."""
 
 import argparse
+import math
 import os
+import ssl
 import sys
 
 from . import __version__
 from .fetcher import Fetcher, Limits
 from .netpolicy import UrlError
 from .redact import Redactor
-from .results import Results
+from .results import OUTPUT_FILES, Results
 
 USAGE_ERROR = "opendata-agent-check: invalid arguments. Run with --help for usage."
 
@@ -85,15 +87,20 @@ def main(argv=None) -> int:
     try:
         if not 1 <= args.max_requests <= 1000:
             raise UrlError("--max-requests must be between 1 and 1000")
-        if args.interval < 0 or (args.interval < 1.0 and not args.allow_private):
+        if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
+            raise UrlError("--interval must be a number of seconds between 0 and 3600")
+        if args.interval < 1.0 and not args.allow_private:
             raise UrlError("--interval below 1 second needs --allow-private")
-        if os.path.exists(os.path.join(args.out, "results.json")):
+        if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out")
-        fetcher = Fetcher(
-            args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
-            limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
-            redactor=redactor, ca_file=args.ca_file,
-        )
+        try:
+            fetcher = Fetcher(
+                args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
+                limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
+                redactor=redactor, ca_file=args.ca_file,
+            )
+        except (OSError, ssl.SSLError):
+            raise UrlError("the --ca-file could not be read as PEM certificates") from None
     except UrlError as exc:
         say(f"opendata-agent-check: {exc}", sys.stderr)
         return 2

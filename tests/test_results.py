@@ -104,8 +104,46 @@ class Documents(unittest.TestCase):
         results.add_finding("x", 1, "fail", "a | b\n# heading <img src=x> `code` \\| end")
         report = results.report(results.document())
         row = next(line for line in report.splitlines() if line.startswith("| x |"))
-        self.assertEqual(row, "| x | fail | a \\| b # heading &lt;img src=x&gt; 'code' \\\\\\| end |")
+        self.assertEqual(row, "| x | fail | a \\| b \\# heading &lt;img src=x&gt; 'code' \\\\\\| end |")
         self.assertNotIn("<script>", report)
+
+    def test_report_cannot_render_links_or_images_from_untrusted_text(self):
+        results = Results(self.fetcher, target="https://portal.test/", vantage="![v](https://evil.test/v.png)")
+        results.add_finding("x", 1, "fail", "BadStatusLine: ![probe](https://evil.test/p.png) [click](https://evil.test/) *b* _i_ # h ~s~")
+        report = results.report(results.document())
+        self.assertNotIn("](", report)
+        self.assertNotIn("![", report)
+        row = next(line for line in report.splitlines() if line.startswith("| x |"))
+        self.assertIn("\\!\\[probe\\]\\(https://evil.test/p.png\\)", row)
+        self.assertIn("\\*b\\* \\_i\\_ \\# h \\~s\\~", row)
+
+    def test_output_files_are_created_exclusively(self):
+        import os
+
+        results = Results(self.fetcher, target="https://portal.test/")
+        for name in ("results.json", "requests.jsonl", "report.md"):
+            with tempfile.TemporaryDirectory() as tmp:
+                victim = Path(tmp) / "victim.txt"
+                victim.write_text("keep me")
+                out = Path(tmp) / "out"
+                out.mkdir()
+                os.symlink(victim, out / name)
+                with self.assertRaises(FileExistsError):
+                    results.write(out)
+                self.assertEqual(victim.read_text(), "keep me", name)
+                # Nothing is written when any of the three is already there.
+                self.assertEqual([p.name for p in out.iterdir()], [name])
+        with tempfile.TemporaryDirectory() as tmp:
+            results.write(tmp)
+            with self.assertRaises(FileExistsError):
+                results.write(tmp)
+
+    def test_non_finite_numbers_are_never_written(self):
+        from opendata_agent_check.fetcher import Limits
+
+        fetcher = make_fetcher(self.portal, limits=Limits(min_interval=float("nan")))
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            Results(fetcher, target="https://portal.test/").write(tmp)
 
     def test_unknown_status_and_invalid_documents_are_refused(self):
         results = Results(self.fetcher, target="https://portal.test/")

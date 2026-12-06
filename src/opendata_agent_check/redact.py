@@ -84,7 +84,11 @@ class Redactor:
         public. Never pass it for a URL that came from a portal.
         """
         safe = self._safe_query | {name.lower() for name in extra_safe}
-        value = self._known(_CONTROL.sub("", str(value)))[:2000]
+        value = str(value)
+        if len(value) > 65536:
+            return "[url-too-long]"
+        # Parse the whole value: cutting it first could drop the "@" that marks userinfo.
+        value = self._known(_CONTROL.sub("", value))
         try:
             parts = urlsplit(value)
             host = parts.hostname or ""
@@ -108,12 +112,14 @@ class Redactor:
         out += path
         if parts.query:
             out += "?" + self._query(parts.query, safe)
-        return out
+        return out if len(out) <= 2000 else out[:1999] + "\u2026"
 
     def _url_in_text(self, match, depth=0) -> str:
         # Punctuation that ends a sentence or a list item is not part of the URL.
         raw = match.group(0)
         url = raw.rstrip(".,;:!?)]}")
+        # Keep the bracket that closes an IPv6 host.
+        url += "]" * min(url.count("[") - url.count("]"), raw[len(url):].count("]"))
         return self.url(url, _depth=depth) + raw[len(url):]
 
     def _query_in_text(self, match) -> str:

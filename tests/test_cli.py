@@ -120,6 +120,39 @@ class Cli(unittest.TestCase):
         self.assertEqual(portal.count(), 0)
         self.assertFalse(Path(self.out).exists())
 
+    def test_non_finite_interval_is_rejected_before_any_request(self):
+        portal, base = self.portal({"/": page()})
+        for value in ("nan", "inf", "-inf", "-1"):
+            code, _, err = run(["check", base + "/", "--allow-private", "--interval", value, "--out", self.out])
+            self.assertEqual(code, 2, value)
+        self.assertEqual(portal.count(), 0)
+
+    def test_unusable_ca_file_is_a_plain_error(self):
+        portal, base = self.portal({"/": page()})
+        bad = Path(self.tmp.name) / "bad.pem"
+        bad.write_text("not a certificate")
+        for ca in (str(Path(self.tmp.name) / "missing.pem"), str(bad)):
+            code, out, err = run(["check", base + "/", "--allow-private", "--out", self.out, "--ca-file", ca])
+            self.assertEqual(code, 2, ca)
+            self.assertNotIn("Traceback", err)
+            self.assertIn("--ca-file", err)
+        self.assertEqual(portal.count(), 0)
+
+    def test_any_existing_output_file_stops_the_run_before_a_request(self):
+        import os
+
+        portal, base = self.portal({"/": page()})
+        victim = Path(self.tmp.name) / "victim.txt"
+        victim.write_text("keep me")
+        for name in ("report.md", "requests.jsonl", "results.json"):
+            out = Path(self.tmp.name) / f"shared-{name}"
+            out.mkdir()
+            os.symlink(victim, out / name)
+            code, _, err = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", str(out)])
+            self.assertEqual(code, 2, name)
+            self.assertIn("already holds results", err)
+        self.assertEqual((victim.read_text(), portal.count()), ("keep me", 0))
+
     def test_fast_interval_needs_allow_private(self):
         code, _, err = run(["check", "https://e.org/", "--interval", "0.1", "--out", self.out])
         self.assertEqual(code, 2)

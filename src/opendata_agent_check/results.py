@@ -9,6 +9,7 @@ from . import USER_AGENT, __version__
 
 SCHEMA_VERSION = "0.1"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
+OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 
 # How a fetch outcome that produced no usable response maps to a finding.
 OUTCOME_TO_FINDING = {
@@ -75,10 +76,14 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+_MARKUP = frozenset("\\|[]()!*_#~")
+
+
 def _cell(text) -> str:
-    """Text for a Markdown table cell: nothing in it can start markup."""
-    text = str(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
-    return " ".join(text.replace("`", "'").split())
+    """Untrusted text as literal Markdown: no table break, link, image, emphasis or HTML."""
+    text = " ".join(str(text).replace("`", "'").split())
+    text = "".join("\\" + char if char in _MARKUP else char for char in text)
+    return text.replace("<", "&lt;").replace(">", "&gt;")
 
 
 class Results:
@@ -146,7 +151,7 @@ class Results:
             "",
             "## Limits of this run",
             "",
-            f"- These results describe one client: `{_cell(document['client']['user_agent'])}`, "
+            f"- These results describe one client: `{document['client']['user_agent']}`, "
             f"run from \"{_cell(document['client']['vantage'])}\". They are not a statement about agents in general.",
             f"- Target: {_cell(run['target'])}. Started {run['started']}, finished {run['finished']} (UTC). "
             f"Tool version {document['tool']['version']}.",
@@ -178,11 +183,16 @@ class Results:
         errors = validate(document, load_schema())
         if errors:
             raise ValueError("results do not match the schema: " + "; ".join(errors[:5]))
+        text = json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        report = self.report(document)
         os.makedirs(directory, exist_ok=True)
-        with open(os.path.join(directory, "results.json"), "w", encoding="utf-8") as handle:
-            json.dump(document, handle, indent=2, sort_keys=True)
-            handle.write("\n")
+        existing = [name for name in OUTPUT_FILES if os.path.lexists(os.path.join(directory, name))]
+        if existing:
+            raise FileExistsError(f"the output directory already holds {existing[0]}")
+        # "x" creates each file exclusively and never follows a link someone else left there.
+        with open(os.path.join(directory, "results.json"), "x", encoding="utf-8") as handle:
+            handle.write(text)
         self._fetcher.log.write(os.path.join(directory, "requests.jsonl"))
-        with open(os.path.join(directory, "report.md"), "w", encoding="utf-8") as handle:
-            handle.write(self.report(document))
+        with open(os.path.join(directory, "report.md"), "x", encoding="utf-8") as handle:
+            handle.write(report)
         return document

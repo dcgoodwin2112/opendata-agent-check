@@ -30,6 +30,18 @@ class Urls(unittest.TestCase):
         self.assertNotIn(SECRET, out)
         self.assertTrue(out.startswith("https://e.org/x, https://e.org/y"), out)
 
+    def test_long_userinfo_never_becomes_the_host(self):
+        for size in (1990, 2500, 70000):
+            out = self.r.url(f"https://user:{'A' * size}{SECRET}@example.org/path?limit=5")
+            self.assertNotIn(SECRET, out, size)
+            self.assertNotIn("AAAA", out, size)
+            bare = self.r.url(f"https://{SECRET}{'A' * size}@example.org/path?limit=5")
+            self.assertNotIn(SECRET.lower(), bare.lower(), size)
+
+    def test_ipv6_origin_followed_by_punctuation(self):
+        self.assertEqual(self.r.text("to http://[::1], https://[2001:db8::1]:8443/x. Done [see http://[::1]]"),
+                         "to http://[::1], https://[2001:db8::1]:8443/x. Done [see http://[::1]]")
+
     def test_long_safe_value_is_redacted(self):
         self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
 
