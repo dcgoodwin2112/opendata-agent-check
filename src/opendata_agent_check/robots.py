@@ -9,6 +9,7 @@ second comparison a literal "*" or "$" that is not rule syntax is compared in
 its encoded form, so "%24" and "$" agree as well.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from . import ROBOTS_TOKEN
@@ -20,6 +21,7 @@ _RESERVED = frozenset(":/?#[]@!$&'()*+,;=")
 _TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")
 _HEX = frozenset("0123456789abcdefABCDEF")
 _BLANK = " \t"
+_DELAY = re.compile(r"\d{1,4}(\.\d{1,3})?\Z")
 
 
 def _loose_path(path: str) -> str:
@@ -107,6 +109,7 @@ class Rules:
     group: str = "none"  # "specific", "star" or "none"
     agents: frozenset = frozenset()  # every user-agent token the file names
     truncated: bool = False
+    crawl_delay: float = None  # seconds the file asks this client to wait between requests (not in RFC 9309)
 
     def allowed(self, path_and_query: str) -> bool:
         path = normalise(path_and_query or "/")
@@ -140,6 +143,7 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
 
     # Each group's rules are stored once, however many agents share it, so the
     # work stays linear in the size of the file.
+    delays: dict = {}  # agent token -> the largest crawl-delay written for it
     groups: dict = {}  # agent token -> list of rule lists (one per group naming it)
     current_rules: list = []
     current_agents: set = set()
@@ -167,7 +171,12 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
                 allow = key == "allow"
                 loose = None if allow else _loose_rule(value)
                 current_rules.append((allow, normalise(value), loose))
-        # Any other record (sitemap, crawl-delay, unknown) is ignored and closes nothing.
+        elif key == "crawl-delay":
+            # Not in RFC 9309, but widely written. It belongs to the group, and closes nothing.
+            if _DELAY.match(value):
+                for agent in current_agents:
+                    delays[agent] = max(delays.get(agent, 0.0), float(value))
+        # Any other record (sitemap, unknown) is ignored and closes nothing.
 
     token = token.lower()
     if token in groups:
@@ -177,4 +186,5 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
     else:
         selected, group = [], "none"
     chosen = [rule for rules in selected for rule in rules]
-    return Rules(rules=chosen, group=group, agents=frozenset(groups), truncated=truncated)
+    delay = delays.get(token if group == "specific" else "*") if group != "none" else None
+    return Rules(rules=chosen, group=group, agents=frozenset(groups), truncated=truncated, crawl_delay=delay)

@@ -71,6 +71,7 @@ class Run:
             catalogue.native(self, listing)
             self._sample(listing)
         access.robots_agents(self)
+        access.robots_api(self)
         access.llms_txt(self)
         access.markdown(self)
         if self.adapter is None:

@@ -27,6 +27,7 @@ REFUSAL_STATUSES = frozenset({401, 403, 429})
 # Below this interval a run is only paced faster against loopback addresses.
 PACING_FLOOR = 1.0
 # "Authentication required" answers one origin may give before it is stopped anyway.
+CRAWL_DELAY_CAP = 10.0  # the longest robots.txt crawl-delay that is followed in full
 MAX_AUTH_ANSWERS = 3
 AUTH_STATUSES = frozenset({401, 403})
 AUTH_BODY_MAX = 64 * 1024
@@ -342,8 +343,16 @@ class Fetcher:
         """The most requests this run can send."""
         return self.limits.max_requests * len(self.allowed)
 
-    def robots_agents(self, origin, tokens):
-        """For each of `tokens`: (may that agent request "/", is it named in the
+    def robots_allows(self, origin, path):
+        """Whether this client may request `path` under the origin's robots.txt.
+        None when no robots.txt was read."""
+        st = self._states.get(origin)
+        if st is None or st.rules is None:
+            return None
+        return st.rules.allowed(path)
+
+    def robots_agents(self, origin, tokens, path="/"):
+        """For each of `tokens`: (may that agent request `path`, is it named in the
         file). An agent the file does not name falls under its "*" group, as
         RFC 9309 says. None when no robots.txt was read (a missing file is
         read: it forbids nothing)."""
@@ -352,7 +361,7 @@ class Fetcher:
             return None
         if st.robots_body is None:
             return {token: (True, False) for token in tokens}
-        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed("/"),
+        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(path),
                         token.lower() in st.rules.agents) for token in tokens}
 
     def state_summary(self) -> dict:
@@ -366,6 +375,7 @@ class Fetcher:
                 "robots_group": st.rules.group if st.rules else None,
                 "min_interval_seconds": st.interval,
                 "auth_required": st.auth_answers,
+                "crawl_delay_seconds": st.rules.crawl_delay if st.rules is not None else None,
             }
         return out
 
@@ -426,6 +436,10 @@ class Fetcher:
             st.interval = self.limits.min_interval
             if st.floored and not st.interval >= PACING_FLOOR:
                 st.interval = PACING_FLOOR
+            # What the site's robots.txt asks for, up to a cap that lets a run finish.
+            asked = st.rules.crawl_delay if st.rules is not None else None
+            if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):
+                st.interval = min(asked, CRAWL_DELAY_CAP)
             # Paced per origin, and per address: two allowed origins on one server share its floor.
             last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]
             last = [moment for moment in last if moment is not None]

@@ -43,8 +43,12 @@ def home_and_robots(run) -> None:
     elif robots == "not-fetched":
         results.add_finding("access.robots", 1, "not-tested", "robots.txt was not requested.", reason="blocked")
     else:
-        results.add_finding("access.robots", 1, "pass", f"robots.txt was read: {robots}.",
-                            evidence={"robots": robots, "group": state.get("robots_group")}, requests=seqs)
+        asked = state.get("crawl_delay_seconds")
+        delay = "" if asked is None else (f" It asks for {asked:g} s between requests; this run waited "
+                                          f"{state.get('min_interval_seconds'):g} s.")
+        results.add_finding("access.robots", 1, "pass", f"robots.txt was read: {robots}.{delay}",
+                            evidence={"robots": robots, "group": state.get("robots_group"), "crawl_delay_seconds": asked},
+                            requests=seqs)
 
     if home.outcome != "fetched":
         results.add_fetch_failure("access.home", 1, home, "The page at the target URL was not read")
@@ -89,6 +93,36 @@ def robots_agents(run) -> None:
     run.results.add_finding("access.robots-agents", 1, "fail" if blocked or by_default else "pass", summary,
                             evidence={"named": ", ".join(named) or None, "disallowed": ", ".join(blocked) or None,
                                       "disallowed_by_default_rules": len(by_default), "tokens_checked": len(AI_TOKENS)})
+
+
+API_ROOTS = {"dkan": "/api/1/", "ckan": "/api/3/action/"}
+
+
+def robots_api(run) -> None:
+    """Whether robots.txt lets an agent use the data API at all. No request is made."""
+    fetcher = run.fetcher
+    roots = [API_ROOTS[run.adapter.platform]] if run.adapter is not None else sorted(API_ROOTS.values())
+    allowed = [fetcher.robots_allows(fetcher.origin, root + "x") for root in roots]
+    if None in allowed:
+        state = fetcher.state_summary().get(str(fetcher.origin), {})
+        reason = "robots-unreachable" if state.get("robots") in ("unreachable", "refused") else "blocked"
+        run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt was not read, so what it says about the data "
+                                "API is unknown.", reason=reason)
+        return
+    agents = [fetcher.robots_agents(fetcher.origin, AI_TOKENS, root + "x") for root in roots]
+    shut_out = sum(1 for token in AI_TOKENS if not any(answers[token][0] for answers in agents))
+    paths = " and ".join(roots)
+    if not any(allowed):
+        status, summary = "fail", (f"robots.txt disallows the data API ({paths}) to this client. An agent that follows "
+                                   "robots.txt cannot use the API, and the checks that need it were not run.")
+    elif shut_out:
+        status, summary = "fail", (f"robots.txt allows the data API ({paths}) to this client but disallows it to {shut_out} of "
+                                   f"the {len(AI_TOKENS)} AI agent tokens checked.")
+    else:
+        status, summary = "pass", f"robots.txt does not disallow the data API ({paths}) to this client or to the AI agent tokens checked."
+    run.results.add_finding("access.robots-api", 1, status, summary,
+                            evidence={"paths": paths, "this_client_allowed": any(allowed), "ai_tokens_disallowed": shut_out,
+                                      "tokens_checked": len(AI_TOKENS)})
 
 
 def _is_html(response) -> bool:

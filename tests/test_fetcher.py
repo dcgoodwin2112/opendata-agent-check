@@ -1269,6 +1269,22 @@ class PacingFloor(Case):
         self.assertEqual(len(wiring.sleeps), 1)
         self.assertTrue(0.95 < wiring.sleeps[0] <= 1.0, wiring.sleeps)
 
+    def test_crawl_delay_is_followed_up_to_the_cap(self):
+        for asked, used, addresses in ((4, 4.0, [PUBLIC_IP]), (60, 10.0, [PUBLIC_IP]), (0.2, 1.0, [PUBLIC_IP]), (4, 4.0, ["127.0.0.1"])):
+            robots = page(f"User-agent: *\nCrawl-delay: {asked}\n".encode(), content_type="text/plain")
+            portal = self.portal({"/robots.txt": robots, "/a": page(), "/b": page()})
+            wiring = Wiring(names={"portal.test": addresses}, routes={address: portal.port for address in addresses})
+            fetcher = make_fetcher(portal, wiring, allow_private=True, limits=Limits(min_interval=1.0, hop_timeout=5, io_timeout=3))
+            fetcher.fetch("https://portal.test/a", purpose="x")
+            fetcher.fetch("https://portal.test/b", purpose="x")
+            state = fetcher.state_summary()["https://portal.test"]
+            self.assertEqual((state["min_interval_seconds"], state["crawl_delay_seconds"]), (used, asked), asked)
+            self.assertTrue(all(used - 0.1 < wait <= used for wait in wiring.sleeps), (asked, wiring.sleeps))
+        # A longer interval asked for on the command line is kept.
+        fetcher = make_fetcher(portal, limits=Limits(min_interval=20.0, hop_timeout=5, io_timeout=3))
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 20.0)
+
     def test_longer_interval_is_kept_everywhere(self):
         for addresses in ([PUBLIC_IP], ["127.0.0.1"]):
             sleeps, used = self._waits(addresses, 3.0)

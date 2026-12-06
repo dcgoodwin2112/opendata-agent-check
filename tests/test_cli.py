@@ -85,7 +85,7 @@ class Cli(unittest.TestCase):
             findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
             self.assertEqual({k: findings[k] for k in ("access.robots", "access.home")},
                              {"access.robots": expected_robots, "access.home": expected_home}, name)
-            self.assertEqual(len(findings), 24, name)  # every check is reported, run or not
+            self.assertEqual(len(findings), 25, name)  # every check is reported, run or not
             self.assertEqual(portal.paths(), ["/robots.txt"], name)
 
     def test_non_2xx_home_page_fails(self):
@@ -290,7 +290,7 @@ class CheckOptions(unittest.TestCase):
         code, stdout, stderr, document, out = self.check("a")
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(validate(document, load_schema()), [])
-        self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 24))
+        self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 25))
         self.assertIn("api.platform: pass", stdout)
         self.assertIn("pages.json-ld: pass", stdout)
         report = (Path(out) / "report.md").read_text()

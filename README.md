@@ -4,7 +4,9 @@ Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and 
 
 **Status: layers 1 to 4, not yet released.** The tool checks access, the catalogue, dataset pages and the data API. The MCP server checks (layer 5) and the task test (layer 6) are not built.
 
-**Not yet run against a real portal.** The DKAN and CKAN adapters were written from the platforms' source and are tested against stand-in portals in this repository. Until a run against a real portal has been read against its request log, treat a `fail` as something to verify, not as a fact about the portal.
+**Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
+
+**Stock CKAN closes its API to agents.** CKAN's shipped `robots.txt` disallows `/api/`. On a CKAN portal that keeps it, this tool reports `access.robots-api: fail` and leaves every check that needs the API `not-tested (robots-disallowed)`. It does not request what `robots.txt` disallows. An operator who wants the full report can add a `User-agent: opendata-agent-check` group that allows the API.
 
 ## Install
 
@@ -73,6 +75,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
 | | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
 | | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
+| | `access.robots-api` | `robots.txt` does not disallow the data API (`/api/1/` on DKAN, `/api/3/action/` on CKAN) to this client or to any of the AI agent tokens. No request is made |
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
 | | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
 | 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |
@@ -89,7 +92,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
-| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte |
+| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal fails without a request |
 
 Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
 
@@ -105,7 +108,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
-| `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so |
+| `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so. A longer `Crawl-delay` in `robots.txt` is followed, up to 10 seconds |
 | `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
 
@@ -130,6 +133,7 @@ To compare like with like, make the second run with `--same-sample` pointing at 
 - **One narrow exception: "this resource needs a login".** On a request for dataset metadata, a datastore query, the SQL endpoint or a data dictionary, an answer that is plainly the application's own (a 401 with `WWW-Authenticate` and an empty or JSON body, or CKAN's JSON authorisation error at 403) is recorded as `refused (auth-required)` and the run carries on. That URL is not requested again and no credential is ever sent. The third such answer from an origin stops it. A DKAN site that answers with Drupal's HTML login page is treated as a refusal.
 - **It stays on the portal's origin.** A link or redirect to another origin is not followed unless that origin was named with `--allow-origin`. Loopback, private and link-local addresses are refused unless `--allow-private` is given; the connection goes to the address that was checked.
 - **GET only.** No cookies, no credentials, no proxy from the environment. Identifiers from the portal are checked before they are put in a URL; the SQL check sends one fixed query. A URL whose path holds `.`, `..` or an empty segment is not requested, because a server would serve another path than the one `robots.txt` was checked against.
+- **Paced as the site asks.** One request a second by default; a `Crawl-delay` in `robots.txt` for this client is followed up to 10 seconds, so a run of a stock CKAN can take ten minutes.
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
 

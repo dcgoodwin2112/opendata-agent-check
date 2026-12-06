@@ -2085,15 +2085,6 @@
     ]
   },
   {
-    "id": "robots-agents-unread-passes",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if st is None or st.rules is None:\n            return None\n",
-    "new": "        if st is None or st.rules is None:\n            return {}\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "dcat-not-a-catalogue-passes",
     "file": "src/opendata_agent_check/checks/catalogue.py",
     "old": "    if not isinstance(datasets, list):\n",
@@ -2523,15 +2514,6 @@
     "new": "",
     "tests": [
       "tests.test_fetcher"
-    ]
-  },
-  {
-    "id": "robots-agents-default-rules-ignored",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(\"/\"),\n                        token.lower() in st.rules.agents) for token in tokens}",
-    "new": "        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(\"/\")\n                        or token.lower() not in st.rules.agents, token.lower() in st.rules.agents) for token in tokens}",
-    "tests": [
-      "tests.test_run"
     ]
   },
   {
@@ -3129,15 +3111,6 @@
     ]
   },
   {
-    "id": "robots-agents-blocked-called-unreachable",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "reason = \"robots-unreachable\" if state.get(\"robots\") in (\"unreachable\", \"refused\") else \"blocked\"",
-    "new": "reason = \"robots-unreachable\"",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "report-budget-note",
     "file": "src/opendata_agent_check/results.py",
     "old": "        if \"budget\" in reasons:\n",
@@ -3180,6 +3153,105 @@
     "new": "        raise",
     "tests": [
       "tests.test_compare"
+    ]
+  },
+  {
+    "id": "robots-crawl-delay-any-group",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "delay = delays.get(token if group == \"specific\" else \"*\") if group != \"none\" else None",
+    "new": "delay = max(delays.values(), default=None)",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-crawl-delay-unvalidated",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "            if _DELAY.match(value):\n",
+    "new": "            if value[:1].isdigit():\n",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "crawl-delay-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):\n                st.interval = min(asked, CRAWL_DELAY_CAP)\n",
+    "new": "",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "crawl-delay-uncapped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                st.interval = min(asked, CRAWL_DELAY_CAP)\n",
+    "new": "                st.interval = asked\n",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "crawl-delay-shortens-interval",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):",
+    "new": "if asked is not None:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "robots-api-always-passes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not any(allowed):\n        status, summary = \"fail\",",
+    "new": "    if False:\n        status, summary = \"fail\",",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-ignores-agents",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif shut_out:\n",
+    "new": "    elif False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-home-path",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "agents = [fetcher.robots_agents(fetcher.origin, AI_TOKENS, root + \"x\") for root in roots]",
+    "new": "agents = [fetcher.robots_agents(fetcher.origin, AI_TOKENS) for root in roots]",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "download-plain-http-requested",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        if (distribution.download_url[:7].lower() == \"http://\" and run.fetcher.origin.scheme == \"https\"\n                and not run.fetcher.allow_private):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-agents-default-rules-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(path),\n                        token.lower() in st.rules.agents) for token in tokens}",
+    "new": "        return {token: (robots.parse(st.robots_body, truncated=st.robots_cut, token=token).allowed(path)\n                        or token.lower() not in st.rules.agents, token.lower() in st.rules.agents) for token in tokens}",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-allows-unread-is-allowed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        st = self._states.get(origin)\n        if st is None or st.rules is None:\n            return None\n        return st.rules.allowed(path)",
+    "new": "        st = self._states.get(origin)\n        if st is None or st.rules is None:\n            return True\n        return st.rules.allowed(path)",
+    "tests": [
+      "tests.test_run"
     ]
   }
 ]

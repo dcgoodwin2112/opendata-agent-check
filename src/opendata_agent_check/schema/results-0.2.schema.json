@@ -141,7 +141,8 @@
           "robots",
           "robots_group",
           "min_interval_seconds",
-          "auth_required"
+          "auth_required",
+          "crawl_delay_seconds"
         ],
         "properties": {
           "requests": {
@@ -177,6 +178,12 @@
           },
           "auth_required": {
             "type": "integer"
+          },
+          "crawl_delay_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       }
