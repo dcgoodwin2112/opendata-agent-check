@@ -4,6 +4,116 @@
     "file": "src/opendata_agent_check/__init__.py",
     "old": "USER_AGENT = f\"opendata-agent-check/",
     "new": "USER_AGENT = f\"Mozilla/5.0 opendata-agent-check/",
-    "tests": ["tests.test_package"]
+    "tests": [
+      "tests.test_package"
+    ]
+  },
+  {
+    "id": "robots-truncated-line-kept",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "body = body[: cut + 1] if cut >= 0 else b\"\"",
+    "new": "body = body",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-tie-disallow-wins",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "(length == best_length and allow)",
+    "new": "(length == best_length and not allow)",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-first-match-wins",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "if length > best_length or",
+    "new": "if best_length < 0 or",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-user-agent-always-new-group",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "            if in_rules:\n                current = []",
+    "new": "            if True:\n                current = []",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-end-anchor-ignored",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "anchored = pattern.endswith(\"$\")\n    if anchored:",
+    "new": "anchored = False\n    if pattern.endswith(\"$\"):",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-star-over-specific",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "    if token in groups:\n        chosen",
+    "new": "    if False:\n        chosen",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-own-file-not-exempt",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "if path == \"/robots.txt\":",
+    "new": "if path == \"/robots.txt.never\":",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-reserved-decoded",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "if code < 0x80 and char not in _RESERVED and char != \"%\":",
+    "new": "if code < 0x80:",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-token-case-sensitive",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "return value[:end].lower()",
+    "new": "return value[:end]",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-size-cap-off",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "if len(body) > MAX_BYTES:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-non-ascii-not-encoded",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "        elif byte >= 0x80:\n            out.append(\"%%%02X\" % byte)",
+    "new": "        elif byte >= 0x80:\n            out.append(chr(byte))",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-wildcard-order-ignored",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "        pos = found + len(part)",
+    "new": "        pos = pos",
+    "tests": [
+      "tests.test_robots"
+    ]
   }
 ]
