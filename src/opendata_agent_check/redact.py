@@ -12,11 +12,13 @@ from urllib.parse import quote, urlsplit
 
 MARK = "REDACTED"
 
-# Query parameters whose values are kept: paging, shape and public identifiers.
+# Query parameters whose values are kept by default: paging and shape only.
+# Identifiers and search text are free-form, so a caller that built the URL
+# itself and knows they are public passes them as `extra_safe`.
 SAFE_QUERY = frozenset(
     {
         "limit", "offset", "rows", "start", "page", "sort", "format", "count",
-        "schema", "results", "keys", "show-reference-ids", "id", "resource_id", "q",
+        "schema", "results", "keys", "show-reference-ids",
     }
 )
 
@@ -28,13 +30,17 @@ _ENCODINGS = frozenset({"gzip", "deflate", "br", "zstd", "compress", "identity"}
 _WAF_ACTIONS = frozenset({"challenge", "captcha", "block", "allow"})
 
 _SECRET_WORD = r"(?:api[_-]?key|access[_-]?key|token|secret|passw(?:or)?d|passwd|session|signature|sig|credential|auth)"
+# Quantifiers are bounded and matches start at a token boundary, so the work is
+# linear in the length of the text.
 _AUTH_LINE = re.compile(
-    r"(?i)\b((?:proxy-)?authorization|(?:set-)?cookie|x-(?:ckan-)?api-key|api-key)\b\s*[:=][^\r\n]*"
+    r"(?i)(?<![\w\-])((?:proxy-)?authorization|(?:set-)?cookie|x-(?:ckan-)?api-key|api-key)[\"']?\s*[:=][^\r\n]*"
 )
 _SCHEME_TOKEN = re.compile(r"(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=\-]{8,}")
-_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s\"'<>\\]+")
+_URL = re.compile(r"(?<![A-Za-z0-9+.\-])[A-Za-z][A-Za-z0-9+.\-]{0,20}://[^\s\"'<>\\]+")
+# A query string on a relative or bare reference: "/path?a=b", "?a=b".
+_QUERY = re.compile(r"\?([^\s\"'<>\\?#]+)")
 _PAIR = re.compile(
-    r"(?i)([\"']?)([\w.\-]*" + _SECRET_WORD + r"[\w.\-]*)\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
+    r"(?i)(?<![\w.\-])([\"']?)([\w.\-]{0,40}?" + _SECRET_WORD + r"[\w.\-]{0,40})\1\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;&\"'}]+)"
 )
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -59,8 +65,25 @@ class Redactor:
             text = text.replace(secret, MARK)
         return text
 
-    def url(self, value) -> str:
-        """Drop userinfo and fragment; redact query values not on the safe list."""
+    def _query(self, query: str, safe) -> str:
+        pairs = []
+        for pair in query.split("&"):
+            name, sep, val = pair.partition("=")
+            if not sep or not _NAME.match(name):
+                pairs.append(MARK)
+            elif name.lower() in safe and _SAFE_VALUE.match(val):
+                pairs.append(f"{name}={val}")
+            else:
+                pairs.append(f"{name}={MARK}")
+        return "&".join(pairs)
+
+    def url(self, value, extra_safe=()) -> str:
+        """Drop userinfo and fragment; redact query values not on the safe list.
+
+        `extra_safe` names parameters the caller put there itself and knows to be
+        public. Never pass it for a URL that came from a portal.
+        """
+        safe = self._safe_query | {name.lower() for name in extra_safe}
         value = self._known(_CONTROL.sub("", str(value)))[:2000]
         try:
             parts = urlsplit(value)
@@ -71,23 +94,14 @@ class Redactor:
         if ":" in host:
             host = f"[{host}]"
         netloc = host + (f":{port}" if port is not None else "")
-        pairs = []
-        for pair in parts.query.split("&") if parts.query else []:
-            name, sep, val = pair.partition("=")
-            if not sep or not _NAME.match(name):
-                pairs.append(MARK)
-            elif name.lower() in self._safe_query and _SAFE_VALUE.match(val):
-                pairs.append(f"{name}={val}")
-            else:
-                pairs.append(f"{name}={MARK}")
         out = ""
         if parts.scheme:
             out += parts.scheme.lower() + ":"
         if netloc or parts.scheme in ("http", "https"):
             out += "//" + netloc
         out += parts.path
-        if pairs:
-            out += "?" + "&".join(pairs)
+        if parts.query:
+            out += "?" + self._query(parts.query, safe)
         return out
 
     def headers(self, headers) -> dict:
@@ -114,15 +128,16 @@ class Redactor:
                 kept[name] = self.url(value)
             elif name == "retry-after":
                 kept[name] = retry_after(value)
-        return kept
+        return {name: self._known(value) for name, value in kept.items()}
 
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
         # Bound the work first; everything past `limit` is dropped below anyway.
-        text = self._known(str(value)[:20000])
+        text = self._known(str(value)[:8000])
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(lambda m: f"{m.group(1)} {MARK}", text)
         text = _URL.sub(lambda m: self.url(m.group(0)), text)
+        text = _QUERY.sub(lambda m: "?" + self._query(m.group(1), self._safe_query), text)
         text = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", text)
         text = _CONTROL.sub("", text)
         if len(text) > limit:

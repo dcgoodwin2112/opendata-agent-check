@@ -137,8 +137,8 @@
   {
     "id": "redact-safe-value-shape-unchecked",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "in self._safe_query and _SAFE_VALUE.match(val):",
-    "new": "in self._safe_query:",
+    "old": "in safe and _SAFE_VALUE.match(val):",
+    "new": "in safe:",
     "tests": [
       "tests.test_redact"
     ]
@@ -247,6 +247,42 @@
     "file": "src/opendata_agent_check/redact.py",
     "old": "kept[name] = m.group(1).lower() if m else \"other\"",
     "new": "kept[name] = value",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-relative-query-off",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _QUERY.sub(lambda m: \"?\" + self._query(m.group(1), self._safe_query), text)",
+    "new": "pass",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-header-values-skip-registered",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "return {name: self._known(value) for name, value in kept.items()}",
+    "new": "return kept",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-extra-safe-ignored",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "safe = self._safe_query | {name.lower() for name in extra_safe}",
+    "new": "safe = self._safe_query",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "redact-identifiers-safe-by-default",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "\"schema\", \"results\", \"keys\", \"show-reference-ids\",\n    }",
+    "new": "\"schema\", \"results\", \"keys\", \"show-reference-ids\", \"id\", \"q\",\n    }",
     "tests": [
       "tests.test_redact"
     ]

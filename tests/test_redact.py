@@ -12,7 +12,7 @@ class Urls(unittest.TestCase):
     def test_table(self):
         cases = {
             f"https://user:{SECRET}@example.org/a?limit=5": "https://example.org/a?limit=5",
-            f"https://example.org/a?api_key={SECRET}&limit=5&q=water+quality": f"https://example.org/a?api_key={MARK}&limit=5&q=water+quality",
+            f"https://example.org/a?api_key={SECRET}&limit=5&q=water+quality": f"https://example.org/a?api_key={MARK}&limit=5&q={MARK}",
             f"https://example.org:8443/a?{SECRET}": f"https://example.org:8443/a?{MARK}",
             f"https://example.org/a#{SECRET}": "https://example.org/a",
             f"https://example.org/a?limit={SECRET}!!": f"https://example.org/a?limit={MARK}",
@@ -26,7 +26,15 @@ class Urls(unittest.TestCase):
             self.assertEqual(self.r.url(given), expected, given)
 
     def test_long_safe_value_is_redacted(self):
-        self.assertEqual(self.r.url("https://e.org/?q=" + "a" * 81), f"https://e.org/?q={MARK}")
+        self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
+
+    def test_identifiers_are_redacted_unless_the_caller_vouches(self):
+        url = f"https://e.org/d?id={SECRET}&resource_id=abc&q=water"
+        self.assertEqual(self.r.url(url), f"https://e.org/d?id={MARK}&resource_id={MARK}&q={MARK}")
+        self.assertEqual(
+            self.r.url("https://e.org/d?resource_id=abc-123&q=water&code=x", extra_safe=("resource_id", "q")),
+            f"https://e.org/d?resource_id=abc-123&q=water&code={MARK}",
+        )
 
     def test_custom_safe_list(self):
         r = Redactor(safe_query={"Fields"})
@@ -72,6 +80,11 @@ class Headers(unittest.TestCase):
             },
         )
 
+    def test_registered_secret_in_a_well_formed_value(self):
+        self.r.register_secret("abcdef123")
+        kept = self.r.headers({"content-type": "text/abcdef123", "content-encoding": "gzip"})
+        self.assertEqual(kept, {"content-type": f"text/{MARK}", "content-encoding": "gzip"})
+
     def test_malformed_values_become_fixed_markers(self):
         kept = self.r.headers(
             {
@@ -113,6 +126,11 @@ class Text(unittest.TestCase):
             f"client_secret: '{SECRET}'",
             f"SESSION_ID={SECRET}",
             f"X-Auth-Token:{SECRET}",
+            f'{{"headers": {{"Set-Cookie": "sid={SECRET}; Path=/"}}}}',
+            f"{{'cookie': 'a={SECRET}'}}",
+            f"see /download?code={SECRET} for the file",
+            f"link //cdn.example.org/x?sig2={SECRET}&limit=5",
+            f"retry with ?ticket={SECRET}",
         ]
         for given in cases:
             out = self.r.text(given)
@@ -120,7 +138,7 @@ class Text(unittest.TestCase):
             self.assertIn(MARK, out, given)
 
     def test_ordinary_text_is_unchanged(self):
-        plain = "Dataset 'Water quality 2024' has 1,204 rows; see /api/1/metastore (limit=5)."
+        plain = "Dataset 'Water quality 2024' has 1,204 rows; see /api/1/metastore (limit=5). Why? Because."
         self.assertEqual(self.r.text(plain), plain)
 
     def test_registered_secret_anywhere(self):
@@ -138,6 +156,14 @@ class Text(unittest.TestCase):
         self.assertEqual(len(out), 300)
         self.assertTrue(out.endswith("…"))
         self.assertEqual(self.r.text("a\x00b\x1bc"), "abc")
+
+    def test_long_text_is_redacted_in_linear_time(self):
+        import time
+
+        for sample in ("a" * 200000, "a.b-" * 50000, "token" * 40000, "x://" * 50000, "?a=" * 60000):
+            started = time.perf_counter()
+            self.r.text(sample)
+            self.assertLess(time.perf_counter() - started, 1.0, sample[:8])
 
     def test_idempotent(self):
         samples = [
