@@ -153,6 +153,14 @@ class Cli(unittest.TestCase):
             self.assertIn("already holds results", err)
         self.assertEqual((victim.read_text(), portal.count()), ("keep me", 0))
 
+    def test_argument_that_is_not_valid_text_is_a_plain_error(self):
+        for url in ("https://e.org/\udcff", "https://e.org/?q=\udcfe"):
+            code, out, err = run(["check", url, "--out", self.out])
+            self.assertEqual(code, 2, ascii(url))
+            self.assertNotIn("Traceback", err)
+        code, out, err = run(["check", "https://e.org/", "--interval", "0.5", "--out", self.out + "\udcff"])
+        self.assertEqual(code, 2)
+
     def test_fast_interval_needs_allow_private(self):
         code, _, err = run(["check", "https://e.org/", "--interval", "0.1", "--out", self.out])
         self.assertEqual(code, 2)

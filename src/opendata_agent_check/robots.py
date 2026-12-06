@@ -1,8 +1,10 @@
 """robots.txt parsing and matching per RFC 9309.
 
-Not implemented: RFC 9309's second encoding example, where reserved characters
-inside a rule's query are percent-encoded before comparison. Reserved characters
-are compared as written, on both sides (as Google's parser does).
+Reserved characters: RFC 9309 compares an encoded reserved character as written
+("%2F" is not "/"), yet its second encoding example expects a rule holding
+"https://" to match a URL holding "https%3A%2F%2F". Both are honoured in the
+cautious direction: a disallow rule also matches when the two sides agree once
+encoded reserved characters are decoded; an allow rule never does.
 """
 
 from dataclasses import dataclass, field
@@ -18,11 +20,13 @@ _HEX = frozenset("0123456789abcdefABCDEF")
 _BLANK = " \t"
 
 
-def normalise(value: str) -> str:
+def normalise(value: str, decode_reserved: bool = False) -> str:
     """Percent-encoding normal form used on both rule paths and request paths.
 
     Octets outside ASCII are encoded; an encoded ASCII octet is decoded unless it
-    is a reserved character or "%"; remaining triplets get upper-case hex.
+    is a reserved character or "%"; remaining triplets get upper-case hex. With
+    `decode_reserved`, encoded reserved characters are decoded too, except the
+    two that are rule syntax ("*" and "$").
     """
     data = value.encode("utf-8", "surrogateescape")
     out = []
@@ -33,7 +37,7 @@ def normalise(value: str) -> str:
         if byte == 0x25 and i + 2 < n and chr(data[i + 1]) in _HEX and chr(data[i + 2]) in _HEX:
             code = int(data[i + 1 : i + 3].decode("ascii"), 16)
             char = chr(code)
-            if code < 0x80 and char not in _RESERVED and char != "%":
+            if code < 0x80 and char != "%" and (char not in _RESERVED or (decode_reserved and char not in "*$")):
                 out.append(char)
             else:
                 out.append("%%%02X" % code)
@@ -86,7 +90,7 @@ def _agent_token(value: str) -> str:
 class Rules:
     """The rules that apply to this tool, and what the file named."""
 
-    rules: list = field(default_factory=list)  # (allow: bool, normalised pattern)
+    rules: list = field(default_factory=list)  # (allow, pattern, loose pattern for a disallow or None)
     group: str = "none"  # "specific", "star" or "none"
     agents: frozenset = frozenset()  # every user-agent token the file names
     truncated: bool = False
@@ -95,10 +99,11 @@ class Rules:
         path = normalise(path_and_query or "/")
         if path == "/robots.txt":
             return True
+        loose_path = normalise(path_and_query or "/", decode_reserved=True)
         best_length = -1
         best_allow = True
-        for allow, pattern in self.rules:
-            if not _matches(pattern, path):
+        for allow, pattern, loose in self.rules:
+            if not (_matches(pattern, path) or (loose is not None and _matches(loose, loose_path))):
                 continue
             length = len(pattern)
             if length > best_length or (length == best_length and allow):
@@ -146,7 +151,9 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
         elif key in ("allow", "disallow"):
             in_rules = True
             if value and current_agents:
-                current_rules.append((key == "allow", normalise(value)))
+                allow = key == "allow"
+                loose = None if allow else normalise(value, decode_reserved=True)
+                current_rules.append((allow, normalise(value), loose))
         # Any other record (sitemap, crawl-delay, unknown) is ignored and closes nothing.
 
     token = token.lower()

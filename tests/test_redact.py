@@ -42,6 +42,10 @@ class Urls(unittest.TestCase):
         self.assertEqual(self.r.text("to http://[::1], https://[2001:db8::1]:8443/x. Done [see http://[::1]]"),
                          "to http://[::1], https://[2001:db8::1]:8443/x. Done [see http://[::1]]")
 
+    def test_value_that_is_not_a_url_is_redacted_as_text(self):
+        self.assertEqual(self.r.url(f"invalid redirect token={SECRET}"), f"invalid redirect token={MARK}")
+        self.assertEqual(self.r.url(f"/cb/Bearer {SECRET}"), f"/cb/Bearer {MARK}")
+
     def test_long_safe_value_is_redacted(self):
         self.assertEqual(self.r.url("https://e.org/?sort=" + "a" * 81), f"https://e.org/?sort={MARK}")
 

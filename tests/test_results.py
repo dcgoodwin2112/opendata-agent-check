@@ -96,6 +96,7 @@ class Documents(unittest.TestCase):
         self.assertLess(report.index("## Limits of this run"), report.index("## Findings"))
         self.assertIn("The run is incomplete", report)
         self.assertIn("load the same page in your own browser", report)
+        self.assertIn("Challenge pages are recognised from a short list", report)
         self.assertIn("| access.other | not-tested (refused-earlier) |", report)
         self.assertIn(USER_AGENT, report)
 

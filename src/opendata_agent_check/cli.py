@@ -78,7 +78,9 @@ def main(argv=None) -> int:
     redactor = Redactor()
 
     def say(text, stream=sys.stdout):
-        print(redactor.text(text, limit=1000), file=stream)
+        text = redactor.text(text, limit=1000)
+        # Arguments can carry bytes that are not valid text; never fail while reporting.
+        print(text.encode("utf-8", "replace").decode("utf-8"), file=stream)
 
     args = build_parser().parse_args(argv)
     if args.command != "check":
@@ -101,10 +103,6 @@ def main(argv=None) -> int:
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None
-    except UrlError as exc:
-        say(f"opendata-agent-check: {exc}", sys.stderr)
-        return 2
-    try:
         results = Results(fetcher, target=args.url, vantage=args.vantage)
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {args.interval:g} s per origin.")
@@ -115,6 +113,9 @@ def main(argv=None) -> int:
             say(f"{finding['id']}: {finding['status']}{reason}")
         say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
         return 0
+    except UrlError as exc:
+        say(f"opendata-agent-check: {exc}", sys.stderr)
+        return 2
     except KeyboardInterrupt:
         say("opendata-agent-check: interrupted", sys.stderr)
         return 130

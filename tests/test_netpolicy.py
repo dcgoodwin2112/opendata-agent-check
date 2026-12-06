@@ -52,6 +52,8 @@ class Origins(unittest.TestCase):
             "https://-bad.example/",
             "https://[fe80::1%25eth0]/",
             "https://[::1/",
+            "https://e.org/\udcff",
+            "https://e.org/?q=\udcff",
             None,
         ):
             with self.assertRaises(UrlError, msg=repr(url)):
@@ -75,7 +77,8 @@ class Addresses(unittest.TestCase):
         "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::ffff:169.254.169.254",
         "2002:7f00:1::", "2002:808:808::", "64:ff9b::7f00:1", "64:ff9b::808:808", "2001:0:4136:e378:8000:63bf:3fff:fdd2",
     ]
-    NEVER = ["0.0.0.0", "::", "224.0.0.1", "239.255.255.250", "ff02::1", "255.255.255.255", "::ffff:0.0.0.0", "::ffff:224.0.0.1"]
+    NEVER = ["0.0.0.0", "::", "224.0.0.1", "239.255.255.250", "ff02::1", "255.255.255.255", "::ffff:0.0.0.0", "::ffff:224.0.0.1",
+             "64:ff9b::e000:1", "64:ff9b::", "2002:e000:1::", "2002:ffff:ffff::"]
 
     def test_table(self):
         for address in self.PUBLIC:

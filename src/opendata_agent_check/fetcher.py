@@ -6,6 +6,7 @@ whole-hop deadline and a size cap. Nothing is retried.
 """
 
 import http.client
+import re
 import socket
 import ssl
 import threading
@@ -32,9 +33,9 @@ CHALLENGE_MARKERS = (
     b"px-captcha",
     b"sec-cp-challenge",
 )
-# On a 2xx only this marker counts, and only when it is the whole (small) page:
-# ordinary pages embed the other vendors' scripts.
-CHALLENGE_MARKER_2XX = b"_incapsula_resource"
+# On a 2xx only this one counts, and only as a resource a small page loads:
+# ordinary pages embed the other vendors' scripts, or mention the name in text.
+CHALLENGE_MARKER_2XX = re.compile(rb"(?:src|href)\s*=\s*[\"']?[^\"'>\s]{0,200}_incapsula_resource")
 CHALLENGE_SCAN = 8192
 CHALLENGE_2XX_MAX = 4096
 
@@ -58,6 +59,7 @@ class Response:
     truncated: bool
     range_honoured: bool = False
     redirects: int = 0
+    undecoded: bool = False  # the body has a content coding the fetcher does not decode
 
 
 @dataclass
@@ -70,6 +72,7 @@ class FetchResult:
     response: Response = None
     detail: str = ""
     seqs: list = field(default_factory=list)
+    last_origin: Origin = None  # the origin of the hop that ended the call
 
 
 @dataclass
@@ -209,7 +212,7 @@ class Fetcher:
             def blocked(outcome, detail, origin=None):
                 seqs.append(self.log.record(purpose=purpose, method=method, url=str(current), origin=origin,
                                             sent=False, outcome=outcome, detail=detail, extra_safe=safe))
-                return FetchResult(outcome, None, self.redactor.text(detail), seqs)
+                return FetchResult(outcome, None, self.redactor.text(detail), seqs, origin)
 
             try:
                 origin, target = netpolicy.parse_url(current)
@@ -252,21 +255,22 @@ class Fetcher:
             hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st)
             elapsed = int((self._monotonic() - st.last_request) * 1000)
             url_now = f"{origin}{target}"
-            entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=True,
+            # "sent" means a connection was made; a failed dial still used budget.
+            entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
                          elapsed_ms=elapsed, address=hop.address, extra_safe=safe)
             if hop.error is not None and hop.status is None:
                 seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
-                return FetchResult("error", None, self.redactor.text(hop.error), seqs)
+                return FetchResult("error", None, self.redactor.text(hop.error), seqs, origin)
 
             response = Response(url_now, hop.status, hop.headers, hop.body, hop.truncated,
-                                range_honoured=hop.status == 206, redirects=redirects)
+                                range_honoured=hop.status == 206, redirects=redirects, undecoded=hop.undecoded)
             entry.update(status=hop.status, size=len(hop.body), truncated=hop.truncated, headers=hop.headers)
             if st.stopped:
                 seqs.append(self.log.record(outcome="refused", detail=st.stopped[1], **entry))
-                return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs)
+                return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs, origin)
             if hop.error is not None:
                 seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
-                return FetchResult("error", response, self.redactor.text(hop.error), seqs)
+                return FetchResult("error", response, self.redactor.text(hop.error), seqs, origin)
 
             location = hop.headers.get("location")
             if hop.status in REDIRECTS and (location or hop.repeated_location):
@@ -283,7 +287,7 @@ class Fetcher:
                     return blocked("too-many-redirects", f"more than {self.limits.max_redirects} redirects")
                 continue
             seqs.append(self.log.record(outcome="response", **entry))
-            return FetchResult("fetched", response, "", seqs)
+            return FetchResult("fetched", response, "", seqs, origin)
 
     # -- robots -----------------------------------------------------------
 
@@ -293,7 +297,10 @@ class Fetcher:
         result = self._run(f"{origin}/robots.txt", "robots", "text/plain, */*;q=0.1", robots.MAX_BYTES,
                            False, "GET", (), discovery=True)
         response = result.response
-        if result.outcome == "fetched" and 200 <= response.status < 300:
+        if result.outcome == "fetched" and 200 <= response.status < 300 and response.undecoded:
+            st.robots_status = "unreachable"
+            st.stopped = ("robots-unreachable", "robots.txt has a content coding this tool does not decode; treated as disallow-all")
+        elif result.outcome == "fetched" and 200 <= response.status < 300:
             st.rules = robots.parse(response.body, truncated=response.truncated)
             st.robots_status = "rules" if st.rules.group != "none" else "no-rules-for-this-client"
         elif result.outcome == "fetched" and 400 <= response.status < 500:
@@ -304,7 +311,9 @@ class Fetcher:
             if not st.stopped:
                 # The refusal came from another origin in a redirect chain.
                 st.stopped = ("robots-unreachable", "robots.txt redirected to an origin that refused the request")
-        elif result.outcome == "blocked-address":
+        elif result.outcome == "blocked-address" and result.last_origin == origin:
+            # This origin's own address is not allowed. (A blocked redirect to
+            # another origin is an unreachable robots.txt, below.)
             st.robots_status = "unreachable"
             st.stopped = ("blocked-address", result.detail)
         else:
@@ -340,9 +349,9 @@ class Fetcher:
             st.stopped = ("refused-earlier", f"the portal answered {status}")
         elif "retry-after" in headers:
             st.stopped = ("refused-earlier", f"the portal sent Retry-After (status {status})")
-        elif headers.get("cf-mitigated", "").strip().lower() == "challenge":
+        elif "challenge" in _tokens(headers.get("cf-mitigated", "")):
             st.stopped = ("refused-earlier", "challenge page (cf-mitigated header)")
-        elif headers.get("x-amzn-waf-action", "").strip().lower() in ("challenge", "captcha"):
+        elif _tokens(headers.get("x-amzn-waf-action", "")) & {"challenge", "captcha"}:
             st.stopped = ("refused-earlier", "challenge page (x-amzn-waf-action header)")
 
     def _latch_on_body(self, st: _OriginState, status: int, headers: dict, body: bytes, truncated: bool) -> None:
@@ -350,7 +359,7 @@ class Fetcher:
             return
         head = body[:CHALLENGE_SCAN].lower()
         if 200 <= status < 300:
-            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX in head:
+            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX.search(head):
                 st.stopped = ("refused-earlier", f"challenge page (status {status})")
         elif any(marker in head for marker in CHALLENGE_MARKERS):
             st.stopped = ("refused-earlier", f"challenge page (status {status})")
@@ -395,7 +404,7 @@ class Fetcher:
             # Latch before reading the body: a body that fails must not hide a refusal.
             self._latch_on_headers(st, hop.status, hop.headers)
             if method != "HEAD":
-                hop.body, hop.truncated = self._read_body(raw, cap, hop.headers)
+                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers)
             if conn.aborted:
                 # A socket shut by the watchdog reads as a clean end of body.
                 raise _Deadline()
@@ -418,10 +427,13 @@ class Fetcher:
         A body that ends before its framing or its compressed stream is complete is
         an error, not a short success: a cut robots.txt must not pass as the whole file.
         """
-        encoding = headers.get("content-encoding", "").strip().lower()
+        codings = [c for c in _tokens_list(headers.get("content-encoding", "")) if c != "identity"]
+        # One gzip or deflate coding is decoded; anything else is returned as it
+        # came and flagged, so no caller mistakes it for content.
+        undecoded = bool(codings) and codings not in (["gzip"], ["x-gzip"], ["deflate"])
         chunks = []
         size = 0
-        if encoding not in ("gzip", "x-gzip", "deflate"):
+        if not codings or undecoded:
             while size <= cap:
                 chunk = raw.read(min(65536, cap + 1 - size))
                 if not chunk:
@@ -430,10 +442,10 @@ class Fetcher:
                 size += len(chunk)
             body = b"".join(chunks)
             if len(body) > cap:
-                return body[:cap], True
+                return body[:cap], True, undecoded
             if getattr(raw, "length", None):
                 raise http.client.IncompleteRead(b"", raw.length)
-            return body, False
+            return body, False, undecoded
 
         decoder = None
         pending = b""
@@ -450,12 +462,12 @@ class Fetcher:
             size += len(chunk)
         body = b"".join(chunks)
         if len(body) > cap:
-            return body[:cap], True
+            return body[:cap], True, False
         if decoder is not None and not decoder.eof:
             raise zlib.error("the compressed body ended before its stream was complete")
         if getattr(raw, "length", None):
             raise http.client.IncompleteRead(b"", raw.length)
-        return body, False
+        return body, False, False
 
 
 @dataclass
@@ -467,3 +479,13 @@ class _Hop:
     address: str = None
     error: str = None
     repeated_location: bool = False
+    undecoded: bool = False
+
+
+def _tokens_list(value: str) -> list:
+    return [token.strip().lower() for token in value.split(",") if token.strip()]
+
+
+def _tokens(value: str) -> set:
+    """The values of a header that may have been sent more than once and joined."""
+    return set(_tokens_list(value))

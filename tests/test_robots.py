@@ -203,13 +203,28 @@ class Syntax(unittest.TestCase):
         self.assertFalse(star("Disallow: /foo/bar/baz").allowed("/foo/bar/%62%61%7A"))
         self.assertFalse(star("Disallow: /foo/bar/%62%61%7A").allowed("/foo/bar/baz"))
 
-    def test_escaped_reserved_characters_stay_distinct(self):
-        r = star("Disallow: /a%2Fb", "Disallow: /star%2A", "Disallow: /pct%25")
-        self.assertFalse(r.allowed("/a%2fb"))
-        self.assertTrue(r.allowed("/a/b"))
+    def test_escaped_rule_syntax_stays_literal(self):
+        r = star("Disallow: /star%2A", "Disallow: /pct%25", "Disallow: /end%24")
         self.assertFalse(r.allowed("/star%2A"))
         self.assertTrue(r.allowed("/starX"))
         self.assertFalse(r.allowed("/pct%25"))
+        self.assertTrue(r.allowed("/pct%"))
+        self.assertFalse(r.allowed("/end%24/more"))
+
+    def test_rfc_reserved_character_example_for_disallow(self):
+        # RFC 9309 section 2.2.2, second example row.
+        r = star("Disallow: /foo/bar?baz=https://foo.bar")
+        self.assertFalse(r.allowed("/foo/bar?baz=https%3A%2F%2Ffoo.bar"))
+        self.assertFalse(r.allowed("/foo/bar?baz=https://foo.bar"))
+        encoded_rule = star("Disallow: /a%2Fb", "Disallow: /q?x%3Dy")
+        self.assertFalse(encoded_rule.allowed("/a%2fb"))
+        self.assertFalse(encoded_rule.allowed("/a/b"))
+        self.assertFalse(encoded_rule.allowed("/q?x=y"))
+
+    def test_allow_never_gains_from_decoding_reserved_characters(self):
+        r = star("Disallow: /files", "Allow: /files%2Fpublic")
+        self.assertTrue(r.allowed("/files%2Fpublic"))
+        self.assertFalse(r.allowed("/files/public"))
 
     def test_invalid_utf8_and_stray_percent_do_not_raise(self):
         r = robots.parse(b"User-agent: *\nDisallow: /\xff\xfe\nDisallow: /p%zz\nDisallow: /q%\n")

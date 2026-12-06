@@ -113,11 +113,14 @@ def parse_url(url: str):
         port = _DEFAULT_PORTS[scheme]
     if not 0 < port < 65536:
         raise UrlError("invalid port")
-    target = quote(parts.path or "/", safe=_SAFE_TARGET)
+    try:
+        target = quote(parts.path or "/", safe=_SAFE_TARGET)
+        if parts.query:
+            target += "?" + quote(parts.query, safe=_SAFE_TARGET + "?")
+    except UnicodeError:
+        raise UrlError("URL is not valid Unicode") from None
     if not target.startswith("/"):
         raise UrlError("invalid path")
-    if parts.query:
-        target += "?" + quote(parts.query, safe=_SAFE_TARGET + "?")
     return Origin(scheme, host, port), target
 
 
@@ -129,13 +132,34 @@ def parse_origin(value: str) -> Origin:
     return origin
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _never(ip) -> bool:
+    return ip.is_multicast or ip.is_unspecified or (ip.version == 4 and int(ip) == 0xFFFFFFFF)
+
+
+def _carried_ipv4(ip) -> list:
+    """IPv4 addresses a translation or tunnel address carries inside it."""
+    if ip.version != 6:
+        return []
+    carried = []
+    if ip in _NAT64:
+        carried.append(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
+    if ip.sixtofour is not None:
+        carried.append(ip.sixtofour)
+    if ip.teredo is not None:
+        carried.extend(ip.teredo)
+    return carried
+
+
 def classify(address) -> str:
     """ "public", "private" (allowed only with --allow-private) or "never"."""
     ip = ipaddress.ip_address(address)
     if ip.version == 6 and ip.ipv4_mapped is not None:
         # An IPv4-mapped address reaches the IPv4 host: judge that.
         ip = ip.ipv4_mapped
-    if ip.is_multicast or ip.is_unspecified or (ip.version == 4 and int(ip) == 0xFFFFFFFF):
+    if _never(ip) or any(_never(inner) for inner in _carried_ipv4(ip)):
         return "never"
     if not ip.is_global or ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_reserved:
         return "private"

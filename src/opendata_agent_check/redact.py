@@ -109,6 +109,9 @@ class Redactor:
             path = _URL.sub(lambda m: self._url_in_text(m, _depth + 1), path)
         elif "://" in path:
             path = MARK
+        # A path is free text when the value was not really a URL.
+        path = _SCHEME_TOKEN.sub(lambda m: f"{m.group(1)} {MARK}", path)
+        path = _PAIR.sub(lambda m: f"{m.group(2)}={MARK}", path)
         out += path
         if parts.query:
             out += "?" + self._query(parts.query, safe)

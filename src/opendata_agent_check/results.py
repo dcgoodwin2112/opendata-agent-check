@@ -158,6 +158,8 @@ class Results:
             f"- Requests sent: {run['requests_sent']} of at most {run['limits']['request_upper_bound']} "
             f"({run['limits']['max_requests_per_origin']} per origin, one every {run['limits']['min_interval_seconds']:g} s).",
             "- This version runs only the preflight: robots.txt and the page at the target URL.",
+            "- Challenge pages are recognised from a short list of vendor signals. One that is not on the list, "
+            "or whose only signal is in a body that was not read (a HEAD request, a truncated body), reads as an ordinary response.",
         ]
         if not run["complete"]:
             lines.append("- **The run is incomplete.** At least one origin stopped early; see Origins below.")

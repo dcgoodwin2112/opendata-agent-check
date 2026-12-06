@@ -121,7 +121,7 @@ class Basics(Case):
         bomb = gzip.compress(b"\0" * 30_000_000)
         tracemalloc.start()
         try:
-            body, truncated = Fetcher._read_body(io.BytesIO(bomb), 10000, {"content-encoding": "gzip"})
+            body, truncated, _ = Fetcher._read_body(io.BytesIO(bomb), 10000, {"content-encoding": "gzip"})
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
@@ -135,7 +135,7 @@ class Basics(Case):
         raw = io.BytesIO(b"x" * 30_000_000)
         tracemalloc.start()
         try:
-            body, truncated = Fetcher._read_body(raw, 10000, {})
+            body, truncated, _ = Fetcher._read_body(raw, 10000, {})
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
@@ -699,6 +699,74 @@ class ReviewRegressions(Case):
         self.assertLess(time.monotonic() - started, 2.0)
         self.assertEqual(result.outcome, "robots-unreachable")
         self.assertIn("deadline", fetcher.log.entries[0]["detail"])
+
+
+class PlanConformance(Case):
+    """Deviations found by the plan-versus-code check, each reproduced before the fix."""
+
+    def test_undecodable_robots_coding_stops_the_origin(self):
+        inner = gzip.compress(b"User-agent: *\nDisallow: /private\n")
+        for coding, body in (("gzip, gzip", gzip.compress(inner)), ("br", b"\x8b\x03\x80not really brotli"), ("zstd", b"x")):
+            portal = self.portal({"/robots.txt": page(body, content_type="text/plain", Content_Encoding=coding), "/private": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/private", purpose="x").outcome, "robots-unreachable", coding)
+            self.assertEqual(portal.count("/private"), 0, coding)
+
+    def test_undecodable_page_coding_is_flagged_not_decoded(self):
+        portal = self.portal({"/a": page(b"\x00raw", Content_Encoding="br"), "/b": page(b"plain", Content_Encoding="identity")})
+        fetcher = make_fetcher(portal)
+        a = fetcher.fetch("https://portal.test/a", purpose="x").response
+        b = fetcher.fetch("https://portal.test/b", purpose="x").response
+        self.assertEqual((a.undecoded, a.body, b.undecoded, b.body), (True, b"\x00raw", False, b"plain"))
+
+    def test_repeated_challenge_headers_latch(self):
+        def twice(name, value):
+            def handler(h):
+                h.send_response(200)
+                h.send_header(name, value)
+                h.send_header(name, value)
+                h.send_header("Content-Length", "0")
+                h.end_headers()
+            return handler
+
+        for name, value in (("CF-Mitigated", "challenge"), ("x-amzn-waf-action", "captcha")):
+            portal = self.portal({"/blocked": twice(name, value), "/other": page()})
+            fetcher = make_fetcher(portal)
+            self.assertEqual(fetcher.fetch("https://portal.test/blocked", purpose="x").outcome, "refused", name)
+            self.assertEqual(fetcher.fetch("https://portal.test/other", purpose="x").outcome, "refused-earlier", name)
+            self.assertEqual(portal.count("/other"), 0)
+
+    def test_small_page_that_only_names_the_marker_does_not_latch(self):
+        portal = self.portal({"/doc": page(b"<p>Blocked pages embed _Incapsula_Resource in an iframe.</p>"),
+                              "/real": page(b"<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script></html>")})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/doc", purpose="x").outcome, "fetched")
+        self.assertEqual(fetcher.fetch("https://portal.test/real", purpose="x").outcome, "refused")
+
+    def test_robots_redirect_blocked_by_address_is_robots_unreachable(self):
+        internal = self.portal({"/robots.txt": page(b"", content_type="text/plain")})
+        portal = self.portal({"/robots.txt": redirect("https://internal.test/robots.txt"), "/": page()})
+        wiring = Wiring(names={"internal.test": ["10.0.0.5"]}, routes={"10.0.0.5": internal.port})
+        fetcher = make_fetcher(portal, wiring, allow_origins=["https://internal.test"])
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "robots-unreachable")
+        summary = fetcher.state_summary()
+        self.assertEqual(summary["https://portal.test"]["stopped"], "robots-unreachable")
+        self.assertEqual((portal.paths(), internal.count()), (["/robots.txt"], 0))
+        self.assertNotIn("10.0.0.5", wiring.dials)
+
+    def test_failed_dial_is_not_logged_as_sent(self):
+        wiring = Wiring(names={"portal.test": [PUBLIC_IP]})
+        fetcher = Fetcher("https://portal.test/", resolver=wiring.resolver, dial=wiring.dial, sleep=wiring.sleep)
+        fetcher.fetch("https://portal.test/", purpose="x")
+        entry = fetcher.log.entries[0]
+        self.assertEqual((entry["sent"], entry["outcome"], entry["address"]), (False, "error", None))
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["requests"], 1)  # the attempt still used budget
+
+    def test_free_text_location_is_redacted_in_the_log(self):
+        portal = self.portal({"/": redirect(f"invalid redirect token={SECRET}")})
+        fetcher = make_fetcher(portal)
+        self.assertEqual(fetcher.fetch("https://portal.test/", purpose="x").outcome, "blocked-url")
+        self.assertNotIn(SECRET, repr(fetcher.log.entries))
 
 
 class AddressPolicy(Case):

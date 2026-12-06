@@ -74,8 +74,8 @@
   {
     "id": "robots-reserved-decoded",
     "file": "src/opendata_agent_check/robots.py",
-    "old": "if code < 0x80 and char not in _RESERVED and char != \"%\":",
-    "new": "if code < 0x80:",
+    "old": "if code < 0x80 and char != \"%\" and (char not in _RESERVED or (decode_reserved and char not in \"*$\")):",
+    "new": "if code < 0x80 and char != \"%\":",
     "tests": [
       "tests.test_robots"
     ]
@@ -385,7 +385,7 @@
   {
     "id": "f-latch-cf-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        elif headers.get(\"cf-mitigated\", \"\").strip().lower() == \"challenge\":",
+    "old": "        elif \"challenge\" in _tokens(headers.get(\"cf-mitigated\", \"\")):",
     "new": "        elif False:",
     "tests": [
       "tests.test_fetcher"
@@ -394,7 +394,7 @@
   {
     "id": "f-latch-waf-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        elif headers.get(\"x-amzn-waf-action\", \"\").strip().lower() in (\"challenge\", \"captcha\"):",
+    "old": "        elif _tokens(headers.get(\"x-amzn-waf-action\", \"\")) & {\"challenge\", \"captcha\"}:",
     "new": "        elif False:",
     "tests": [
       "tests.test_fetcher"
@@ -412,7 +412,7 @@
   {
     "id": "f-latch-2xx-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX in head:",
+    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX.search(head):",
     "new": "            if False:",
     "tests": [
       "tests.test_fetcher"
@@ -421,8 +421,8 @@
   {
     "id": "f-latch-2xx-any-size",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX in head:",
-    "new": "            if CHALLENGE_MARKER_2XX in head:",
+    "old": "            if not truncated and len(body) < CHALLENGE_2XX_MAX and CHALLENGE_MARKER_2XX.search(head):",
+    "new": "            if CHALLENGE_MARKER_2XX.search(head):",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -439,8 +439,8 @@
   {
     "id": "f-latch-after-body",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            self._latch_on_headers(st, hop.status, hop.headers)\n            if method != \"HEAD\":\n                hop.body, hop.truncated = self._read_body(raw, cap, hop.headers)\n",
-    "new": "            if method != \"HEAD\":\n                hop.body, hop.truncated = self._read_body(raw, cap, hop.headers)\n            self._latch_on_headers(st, hop.status, hop.headers)\n",
+    "old": "            self._latch_on_headers(st, hop.status, hop.headers)\n            if method != \"HEAD\":\n                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers)\n",
+    "new": "            if method != \"HEAD\":\n                hop.body, hop.truncated, hop.undecoded = self._read_body(raw, cap, hop.headers)\n            self._latch_on_headers(st, hop.status, hop.headers)\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -694,8 +694,8 @@
   {
     "id": "f-short-body-accepted",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                raise http.client.IncompleteRead(b\"\", raw.length)\n            return body, False\n\n        decoder = None",
-    "new": "                pass\n            return body, False\n\n        decoder = None",
+    "old": "                raise http.client.IncompleteRead(b\"\", raw.length)\n            return body, False, undecoded\n",
+    "new": "                pass\n            return body, False, undecoded\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -882,8 +882,8 @@
   {
     "id": "cli-prints-unredacted",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "        print(redactor.text(text, limit=1000), file=stream)",
-    "new": "        print(text, file=stream)",
+    "old": "        text = redactor.text(text, limit=1000)\n",
+    "new": "        text = str(text)\n",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -1038,6 +1038,107 @@
       "tests.test_cli",
       "tests.test_secrets_e2e",
       "tests.test_redact"
+    ]
+  },
+  {
+    "id": "robots-disallow-ignores-encoded-reserved",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "            if not (_matches(pattern, path) or (loose is not None and _matches(loose, loose_path))):",
+    "new": "            if not _matches(pattern, path):",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-allow-gains-from-decoding",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "                loose = None if allow else normalise(value, decode_reserved=True)",
+    "new": "                loose = normalise(value, decode_reserved=True)",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "robots-rule-syntax-decoded",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "(decode_reserved and char not in \"*$\")",
+    "new": "decode_reserved",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "f-undecoded-robots-parsed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if result.outcome == \"fetched\" and 200 <= response.status < 300 and response.undecoded:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-unknown-coding-not-flagged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        undecoded = bool(codings) and codings not in ([\"gzip\"], [\"x-gzip\"], [\"deflate\"])",
+    "new": "        undecoded = False",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-2xx-marker-anywhere",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "CHALLENGE_MARKER_2XX = re.compile(rb\"(?:src|href)\\s*=\\s*[\\\"']?[^\\\"'>\\s]{0,200}_incapsula_resource\")",
+    "new": "CHALLENGE_MARKER_2XX = re.compile(rb\"_incapsula_resource\")",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-robots-redirect-block-misattributed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        elif result.outcome == \"blocked-address\" and result.last_origin == origin:",
+    "new": "        elif result.outcome == \"blocked-address\":",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "f-failed-dial-logged-as-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "sent=hop.address is not None,",
+    "new": "sent=True,",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "np-carried-never-ignored",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if _never(ip) or any(_never(inner) for inner in _carried_ipv4(ip)):",
+    "new": "    if _never(ip):",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "np-unicode-error-escapes",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    except UnicodeError:\n        raise UrlError(\"URL is not valid Unicode\") from None",
+    "new": "    except ZeroDivisionError:\n        raise UrlError(\"URL is not valid Unicode\") from None",
+    "tests": [
+      "tests.test_netpolicy",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "redact-path-pairs-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        path = _PAIR.sub(lambda m: f\"{m.group(2)}={MARK}\", path)\n        out += path",
+    "new": "        out += path",
+    "tests": [
+      "tests.test_redact",
+      "tests.test_fetcher"
     ]
   }
 ]
