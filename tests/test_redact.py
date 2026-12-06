@@ -5,6 +5,15 @@ from opendata_agent_check.redact import MARK, Redactor, retry_after
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
 
+class ClipBoundary(unittest.TestCase):
+    def test_long_text_is_not_cut_inside_a_credential(self):
+        from opendata_agent_check.redact import Redactor
+        secret = "4815162342"  # cut inside it, the digits that remain read as a port
+        for pad in range(7970, 7990):
+            text = Redactor().text("x" * pad + f" https://user:{secret}@host.test/a", limit=20000)
+            self.assertNotIn(secret[:4], text, pad)
+
+
 class Urls(unittest.TestCase):
     def setUp(self):
         self.r = Redactor()

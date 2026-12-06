@@ -140,6 +140,33 @@ class Sampling(Case):
             if len(saved) == 4:
                 self.assertEqual(statuses(first), statuses(again), platform)
 
+    def test_a_replay_keeps_the_identifiers_it_was_asked_for(self):
+        # What is gone today may be back tomorrow: the saved sample must not shrink on replay.
+        air = BY_NAME["air-quality"]
+        saved = [{"key": air["id"], "distributions": [r["id"] for r in air["resources"]]},
+                 {"key": BY_NAME["budget"]["id"], "distributions": [BY_NAME["budget"]["resources"][0]["id"]]}]
+        portal = self.portal("ckan", datasets=[dict(air, resources=air["resources"][:1])] + DATASETS[1:])
+        portal.routes["/api/3/action/package_show"] = self._failing_for(portal, "budget", 503)
+        document, _ = self.run_on(portal, saved_sample=saved)
+        sample = document["sample"]["datasets"]
+        self.assertEqual([(d["key"], d["distributions"]) for d in sample], [(d["key"], d["distributions"]) for d in saved])
+        self.assertEqual([d["missing_distributions"] for d in sample], [[air["resources"][1]["id"]], []])
+        self.assertEqual([d["found"] for d in sample], [True, False])
+        # A server error is not "the dataset is gone".
+        metadata = {item["key"]: label(item) for item in self.by_id(document)["api.metadata"]["items"]}
+        self.assertEqual(metadata[BY_NAME["budget"]["id"]], "fail")
+
+    @staticmethod
+    def _failing_for(portal, name, status):
+        served = portal.routes["/api/3/action/package_show"]
+
+        def package_show(handler):
+            if BY_NAME[name]["id"] in handler.path or f"id={name}" in handler.path:
+                return fixtures.send(handler, status, {"success": False, "error": {"__type": "Internal Server Error",
+                                                                                   "message": "down"}}, fixtures.CKAN_JSON)
+            served(handler)
+        return package_show
+
     def test_same_sample_reports_what_is_gone_and_replaces_nothing(self):
         for platform in ("dkan", "ckan"):
             portal = self.portal(platform)
@@ -158,6 +185,7 @@ class Sampling(Case):
             datastore = {item["key"]: label(item) for item in findings["api.datastore"]["items"]}
             self.assertEqual(datastore[air["resources"][1]["id"]], "not-tested (missing)")
             self.assertEqual(len(datastore), 4)  # 1 + 1 missing + 2: nothing was added in place of what is gone
+            self.assertEqual(set(datastore), {r["id"] for r in air["resources"]} | set(saved[1]["distributions"]))
             metadata = {item["key"]: label(item) for item in findings["api.metadata"]["items"]}
             self.assertEqual(metadata["gone-dataset"], "not-tested (missing)")
             self.assertFalse(document["run"]["complete"])
@@ -248,6 +276,13 @@ class Platforms(Case):
         self.assertEqual((label(finding), finding["requests"]), ("refused", [3]))
         self.assertEqual(portal.paths(), ["/robots.txt", "/", "/api/1"])
         self.assertEqual(len(fetcher.log.entries), 3 + 2)  # llms.txt and the Markdown request, blocked; no second probe
+
+    def test_a_probe_path_that_robots_disallows_does_not_end_detection(self):
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/1\n", content_type="text/plain")
+        document, _ = self.run_on(portal)
+        self.assertEqual(document["platform"]["name"], "ckan")
+        self.assertNotIn("/api/1", portal.paths())
 
     def test_named_platform_is_confirmed_not_assumed(self):
         portal = self.portal("dkan")
@@ -369,8 +404,9 @@ class Checks(Case):
 
     def test_wrong_column_accepted_without_error_fails(self):
         portal = self.portal("ckan")
-        ok = lambda query: (200, {"success": True, "result": {"fields": [{"id": "station", "type": "text"}],
-                                                              "records": [{"station": "a"}, {"station": "b"}], "total": 2}}, fixtures.CKAN_JSON)
+        ok = lambda query: (200, {"success": True, "result": {
+            "fields": [{"id": "station", "type": "text"}, {"id": "reading", "type": "text"}],
+            "records": [{"station": "a", "reading": "1"}, {"station": "b", "reading": "2"}], "total": 2}}, fixtures.CKAN_JSON)
         portal.routes["/api/3/action/datastore_search"] = fixtures.route(ok)
         document, _ = self.run_on(portal)
         findings = self.by_id(document)
@@ -409,6 +445,66 @@ class Checks(Case):
         findings, _ = self._one("ckan", routes={"/dataset/budget": shell})
         details = {item["key"]: (item["status"], item["detail"]) for item in findings["pages.content"]["items"]}
         self.assertEqual(details[BY_NAME["budget"]["id"]], ("fail", "3 readable characters; lacks the dataset's description"))
+
+    def test_distribution_links_are_resolved_and_matched_exactly(self):
+        budget = BY_NAME["budget"]
+        rid = budget["resources"][0]["id"]
+        html = lambda links: page(("<html><head><title>Adopted budget</title></head><body><p>" + budget["description"] +
+                                   "</p>" + links + "</body></html>").encode())
+        cases = [(f"<a href='../files/{rid}.csv'>CSV</a>", "pass"),  # relative to the page
+                 (f"<a href='/dataset/{budget['id']}/resource/{rid}'>resource page</a>", "pass"),
+                 (f"<a href='/search?q={rid}'>search</a>", "fail"),  # the id inside an unrelated link
+                 (f"<a href='/files/{rid}.csv.bak'>other file</a>", "fail"),
+                 ("<a href='http://[bad'>broken</a>", "fail")]
+        for links, expected in cases:
+            findings, _ = self._one("ckan", routes={"/dataset/budget": html(links)})
+            items = {item["key"]: item["status"] for item in findings["pages.content"]["items"]}
+            self.assertEqual(items[budget["id"]], expected, links)
+
+    def test_an_error_names_columns_only_when_it_lists_them(self):
+        def portal_saying(message, fields):
+            rows = [{name: "v" for name in fields}] * 2
+
+            def search(query):
+                if "fields" in query:
+                    return 409, {"success": False, "error": {"__type": "Validation Error", "message": message}}, fixtures.CKAN_JSON
+                return fixtures._ckan_ok({"fields": [{"id": name, "type": "text"} for name in fields], "records": rows, "total": 2})
+            findings, _ = self._one("ckan", routes={"/api/3/action/datastore_search": fixtures.route(search)})
+            return label(findings["api.error-names-columns"])
+
+        generic = "Column not found: the requested column does not exist in this table"
+        self.assertEqual(portal_saying(generic, ["column", "amount"]), "fail")  # a word of the message, not a list
+        self.assertEqual(portal_saying("Unknown field. Valid fields: id, fy, amount", ["id", "fy", "amount"]), "pass")
+        self.assertEqual(portal_saying("Unknown field. Did you mean 'amount'?", ["id", "fy", "amount"]), "fail")
+        self.assertEqual(portal_saying("Unknown field; valid: only", ["only"]), "not-applicable")
+        self.assertEqual(portal_saying("Unknown field: paid, fyi are not here", ["id", "fy"]), "fail")  # inside other words
+
+    def test_sql_must_return_the_row(self):
+        empty = fixtures.route(lambda query: fixtures._ckan_ok({"fields": [], "records": []}))
+        findings, _ = self._one("ckan", routes={"/api/3/action/datastore_search_sql": empty})
+        self.assertEqual(label(findings["api.sql"]), "fail")
+        shapeless = fixtures.route(lambda query: fixtures._ckan_ok({"fields": []}))
+        findings, _ = self._one("ckan", routes={"/api/3/action/datastore_search_sql": shapeless})
+        self.assertEqual(label(findings["api.sql"]), "fail")
+        findings, _ = self._one("dkan", routes={"/api/1/datastore/sql": fixtures.route(lambda query: (200, []))})
+        self.assertEqual(label(findings["api.sql"]), "fail")
+
+    def test_portal_text_is_redacted_whole_before_it_is_cut(self):
+        # Cut inside the password, a URL's digits read as a port and are kept.
+        secret = "4815162342"
+        for pad in range(172, 178):
+            message = "x" * pad + f" see https://user:{secret}@host.test/docs for the valid columns"
+
+            def search(handler, message=message):
+                if "fields=" in handler.path:
+                    return fixtures.send(handler, 409, {"success": False, "error": {"__type": "Validation Error", "fields": [message]}},
+                                         fixtures.CKAN_JSON)
+                served(handler)
+            portal = self.portal("ckan")
+            served = portal.routes["/api/3/action/datastore_search"]
+            portal.routes["/api/3/action/datastore_search"] = search
+            document, fetcher = self.run_on(portal)
+            self.assertNotIn(secret[:5], json.dumps(document) + fetcher.log.dumps(), pad)
 
     def test_an_offset_that_is_ignored_fails_pagination(self):
         rows = [{"station": f"s{n}"} for n in range(5)]

@@ -1,5 +1,7 @@
 """Layer 4: the data API."""
 
+import re
+
 from ..model import Query
 from . import Item, add, from_fetch, from_got, share
 
@@ -40,12 +42,12 @@ def datastore(run) -> None:
         empty="no distribution was sampled")
 
 
-def _first_table(run, rows_needed):
-    """The first sampled distribution whose query worked (and has enough rows)."""
+def _first_table(run, rows_needed, fields_needed=1):
+    """The first sampled distribution whose query worked (and has enough rows and columns)."""
     for sampled in run.sampled:
         for distribution in sampled.distributions:
             got = run.queries.get(distribution.ref.label)
-            if got is not None and got.ok and len(got.value.rows) >= rows_needed and got.value.fields:
+            if got is not None and got.ok and len(got.value.rows) >= rows_needed and len(got.value.fields) >= fields_needed:
                 return distribution, got.value
     return None, None
 
@@ -87,17 +89,22 @@ def pagination(run) -> None:
 
 
 def error_names_columns(run) -> None:
-    distribution, first = _first_table(run, rows_needed=1)
+    # Two columns: one name inside an error may be an ordinary word of the message.
+    distribution, first = _first_table(run, rows_needed=1, fields_needed=2)
     if distribution is None:
-        _no_table(run, "api.error-names-columns", "No sampled table could be queried, so there was nothing to ask for "
-                  "a wrong column from.")
+        _no_table(run, "api.error-names-columns", "No sampled table with two columns could be queried, so there was "
+                  "nothing to ask for a wrong column from.")
         return
     label = distribution.ref.label
     got = run.adapter.query(Query(distribution.ref, columns=(BOGUS_COLUMN,), limit=1))
     if got.outcome == "error":
-        named = [name for name in first.fields if len(name) >= 3 and name in got.detail]
-        item = Item(label, "pass" if named else "fail",
-                    "the error names valid columns" if named else "the error does not name the valid columns", seqs=got.seqs)
+        # Judged on the portal's own words, before they are cut for the report.
+        named = [name for name in first.fields
+                 if re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", got.raw or got.detail)]
+        # A list of the valid columns names them all; a word or two may be the message's own.
+        lists = len(named) == len(first.fields)
+        item = Item(label, "pass" if lists else "fail",
+                    "the error lists valid columns" if lists else "the error does not list the valid columns", seqs=got.seqs)
     elif got.ok:
         item = Item(label, "fail", "a column that does not exist was accepted without an error", seqs=got.seqs)
     else:
@@ -113,7 +120,10 @@ def sql(run) -> None:
         return
     got = run.adapter.sql_probe(distribution.ref)
     item = from_got(distribution.ref.label, got, ok="one row read through SQL")
-    add(run, "api.sql", 4, [item], "The SQL endpoint answers a one-row query." if got.ok else
+    if got.ok and got.value["rows"] != 1:
+        item = Item(item.key, "fail", f"the SQL endpoint answered with {got.value['rows']} rows where one was asked for",
+                    seqs=got.seqs)
+    add(run, "api.sql", 4, [item], "The SQL endpoint answers a one-row query." if item.status == "pass" else
         f"The SQL endpoint did not answer a one-row query: {item.detail}.", evidence={"status": got.status})
 
 

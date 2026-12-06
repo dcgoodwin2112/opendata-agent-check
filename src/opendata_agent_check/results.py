@@ -142,6 +142,7 @@ class Results:
             "seed": self._clean(str(seed), 100), "reused": bool(reused), "enumerated": enumerated, "truncated": truncated,
             "datasets": [{"key": self._clean(str(d["key"]), 140), "found": bool(d["found"]),
                           "distributions": [self._clean(str(key), 140) for key in d["distributions"][:50]],
+                          "missing_distributions": [self._clean(str(key), 140) for key in d["missing_distributions"][:50]],
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 

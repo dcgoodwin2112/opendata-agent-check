@@ -126,7 +126,8 @@ class Documents(unittest.TestCase):
                                                                             "bad": float("nan"), "text": f"api_key={SECRET}"})
         results.set_platform("ckan", f"2.11 token={SECRET}", "detected")
         results.set_sample(seed=f"password={SECRET}", reused=False, enumerated=3, truncated=False, datasets=[
-            {"key": f"secret={SECRET}", "found": True, "distributions": [f"key={SECRET}"] * 80, "unmatched_distributions": 0}] * 70)
+            {"key": f"secret={SECRET}", "found": True, "distributions": [f"key={SECRET}"] * 80, "missing_distributions": [f"token={SECRET}"] * 80,
+             "unmatched_distributions": 0}] * 70)
         document = results.document()
         self.assertEqual(validate(document, load_schema()), [])
         text = json.dumps(document) + results.report(document)

@@ -1,5 +1,7 @@
 """Layer 3: the dataset pages, as a client without JavaScript reads them."""
 
+from urllib.parse import urljoin, urlsplit
+
 from .. import htmlinfo
 from . import Item, add, from_fetch, share
 
@@ -9,6 +11,17 @@ _MATCH = 60  # characters of the description looked for in the page text
 
 def _flat(value: str) -> str:
     return " ".join(value.split()).lower()
+
+
+def _is_distribution_link(href, page_url, targets, keys) -> bool:
+    """The link, resolved against the page, is a distribution's own URL, or its
+    path has a distribution's identifier as a whole segment (a resource page)."""
+    try:
+        resolved = urljoin(page_url, href)
+        path = urlsplit(resolved).path
+    except ValueError:
+        return False
+    return resolved in targets or any(key in path.split("/") for key in keys)
 
 
 def dataset_pages(run) -> None:
@@ -38,7 +51,7 @@ def dataset_pages(run) -> None:
         wanted = _flat(dataset.description)[:_MATCH]
         targets = [d.download_url or d.access_url for d in dataset.distributions if d.download_url or d.access_url]
         keys = [d.ref.key for d in dataset.distributions if d.ref.key]
-        linked = sum(1 for href in page["links"] if href in targets or any(k in href for k in keys))
+        linked = sum(1 for href in page["links"] if _is_distribution_link(href, response.url, targets, keys))
         lacking = []
         if not page["title"]:
             lacking.append("a title")

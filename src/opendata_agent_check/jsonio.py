@@ -2,6 +2,8 @@
 
 import json
 
+from .redact import clip_at_token
+
 INVALID = object()
 _CONTROL = {code: " " for code in list(range(0, 32)) + [127]}
 
@@ -17,10 +19,11 @@ def loads(body: bytes, limit: int = 8 * 1024 * 1024):
 
 
 def text(value, bound: int = 200) -> str:
-    """A portal string, flattened to one line and cut to a bound. Not a string: empty."""
+    """A portal string, flattened to one line and bounded, never cut inside a
+    token (see `clip_at_token`). Not a string: empty."""
     if not isinstance(value, str):
         return ""
-    return " ".join(value.translate(_CONTROL).split())[:bound]
+    return clip_at_token(" ".join(value.translate(_CONTROL).split()), bound)
 
 
 def url_text(value, bound: int = 8000) -> str:

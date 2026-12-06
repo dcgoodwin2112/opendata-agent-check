@@ -739,7 +739,7 @@
   {
     "id": "res-summary-raw",
     "file": "src/opendata_agent_check/results.py",
-    "old": "\"summary\": self._redactor.text(summary), \"evidence\"",
+    "old": "\"summary\": self._redactor.text(summary, limit=400), \"evidence\"",
     "new": "\"summary\": str(summary), \"evidence\"",
     "tests": [
       "tests.test_results",
@@ -750,8 +750,8 @@
   {
     "id": "res-evidence-raw",
     "file": "src/opendata_agent_check/results.py",
-    "old": "self._redactor.text(value, limit=200) if isinstance(value, str) else value",
-    "new": "value",
+    "old": "            cleaned[str(name)[:40]] = self._clean(value)",
+    "new": "            cleaned[str(name)[:40]] = value",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -914,9 +914,9 @@
   },
   {
     "id": "cli-non-2xx-passes",
-    "file": "src/opendata_agent_check/cli.py",
-    "old": "\"pass\" if served else \"fail\",",
-    "new": "\"pass\",",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"access.home\", 1, \"pass\" if 200 <= response.status < 300 else \"fail\",",
+    "new": "\"access.home\", 1, \"pass\",",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -1357,8 +1357,8 @@
   {
     "id": "res-untested-run-called-complete",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                and not any(finding[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings),",
-    "new": ",",
+    "old": "                and not any(finding[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings)\n",
+    "new": "                and True\n",
     "tests": [
       "tests.test_cli",
       "tests.test_results"
@@ -2058,24 +2058,6 @@
     ]
   },
   {
-    "id": "html-graph-not-searched",
-    "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "    return _has_dataset(node.get(\"@graph\"), depth + 1)",
-    "new": "    return False",
-    "tests": [
-      "tests.test_htmlinfo"
-    ]
-  },
-  {
-    "id": "html-depth-unbounded",
-    "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "    if depth > 6:\n        return False\n",
-    "new": "",
-    "tests": [
-      "tests.test_htmlinfo"
-    ]
-  },
-  {
     "id": "html-links-unbounded",
     "file": "src/opendata_agent_check/htmlinfo.py",
     "old": " and len(self.links) < MAX_LINKS:",
@@ -2310,24 +2292,6 @@
     ]
   },
   {
-    "id": "error-always-names-columns",
-    "file": "src/opendata_agent_check/checks/api.py",
-    "old": "named = [name for name in first.fields if len(name) >= 3 and name in got.detail]",
-    "new": "named = list(first.fields)",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "sql-probes-empty-table",
-    "file": "src/opendata_agent_check/checks/api.py",
-    "old": "    distribution, _ = _first_table(run, rows_needed=1)\n    if distribution is None:\n        run.results.add_finding(\"api.sql\"",
-    "new": "    distribution, _ = _first_table(run, rows_needed=0)\n    if distribution is None:\n        run.results.add_finding(\"api.sql\"",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "dictionary-requested-per-distribution",
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "            if where not in seen:  # one request per dictionary, however many distributions share it\n",
@@ -2350,15 +2314,6 @@
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "purpose=\"download\", ranged=True, max_bytes=DOWNLOAD_BYTES)",
     "new": "purpose=\"download\")",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "run-detect-after-refusal",
-    "file": "src/opendata_agent_check/run.py",
-    "old": "            if got.outcome in (\"refused\", \"not-tested\"):\n                break  # no usable answer",
-    "new": "            if False:\n                break  # no usable answer",
     "tests": [
       "tests.test_run"
     ]
@@ -2447,8 +2402,8 @@
   {
     "id": "cmp-items-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if _label(before) == _label(after) and not moved:",
-    "new": "if _label(before) == _label(after):",
+    "old": "if _label(before) == _label(after) and not moved and not anonymous:",
+    "new": "if _label(before) == _label(after) and not anonymous:",
     "tests": [
       "tests.test_compare"
     ]
@@ -2492,7 +2447,7 @@
   {
     "id": "cli-sample-unbounded",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "        if not 1 <= args.sample <= 20:\n",
+    "old": "        if not 1 <= args.sample <= MAX_SAMPLE:\n",
     "new": "        if False:\n",
     "tests": [
       "tests.test_cli"
@@ -2530,6 +2485,159 @@
     "file": "src/opendata_agent_check/checks/api.py",
     "old": "    if cause is None:\n        run.results.add_finding(finding_id, 4, \"not-applicable\", why, **kwargs)",
     "new": "    if True:\n        run.results.add_finding(finding_id, 4, \"not-applicable\", why, **kwargs)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "clip-mid-token",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "    return cut[:end].rstrip() if end > 0 else \"\"",
+    "new": "    return text[:bound]",
+    "tests": [
+      "tests.test_jsonio"
+    ]
+  },
+  {
+    "id": "redact-prebound-mid-token",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "self._known(_encodable(clip_at_token(str(value), 8000)))",
+    "new": "self._known(_encodable(str(value)[:8000]))",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "html-nested-not-searched",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "            pending.extend((value, depth + 1) for value in node.values() if isinstance(value, (dict, list)))\n",
+    "new": "            pending.append((node.get(\"@graph\"), depth + 1))\n",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "html-depth-unbounded",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "        if depth > MAX_DEPTH:\n            continue\n",
+    "new": "",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "pages-link-substring",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "return resolved in targets or any(key in path.split(\"/\") for key in keys)",
+    "new": "return resolved in targets or any(key in resolved for key in keys)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "pages-link-unresolved",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "        resolved = urljoin(page_url, href)\n",
+    "new": "        resolved = href\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "error-one-name-is-a-list",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "lists = len(named) == len(first.fields)",
+    "new": "lists = len(named) >= 1",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "error-substring-match",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "if re.search(r\"(?<![\\w-])\" + re.escape(name) + r\"(?![\\w-])\", got.raw or got.detail)]",
+    "new": "if name in (got.raw or got.detail)]",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "sql-zero-rows-passes",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if got.ok and got.value[\"rows\"] != 1:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "sql-probes-empty-table",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    distribution, _ = _first_table(run, rows_needed=1)\n    if distribution is None:\n        _no_table(run, \"api.sql\"",
+    "new": "    distribution, _ = _first_table(run, rows_needed=0)\n    if distribution is None:\n        _no_table(run, \"api.sql\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-detect-stops-on-path-policy",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "if state.get(\"stopped\") or got.reason == \"budget\":",
+    "new": "if state.get(\"stopped\") or got.outcome == \"not-tested\":",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-any-error-is-missing",
+    "file": "src/opendata_agent_check/run.py",
+    "old": " and got.outcome == \"error\" and got.status == 404,",
+    "new": " and got.outcome == \"error\",",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "run-replay-drops-missing-ids",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "\"distributions\": list(s.requested) if s.requested is not None else\n                       [d.ref.key",
+    "new": "\"distributions\": [d.ref.key for d in s.distributions if valid_key(d.ref.key)] if s.requested is not None else\n                       [d.ref.key",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "cmp-target-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id in _OF_TARGET and a[\"run\"][\"target\"] != b[\"run\"][\"target\"]:\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-unmatched-matched",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if not key.endswith(_UNMATCHED) and _label(items_before[key])",
+    "new": "if _label(items_before[key])",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cli-same-sample-size-unchecked",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    if len(entries) > MAX_SAMPLE or any(len(e[\"distributions\"]) > MAX_DISTRIBUTIONS for e in entries):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "ckan-sql-records-unchecked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "if isinstance(result, dict) and isinstance(result.get(\"records\"), list):\n            return self.got(\"ok\", answer, value={\"rows\": len(result[\"records\"])})",
+    "new": "if isinstance(result, dict):\n            return self.got(\"ok\", answer, value={\"rows\": 1})",
     "tests": [
       "tests.test_run"
     ]

@@ -33,6 +33,7 @@ class Sampled:
     missing: bool = False  # named by a saved sample and no longer there
     distributions: list = field(default_factory=list)  # the ones this run looks at
     missing_distributions: list = field(default_factory=list)
+    requested: list = None  # the distribution keys a saved sample named
 
     @property
     def dataset(self):
@@ -103,8 +104,10 @@ class Run:
             if got.ok:
                 self.adapter = adapter
                 break
-            if got.outcome in ("refused", "not-tested"):
-                break  # no usable answer: asking again another way would not be one either
+            state = self.fetcher.state_summary().get(str(self.fetcher.origin), {})
+            if state.get("stopped") or got.reason == "budget":
+                break  # nothing more can be asked of this origin
+            # Otherwise the next probe is tried: robots.txt may disallow one probe's path and not the other's.
         if self.adapter is None:
             item = checks.from_got("platform", got)
             item = checks.Item(item.key, item.status, item.detail, item.reason, seqs)  # every probe that was made
@@ -131,7 +134,9 @@ class Run:
             wanted = []
         for handle, saved_distributions in wanted:
             got = self.adapter.metadata(handle)
-            sampled = Sampled(handle, got, missing=saved is not None and got.outcome == "error")
+            # Gone means the portal said so (404), not any failure to read it.
+            sampled = Sampled(handle, got, missing=saved is not None and got.outcome == "error" and got.status == 404,
+                              requested=saved_distributions)
             if got.ok:
                 available = self.adapter.distributions(got.value)
                 if saved_distributions is None:
@@ -145,7 +150,10 @@ class Run:
             seed=self.options.seed, reused=saved is not None,
             enumerated=len(listing.value.handles) if listing.ok else None,
             truncated=listing.value.truncated if listing.ok else None,
+            # A replay keeps every identifier it was asked for: what is missing today may be back.
             datasets=[{"key": s.label, "found": s.dataset is not None,
-                       "distributions": [d.ref.key for d in s.distributions if valid_key(d.ref.key)],
+                       "distributions": list(s.requested) if s.requested is not None else
+                       [d.ref.key for d in s.distributions if valid_key(d.ref.key)],
+                       "missing_distributions": list(s.missing_distributions),
                        "unmatched_distributions": sum(1 for d in s.distributions if not valid_key(d.ref.key))}
                       for s in self.sampled])

@@ -329,6 +329,18 @@ class CheckOptions(unittest.TestCase):
             self.assertTrue(stderr.startswith("opendata-agent-check:"), case)
         self.assertEqual(self.portal.count(), 0)
 
+    def test_same_sample_refuses_more_than_a_run_can_sample(self):
+        _, _, _, document, _ = self.check("a", "--sample", "1")
+        saved = Path(self.tmp.name) / "saved.json"
+        entry = document["sample"]["datasets"][0]
+        hits = self.portal.count()
+        for datasets in ([dict(entry, key=f"set-{n}") for n in range(21)], [dict(entry, distributions=["a", "b", "c", "d"])]):
+            saved.write_text(json.dumps(dict(document, sample=dict(document["sample"], datasets=datasets))))
+            code, _, stderr, _, _ = self.check("bad", "--same-sample", str(saved))
+            self.assertEqual(code, 2)
+            self.assertIn("more than a run samples", stderr)
+        self.assertEqual(self.portal.count(), hits)
+
     def test_same_sample_refuses_a_file_without_a_sample_or_with_unsafe_identifiers(self):
         _, _, _, document, _ = self.check("a", "--sample", "1")
         saved = Path(self.tmp.name) / "saved.json"

@@ -17,9 +17,19 @@ class JsonIo(unittest.TestCase):
 
     def test_text_is_one_bounded_line(self):
         self.assertEqual(jsonio.text("  a\r\n\tb\x00c\x7f  "), "a b c")
-        self.assertEqual(jsonio.text("x" * 500, 10), "x" * 10)
+        self.assertEqual(jsonio.text("x y " * 100, 10), "x y x y x")
         for value in (None, 5, ["a"], {"a": 1}, True):
             self.assertEqual(jsonio.text(value), "")
+
+    def test_text_is_never_cut_inside_a_token(self):
+        # A URL cut in the middle can leave its credentials looking like a host and a port.
+        value = "a" * 20 + " https://user:hunter2secret@host.test/path trailing"
+        for bound in range(21, len(value)):
+            cut = jsonio.text(value, bound)
+            self.assertTrue(cut == value[:len(cut)] and (cut.endswith(("/path", "a")) or cut == value[:bound]), (bound, cut))
+            self.assertTrue("hunter2secret" not in cut or "@host.test/path" in cut, (bound, cut))
+        self.assertEqual(jsonio.text("x" * 500, 10), "")  # one token longer than the bound is dropped, not cut
+        self.assertEqual(jsonio.text("short", 10), "short")
 
     def test_typed_getters_fall_back_on_the_wrong_type(self):
         self.assertEqual((jsonio.as_dict([1]), jsonio.as_dict({"a": 1})), ({}, {"a": 1}))

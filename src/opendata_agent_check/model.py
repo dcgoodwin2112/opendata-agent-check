@@ -98,6 +98,7 @@ class Got:
     reason: str = None
     seqs: tuple = ()
     status: int = None
+    raw: str = ""  # an error's full text, for a check to read; never stored
 
     @property
     def ok(self) -> bool:

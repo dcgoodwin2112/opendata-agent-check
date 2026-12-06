@@ -4,6 +4,7 @@ import hashlib
 
 DEFAULT_SEED = "opendata-agent-check"
 DEFAULT_SIZE = 5
+MAX_SAMPLE = 20
 MAX_DISTRIBUTIONS = 3  # per sampled dataset
 
 

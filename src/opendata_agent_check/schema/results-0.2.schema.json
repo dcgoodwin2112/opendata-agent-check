@@ -374,6 +374,7 @@
               "key",
               "found",
               "distributions",
+              "missing_distributions",
               "unmatched_distributions"
             ],
             "properties": {
@@ -391,6 +392,12 @@
               },
               "unmatched_distributions": {
                 "type": "integer"
+              },
+              "missing_distributions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }

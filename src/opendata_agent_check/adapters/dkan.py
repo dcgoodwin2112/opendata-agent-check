@@ -4,6 +4,7 @@ Shapes were read from DKAN's source; see phases/phase-1.md, "Platform facts".
 """
 
 import re
+from dataclasses import replace
 
 from .. import jsonio
 from ..jsonio import INVALID, as_dict, as_int, as_list, field_names, text, url_text
@@ -165,7 +166,8 @@ class DkanAdapter(Adapter):
                 return self.got("ok", answer, value=Rows(total=0))
             if any(marker in message for marker in _NO_DATASTORE):
                 return self.got("unsupported", answer, detail=message)
-            return self.got("error", answer, detail=f"the query answered {answer.status}: {message}")
+            return replace(self.got("error", answer, detail=f"the query answered {answer.status}: {message}"),
+                           raw=text(as_dict(document).get("message"), 4000))
         if not isinstance(document.get("results"), list):
             return self.got("error", answer, detail="the query answered 200 without a list of rows")
         rows = tuple(row for row in document["results"] if isinstance(row, dict))

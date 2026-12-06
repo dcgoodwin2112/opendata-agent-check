@@ -33,6 +33,12 @@ class HtmlInfo(unittest.TestCase):
                          {"@graph": [{"@type": "Organization"}, {"@type": "schema:Dataset"}]}):
             self.assertTrue(htmlinfo.read(page(ld(document)))["json_ld_dataset"], document)
 
+    def test_a_dataset_nested_in_another_node_is_found(self):
+        for document in ({"@type": "WebPage", "mainEntity": {"@type": "Dataset", "name": "x"}},
+                         {"@type": "DataCatalog", "dataset": [{"@type": "schema:Dataset"}]},
+                         {"@type": "WebPage", "about": {"@type": "Thing", "subjectOf": {"@type": "Dataset"}}}):
+            self.assertTrue(htmlinfo.read(page(ld(document)))["json_ld_dataset"], document)
+
     def test_other_json_ld_is_not_a_dataset(self):
         for document in ({"@type": "WebPage"}, {"@type": "DataCatalog"}, {"name": "Dataset"}, "Dataset", 5,
                          {"@type": {"Dataset": 1}}, {"@graph": "Dataset"}):

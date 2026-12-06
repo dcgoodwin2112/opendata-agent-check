@@ -48,6 +48,17 @@ _PATH_PAIR = re.compile(r"(?i)(?<![\w.\-])([\w.\-]{0,120}?" + _SECRET_WORD + r"[
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
+def clip_at_token(text: str, bound: int) -> str:
+    """At most `bound` characters, ending between tokens. A URL or a credential
+    cut in the middle can no longer be recognised, so what remains of it would
+    be kept as ordinary text; the token the cut falls in is dropped whole."""
+    if len(text) <= bound:
+        return text
+    cut = text[: bound + 1]
+    end = max(cut.rfind(c) for c in " \t\r\n")
+    return cut[:end].rstrip() if end > 0 else ""
+
+
 class Redactor:
     def __init__(self, safe_query=SAFE_QUERY):
         self._safe_query = frozenset(name.lower() for name in safe_query)
@@ -174,7 +185,7 @@ class Redactor:
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
         # Bound the work first; everything past `limit` is dropped below anyway.
-        text = self._known(_encodable(str(value)[:8000]))
+        text = self._known(_encodable(clip_at_token(str(value), 8000)))
         text = _AUTH_LINE.sub(lambda m: f"{m.group(1)}: {MARK}", text)
         text = _SCHEME_TOKEN.sub(_scheme_token, text)
         text = _URL.sub(self._url_in_text, text)

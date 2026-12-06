@@ -8,6 +8,8 @@ _SKIPPED = ("script", "style", "template", "noscript", "svg")
 _DATASET_TYPES = ("Dataset", "schema:Dataset", "http://schema.org/Dataset", "https://schema.org/Dataset")
 MAX_LINKS = 2000
 MAX_BLOCKS = 20
+MAX_DEPTH = 6
+MAX_NODES = 5000
 
 
 class _Reader(HTMLParser):
@@ -50,18 +52,24 @@ class _Reader(HTMLParser):
             self.text.append(data)
 
 
-def _has_dataset(node, depth=0) -> bool:
-    if depth > 6:
-        return False
-    if isinstance(node, list):
-        return any(_has_dataset(item, depth + 1) for item in node[:200])
-    if not isinstance(node, dict):
-        return False
-    kinds = node.get("@type")
-    kinds = kinds if isinstance(kinds, list) else [kinds]
-    if any(kind in _DATASET_TYPES for kind in kinds if isinstance(kind, str)):
-        return True
-    return _has_dataset(node.get("@graph"), depth + 1)
+def _has_dataset(document) -> bool:
+    """A schema.org Dataset node anywhere in the document (top level, @graph,
+    or nested as another node's property), within a bounded search."""
+    pending, seen = [(document, 0)], 0
+    while pending and seen < MAX_NODES:
+        node, depth = pending.pop()
+        seen += 1
+        if depth > MAX_DEPTH:
+            continue
+        if isinstance(node, list):
+            pending.extend((item, depth + 1) for item in node[:200])
+        elif isinstance(node, dict):
+            kinds = node.get("@type")
+            kinds = kinds if isinstance(kinds, list) else [kinds]
+            if any(kind in _DATASET_TYPES for kind in kinds if isinstance(kind, str)):
+                return True
+            pending.extend((value, depth + 1) for value in node.values() if isinstance(value, (dict, list)))
+    return False
 
 
 def read(body: bytes) -> dict:

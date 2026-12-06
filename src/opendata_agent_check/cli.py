@@ -15,7 +15,7 @@ from .netpolicy import UrlError
 from .redact import Redactor
 from .results import OUTPUT_FILES, SCHEMA_VERSION, Results, load_schema, validate
 from .run import Options, Run
-from .sample import DEFAULT_SEED, DEFAULT_SIZE
+from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, MAX_SAMPLE
 
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
@@ -47,7 +47,7 @@ def build_parser():
     check.add_argument("--platform", choices=("auto", "dkan", "ckan"), default="auto",
                        help="the portal's platform (default: detect it)")
     check.add_argument("--sample", type=int, default=DEFAULT_SIZE, metavar="N",
-                       help=f"datasets to look at (default {DEFAULT_SIZE}; 1 to 20)")
+                       help=f"datasets to look at (default {DEFAULT_SIZE}; 1 to {MAX_SAMPLE})")
     check.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes which datasets are sampled")
     check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
                        help="look at the datasets an earlier run sampled (its results.json)")
@@ -72,6 +72,8 @@ def _saved_sample(path) -> list:
     if not sample or not sample["datasets"]:
         raise UrlError("--same-sample: that run sampled no dataset")
     entries = [{"key": d["key"], "distributions": d["distributions"]} for d in sample["datasets"]]
+    if len(entries) > MAX_SAMPLE or any(len(e["distributions"]) > MAX_DISTRIBUTIONS for e in entries):
+        raise UrlError("--same-sample: that file names more than a run samples")
     if not all(valid_key(e["key"]) and all(valid_key(k) for k in e["distributions"]) for e in entries):
         raise UrlError("--same-sample: that run's sample holds an identifier this tool will not request")
     return entries
@@ -103,8 +105,8 @@ def main(argv=None) -> int:
             raise UrlError("--max-requests must be between 1 and 1000")
         if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
             raise UrlError("--interval must be a number of seconds between 0 and 3600")
-        if not 1 <= args.sample <= 20:
-            raise UrlError("--sample must be between 1 and 20")
+        if not 1 <= args.sample <= MAX_SAMPLE:
+            raise UrlError(f"--sample must be between 1 and {MAX_SAMPLE}")
         if not 0 < len(args.seed) <= 100:
             raise UrlError("--seed must be 1 to 100 characters")
         saved = _saved_sample(args.same_sample) if args.same_sample else None

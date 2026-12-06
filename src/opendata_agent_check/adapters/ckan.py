@@ -5,6 +5,7 @@ Shapes were read from CKAN's source; see phases/phase-1.md, "Platform facts".
 
 import json
 import re
+from dataclasses import replace
 
 from ..jsonio import as_dict, as_int, as_list, field_names, text, url_text
 from ..model import Dataset, DatasetRef, Distribution, Enumeration, Got, ResourceRef, Rows, valid_key
@@ -20,20 +21,20 @@ def ckan_denied(status, document) -> bool:
             and as_dict(document.get("error")).get("__type") == "Authorization Error")
 
 
-def _error(document) -> str:
+def _error(document, bound: int = 240) -> str:
     if isinstance(document, str):  # an unknown action or a bad request is a bare JSON string
-        return text(document, 300)
+        return text(document, bound)
     error = as_dict(as_dict(document).get("error"))
     kind = text(error.get("__type"), 60)
-    message = text(error.get("message"), 240)
+    message = text(error.get("message"), bound)
     if not message:
         # A validation error is {field: [what is wrong with it]}.
         parts = []
         for name, problems in error.items():
             if name != "__type":
                 first = problems[0] if isinstance(problems, list) and problems else problems
-                parts.append(f"{text(name, 40)}: {text(first, 200)}".rstrip(": "))
-        message = "; ".join(parts)[:240]
+                parts.append(f"{text(name, 40)}: {text(first, bound)}".rstrip(": "))
+        message = text("; ".join(parts), bound)
     return f"{kind}: {message}".strip(": ") or "the portal gave no message"
 
 
@@ -63,7 +64,8 @@ class CkanAdapter(Adapter):
 
     def _failed(self, answer, what) -> Got:
         # Includes `success: false` inside an HTTP 200.
-        return self.got("error", answer, detail=f"{what} answered {answer.status}: {_error(answer.document)}")
+        got = self.got("error", answer, detail=f"{what} answered {answer.status}: {_error(answer.document)}")
+        return replace(got, raw=_error(answer.document, bound=4000))
 
     # -- detection and description ---------------------------------------
 
@@ -172,8 +174,8 @@ class CkanAdapter(Adapter):
                                               purpose="sql", marked=True)
         if failure is not None:
             return failure
-        if isinstance(result, dict):
-            return self.got("ok", answer, value={"rows": len(as_list(result.get("records")))})
+        if isinstance(result, dict) and isinstance(result.get("records"), list):
+            return self.got("ok", answer, value={"rows": len(result["records"])})
         if _unknown_action(answer):
             return self.got("unsupported", answer, detail="the SQL action is not enabled on this portal")
         return self._failed(answer, "datastore_search_sql")

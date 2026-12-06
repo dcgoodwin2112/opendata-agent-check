@@ -118,6 +118,30 @@ class Compare(unittest.TestCase):
         self.assertEqual((result["changed"], result["coverage"][0]["why"]),
                          ([], "the runs are not of the same portal, platform or results version"))
 
+    def test_another_target_page_is_coverage_for_the_checks_of_that_page(self):
+        before = self.document(datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        after["run"]["target"] = BASE + "/about"
+        for finding in after["findings"]:
+            if finding["id"] in ("access.home", "access.markdown", "access.llms-txt"):
+                finding["status"] = "pass" if finding["status"] == "fail" else "fail"
+        result = compare.compare(before, after)
+        self.assertIn("the runs requested different target pages", result["notes"])
+        self.assertEqual(sorted(self.ids(result["changed"])), ["access.llms-txt"])
+        self.assertEqual(sorted(self.ids(result["coverage"])), ["access.home", "access.markdown"])
+
+    def test_resources_without_identifiers_are_not_matched_across_runs(self):
+        before = self.document(datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        for document, status in ((before, "pass"), (after, "fail")):
+            finding = next(f for f in document["findings"] if f["id"] == "api.download")
+            finding["items"] = [{"key": "d#0 (unmatched)", "status": status, "reason": None, "detail": ""}]
+            finding["status"] = status
+        result = compare.compare(before, after)
+        self.assertEqual(result["changed"], [])
+        self.assertEqual(result["coverage"][0]["why"], "resources without identifiers cannot be matched across runs")
+        self.assertEqual(result["coverage"][0]["items"], [])
+
     def test_a_phase_0_result_can_be_compared(self):
         old = {"schema_version": "0.1", "tool": {"name": "opendata-agent-check", "version": "0.0.1"},
                "client": {"user_agent": "opendata-agent-check/0.0.1", "vantage": "unspecified"},

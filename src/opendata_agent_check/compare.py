@@ -9,6 +9,9 @@ from .run import SAMPLE_FINDINGS
 MAX_BYTES = 20 * 1024 * 1024
 _UNTESTED = ("refused", "not-tested")
 _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
+# Checks of the page the run was pointed at, not of the portal as a whole.
+_OF_TARGET = frozenset({"access.home", "access.markdown"})
+_UNMATCHED = "(unmatched)"  # how a results row names a resource that has no identifier
 
 
 class CompareError(ValueError):
@@ -57,6 +60,8 @@ def _coverage(a, b) -> list:
         notes.append("the runs were made from different vantage points")
     if a["run"]["origin"] != b["run"]["origin"]:
         notes.append("the runs are of different origins")
+    elif a["run"]["target"] != b["run"]["target"]:
+        notes.append("the runs requested different target pages")
     if (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
         notes.append("the runs detected different platforms")
     if _sample(a) != _sample(b):
@@ -84,10 +89,12 @@ def compare(a: dict, b: dict) -> dict:
         before, after = first[finding_id], second[finding_id]
         items_before = {item["key"]: item for item in before.get("items", [])}
         items_after = {item["key"]: item for item in after.get("items", [])}
+        # A resource with no identifier is named by its position, which says nothing across runs.
+        anonymous = any(key.endswith(_UNMATCHED) for key in list(items_before) + list(items_after))
         moved = [{"key": key, "before": _label(items_before[key]), "after": _label(items_after[key])}
                  for key in sorted(set(items_before) & set(items_after))
-                 if _label(items_before[key]) != _label(items_after[key])]
-        if _label(before) == _label(after) and not moved:
+                 if not key.endswith(_UNMATCHED) and _label(items_before[key]) != _label(items_after[key])]
+        if _label(before) == _label(after) and not moved and not anonymous:
             unchanged += 1
             continue
         entry = {"id": finding_id, "before": _label(before), "after": _label(after), "items": moved[:50]}
@@ -97,6 +104,13 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="the runs are not of the same portal, platform or results version"))
         elif untested:
             coverage.append(dict(entry, why="one run could not test this"))
+        elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:
+            coverage.append(dict(entry, why="the runs requested different target pages"))
+        elif anonymous:
+            if _label(before) == _label(after) and not moved:
+                unchanged += 1
+                continue
+            coverage.append(dict(entry, why="resources without identifiers cannot be matched across runs"))
         elif finding_id in _SAMPLED and not same_sample:
             coverage.append(dict(entry, why="the runs sampled different datasets"))
         else:
