@@ -63,7 +63,9 @@ class Run:
         if self.adapter is None:
             status, reason = (detected.outcome, detected.reason) if detected.outcome in ("refused", "not-tested") else (
                 "not-tested", "no-platform")
-            self._untested(PLATFORM_FINDINGS + SAMPLE_FINDINGS, status, reason, "no supported platform was detected")
+            why = ("no supported platform was detected" if reason == "no-platform" else
+                   f"the platform could not be detected ({detected.detail or reason or status})")
+            self._untested(PLATFORM_FINDINGS + SAMPLE_FINDINGS, status, reason, why)
         else:
             listing = self.adapter.enumerate()
             catalogue.native(self, listing)

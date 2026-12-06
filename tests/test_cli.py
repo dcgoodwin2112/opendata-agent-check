@@ -104,6 +104,7 @@ class Cli(unittest.TestCase):
         # Nothing was tested, so the run is not complete, and the console says why.
         self.assertFalse(document_complete(self.out))
         self.assertIn("--allow-private", out)
+        self.assertIn("Nothing was requested: see the access.home line above for the reason.", out)
         self.assertEqual(code, 0)
 
     def test_usage_errors_do_not_echo_arguments(self):
@@ -307,8 +308,11 @@ class CheckOptions(unittest.TestCase):
         keys = lambda document: [d["key"] for d in document["sample"]["datasets"]]
         self.assertEqual(keys(first), keys(again))
         self.assertNotEqual(keys(first), keys(other))
-        code, _, _, reused, _ = self.check("d", "--same-sample", str(Path(out) / "results.json"), "--seed", "ignored")
+        code, stdout, _, reused, _ = self.check("d", "--same-sample", str(Path(out) / "results.json"), "--seed", "ignored")
         self.assertEqual((code, keys(reused), reused["sample"]["reused"]), (0, keys(first), True))
+        self.assertIn("--seed and --sample were ignored: --same-sample fixes the sample.", stdout)
+        _, stdout, _, _, _ = self.check("e", "--same-sample", str(Path(out) / "results.json"))
+        self.assertNotIn("were ignored", stdout)
 
     def test_named_platform(self):
         code, stdout, _, document, _ = self.check("a", "--platform", "dkan")

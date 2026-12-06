@@ -195,14 +195,14 @@ class Compare(unittest.TestCase):
         directory = self.save(document, "a")
         code, out, _ = cli(["compare", directory, str(Path(directory) / "results.json")])
         self.assertEqual(code, 0)
-        self.assertIn("Findings with the same result: 24", out)
+        self.assertIn("Findings with the same result in both runs: 24", out)
         bad = Path(self.tmp.name) / "bad.json"
         for content in ("{", "[]", json.dumps(dict(document, schema_version="9.9")), json.dumps(dict(document, extra=1)),
                         json.dumps({k: v for k, v in document.items() if k != "findings"})):
             bad.write_text(content)
             code, out, err = cli(["compare", directory, str(bad)])
             self.assertEqual((code, out), (2, ""), content[:40])
-            self.assertIn("opendata-agent-check:", err)
+            self.assertIn("opendata-agent-check: the second run:", err)
         self.assertEqual(cli(["compare", directory, str(Path(self.tmp.name) / "missing")])[0], 2)
         self.assertEqual(cli(["compare", directory])[0], 2)
 

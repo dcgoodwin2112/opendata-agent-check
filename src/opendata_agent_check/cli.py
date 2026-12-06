@@ -94,7 +94,8 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "compare":
         try:
-            result = compare_runs.compare(compare_runs.load(args.run_a), compare_runs.load(args.run_b))
+            result = compare_runs.compare(compare_runs.load(args.run_a, "the first run"),
+                                          compare_runs.load(args.run_b, "the second run"))
         except compare_runs.CompareError as exc:
             say(f"opendata-agent-check: {exc}", sys.stderr)
             return 2
@@ -148,6 +149,10 @@ def main(argv=None) -> int:
             if state["min_interval_seconds"] is not None and state["min_interval_seconds"] > args.interval:
                 say(f"Requests to {origin} were paced at {state['min_interval_seconds']:g} s, not {args.interval:g} s: "
                     "its address is not loopback.")
+        if document["run"]["requests_sent"] == 0:
+            say("Nothing was requested: see the access.home line above for the reason.")
+        if saved is not None and (args.seed != DEFAULT_SEED or args.sample != DEFAULT_SIZE):
+            say("--seed and --sample were ignored: --same-sample fixes the sample.")
         say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
         return 0
     except UrlError as exc:

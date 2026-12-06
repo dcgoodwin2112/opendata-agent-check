@@ -78,6 +78,14 @@ def add(run, finding_id, layer, items, summary, *, evidence=None, empty=None) ->
     status, reason = aggregate(items)
     if not items and empty:
         status, reason, summary = "not-tested", "no-sample", f"Not run: {empty}."
+    elif status in ("refused", "not-tested"):
+        # Nothing was judged: a count of passes would read as a measured zero.
+        first = next(item for item in items if item.status == status)
+        summary = f"Not judged: nothing could be tested ({first.detail or first.reason or status})."
+    else:
+        untested = sum(1 for item in items if item.status in ("refused", "not-tested"))
+        if untested and len(items) > 1:
+            summary += f" {untested} more could not be tested and are not counted."
     seqs = []
     for item in items:
         seqs.extend(seq for seq in item.seqs if seq not in seqs)

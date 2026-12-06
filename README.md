@@ -34,17 +34,17 @@ A run:
 4. runs the checks below against the portal and the sample;
 5. prints each finding and writes three files to `--out`.
 
-It first prints a ceiling on the requests the run can make (not a prediction). A default run sends about 35 to 60.
+It first prints a ceiling on the requests the run can make (not a prediction). A default run sends about 30 to 60.
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `src/opendata_agent_check/schema/results-0.2.schema.json` |
+| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.2.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
 ### Findings
 
-A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There is no score. A finding over the sample lists each dataset or distribution it looked at; it passes only when every one that could be tested passes.
+A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There is no score. A finding over the sample lists each dataset or distribution it looked at, by the portal's own identifier; it passes only when every one that could be tested passes, and its summary counts only those. In evidence, `null` means nothing was found.
 
 - A dataset whose metadata could not be read is `not-tested` in every check that depends on it.
 - `refused`: the portal refused this request (401, 403, 429, `Retry-After`, a challenge page). With the reason `auth-required`, the application answered that one API resource needs a login; the run carries on (see below).
@@ -59,7 +59,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There 
 | `blocked` | the address is not allowed (see `--allow-private`), or the URL is one the tool will not request (a path with `.`, `..`, `//` or an encoded `/`) |
 | `no-platform` | the portal did not answer as DKAN or CKAN |
 | `no-sample` | no dataset could be sampled |
-| `missing` | a dataset or distribution named by `--same-sample` is no longer there |
+| `missing` | a dataset or distribution that the earlier run read (`--same-sample`) now answers "not found" |
 | `error` | the request failed, or something the check needs was not read |
 
 - `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early. Complete does not mean passing.
@@ -91,7 +91,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
 | | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte |
 
-Exit status: 0 when the run finished and the files were written, whatever the findings; 2 for a usage error (nothing is requested); 1 for an unexpected failure.
+Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
 
 ### Options
 
@@ -101,7 +101,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
 | `--sample N` | Datasets to look at (default 5; 1 to 20). A larger sample may need a larger `--max-requests` |
 | `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
-| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run sampled. One that is gone is reported `not-tested (missing)`; nothing replaces it |
+| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
@@ -118,7 +118,7 @@ opendata-agent-check compare results-march results-june
 Each argument is a `results.json` or the directory holding it. The output separates:
 
 - **findings that changed**: same portal, platform and sample, and both runs could test the check;
-- **differences in coverage**: another sample, an incomplete or refused run, another target page, another platform or results version, or resources that have no identifier to match by.
+- **not comparable**: another sample, an incomplete or refused run, another target page, another platform or results version, or resources that have no identifier to match by.
 
 To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json`.
 

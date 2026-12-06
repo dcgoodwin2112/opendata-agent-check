@@ -18,8 +18,15 @@ class CompareError(ValueError):
     pass
 
 
-def load(path) -> dict:
+def load(path, which="a") -> dict:
     """A run's results: the file, or the directory that holds results.json."""
+    try:
+        return _load(path)
+    except CompareError as exc:
+        raise CompareError(f"{which}: {exc}") from None
+
+
+def _load(path) -> dict:
     if os.path.isdir(path):
         path = os.path.join(path, "results.json")
     try:
@@ -143,6 +150,6 @@ def render(result: dict, clean=str) -> list:
                 lines.append(f"      {clean(item['key'])}: {item['before']} -> {item['after']}")
 
     block("Findings that changed", result["changed"], False)
-    block("Differences in coverage, not in the portal", result["coverage"], True)
-    lines.append(f"Findings with the same result: {result['unchanged']}")
+    block("Not comparable (the runs differ in what they covered, or are of different portals)", result["coverage"], True)
+    lines.append(f"Findings with the same result in both runs: {result['unchanged']}")
     return lines

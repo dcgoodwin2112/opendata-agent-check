@@ -314,6 +314,38 @@ class Limits_(Case):
         self.assertEqual(items[roads], "pass")
         self.assertEqual(files.paths(), ["/robots.txt", f"/{roads}.csv"])
 
+    def test_summaries_do_not_count_what_was_not_tested(self):
+        portal = self.portal("dkan")
+        document, fetcher = self.run_on(portal, limits=Limits(max_requests=20, hop_timeout=5, io_timeout=3), sample_size=7)
+        findings = self.by_id(document)
+        # Nothing judged: no "0 of 0", which would read as a measured zero.
+        self.assertTrue(findings["api.download"]["summary"].startswith("Not judged: nothing could be tested ("))
+        self.assertNotIn(" of ", findings["api.download"]["summary"])
+        # Partly judged: the count is of what was tested, and the rest is said.
+        self.assertIn("0 of 8 sampled distributions. 3 more could not be tested and are not counted.", findings["api.dictionary"]["summary"])
+        from opendata_agent_check.results import Results
+        results = Results(fetcher, target=BASE + "/")
+        results._findings = document["findings"]
+        self.assertIn("**The request budget ran out**", results.report(dict(document)))
+
+    def test_a_run_that_may_not_ask_anything_says_so_in_each_reason(self):
+        portal = self.portal("dkan")
+        fetcher = make_fetcher(portal, url="http://portal.test/")
+        results = Results(fetcher, target="http://portal.test/")
+        Run(fetcher, results, "http://portal.test/", Options()).run()
+        document = results.document()
+        findings = self.by_id(document)
+        self.assertEqual(portal.count(), 0)
+        self.assertEqual({label(f) for f in document["findings"]}, {"not-tested (blocked)"})
+        self.assertIn("the platform could not be detected (plain http is only requested with --allow-private)",
+                      findings["catalogue.native"]["summary"])
+        self.assertIn("**Nothing was requested.**", results.report(document))
+
+    def test_no_description_is_said_once(self):
+        document, _ = self.run_on(self.portal("ckan"))
+        self.assertEqual(self.by_id(document)["api.description"]["summary"],
+                         "The portal publishes no machine-readable description of its API.")
+
     def test_budget_exhaustion(self):
         portal = self.portal("dkan")
         document, _ = self.run_on(portal, limits=Limits(max_requests=20, hop_timeout=5, io_timeout=3), sample_size=7)

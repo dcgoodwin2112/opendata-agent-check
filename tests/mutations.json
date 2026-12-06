@@ -3109,5 +3109,77 @@
     "tests": [
       "tests.test_redact"
     ]
+  },
+  {
+    "id": "summary-zero-of-zero",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "    elif status in (\"refused\", \"not-tested\"):\n",
+    "new": "    elif False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "summary-untested-uncounted",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "        if untested and len(items) > 1:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-agents-blocked-called-unreachable",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "reason = \"robots-unreachable\" if state.get(\"robots\") in (\"unreachable\", \"refused\") else \"blocked\"",
+    "new": "reason = \"robots-unreachable\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "report-budget-note",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if \"budget\" in reasons:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "report-nothing-requested-note",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if run[\"requests_sent\"] == 0:\n            lines.append(\"- **Nothing",
+    "new": "        if False:\n            lines.append(\"- **Nothing",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "cli-nothing-requested-hint",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if document[\"run\"][\"requests_sent\"] == 0:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "cli-ignored-options-note",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if saved is not None and (args.seed != DEFAULT_SEED or args.sample != DEFAULT_SIZE):\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "cmp-error-names-no-run",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        raise CompareError(f\"{which}: {exc}\") from None",
+    "new": "        raise",
+    "tests": [
+      "tests.test_compare"
+    ]
   }
 ]

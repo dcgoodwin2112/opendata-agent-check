@@ -220,6 +220,14 @@ class Results:
             "- Challenge pages are recognised from a short list of vendor signals. One that is not on the list, "
             "or whose only signal is in a body that was not read (a HEAD request, a truncated body), reads as an ordinary response.",
         ]
+        reasons = {finding["reason"] for finding in document["findings"]} | {
+            item["reason"] for finding in document["findings"] for item in finding["items"]}
+        if run["requests_sent"] == 0:
+            lines.append("- **Nothing was requested.** The findings below say why (a blocked address or scheme, for example); "
+                         "none of them describes the portal.")
+        if "budget" in reasons:
+            lines.append("- **The request budget ran out** (`--max-requests`). Checks marked `budget` were not made; "
+                         "that is a limit of this run, not a finding about the portal.")
         if not run["complete"]:
             lines.append("- **The run is incomplete.** A check was refused or not tested, or an origin stopped early; "
                          "see Findings and Origins below.")

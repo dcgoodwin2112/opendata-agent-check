@@ -68,8 +68,11 @@ def home_and_robots(run) -> None:
 def robots_agents(run) -> None:
     named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS)
     if named is None:
+        state = run.fetcher.state_summary().get(str(run.fetcher.origin), {})
+        # Not read because it could not be, or because the run was not allowed to ask at all.
+        reason = "robots-unreachable" if state.get("robots") in ("unreachable", "refused") else "blocked"
         run.results.add_finding("access.robots-agents", 1, "not-tested", "robots.txt was not read, so what it says to AI "
-                                "agents is unknown.", reason="robots-unreachable")
+                                "agents is unknown.", reason=reason)
         return
     answers = named
     named = sorted(token for token, (_, by_name) in answers.items() if by_name)

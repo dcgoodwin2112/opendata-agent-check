@@ -18,7 +18,8 @@ def description(run) -> None:
                       "paths": got.value["paths"], "url": got.value["url"]})
     else:
         item = from_got("api", got)
-        add(run, "api.description", 4, [item], f"The portal publishes no machine-readable description of its API: {item.detail}",
+        summary = "The portal publishes no machine-readable description of its API."
+        add(run, "api.description", 4, [item], summary if got.outcome == "unsupported" else f"{summary[:-1]}: {item.detail}",
             evidence={"description": "none"})
 
 
