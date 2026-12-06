@@ -171,8 +171,10 @@ class Cli(unittest.TestCase):
             code, out, err = run(["check", url, "--out", self.out])
             self.assertEqual(code, 2, ascii(url))
             self.assertNotIn("Traceback", err)
-        code, out, err = run(["check", "https://e.org/", "--interval", "0.5", "--out", self.out + "\udcff"])
+        # A usage error whose message would have to name an argument that is not valid text.
+        code, out, err = run(["check", "https://e.org/", "--max-requests", "0", "--out", self.out + "\udcff"])
         self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
 
     def test_unusable_output_directory_is_found_before_any_request(self):
         import os
