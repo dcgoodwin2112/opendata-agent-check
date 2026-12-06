@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
 
-Revision 4 (5 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
+Revision 5 (6 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
 ## Why
 
@@ -45,8 +45,14 @@ Every HTTP request in every layer goes through it.
   - 401, 403, 429 or a challenge page: a refusal of this client (below).
   - Rules for the tool's token (or `*`) apply to every request the tool makes.
 - **Refusals.** No confirming request and no retry. A 403, 401, challenge page, 429 or any `Retry-After` ends all further requests to that origin, in every layer, for the run; remaining checks are `not-tested (refused)` and any `Retry-After` header is recorded.
+- **"Authentication required" is not a refusal of the client, in one narrow case.** An application answering that one resource needs a login is a finding about that resource. The answer is recorded as `refused (auth-required)` and the origin is not stopped only when all of these hold:
+  - the adapter marked that request as one where authentication may be required (an API endpoint; never the home page, the catalogue or a dataset page);
+  - the status is 401 or 403, with no `Retry-After` and no challenge signal;
+  - the response is the application's, not a gateway's: a 401 with `WWW-Authenticate` and a body that is not HTML, or the platform's own JSON error body, read whole and recognised by the adapter;
+  - fewer than three such answers have come from that origin in the run. The third stops the origin.
+  The URL is not retried and no credential is ever sent. Every other 401 or 403, and every 429, stops the origin as above.
 - **One client.** Every request carries the tool's own User-Agent (`opendata-agent-check/<version> (+repo URL)`). The tool never sends a browser's or another agent's name. When the portal refuses it, the report says so and suggests the operator load the same page in their own browser to compare.
-- **Budgets.** Every redirect hop and every request counts. Default 60 requests per origin for layers 1 to 4, one per second. The tool prints an upper bound before starting. Layers 5 and 6 have their own limits (below). A check skipped for budget is `not-tested (budget)`.
+- **Budgets.** Every redirect hop and every request counts. Default 60 requests per origin for layers 1 to 4, one per second. A shorter interval applies only to an origin whose checked addresses are all loopback; for any other address, private networks included, it is raised to one second and the results record the interval used. The tool prints an upper bound before starting. Layers 5 and 6 have their own limits (below). A check skipped for budget is `not-tested (budget)`.
 - **Redaction.** One policy for logs, evidence, error messages and kept bodies: URL userinfo stripped; query values redacted unless the parameter is on a safe list; `Authorization`, cookies and `Set-Cookie` redacted; authentication exchanges never captured. Evidence is stored as bounded, structured fields by default; raw bodies are kept only with `--keep-bodies`, under their own retention note. Portal error messages and SDK exception text pass through the same redaction. A test plants secrets in URLs, headers, response bodies, portal errors and SDK exceptions and asserts none appears in any of the three output files.
 - **Three egress policies.** Portal traffic (above), MCP traffic (the one endpoint the operator named, its own request and reconnect limits) and model traffic (the provider's API host only). Credentials are scoped to their own service and never sent to another. The MCP and model SDKs are wired through these policies before any walk is built; tests assert that SDK redirects, retries and reconnects obey them.
 
@@ -161,6 +167,8 @@ Settled on 5 December 2026: the name (`opendata-agent-check`), the licence (GPL-
 
 Also settled that day: no browser User-Agent comparison; no default model provider.
 
+Settled on 6 December 2026: the narrow "authentication required" case under Refusals, and pacing below one second for loopback addresses only.
+
 Open: whether the README shows example output from a named public portal, and which one.
 
 ## Out of scope
@@ -186,3 +194,5 @@ From the external review (1 blocker, 14 major, 2 minor), all accepted except one
 Revision 3, from the second review (no blocker, 7 major, 2 minor), all accepted: profiles must be paired with the endpoint by the operator; separate egress policies for portal, MCP and model traffic; connections use the vetted address; redaction covers bodies, portal errors and SDK exceptions; questions are admitted only when their answer is established; staleness is tracked per question; trials are interleaved across conditions; refusal tests are split by scope; distribution indexes are not used across runs. The reviewer judged the partial acceptance on refusals acceptable.
 
 Revision 4, owner's decisions: the browser User-Agent comparison is removed, so the tool has one client and any refusal stops the origin (this also settles the point accepted in part above); layer 6 has no default model provider; licence GPL-2.0-or-later.
+
+Revision 5, owner's decisions: an application's "authentication required" answer on an adapter-marked API request is recorded without stopping the origin, under the conditions listed under Refusals; an interval below one second applies to loopback addresses only, and `--allow-private` no longer changes pacing.

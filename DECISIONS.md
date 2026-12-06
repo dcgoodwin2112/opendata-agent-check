@@ -32,5 +32,6 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 ## Parked for the owner
 
-- **A 401 on one API path stops the whole origin.** That is what the plan says (a 401 is a refusal). In Phase 1, a portal whose datastore needs a key while its catalogue is open would end the run at the first 401, and "reachable without a key" could not be reported per endpoint. Options: keep it; or let an adapter mark a request as "401 expected here", which records the answer without stopping. Phase 1 will be built to the plan as written unless told otherwise.
-- **`--allow-private` also unlocks pacing below one second.** A reviewer pointed out that one flag then removes both the address policy and the pacing floor, for any target. Option: a separate `--fast` that only works when the target itself is a loopback or private address.
+Nothing open.
+
+Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "authentication required" case, which replaces "a 401 on one API path stops the whole origin"; and pacing below one second for loopback addresses only, which replaces "`--allow-private` also unlocks pacing below one second".
