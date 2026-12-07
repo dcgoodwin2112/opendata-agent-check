@@ -17,7 +17,7 @@ ACCEPTED = ("2025-11-25", "2025-06-18", "2025-03-26")
 MAX_PAGES = 10
 MAX_TOOLS = 500
 MAX_CURSOR = 1024
-MAX_ANSWERED = 3  # server requests answered in one session
+MAX_ANSWERED = 3  # replies to server requests attempted in one session
 MAX_ID = 128  # the longest request id that is echoed
 _SESSION = re.compile(r"[!-~]{1,256}\Z")
 _REVISION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
@@ -47,6 +47,7 @@ class McpClient:
         self._version = None
         self._ready = False
         self._last_id = 0
+        self._replies = 0  # replies to server requests attempted
         self._stop = None
         self.status = "not-started"
         self.protocol_version = None  # negotiated, one of ACCEPTED
@@ -234,7 +235,7 @@ class McpClient:
     def _expired(self, hop, carried) -> bool:
         """A 404 on a request that carried the session id, whatever came with it:
         the session is gone. It is not restarted, and there is nothing left to end."""
-        if hop.status == 404 and carried is not None and hop.outcome in ("http-status", "error"):
+        if hop.status == 404 and carried is not None and hop.outcome not in ("refused", "refused-earlier"):
             self._session, self.session_held = None, False
             self._fail("session-expired")
             return True
@@ -258,19 +259,25 @@ class McpClient:
         self.server_requests += 1
         ident = document["id"]
         echoed = (type(ident) is int and abs(ident) < 2 ** 53) or (isinstance(ident, str) and len(ident) <= MAX_ID)
-        if not echoed or self.server_requests_answered >= MAX_ANSWERED:
+        if not echoed or self._replies >= MAX_ANSWERED:
             self._stop = "budget"
             return None
-        self.server_requests_answered += 1
+        self._replies += 1
         reply = {"jsonrpc": "2.0", "id": ident}
         if document["method"] == "ping":
             reply["result"] = {}
         else:
             reply["error"] = {"code": -32601, "message": "Method not found"}
         carried = self._session
-        if self._expired(self._channel.post(reply, protocol_version=self._version, session=carried), carried):
+        hop = self._channel.post(reply, protocol_version=self._version, session=carried)
+        if self._expired(hop, carried):
             self._stop = "session-expired"
             return None
+        if hop.outcome != "accepted":
+            # The server did not get its answer: the request that set it off ends here.
+            self._stop = _FAILURES.get(hop.outcome, "protocol-error")
+            return None
+        self.server_requests_answered += 1
         return False
 
 

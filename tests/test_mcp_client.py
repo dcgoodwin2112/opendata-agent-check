@@ -61,6 +61,18 @@ def server(**overrides):
     return scripted(answer)
 
 
+class _Replay:
+    """A handler whose request body was already read."""
+
+    def __init__(self, handler):
+        self._handler = handler
+        self.headers = {"Content-Length": "0"}
+        self.rfile = None
+
+    def __getattr__(self, name):
+        return getattr(self._handler, name)
+
+
 def events(*messages):
     return b"".join(b"data: " + json.dumps(message).encode() + b"\n\n" for message in messages)
 
@@ -315,6 +327,39 @@ class Protocol(Base):
         client.initialize()
         self.assertEqual(client.close(), "ended")
 
+    def test_session_expiry_with_a_body_that_fails(self):
+        def gone(handler):
+            handler.send_response(404)
+            handler.send_header("Content-Type", "application/json")
+            handler.send_header("Content-Length", "500")
+            handler.end_headers()
+            handler.wfile.flush()
+            time.sleep(2.5)  # the body never comes: the hop ends on its deadline, status in hand
+            handler.close_connection = True
+
+        calls = []
+
+        def route(handler):
+            length = int(handler.headers.get("Content-Length") or 0)
+            message = json.loads(handler.rfile.read(length)) if length else None
+            calls.append(message)
+            if message and message.get("method") == "tools/list":
+                return gone(handler)
+            return scripted(lambda m: (200, {"Mcp-Session-Id": "session-123456"}, ok(message, INIT))
+                            if message and message.get("method") == "initialize" else (202, {}, None))(_Replay(handler))
+
+        client = self.start(route=route, limits=Limits(hop_timeout=1.5, io_timeout=3.0))
+        self.assertTrue(client.initialize())
+        self.assertEqual((client.list_tools().reason, client.session_held, client.close()), ("session-expired", False, None))
+        self.assertEqual(self.log()[-1]["outcome"], "deadline")
+        self.assertEqual(self.sent("DELETE"), [])
+
+    def test_a_reply_the_server_did_not_take_ends_the_request(self):
+        client = self.start(server_request=True, reply_status=500)
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, client.server_requests, client.server_requests_answered), ("http-status", 1, 0))
+        self.assertEqual(len(self.sent()), 2)
+
     def test_a_404_without_a_session_is_a_status(self):
         client = self.start(route=server(list=lambda m: (404, {}, None)))
         client.initialize()
@@ -456,8 +501,20 @@ class OneEndpoint(Base):
         client = self.start(wiring=wiring, session=True, server_request=True)
         wiring.routes[SECOND_IP] = self.portal.port
         self.assertFalse(client.initialize())
-        self.assertEqual((client.status, wiring.dials, len(self.sent()), self.fake.replies), ("closed", [PUBLIC_IP], 1, []))
+        self.assertEqual((client.status, wiring.dials, len(self.sent()), self.fake.replies), ("blocked-address", [PUBLIC_IP], 1, []))
         self.assertEqual(self.fetcher.mcp_summary()["closed"], "peer-changed")
+
+    def test_the_peer_is_kept_from_the_connection_not_the_answer(self):
+        def route(handler):
+            handler.close_connection = True  # the request is taken and nothing is answered
+
+        wiring = Wiring(names={"portal.test": lambda n: [PUBLIC_IP] if n == 1 else [SECOND_IP]})
+        self.start(route=route, wiring=wiring)
+        wiring.routes[SECOND_IP] = self.portal.port
+        message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        self.assertEqual(self.channel.post(message).outcome, "error")
+        self.assertEqual(self.channel.post(message).detail, "peer-changed")
+        self.assertEqual(wiring.dials, [PUBLIC_IP])
 
     def test_only_the_kept_peer_is_dialled_from_a_mixed_answer(self):
         wiring = Wiring(names={"portal.test": lambda n: [PUBLIC_IP] if n == 1 else [SECOND_IP, PUBLIC_IP]})
@@ -598,12 +655,13 @@ class Caps(Base):
         # The server waits for the reply; the reply would have to wait 1 s, past the outer hop's deadline.
         client = self.start(server_request="wait", limits=Limits(hop_timeout=0.5, io_timeout=3.0))
         self.assertFalse(client.initialize())
-        self.assertEqual((client.status, len(self.sent()), self.fake.replies), ("deadline", 1, []))
-        self.assertEqual([entry["detail"] for entry in self.log()], ["deadline-before-send", "deadline"])
+        self.assertEqual((client.status, len(self.sent()), self.fake.replies), ("budget", 1, []))
+        self.assertEqual([entry["detail"] for entry in self.log()], ["deadline-before-send", "client-stopped"])
+        self.assertEqual((client.server_requests, client.server_requests_answered), (1, 0))
         # The reply's own hop would have had time (0.4 + 0.8 s); the hop it runs inside does not (0.8 s).
         client = self.start(server_request="wait", delay=0.4, limits=Limits(hop_timeout=0.8, io_timeout=3.0))
         self.assertFalse(client.initialize())
-        self.assertEqual((client.status, len(self.sent()), self.fake.replies), ("deadline", 1, []))
+        self.assertEqual((client.status, len(self.sent()), self.fake.replies), ("budget", 1, []))
 
     def test_time_lost_before_connecting_sends_nothing(self):
         clock = [0.0]
@@ -707,7 +765,7 @@ class Log(Base):
         written = self.written()
         for secret in ("zq7", "KEYSECRET", session, "sessions/", "DESCSECRET", "INSTRSECRET", "srv-1", "Air quality"):
             self.assertNotIn(secret, written)
-        self.assertEqual({entry["url"] for entry in self.log()}, {"https://portal.test/mcp?REDACTED"})
+        self.assertEqual({entry["url"] for entry in self.log()}, {"https://portal.test/mcp-endpoint"})
         self.assertEqual([entry["purpose"] for entry in self.log()],
                          ["mcp:response", "mcp:initialize", "mcp:notifications/initialized", "mcp:response", "mcp:tools/list",
                           "mcp:session-end"])
@@ -719,6 +777,13 @@ class Log(Base):
         # The session id is a registered secret: free text that quotes it is redacted.
         self.assertNotIn(session, self.fetcher.redactor.text(f"error for session {session}"))
         self.assertNotIn("KEYSECRET", self.fetcher.redactor.text("bad key KEYSECRET-31337"))
+
+    def test_the_endpoint_path_is_not_written(self):
+        fake = McpFake()
+        client = self.start(endpoint="https://portal.test/hosted/PATHSECRET-8675309/mcp", routes={"/hosted/PATHSECRET-8675309/mcp": fake.route})
+        self.assertTrue(client.initialize())
+        self.assertNotIn("PATHSECRET", self.written())
+        self.assertEqual(self.fetcher.mcp_summary()["endpoint"], "https://portal.test/mcp-endpoint")
 
     def test_an_exception_is_logged_as_a_category(self):
         wiring = Wiring()
@@ -827,6 +892,21 @@ class SharedRefusals(Base):
         self.assertFalse(client.initialize())
         self.assertEqual((client.status, self.log()[-1]["detail"]), ("transport-error", "content-coding"))
         self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "fetched")
+
+    def test_a_challenge_page_cut_short_still_stops_the_origin(self):
+        def route(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.send_response(503)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Content-Length", "5000")
+            handler.end_headers()
+            handler.wfile.write(b"<html><title>Just a moment...</title>")
+            handler.close_connection = True
+
+        client = self.start(route=route)
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "challenge-page"))
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
 
     def test_an_html_error_page_that_is_no_challenge(self):
         client = self.start(routes={"/mcp": page(b"<html>gone</html>", status=404)})

@@ -3680,8 +3680,8 @@
   {
     "id": "mcp-pin-never-set",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if m.pinned is None:\n                # Before anything",
-    "new": "            if False:\n                # Before anything",
+    "old": "        if self._mcp.pinned is None:\n            # Before a byte",
+    "new": "        if False:\n            # Before a byte",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4085,7 +4085,7 @@
   {
     "id": "mcp-log-url-with-query",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "self._mcp = _McpState(origin, target, f\"{origin}{path}\" + (f\"?{MARK}\" if query else \"\"))",
+    "old": "self._mcp = _McpState(origin, target, f\"{origin}/{MCP_ENDPOINT_LABEL}\")",
     "new": "self._mcp = _McpState(origin, target, f\"{origin}{target}\")",
     "tests": [
       "tests.test_mcp_client"
@@ -4220,8 +4220,8 @@
   {
     "id": "mcpc-initialized-any-answer",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if hop.outcome != \"accepted\":",
-    "new": "        if hop.outcome not in (\"accepted\", \"answered\"):",
+    "old": "        if hop.outcome != \"accepted\":\n            self._note(hop)",
+    "new": "        if hop.outcome not in (\"accepted\", \"answered\"):\n            self._note(hop)",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4328,8 +4328,8 @@
   {
     "id": "mcpc-404-always-expiry",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if hop.status == 404 and carried is not None and hop.outcome in (\"http-status\", \"error\"):",
-    "new": "        if hop.status == 404 and hop.outcome in (\"http-status\", \"error\"):",
+    "old": "        if hop.status == 404 and carried is not None and hop.outcome not in",
+    "new": "        if hop.status == 404 and hop.outcome not in",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4427,7 +4427,7 @@
   {
     "id": "mcpc-reply-cap-off",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if not echoed or self.server_requests_answered >= MAX_ANSWERED:",
+    "old": "        if not echoed or self._replies >= MAX_ANSWERED:",
     "new": "        if not echoed:",
     "tests": [
       "tests.test_mcp_client"
@@ -4436,8 +4436,8 @@
   {
     "id": "mcpc-any-id-echoed",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if not echoed or self.server_requests_answered >= MAX_ANSWERED:",
-    "new": "        if self.server_requests_answered >= MAX_ANSWERED:",
+    "old": "        if not echoed or self._replies >= MAX_ANSWERED:",
+    "new": "        if self._replies >= MAX_ANSWERED:",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4686,8 +4686,8 @@
   {
     "id": "mcpc-expiry-at-reply-missed",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "session=carried), carried):",
-    "new": "session=carried), None):",
+    "old": "        if self._expired(hop, carried):\n            self._stop = \"session-expired\"",
+    "new": "        if self._expired(hop, None):\n            self._stop = \"session-expired\"",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4731,8 +4731,53 @@
   {
     "id": "mcpc-expiry-needs-readable-body",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "and hop.outcome in (\"http-status\", \"error\"):",
-    "new": "and hop.outcome in (\"http-status\",):",
+    "old": "and hop.outcome not in (\"refused\", \"refused-earlier\"):",
+    "new": "and hop.outcome in (\"http-status\", \"error\"):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-url-with-path",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self._mcp = _McpState(origin, target, f\"{origin}/{MCP_ENDPOINT_LABEL}\")",
+    "new": "self._mcp = _McpState(origin, target, f\"{origin}{target.partition(chr(63))[0]}\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-cut-page-not-scanned",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                page, cut = read(CHALLENGE_SCAN, whole=False)",
+    "new": "                page, cut = read(CHALLENGE_SCAN)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-failed-reply-read-on",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.outcome != \"accepted\":\n            # The server did not get",
+    "new": "        if False:\n            # The server did not get",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-reply-not-capped-by-attempts",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self._replies += 1\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-answered-counts-attempts",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self.server_requests_answered += 1\n        return False",
+    "new": "        return False",
     "tests": [
       "tests.test_mcp_client"
     ]

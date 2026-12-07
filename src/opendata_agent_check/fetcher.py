@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 
 from . import USER_AGENT, netpolicy, robots, sse
 from .netpolicy import AddressBlocked, Origin, UrlError
-from .redact import MARK, Redactor
+from .redact import Redactor
 from .requestlog import RequestLog
 
 REDIRECTS = frozenset({301, 302, 303, 307, 308})
@@ -39,6 +39,7 @@ MCP_METHODS = frozenset({"initialize", "notifications/initialized", "tools/list"
 MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
+MCP_ENDPOINT_LABEL = "mcp-endpoint"
 MCP_ACCEPT = "application/json, text/event-stream"
 # Response headers an MCP log entry may show: none that carries a URL or free text.
 MCP_LOG_HEADERS = ("content-type", "content-length", "retry-after", "cf-mitigated", "x-amzn-waf-action")
@@ -406,9 +407,8 @@ class Fetcher:
             parts = urlsplit(mcp_endpoint)
             for secret in [value for _, value in parse_qsl(parts.query, keep_blank_values=True)] + [parts.password]:
                 self.redactor.register_secret(secret)
-            path, _, query = target.partition("?")
-            # The query is replaced whole: no value in it is shown, whatever its name or length.
-            self._mcp = _McpState(origin, target, f"{origin}{path}" + (f"?{MARK}" if query else ""))
+            # Logged as its origin and a fixed label: an endpoint's path or query can be a credential.
+            self._mcp = _McpState(origin, target, f"{origin}/{MCP_ENDPOINT_LABEL}")
 
     # -- public -----------------------------------------------------------
 
@@ -961,7 +961,11 @@ class Fetcher:
         if self._mcp.connects >= self.mcp_limits.max_connects:
             raise _ConnectBudget("connection attempts are used up")
         self._mcp.connects += 1
-        return self._dial(address, port, timeout)
+        sock = self._dial(address, port, timeout)
+        if self._mcp.pinned is None:
+            # Before a byte is written: every later request goes to this peer or nowhere.
+            self._mcp.pinned = address
+        return sock
 
     def _mcp_send(self, origin, target, http_method, body, protocol_version, session, addresses, deadline, st, sink) -> McpHop:
         m, limits = self._mcp, self.mcp_limits
@@ -982,11 +986,21 @@ class Fetcher:
         watchdog.daemon = True
         watchdog.start()
 
-        def read(cap):
-            """Up to `cap` bytes of the body, and whether there was more."""
+        def read(cap, whole=True):
+            """Up to `cap` bytes of the body, and whether there was more. With
+            `whole` unset a body that ends early is returned as cut: a page is
+            scanned for a challenge however much of it arrived."""
             parts, size = [], 0
             while size <= cap:
-                chunk = raw.read(min(65536, cap + 1 - size))
+                try:
+                    chunk = raw.read(min(65536, cap + 1 - size))
+                except (OSError, http.client.HTTPException) as exc:
+                    if whole or conn.aborted:
+                        raise
+                    chunk, cap = getattr(exc, "partial", b"") or b"", size + len(getattr(exc, "partial", b"") or b"") - 1
+                    parts.append(chunk)
+                    size += len(chunk)
+                    break
                 if not chunk:
                     break
                 parts.append(chunk)
@@ -995,7 +1009,9 @@ class Fetcher:
                 raise _Deadline()
             if size <= cap and getattr(raw, "length", None):
                 # Fewer bytes than the response declared: not a whole message.
-                raise http.client.IncompleteRead(b"", raw.length)
+                if whole:
+                    raise http.client.IncompleteRead(b"", raw.length)
+                cap = size - 1
             hop.size += min(size, cap)
             return b"".join(parts)[:cap], size > cap
 
@@ -1025,9 +1041,6 @@ class Fetcher:
             raw.fp.reset(limits.max_stream_bytes)  # the body's allowance, beneath chunk framing
             hop.address = conn.address
             hop.status = status = raw.status
-            if m.pinned is None:
-                # Before anything a response can set off: a nested request goes to this peer or nowhere.
-                m.pinned = hop.address
             headers = hop.headers
             for name, value in raw.getheaders():
                 name = name.lower()
@@ -1068,7 +1081,7 @@ class Fetcher:
                     self._latch_on_headers(st, status, headers)
                     hop.outcome, hop.detail = "refused", "refusal-status-or-header"
             elif "html" in media and not coded:
-                page, cut = read(CHALLENGE_SCAN)
+                page, cut = read(CHALLENGE_SCAN, whole=False)
                 self._latch_on_body(st, status, headers, page, cut, redirects=True)
                 if _refused(st):
                     hop.outcome, hop.detail = "refused", "challenge-page"
