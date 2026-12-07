@@ -386,6 +386,7 @@ class Judging(Base):
         statuses = self.walk(doc)
         self.assertEqual((statuses["mcp.rows"], statuses["mcp.paging"], statuses["mcp.error-names-columns"]),
                          (("pass", None), ("not-tested", "no-sample"), ("not-tested", "error")))
+        self.assertIn("no rule for reading rows", self.details("mcp.paging")[R1])
         self.assertIn("no rule for reading the columns", self.details("mcp.error-names-columns")[R1])
         # A rule for the error's list, and no way to know the table's columns: still not judged.
         doc = profile()
@@ -445,6 +446,35 @@ class Judging(Base):
                                                    b'{"jsonrpc":"2.0","id":%d,"error":%s}' % (m["id"], body)) if m.get("id") is not None else (202, {}, None))
             self.walk(route=route)
             self.assertEqual(self.findings["mcp.connect"]["evidence"]["state"], "protocol-error", body)
+
+    def test_a_json_rpc_error_needs_its_message(self):
+        for body in (b'{"code":-32602}', b'{"code":-32602,"message":5}', b'{"code":-32602,"message":null}', b'{"code":true,"message":"m"}'):
+            route = scripted(lambda m, body=body: (200, {"Content-Type": "application/json"},
+                                                   b'{"jsonrpc":"2.0","id":%d,"error":%s}' % (m["id"], body)) if m.get("id") is not None else (202, {}, None))
+            self.walk(route=route)
+            self.assertEqual(self.findings["mcp.connect"]["evidence"]["state"], "protocol-error", body)
+
+    def test_a_probe_key_that_is_a_sampled_datasets_name_is_not_sent(self):
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        datasets[0]["id"], datasets[0]["name"] = "air-2026", "oac-no-such-item-0000"
+        sample = [{"key": "air-2026", "distributions": [R1]}]
+        self.walk(sample=sample, datasets=datasets, tools=walk_tools(datasets))
+        self.assertEqual(self.rows("mcp.errors")["missing dataset"], ("not-tested", "error"))
+        self.assertEqual([args for name, args in self.fake.calls() if name == "get_dataset"], [{"id": "air-2026"}])
+
+    def test_a_total_is_checked_though_no_rule_reads_the_rows(self):
+        doc = profile()
+        doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"] = {"source": "structured", "total": "total_rows"}
+        self.assertEqual(self.walk(doc)["mcp.rows"], ("pass", None))
+        self.assertEqual(self.walk(doc, no_total=True)["mcp.rows"], ("fail", None))
+        self.assertIn("gives no total", self.details("mcp.rows")[R1])
+
+    def test_a_success_for_the_probe_column_is_not_judged_when_the_columns_are_unknown(self):
+        doc = profile()
+        del doc["tools"]["get_schema"]
+        doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"] = {"source": "structured", "error_columns": "available_columns"}
+        statuses = self.walk(doc, probes_succeed=True)
+        self.assertEqual(statuses["mcp.error-names-columns"], ("not-tested", "error"))
 
     def test_a_probe_key_of_another_shape_is_another_row(self):
         datasets = copy.deepcopy(fixtures.DATASETS)
@@ -610,26 +640,78 @@ class Rules(unittest.TestCase):
 
 
 class WriteShaped(Base):
-    def test_a_flagged_tool_the_walk_called_is_said_to_have_been_called(self):
+    def test_a_tool_the_server_says_writes_is_not_called_though_the_profile_approves_it(self):
+        for notes in ({"readOnlyHint": False}, {"destructiveHint": True}, {"readOnlyHint": True, "destructiveHint": True}):
+            with self.subTest(notes=notes):
+                tools = walk_tools()
+                tools[1] = dict(tools[1], annotations=notes)
+                statuses = self.walk(tools=tools)
+                self.assertEqual([call for call in self.fake.calls() if call[0] == "get_dataset"], [])
+                self.assertEqual(self.fetcher.mcp_grant_summary()["decisions"]["get_dataset"], "says-it-writes")
+                self.assertEqual((statuses["mcp.dataset"], statuses["mcp.rows"]), (("not-tested", "mcp-not-ready"), ("pass", None)))
+                row = self.findings["mcp.profile"]["items"][1]
+                self.assertEqual((row["status"], row["detail"]),
+                                 ("fail", "get_dataset: listed by the server as not read-only or as destructive: it will not be called"))
+                self.assertIn("None was called", self.findings["mcp.write-tools"]["summary"])
+        # Hints that claim nothing of the kind do not stop a call.
         tools = walk_tools()
-        tools[1] = dict(tools[1], annotations={"readOnlyHint": False, "destructiveHint": True})
+        tools[1] = dict(tools[1], annotations={"readOnlyHint": True, "destructiveHint": False, "idempotentHint": False})
+        self.assertEqual(self.walk(tools=tools), ALL_PASS)
+
+    def test_a_flagged_tool_the_walk_called_is_said_to_have_been_called(self):
+        # Flagged by its name alone, and approved by the operator's profile: it is called, and the report says so.
+        tools = walk_tools()
+        tools[1] = dict(tools[1], name="dataset_delete_preview")
         tools.append({"name": "delete_everything", "description": "x", "inputSchema": {"type": "object", "properties": {}}})
-        self.walk(tools=tools)
+        doc = profile()
+        doc["tools"] = {("dataset_delete_preview" if name == "get_dataset" else name): spec for name, spec in doc["tools"].items()}
+        self.assertEqual(self.walk(doc, tools=tools), ALL_PASS)
         finding = self.findings["mcp.write-tools"]
         self.assertEqual(finding["status"], "fail")
         self.assertIn("2 of 6 tools listed", finding["summary"])
         self.assertIn("**This run called 1 of them**, because the paired profile approves them", finding["summary"])
         self.assertNotIn("None was called", finding["summary"])
         details = {item["key"]: item["detail"] for item in finding["items"]}
-        self.assertEqual(details["get_dataset"], "annotated as not read-only; annotated as destructive; this run called it 3 time(s), "
-                         "as the paired profile permits")
+        self.assertEqual(details["dataset_delete_preview"], "its name holds a write verb; this run called it 3 time(s), as the paired profile permits")
         self.assertEqual(details["delete_everything"], "its name holds a write verb")
         self.assertEqual(self.fetcher.mcp_grant_summary()["called"],
-                         {"search_datasets": 1, "get_dataset": 3, "get_schema": 3, "query_rows": 6, "sample_rows": 3})
-        # With nothing flagged among those called, and with no walk, the finding says none was called.
+                         {"search_datasets": 1, "dataset_delete_preview": 3, "get_schema": 3, "query_rows": 6, "sample_rows": 3})
+        # With nothing flagged among those called, the finding says none was called.
         tools = walk_tools() + [{"name": "delete_everything", "description": "x", "inputSchema": {"type": "object", "properties": {}}}]
         self.walk(tools=tools)
         self.assertIn("None was called", self.findings["mcp.write-tools"]["summary"])
+
+    def test_a_call_that_could_not_connect_is_not_counted_as_sent(self):
+        from opendata_agent_check.mcpclient import McpClient
+        self.fake = McpFake(tools=walk_tools())
+        self.portal = Portal(routes={"/mcp": self.fake.route})
+        self.addCleanup(self.portal.close)
+        fetcher = make_fetcher(self.portal, mcp_endpoint=BASE + "/mcp", mcp_profile=Profile.load(json.dumps(profile()).encode()))
+        client = McpClient(fetcher.mcp_channel(), fetcher.redactor)
+        self.assertTrue(client.initialize())
+        client.list_tools()
+        fetcher.wiring.routes.clear()  # the next connection attempt fails
+        self.assertIsNone(client.call("search", keyword="data"))
+        self.assertEqual((client.status, fetcher.mcp_grant_summary()["calls"], fetcher.mcp_grant_summary()["called"], self.fake.calls()),
+                         ("transport-error", 1, {}, []))
+
+    def test_a_call_that_was_not_sent_is_not_said_to_have_been_made(self):
+        from opendata_agent_check.fetcher import McpLimits
+        tools = walk_tools()
+        tools[0] = dict(tools[0], name="add_search")
+        doc = profile()
+        doc["tools"] = {("add_search" if name == "search_datasets" else name): spec for name, spec in doc["tools"].items()}
+        self.fake = McpFake(tools=tools)
+        self.portal = Portal(routes=fixtures.ckan_routes(BASE))
+        self.addCleanup(self.portal.close)
+        self.portal.routes["/mcp"] = self.fake.route
+        fetcher = make_fetcher(self.portal, mcp_endpoint=BASE + "/mcp", mcp_limits=McpLimits(max_requests=3),
+                               mcp_profile=Profile.load(json.dumps(doc).encode()))
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(sample_size=2, saved_sample=SAMPLE)).run()
+        finding = next(f for f in results.document()["findings"] if f["id"] == "mcp.write-tools")
+        self.assertEqual((fetcher.mcp_grant_summary()["calls"], fetcher.mcp_grant_summary()["called"], self.fake.calls()), (1, {}, []))
+        self.assertIn("None was called", finding["summary"])
 
 
 class MidWalk(Base):

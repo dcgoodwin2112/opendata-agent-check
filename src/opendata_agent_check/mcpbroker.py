@@ -93,6 +93,11 @@ def same(a, b) -> bool:
     return a == b
 
 
+def _says_it_writes(tool) -> bool:
+    notes = tool.get("annotations")
+    return isinstance(notes, dict) and (notes.get("readOnlyHint") is False or notes.get("destructiveHint") is True)
+
+
 def _same_schema(listed, expected) -> bool:
     try:
         return same(listed, expected)
@@ -384,7 +389,7 @@ class Grant:
         self._lapsed = None
         self._pending = None
         self.calls = 0  # tickets issued
-        self.called = {}  # profile tool -> tickets the gate accepted for it
+        self.called = {}  # profile tool -> calls the transport sent
         self.unapproved_listed = 0  # tools the server lists that the profile does not approve
 
     def listed(self, tools) -> None:
@@ -397,7 +402,9 @@ class Grant:
         for name, spec in self.profile.tools.items():
             matches = [tool for tool in tools if isinstance(tool, dict) and type(tool.get("name")) is str and tool["name"] == name]
             decisions[name] = ("not-listed" if not matches else "listed-twice" if len(matches) > 1 else
-                               "approved" if _same_schema(matches[0].get("inputSchema"), spec.input_schema) else "schema-differs")
+                               "schema-differs" if not _same_schema(matches[0].get("inputSchema"), spec.input_schema) else
+                               # The server's own word that the tool changes things outranks the profile's approval.
+                               "says-it-writes" if _says_it_writes(matches[0]) else "approved")
         self._decisions = decisions
         approved = {name for name, decision in decisions.items() if decision == "approved"}
         # A name is whatever the server sent: only a plain string is looked up.
@@ -470,7 +477,8 @@ class Grant:
         """Whether `params` is the pending ticket, member for member. The
         ticket is spent either way."""
         pending, self._pending = self._pending, None
-        if pending is None or not same(params, pending):  # a lapse has already taken the ticket
-            return False
-        self.called[pending["name"]] = self.called.get(pending["name"], 0) + 1
-        return True
+        return pending is not None and same(params, pending)  # a lapse has already taken the ticket
+
+    def sent(self, name) -> None:
+        """The transport put a call to this tool on the wire."""
+        self.called[name] = self.called.get(name, 0) + 1

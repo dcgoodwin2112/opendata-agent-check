@@ -287,8 +287,8 @@ class McpClient:
             return None
         if "error" in document:
             error = document["error"]
-            if not isinstance(error, dict) or type(error.get("code")) is not int:
-                # Not a JSON-RPC error at all (null, say): it answers nothing and proves nothing.
+            if not isinstance(error, dict) or type(error.get("code")) is not int or not isinstance(error.get("message"), str):
+                # Not a JSON-RPC error at all (null, or no code or message): it answers nothing and proves nothing.
                 self._fail("protocol-error")
                 return None
             code = error["code"]

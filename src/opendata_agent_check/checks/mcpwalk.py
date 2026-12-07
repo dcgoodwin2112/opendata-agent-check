@@ -75,8 +75,10 @@ def _steps(run):
     for sampled in read:
         resources.append(next((d.ref.key for d in sampled.distributions if valid_key(d.ref.key)), None))
     resources = [key for key in resources if key is not None]
+    # Every identifier the run has seen for a sampled item: a tool may take a dataset's name as readily as its id.
     known = {key for sampled in run.sampled for key in
-             [sampled.label] + [d.ref.key for d in sampled.distributions] + list(sampled.requested or ())}
+             [sampled.label, sampled.handle] + ([sampled.dataset.ref.name] if sampled.dataset is not None else [])
+             + [d.ref.key for d in sampled.distributions] + list(sampled.requested or ())}
     no_sample = ("not-tested", "no-sample", "no sampled item to ask about")
     no_probe = ("not-tested", "error", "no identifier is known to be missing")
     steps = [Step("mcp.search", "search", "search", {"keyword": KEYWORD}, frozenset())]
@@ -190,13 +192,14 @@ def _judge(outcome, walked):
     if step.kind == "probe":
         return ("pass", "") if reading.kind == "error" else ("fail", "an identifier that does not exist was answered as a success")
     if step.kind == "column":
+        known = _columns(walked.outcomes, step.target)
+        if not known:
+            # Without them the probe column is not known to be absent: a success could be a right answer.
+            return "not-tested", "the table's columns are not known to this walk"
         if reading.kind != "error":
             return "fail", "a column that does not exist was answered as a success"
         if outcome.members is None or "error_columns" not in outcome.members:
             return "not-tested", "the profile gives no rule for reading the columns an error names"
-        known = _columns(walked.outcomes, step.target)
-        if not known:
-            return "not-tested", "the table's columns are not known to this walk"
         if reading.error_columns is None:
             return "fail", "the error does not list the valid columns where the profile says it would"
         missing = len(known - set(reading.error_columns))
@@ -216,8 +219,9 @@ def _judge(outcome, walked):
     elif step.finding in ("mcp.rows", "mcp.sample", "mcp.paging"):
         asked = step.inputs["limit"]
         if "rows" not in members:
-            # Nothing says where the rows are: only that the call succeeded can be said.
-            return ("pass", "") if step.finding != "mcp.paging" else ("not-tested", "the profile gives no rule for reading rows")
+            # Nothing says where the rows are: beyond a total, only that the call succeeded can be said.
+            if step.finding == "mcp.paging":
+                return "not-tested", "the profile gives no rule for reading rows"
         else:
             if reading.rows is None:
                 return "fail", "the answer holds no rows where the profile says they would be"

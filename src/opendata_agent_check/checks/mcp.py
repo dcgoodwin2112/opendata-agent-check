@@ -116,6 +116,7 @@ _DECISIONS = {
     "schema-differs": ("fail", "listed with another input schema than the profile expects: it will not be called"),
     "not-listed": ("fail", "not listed by the server"),
     "listed-twice": ("fail", "listed more than once: it will not be called"),
+    "says-it-writes": ("fail", "listed by the server as not read-only or as destructive: it will not be called"),
 }
 
 

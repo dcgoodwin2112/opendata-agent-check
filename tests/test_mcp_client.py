@@ -1063,6 +1063,7 @@ class LaterReview(Base):
             "repeated id": b'{"jsonrpc":"2.0","id":"x","id":1,"result":%s}' % json.dumps(INIT).encode(),
             "repeated key inside": b'{"jsonrpc":"2.0","id":1,"result":{"a":1,"a":2}}',
             "method": b'{"jsonrpc":"2.0","id":1,"method":"ping","result":%s}' % json.dumps(INIT).encode(),
+            "a result and an error": b'{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"x"},"result":%s}' % json.dumps(INIT).encode(),
             "a number too large to repeat": b'{"jsonrpc":"2.0","id":1,"result":%s}' % json.dumps(dict(INIT, n="@")).encode().replace(b'"@"', b"1e999"),
             "and its negative": b'{"jsonrpc":"2.0","id":1,"result":%s}' % json.dumps(dict(INIT, n="@")).encode().replace(b'"@"', b"-1e999"),
         }

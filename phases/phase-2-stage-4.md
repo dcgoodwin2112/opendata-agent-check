@@ -86,6 +86,8 @@ Codex, security profile: 4 received, 4 reproduced by failing test, 4 fixed: rows
 
 Confirmation 1: 3 received, 3 reproduced by failing test, 3 fixed: `mcp.write-tools` says when this run's walk called a tool it flags (a server can keep an approved name and schema and mark the tool destructive); a JSON-RPC `error` that is not an error object (`null`, a missing or non-integer `code`) is a protocol error, not an error answer; a probe row's key says which kind of identifier was asked for, so a reordered sample of mixed key shapes is not read as a change.
 
+Confirmation 2: 6 received, 6 reproduced by failing test, 6 fixed: a tool the server's own listing marks as not read-only or as destructive is not approved, whatever the profile says (`says-it-writes`); a JSON-RPC error needs a string `message` as well as an integer `code`; the per-tool call count is of calls the transport sent, not of tickets; a success for the probe column is not judged when the table's columns are unknown; the probe key is checked against every identifier seen for a sampled item, a dataset's name included; a `total` rule is checked though no rule reads the rows.
+
 ## Compare
 
 The walk's findings are over the sample, not over the tool list: `compare` treats them as it treats the layer 2 to 4 sample findings (another sample is coverage), and keeps the tool-list rules for the static findings. Probe rows have fixed keys, so each is matched across runs.

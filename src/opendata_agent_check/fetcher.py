@@ -1059,6 +1059,8 @@ class Fetcher:
         st.last_request = self._monotonic()
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
+        if purpose == f"mcp:{MCP_CALL}" and hop.address is not None:
+            self._mcp_grant.sent(message["params"]["name"])  # on the wire, whatever came back
         hop.seq = self.log.record(
             purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.address is not None,
             outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),

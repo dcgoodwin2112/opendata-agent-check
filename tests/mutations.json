@@ -6284,8 +6284,8 @@
   {
     "id": "s3-redeem-any",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        if pending is None or not same(params, pending):  # a lapse has already taken the ticket",
-    "new": "        if pending is None:  # a lapse has already taken the ticket",
+    "old": "        return pending is not None and same(params, pending)  # a lapse has already taken the ticket",
+    "new": "        return pending is not None",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -6293,8 +6293,8 @@
   {
     "id": "s3-redeem-no-ticket",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        if pending is None or not same(params, pending):  # a lapse has already taken the ticket",
-    "new": "        if pending is not None and not same(params, pending):  # a lapse has already taken the ticket",
+    "old": "        return pending is not None and same(params, pending)  # a lapse has already taken the ticket",
+    "new": "        return pending is None or same(params, pending)",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -6302,8 +6302,8 @@
   {
     "id": "s3-redeem-reusable",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        pending, self._pending = self._pending, None\n        if pending is None or",
-    "new": "        pending = self._pending\n        if pending is None or",
+    "old": "        pending, self._pending = self._pending, None\n        return pending is not None",
+    "new": "        pending = self._pending\n        return pending is not None",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -6437,8 +6437,8 @@
   {
     "id": "s3-schema-not-compared",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "\"approved\" if _same_schema(matches[0].get(\"inputSchema\"), spec.input_schema) else \"schema-differs\")",
-    "new": "\"approved\")",
+    "old": "\"schema-differs\" if not _same_schema(matches[0].get(\"inputSchema\"), spec.input_schema) else",
+    "new": "\"schema-differs\" if False else",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -7616,8 +7616,8 @@
   {
     "id": "s4-column-unknown-passes",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "        if not known:\n            return \"not-tested\", \"the table's columns are not known to this walk\"\n",
-    "new": "        if not known:\n            return \"pass\", \"\"\n",
+    "old": "            return \"not-tested\", \"the table's columns are not known to this walk\"\n        if reading.kind != \"error\":",
+    "new": "            return \"pass\", \"\"\n        if reading.kind != \"error\":",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -7742,8 +7742,8 @@
   {
     "id": "s4-paging-no-rule-passes",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "return (\"pass\", \"\") if step.finding != \"mcp.paging\" else (\"not-tested\", \"the profile gives no rule for reading rows\")",
-    "new": "return (\"pass\", \"\")",
+    "old": "            if step.finding == \"mcp.paging\":\n                return \"not-tested\", \"the profile gives no rule for reading rows\"",
+    "new": "            if False:\n                return \"not-tested\", \"the profile gives no rule for reading rows\"",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8161,8 +8161,8 @@
   {
     "id": "s4-called-not-recorded",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        self.called[pending[\"name\"]] = self.called.get(pending[\"name\"], 0) + 1\n",
-    "new": "",
+    "old": "        self.called[name] = self.called.get(name, 0) + 1",
+    "new": "        pass",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8188,8 +8188,8 @@
   {
     "id": "s4-malformed-rpc-error-accepted",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            if not isinstance(error, dict) or type(error.get(\"code\")) is not int:\n                # Not a JSON-RPC error at all (null, say): it answers nothing and proves nothing.\n                self._fail(\"protocol-error\")\n                return None\n            code = error[\"code\"]",
-    "new": "            code = error.get(\"code\") if isinstance(error, dict) else None",
+    "old": "            if not isinstance(error, dict) or type(error.get(\"code\")) is not int or not isinstance(error.get(\"message\"), str):",
+    "new": "            if False:",
     "tests": [
       "tests.test_mcp_walk",
       "tests.test_mcp_client",
@@ -8199,8 +8199,8 @@
   {
     "id": "s4-rpc-error-bool-code",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "type(error.get(\"code\")) is not int:",
-    "new": "not isinstance(error.get(\"code\"), int):",
+    "old": "            if not isinstance(error, dict) or type(error.get(\"code\")) is not int or not isinstance(error.get(\"message\"), str):",
+    "new": "            if not isinstance(error, dict) or not isinstance(error.get(\"code\"), int) or not isinstance(error.get(\"message\"), str):",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8210,6 +8210,97 @@
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "        key += \", uuid\" if missing == NIL_UUID else \", plain key\" if missing is not None else \"\"\n",
     "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rpc-error-no-message",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not isinstance(error, dict) or type(error.get(\"code\")) is not int or not isinstance(error.get(\"message\"), str):",
+    "new": "            if not isinstance(error, dict) or type(error.get(\"code\")) is not int:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-says-it-writes-called",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"says-it-writes\" if _says_it_writes(matches[0]) else \"approved\")",
+    "new": "\"approved\")",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-says-readonly-false-ignored",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "(notes.get(\"readOnlyHint\") is False or notes.get(\"destructiveHint\") is True)",
+    "new": "(notes.get(\"destructiveHint\") is True)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-says-destructive-ignored",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "(notes.get(\"readOnlyHint\") is False or notes.get(\"destructiveHint\") is True)",
+    "new": "(notes.get(\"readOnlyHint\") is False)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-says-any-hint",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "(notes.get(\"readOnlyHint\") is False or notes.get(\"destructiveHint\") is True)",
+    "new": "(notes.get(\"readOnlyHint\") is False or notes.get(\"destructiveHint\") is not None)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-sent-counted-when-unsent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if purpose == f\"mcp:{MCP_CALL}\" and hop.address is not None:",
+    "new": "        if purpose == f\"mcp:{MCP_CALL}\":",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-sent-never-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if purpose == f\"mcp:{MCP_CALL}\" and hop.address is not None:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-probe-known-names-omitted",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "[sampled.label, sampled.handle] + ([sampled.dataset.ref.name] if sampled.dataset is not None else [])",
+    "new": "[sampled.label]",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-total-unchecked-without-rows-rule",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if step.finding == \"mcp.paging\":\n                return \"not-tested\", \"the profile gives no rule for reading rows\"",
+    "new": "            return (\"pass\", \"\") if step.finding != \"mcp.paging\" else (\"not-tested\", \"the profile gives no rule for reading rows\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-column-success-judged-unknown",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        known = _columns(walked.outcomes, step.target)\n        if not known:\n            # Without them",
+    "new": "        known = _columns(walked.outcomes, step.target)\n        if reading.kind != \"error\":\n            return \"fail\", \"x\"\n        if not known:\n            # Without them",
     "tests": [
       "tests.test_mcp_walk"
     ]
