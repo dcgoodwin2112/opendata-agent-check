@@ -431,6 +431,27 @@ class StageReview(Base):
         self.run_check(endpoint=BASE + "/hooks/k7/mcp", routes={"/hooks/k7/mcp": route})
         self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]], ["k7", "hooks", "mcp", "fine"])
 
+    def test_a_piece_of_the_endpoints_address_inside_a_tool_name_is_not_written(self):
+        names = ["get_k7_data", "tool-x9", "flag", "q", "list_things"]
+        route = server(list=lambda m: (200, {}, ok(m, {"tools": [tool(name) for name in names]})))
+        # A short query value, a query token with no value, and a hidden path segment.
+        self.run_check(endpoint=BASE + "/hooks/k7/mcp?code=x9&flag&t=", hide=True, routes={"/hooks/k7/mcp": route})
+        self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]],
+                         ["tool#1 (unmatched)", "tool#2 (unmatched)", "tool#3 (unmatched)", "q", "list_things"])
+        self.assertEqual(self.status("mcp.tools"), ("pass", None))
+        self.run_check(endpoint=BASE + "/hooks/k7/mcp", routes={"/hooks/k7/mcp": route})
+        self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]], names)
+
+    def test_a_change_in_a_list_longer_than_the_rows_kept_is_still_a_change(self):
+        tools = [tool(f"t{n}") for n in range(61)]
+        self.run_check(tools=tools)
+        before = self.document
+        self.run_check(tools=tools[:60] + [tool("t60", description=None)])
+        result = compare.compare(before, self.document)
+        self.assertEqual([(entry["id"], entry["before"], entry["after"]) for entry in result["changed"]],
+                         [("mcp.descriptions", "pass", "fail")])
+        self.assertEqual([entry["id"] for entry in result["coverage"] if entry["id"].startswith("mcp.")], [])
+
     def test_a_hidden_path_that_holds_one_of_this_tools_words_still_writes_valid_results(self):
         path = "/server/2025-11-25/tools/Token-9f8e7d/mcp"
         self.run_check(endpoint=BASE + path, hide=True, routes={path: McpFake(session=True).route})

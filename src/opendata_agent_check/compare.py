@@ -125,8 +125,11 @@ def compare(a: dict, b: dict) -> dict:
         moved = [{"key": key, "before": _label(items_before[key]), "after": _label(items_after[key])}
                  for key in sorted(set(items_before) & set(items_after))
                  if not key.endswith(_UNMATCHED) and _label(items_before[key]) != _label(items_after[key])]
-        other_items = ({k for k in items_before if not k.endswith(_UNMATCHED)}
-                       != {k for k in items_after if not k.endswith(_UNMATCHED)})
+        # Rows beyond the cap were left out, failures kept first: which rows are there then says nothing
+        # about what was checked.
+        capped = before.get("items_omitted") or after.get("items_omitted")
+        other_items = not capped and ({k for k in items_before if not k.endswith(_UNMATCHED)}
+                                      != {k for k in items_after if not k.endswith(_UNMATCHED)})
         if _label(before) == _label(after) and not moved and not anonymous and not other_items:
             unchanged += 1
             continue

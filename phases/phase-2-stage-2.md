@@ -62,7 +62,7 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 - `run.complete` already follows from finding statuses.
 - `--same-sample` accepts a 0.2 or 0.3 file, validated against its own schema (C18).
 
-`Fetcher.mcp_identity()` returns those endpoint fields for `Results` alone. The request log keeps the fixed label. With `--mcp-hide-path` the path, and each of its segments of six characters or more that reads as a token (anything but lower-case letters, or 16 characters and up), is registered with the redactor, so a link or redirect that repeats it is not written either; and a tool whose name equals any segment, however short, is written by position. A shorter code repeated elsewhere (a redirect) is not caught: the redactor's stated floor. The `mcp` section's fixed words are checked for shape and not passed through the redactor, so a secret equal to one cannot rewrite it. A portal URL with the same origin and path as the endpoint is a usage error.
+`Fetcher.mcp_identity()` returns those endpoint fields for `Results` alone. The request log keeps the fixed label. With `--mcp-hide-path` the path, and each of its segments of six characters or more that reads as a token (anything but lower-case letters, or 16 characters and up), is registered with the redactor, so a link or redirect that repeats it is not written either; and a tool whose name holds any segment, however short, is written by position; so is one whose name holds a value or a bare token of the endpoint's query, hidden path or not. A shorter code repeated elsewhere (a redirect) is not caught: the redactor's stated floor. The `mcp` section's fixed words are checked for shape and not passed through the redactor, so a secret equal to one cannot rewrite it. A portal URL with the same origin and path as the endpoint is a usage error.
 
 ## Compare (C18)
 
@@ -90,6 +90,8 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 ## Stage review
 
 Codex, security profile: 6 received, 6 reproduced by failing test, 6 fixed: a short hidden path segment repeated as a tool name; the endpoint id no longer covers the query; a hidden path holding a protocol revision made the results fail their schema, so nothing was written; `run.complete` is counted before rows are capped; the report says whether the list was read, partly read or not read, and that no `Authorization` header was sent; a null `properties` or `required` fails the shape check.
+
+Confirmation 1: 3 received. Fixed, each from a failing test: a piece of the endpoint's address inside a tool name; `compare` calling a change a coverage difference when a finding has more rows than are kept. Kept and logged: the hash of a hidden path in `endpoint.id`, which the owner chose so that `compare` can match runs; a reviewer holds that a short path code could be guessed from it.
 
 ## Plan review
 

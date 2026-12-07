@@ -5822,8 +5822,8 @@
   {
     "id": "s2-shown-segment-not-a-name",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "self._mcp_pieces = frozenset(pieces) if mcp_hide_path else frozenset()",
-    "new": "self._mcp_pieces = frozenset(pieces)",
+    "old": "(pieces if mcp_hide_path else set()) | bare | values",
+    "new": "pieces | bare | values",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5954,6 +5954,52 @@
     "new": "    if first[\"endpoint\"][\"query\"] and second[\"endpoint\"][\"query\"]:",
     "tests": [
       "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-name-exact-piece-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "any(piece in name for piece in self._mcp_pieces)",
+    "new": "name in self._mcp_pieces",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-name-query-values-allowed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(pieces if mcp_hide_path else set()) | bare | values if piece)",
+    "new": "(pieces if mcp_hide_path else set()) | bare if piece)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-name-bare-token-allowed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(pieces if mcp_hide_path else set()) | bare | values if piece)",
+    "new": "(pieces if mcp_hide_path else set()) | values if piece)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-name-empty-piece",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "| bare | values if piece)",
+    "new": "| bare | values)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-capped-rows-as-coverage",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "other_items = not capped and (",
+    "new": "other_items = (",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_compare"
     ]
   }
 ]

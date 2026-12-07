@@ -423,7 +423,11 @@ class Fetcher:
             # Logged as its origin and a fixed label: an endpoint's path or query can be a credential.
             self._mcp = _McpState(origin, target, f"{origin}/{MCP_ENDPOINT_LABEL}")
             self._mcp_hidden = bool(mcp_hide_path)
-            self._mcp_pieces = frozenset(pieces) if mcp_hide_path else frozenset()
+            # What of the address must not come back as a tool's name, however short: the query's values,
+            # a query token with no "=", and the segments of a hidden path.
+            bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
+            values = {value for _, value in parse_qsl(parts.query, keep_blank_values=True)}
+            self._mcp_pieces = frozenset(piece for piece in (pieces if mcp_hide_path else set()) | bare | values if piece)
 
     # -- public -----------------------------------------------------------
 
@@ -488,9 +492,9 @@ class Fetcher:
                 "path_hidden": self._mcp_hidden}
 
     def mcp_hides(self, name) -> bool:
-        """Whether `name` is a segment of an endpoint path that is being kept out
-        of the output, however short: a server can repeat one as a tool's name."""
-        return self._mcp is not None and name in self._mcp_pieces
+        """Whether `name` holds a piece of the endpoint's address that is kept out
+        of the output, however short: a server can repeat one in a tool's name."""
+        return self._mcp is not None and any(piece in name for piece in self._mcp_pieces)
 
     def mcp_robots(self):
         """Whether the robots.txt already read for the endpoint's origin lets this
