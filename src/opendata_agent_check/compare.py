@@ -84,6 +84,11 @@ def _coverage(a, b) -> list:
     return notes
 
 
+def _profile_identity(section):
+    profile = section.get("profile")
+    return (profile["format"], profile["sha256"]) if profile else None
+
+
 def _mcp_difference(a, b):
     """How the two runs' MCP checks differ in what they covered, or None. A run
     of an earlier schema has no MCP section."""
@@ -101,7 +106,8 @@ def _mcp_difference(a, b):
         return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
     if first["mode"] != second["mode"]:
         return "the runs checked the MCP server in different modes"
-    if first["profile"] != second["profile"]:
+    # A profile is its file: the name and version in results are for display and may have been withheld.
+    if _profile_identity(first) != _profile_identity(second):
         return "the runs used different MCP profiles"
     return None
 

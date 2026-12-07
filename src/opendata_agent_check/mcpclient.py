@@ -170,6 +170,10 @@ class McpClient:
     def close(self):
         """End the session the server opened, once. The outcome, or None when
         there was nothing to end."""
+        # Nothing more is asked of this server: no listing, and no call on an approval that was given for
+        # the session now ending. Before the teardown is sent, and whether or not there is a session to end.
+        self._ready = False
+        self._channel.lapse("closed")
         if self._session is None:
             return None
         session, self._session = self._session, None

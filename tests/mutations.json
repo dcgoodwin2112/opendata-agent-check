@@ -6629,7 +6629,7 @@
   {
     "id": "s3-sat-number-bounds",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        if \"minimum\" in schema and value < schema[\"minimum\"] or \"maximum\" in schema and value > schema[\"maximum\"]:\n            return False\n",
+    "old": "        if \"minimum\" in schema and _exact(value) < _exact(schema[\"minimum\"]) or (\n                \"maximum\" in schema and _exact(value) > _exact(schema[\"maximum\"])):\n            return False\n",
     "new": "",
     "tests": [
       "tests.test_mcp_broker"
@@ -6899,7 +6899,7 @@
   {
     "id": "s3-destination-by-name-only",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "return bool(words & _DESTINATION_WORDS) or (isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS)",
+    "old": "return bool(words & _DESTINATION_WORDS) or (\n        isinstance(schema, dict) and isinstance(schema.get(\"format\"), str) and schema[\"format\"] in _DESTINATION_FORMATS)",
     "new": "return bool(words & _DESTINATION_WORDS)",
     "tests": [
       "tests.test_mcp_broker"
@@ -6908,8 +6908,8 @@
   {
     "id": "s3-destination-by-format-only",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "return bool(words & _DESTINATION_WORDS) or (isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS)",
-    "new": "return isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS",
+    "old": "return bool(words & _DESTINATION_WORDS) or (\n        isinstance(schema, dict) and isinstance(schema.get(\"format\"), str) and schema[\"format\"] in _DESTINATION_FORMATS)",
+    "new": "return isinstance(schema, dict) and isinstance(schema.get(\"format\"), str) and schema[\"format\"] in _DESTINATION_FORMATS",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -7176,6 +7176,72 @@
     "tests": [
       "tests.test_mcp_broker",
       "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s3-format-not-text-raises",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "isinstance(schema, dict) and isinstance(schema.get(\"format\"), str) and schema[\"format\"] in _DESTINATION_FORMATS)",
+    "new": "isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-bound-as-float",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return Decimal(number.text) if isinstance(number, Exact) else Decimal(number)",
+    "new": "    return Decimal(float(number))",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-close-keeps-ready",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self._ready = False\n        self._channel.lapse(\"closed\")",
+    "new": "        self._channel.lapse(\"closed\")",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-close-keeps-grant",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self._ready = False\n        self._channel.lapse(\"closed\")",
+    "new": "        self._ready = False",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-compare-profile-by-display",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if _profile_identity(first) != _profile_identity(second):",
+    "new": "    if first[\"profile\"] != second[\"profile\"]:",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-compare-profile-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if _profile_identity(first) != _profile_identity(second):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-compare-profile-format-only",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "return (profile[\"format\"], profile[\"sha256\"]) if profile else None",
+    "new": "return (profile[\"format\"],) if profile else None",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_cli"
     ]
   }
 ]

@@ -10,6 +10,7 @@ Nothing else in the package builds arguments.
 
 import copy
 import hashlib
+from decimal import Decimal
 import json
 import re
 from dataclasses import dataclass
@@ -93,7 +94,8 @@ def same(a, b) -> bool:
 
 def is_destination(name, schema) -> bool:
     words = {token.lower() for token in _TOKENS.split(str(name)[:256])}
-    return bool(words & _DESTINATION_WORDS) or (isinstance(schema, dict) and schema.get("format") in _DESTINATION_FORMATS)
+    return bool(words & _DESTINATION_WORDS) or (
+        isinstance(schema, dict) and isinstance(schema.get("format"), str) and schema["format"] in _DESTINATION_FORMATS)
 
 
 def _supported(schema, depth=0) -> bool:
@@ -113,6 +115,11 @@ def _supported(schema, depth=0) -> bool:
     return "enum" not in schema or isinstance(schema["enum"], list)
 
 
+def _exact(number) -> Decimal:
+    """A number for comparing with a bound: a decimal as it was written, not as the nearest float."""
+    return Decimal(number.text) if isinstance(number, Exact) else Decimal(number)
+
+
 def _satisfies(value, schema) -> bool:
     """`value` against a schema that `_supported` accepted."""
     kind = schema["type"]
@@ -124,7 +131,8 @@ def _satisfies(value, schema) -> bool:
     elif kind in ("integer", "number"):
         if isinstance(value, bool) or not isinstance(value, (int, float) if kind == "number" else int):
             return False
-        if "minimum" in schema and value < schema["minimum"] or "maximum" in schema and value > schema["maximum"]:
+        if "minimum" in schema and _exact(value) < _exact(schema["minimum"]) or (
+                "maximum" in schema and _exact(value) > _exact(schema["maximum"])):
             return False
     elif kind == "boolean":
         if not isinstance(value, bool):

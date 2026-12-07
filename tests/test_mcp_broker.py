@@ -381,6 +381,34 @@ class StageReview(Base):
         doc["tools"]["query_rows"]["input_schema"].update({"title": "t", "description": "d", "$schema": "https://json-schema.org/draft/2020-12/schema"})
         load(doc)
 
+    def test_no_call_after_the_session_is_closed(self):
+        for session in (True, False):
+            with self.subTest(session=session):
+                client = self.ready(profile=document(), session=session)
+                ticket = self.channel.authorise("search", {"keyword": "air"})
+                client.close()
+                self.assertIsNone(client.call("search", keyword="air"))
+                self.assertEqual((client.denied, self.calls()), ("not-ready", []))
+                with self.assertRaises(Denied) as refusal:
+                    self.channel.authorise("search", {"keyword": "air"})
+                self.assertEqual(refusal.exception.reason, "closed")
+                with self.assertRaises(ValueError):
+                    self.channel.post({"jsonrpc": "2.0", "id": 50, "method": "tools/call", "params": ticket})
+                self.assertEqual((self.calls(), client.list_tools().reason), ([], "not-ready"))
+
+    def test_a_bound_written_as_a_decimal_is_held_exactly(self):
+        schema = mcpbroker.loads(b'{"type":"integer","minimum":0.99999999999999999999,"maximum":99.999999999999999999}')
+        self.assertEqual([mcpbroker._satisfies(value, schema) for value in (0, 1, 99, 100)], [False, True, True, False])
+        schema = mcpbroker.loads(b'{"type":"integer","minimum":1.0,"maximum":1e2}')
+        self.assertEqual([mcpbroker._satisfies(value, schema) for value in (0, 1, 100, 101)], [False, True, True, False])
+
+    def test_a_format_that_is_not_text_is_a_profile_error(self):
+        for value in (["uri"], {"a": 1}, 5, None):
+            doc = document()
+            doc["tools"]["search_datasets"]["input_schema"]["properties"]["other"] = {"type": "string", "format": value}
+            load(doc)  # unbound, and not a destination: nothing to refuse
+            self.assertFalse(mcpbroker.is_destination("q", {"format": value}))
+
     def test_a_decimal_constant_is_not_loaded(self):
         base = {"type": "object", "properties": {"q": {"type": "number"}}}
         for text, loads in ((b"0.10000000000000001", False), (b"0.5", False), (b"1e2", False), (b"2", True), (b"true", False), (b'"x"', False)):
@@ -657,6 +685,25 @@ class Finding(Base):
         self.assertEqual(finding["status"], "pass")
         self.assertEqual((self.document["mcp"]["profile"]["name"], self.document["mcp"]["profile"]["version"]),
                          ("Example_profile.v-2", "2026_12.07-a"))
+
+    def test_a_profile_is_the_same_profile_whatever_its_name_was_written_as(self):
+        from opendata_agent_check import compare
+        self.run_check(profile=document())
+        before = self.document
+        tools = copy.deepcopy(listing())
+        tools[0]["inputSchema"]["properties"]["keyword"] = {"type": "string", "maxLength": 9}
+        # The server picks the profile's name as its session id, so the name is written as "other".
+        route = server(initialize=lambda m: (200, {"Mcp-Session-Id": "demo"}, ok(m, INIT)), list=lambda m: (200, {}, ok(m, {"tools": tools})))
+        self.run_check(profile=document(), route=route)
+        self.assertEqual(self.document["mcp"]["profile"]["name"], "other")
+        result = compare.compare(before, self.document)
+        self.assertEqual([(entry["id"], entry["before"], entry["after"]) for entry in result["changed"]], [("mcp.profile", "pass", "fail")])
+        self.assertNotIn("the runs used different MCP profiles", result["notes"])
+        # Another file is another profile, whatever it calls itself.
+        self.run_check(profile=document(notes="a note"), route=route)
+        result = compare.compare(before, self.document)
+        self.assertIn("the runs used different MCP profiles", result["notes"])
+        self.assertEqual(result["changed"], [])
 
     def test_profile_text_that_must_not_be_written(self):
         doc = document()

@@ -232,6 +232,13 @@ class Protocol(Base):
                 self.assertFalse(client.initialize())
                 self.assertEqual((client.status, client.list_tools().reason, len(self.sent())), ("http-status", "not-ready", 2))
 
+    def test_after_a_failed_request_nothing_more_is_asked(self):
+        client = self.start(route=server(list=lambda m: (500, {}, None)))
+        self.assertTrue(client.initialize())
+        self.assertEqual((client.list_tools().reason, len(self.sent())), ("http-status", 3))
+        self.assertEqual((client.list_tools().reason, client.call("search", keyword="air"), client.denied, len(self.sent())),
+                         ("not-ready", None, "not-ready", 3))
+
     def test_a_request_is_still_owed_an_answer(self):
         client = self.start(route=server(list=lambda m: (204, {}, None)))
         self.assertTrue(client.initialize())
