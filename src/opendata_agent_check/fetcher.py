@@ -39,6 +39,7 @@ MCP_METHODS = frozenset({"initialize", "notifications/initialized", "tools/list"
 MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
+MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
 MCP_ENDPOINT_LABEL = "mcp-endpoint"
 MCP_ACCEPT = "application/json, text/event-stream"
 # Response headers an MCP log entry may show: none that carries a URL or free text.
@@ -954,7 +955,7 @@ class Fetcher:
         hop.seq = self.log.record(
             purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.address is not None,
             outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),
-            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers))
+            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, hop.session))
         return hop
 
     def _mcp_dial(self, address, port, timeout):
@@ -990,17 +991,14 @@ class Fetcher:
             """Up to `cap` bytes of the body, and whether there was more. With
             `whole` unset a body that ends early is returned as cut: a page is
             scanned for a challenge however much of it arrived."""
-            parts, size = [], 0
+            parts, size, short = [], 0, False
             while size <= cap:
                 try:
                     chunk = raw.read(min(65536, cap + 1 - size))
                 except (OSError, http.client.HTTPException) as exc:
                     if whole or conn.aborted:
                         raise
-                    chunk, cap = getattr(exc, "partial", b"") or b"", size + len(getattr(exc, "partial", b"") or b"") - 1
-                    parts.append(chunk)
-                    size += len(chunk)
-                    break
+                    chunk, short = getattr(exc, "partial", b"") or b"", True
                 if not chunk:
                     break
                 parts.append(chunk)
@@ -1011,9 +1009,10 @@ class Fetcher:
                 # Fewer bytes than the response declared: not a whole message.
                 if whole:
                     raise http.client.IncompleteRead(b"", raw.length)
-                cap = size - 1
+                short = True
             hop.size += min(size, cap)
-            return b"".join(parts)[:cap], size > cap
+            # Every byte that arrived within the bound is returned, cut or not.
+            return b"".join(parts)[:cap], size > cap or short
 
         def message_allowed():
             if m.messages >= limits.max_messages:
@@ -1087,6 +1086,8 @@ class Fetcher:
                     hop.outcome, hop.detail = "refused", "challenge-page"
                 elif 300 <= status < 400:
                     hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
+                elif status == 202 and http_method == "POST":
+                    hop.outcome = "accepted"  # an acknowledgement, whatever type its empty body is given
                 elif 200 <= status < 300:
                     hop.outcome, hop.detail = ("ended", "") if http_method == "DELETE" else ("error", "content-type")
                 else:
@@ -1241,10 +1242,13 @@ class Fetcher:
         return body, False, False
 
 
-def _mcp_log_headers(headers: dict) -> dict:
-    """What an MCP log entry shows of the response headers: listed names, and a
-    content type only as one of a few fixed words."""
+def _mcp_log_headers(headers: dict, session=None) -> dict:
+    """What an MCP log entry shows of the response headers: listed names, a
+    content type only as one of a few fixed words, and no value that repeats the
+    session id the same response carried."""
     kept = {name: headers[name] for name in MCP_LOG_HEADERS if name in headers}
+    if session:
+        kept = {name: (MCP_ECHO if session in value else value) for name, value in kept.items()}
     if "content-type" in kept:
         media = kept["content-type"].split(";", 1)[0].strip().lower()
         kept["content-type"] = media if media in MCP_LOG_MEDIA else "other/other"

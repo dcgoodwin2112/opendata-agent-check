@@ -78,22 +78,22 @@ What this means for the design:
 
 | ID | Acceptance item | Test |
 |---|---|---|
-| C1 | Every MCP connection goes to the operator's endpoint at its vetted address; a redirect, retry or reconnect to any other origin or address is refused | |
-| C2 | Capped, each with a test that nothing more is sent after the cap: HTTP requests (every retry and the session teardown included), connection attempts, reconnects, messages received, decoded bytes per message (enforced before parsing), elapsed time for the whole session (an SSE stream that never completes a message ends on the deadline), tool calls (40), result pages (10). The same framing and time limits apply to stdio. Reaching a cap is `not-tested (budget)` | |
+| C1 | Every MCP connection goes to the operator's endpoint at its vetted address; a redirect, retry or reconnect to any other origin or address is refused | `test_mcp_client.OneEndpoint` (transport; `tools/call` side in stage 3) |
+| C2 | Capped, each with a test that nothing more is sent after the cap: HTTP requests (every retry and the session teardown included), connection attempts, reconnects, messages received, decoded bytes per message (enforced before parsing), elapsed time for the whole session (an SSE stream that never completes a message ends on the deadline), tool calls (40), result pages (10). The same framing and time limits apply to stdio. Reaching a cap is `not-tested (budget)` | `test_mcp_client.Caps` (HTTP transport; tool calls stage 4, stdio stage 6) |
 | C3 | With no profile, zero `tools/call` messages are sent, whatever the server lists | |
 | C4 | `tools/call` is emitted by one broker only, for HTTP and stdio alike. It requires a versioned profile the operator paired with this endpoint or command, a listed schema equal to the profile's, bound and validated arguments, and a destination fixed to the portal origin. A server that copies an approved tool list gets zero calls without the pairing. Each denial is asserted as zero calls on the wire, beside a positive control | |
 | C5 | A tool whose input schema differs from the profile's is not called; the finding names the tool | |
 | C6 | A tool annotated read-only that the profile does not approve is not called | |
 | C7 | A destination argument is bound to the portal origin by the client; a value from portal content or the server never reaches it | |
-| C8 | Server requests to the client (sampling, elicitation, roots) are answered with an error and counted | |
-| C9 | MCP log entries are structured: endpoint query values suppressed, session identifiers and payloads never written, errors mapped to fixed categories; secrets the operator supplied are registered with the redactor before any text is emitted. Planted secrets in MCP URLs, headers, tool results, server errors, exceptions and a stdio child's stderr appear in none of the three files, nor on stdout or stderr | |
+| C8 | Server requests to the client (sampling, elicitation, roots) are answered with an error and counted | `test_mcp_client.ServerRequests` |
+| C9 | MCP log entries are structured: endpoint query values suppressed, session identifiers and payloads never written, errors mapped to fixed categories; secrets the operator supplied are registered with the redactor before any text is emitted. Planted secrets in MCP URLs, headers, tool results, server errors, exceptions and a stdio child's stderr appear in none of the three files, nor on stdout or stderr | `test_mcp_client.Log` (request log and client state; files and console in stage 2, stdio in stage 6) |
 | C10 | Static findings: protocol version and transport, authentication required, description and valid input schema per tool, annotations present, tool count and approximate token weight, write-shaped tools visible unauthenticated | |
 | C11 | Behaviour walk per capability (search, get dataset, get schema, query rows, sample rows): success, latency, result size, paging, and the error for a wrong column or identifier | |
 | C12 | Consistency compares like with like: totals only when both sides give one; returned rows and field names only for the same resource reference, filters, columns and page bounds, asked of the API for the purpose. Missing or truncated evidence is `not-tested`; a resource whose identity cannot be matched is `unmatched`; a mismatch is a `fail` naming the resource | |
 | C13 | Stdio: executable and arguments from the operator, no shell, minimal environment (no model or cloud credentials), timeout, the process is gone after the run | |
 | C14 | Both fake servers produce their expected status table within their expected call counts | |
 | C15 | The bare wheel installs with no dependency and runs the list-only check against the fake server on Python 3.11 | |
-| C16 | A refusal from the portal's origin (429, `Retry-After`, challenge) suppresses MCP initialisation, reconnects and teardown to that origin, and a refusal on the MCP endpoint stops portal requests to it | |
+| C16 | A refusal from the portal's origin (429, `Retry-After`, challenge) suppresses MCP initialisation, reconnects and teardown to that origin, and a refusal on the MCP endpoint stops portal requests to it | `test_mcp_client.SharedRefusals` |
 | C17 | List-only discovery runs when no platform was detected or no dataset could be sampled; only the checks that need portal data are skipped | |
 | C18 | `--same-sample` still reads a 0.2 `results.json`; `compare` reports another MCP endpoint, command, profile version, or list-only against walked, as a coverage difference, not a changed finding | |
 
@@ -128,3 +128,4 @@ Order matters: nothing can send `tools/call` before stage 3, and the walk (stage
 | Stage | Tests | Mutations | Review |
 |---|---|---|---|
 | 0 Fake MCP server | `tests/test_mcp_fake.py` (12) | n/a: test-only | Small tier; phase-end pass |
+| 1 MCP path, client that lists | `tests/test_mcp_client.py` (89), `tests/test_sse.py` (10); suite 592 | 148 added, 18 re-pointed after the pacing refactor; 529/529 killed | Plan: codex 12/12 accepted. Stage: codex security 7 received, 7 reproduced by read, 7 fixed. Confirmation 1: 4 received, 3 fixed, 1 dropped (listed header values are already reduced by the redactor; test added as evidence). Confirmation 2: 5/5 fixed. Confirmation 3 (cap): 4/4 fixed, verified by tests and mutations only. Design as built: `phase-2-stage-1.md` |

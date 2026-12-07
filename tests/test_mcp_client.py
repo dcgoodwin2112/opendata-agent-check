@@ -225,6 +225,10 @@ class Protocol(Base):
         self.assertEqual(client.list_tools().reason, "not-ready")
         self.assertEqual(len(self.sent()), 2)
 
+    def test_an_acknowledgement_labelled_as_a_page_is_accepted(self):
+        client = self.start(route=server(initialized=lambda m: (202, {"Content-Type": "text/html; charset=UTF-8"}, None)))
+        self.assertTrue(client.initialize())
+
     def test_no_tools_capability_sends_nothing(self):
         client = self.start(route=server(initialize=lambda m: (200, {}, ok(m, dict(INIT, capabilities={"tools": True})))))
         self.assertTrue(client.initialize())
@@ -364,6 +368,13 @@ class Protocol(Base):
         client = self.start(route=server(list=lambda m: (404, {}, None)))
         client.initialize()
         self.assertEqual(client.list_tools().reason, "http-status")
+
+    def test_an_invalid_session_id_ends_a_stream_before_any_event_is_acted_on(self):
+        headers = {"Content-Type": "text/event-stream", "Mcp-Session-Id": "has space"}
+        client = self.start(route=server(initialize=lambda m: (200, headers, events(
+            {"jsonrpc": "2.0", "id": "srv-1", "method": "ping"}, ok(m, INIT)))))
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, client.server_requests, len(self.sent())), ("protocol-error", 0, 1))
 
     def test_an_invalid_session_id_is_not_kept(self):
         for value in ("has space", "x" * 257, "café".encode("utf-8").decode("latin-1")):
@@ -812,6 +823,18 @@ class Log(Base):
         self.assertNotIn("TOKENSECRET", self.written())
         self.assertEqual(self.log()[-1]["headers"]["retry-after"], "malformed")
 
+    def test_a_session_id_repeated_in_a_listed_header_is_not_logged(self):
+        for session in ("7777", "424242424"):
+            with self.subTest(session=session):
+                echo = {"Mcp-Session-Id": session, "Retry-After": session, "Content-Length-X": "1"}
+                client = self.start(route=server(initialize=lambda m: (200, echo, ok(m, INIT))))
+                self.assertFalse(client.initialize())
+                self.assertEqual((client.status, self.log()[-1]["headers"]["retry-after"]), ("refused", "malformed"))
+                self.assertNotIn(session, json.dumps([entry["headers"] for entry in self.log()]))
+        client = self.start(route=server(initialize=lambda m: (200, {"Retry-After": "30"}, ok(m, INIT))))
+        client.initialize()
+        self.assertEqual(self.log()[-1]["headers"]["retry-after"], "30")
+
     def test_fixed_details(self):
         cases = {
             "content-type": lambda m: (200, {"Content-Type": "text/plain"}, b"hello"),
@@ -900,13 +923,34 @@ class SharedRefusals(Base):
             handler.send_header("Content-Type", "text/html")
             handler.send_header("Content-Length", "5000")
             handler.end_headers()
-            handler.wfile.write(b"<html><title>Just a moment...</title>")
+            handler.wfile.write(b"<html><title>just a moment")  # the marker ends on the last byte that arrives
             handler.close_connection = True
 
         client = self.start(route=route)
         self.assertFalse(client.initialize())
         self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "challenge-page"))
         self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
+
+    def test_a_cut_page_on_a_200_is_not_read_as_a_challenge(self):
+        # As for GET: on a 2xx only a small, whole page that loads the vendor's resource counts.
+        def route(whole):
+            def serve(handler):
+                body = b'<html><script src="/_Incapsula_Resource?x=1"></script></html>'
+                handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+                handler.send_response(200)
+                handler.send_header("Content-Type", "text/html")
+                handler.send_header("Content-Length", str(len(body) if whole else 5000))
+                handler.end_headers()
+                handler.wfile.write(body)
+                handler.close_connection = True
+            return serve
+
+        client = self.start(route=route(False))
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("transport-error", "content-type"))
+        client = self.start(route=route(True))
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "challenge-page"))
 
     def test_an_html_error_page_that_is_no_challenge(self):
         client = self.start(routes={"/mcp": page(b"<html>gone</html>", status=404)})

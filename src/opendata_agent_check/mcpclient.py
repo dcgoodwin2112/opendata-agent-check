@@ -176,8 +176,9 @@ class McpClient:
         self._stop = None
 
         def sink(data, hop):
-            if opening:
-                self._take_session(hop)
+            if opening and not self._take_session(hop):
+                self._stop = "protocol-error"  # before any event is acted on
+                return None
             document = _envelope(data)
             if document is None:
                 self._stop = "protocol-error"

@@ -3977,8 +3977,8 @@
   {
     "id": "mcp-bound-off-by-one",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            return b\"\".join(parts)[:cap], size > cap",
-    "new": "            return b\"\".join(parts)[:cap], size >= cap",
+    "old": "            return b\"\".join(parts)[:cap], size > cap or short",
+    "new": "            return b\"\".join(parts)[:cap], size >= cap or short",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4067,7 +4067,7 @@
   {
     "id": "mcp-log-all-headers",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "headers=_mcp_log_headers(hop.headers))",
+    "old": "headers=_mcp_log_headers(hop.headers, hop.session))",
     "new": "headers=hop.headers)",
     "tests": [
       "tests.test_mcp_client"
@@ -4409,7 +4409,7 @@
   {
     "id": "mcpc-session-not-taken-on-stream",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            if opening:\n                self._take_session(hop)\n            document",
+    "old": "            if opening and not self._take_session(hop):\n                self._stop = \"protocol-error\"  # before any event is acted on\n                return None\n            document",
     "new": "            document",
     "tests": [
       "tests.test_mcp_client"
@@ -4418,8 +4418,8 @@
   {
     "id": "mcpc-session-check-skipped",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if opening and not self._take_session(hop):",
-    "new": "        if opening and self._take_session(hop) is None:",
+    "old": "        if opening and not self._take_session(hop):\n            self._fail(\"protocol-error\")",
+    "new": "        if opening and self._take_session(hop) is None:\n            self._fail(\"protocol-error\")",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4778,6 +4778,51 @@
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "        self.server_requests_answered += 1\n        return False",
     "new": "        return False",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-cut-page-loses-last-byte",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            return b\"\".join(parts)[:cap], size > cap or short",
+    "new": "            return b\"\".join(parts)[:size - 1 if short else cap], size > cap or short",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-cut-page-not-flagged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                short = True\n            hop.size",
+    "new": "                pass\n            hop.size",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-accepted-page-rejected",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                elif status == 202 and http_method == \"POST\":",
+    "new": "                elif False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-session-echo-logged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "    if session:\n        kept = {name: (MCP_ECHO",
+    "new": "    if False:\n        kept = {name: (MCP_ECHO",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-invalid-session-stream-read-on",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if opening and not self._take_session(hop):\n                self._stop",
+    "new": "            if opening and self._take_session(hop) is None:\n                self._stop",
     "tests": [
       "tests.test_mcp_client"
     ]
