@@ -78,7 +78,9 @@ def _steps(run):
     # Every identifier the run has seen for a sampled item: a tool may take a dataset's name as readily as its id.
     known = {key for sampled in run.sampled for key in
              [sampled.label, sampled.handle] + ([sampled.dataset.ref.name] if sampled.dataset is not None else [])
-             + [d.ref.key for d in sampled.distributions] + list(sampled.requested or ())}
+             + [d.ref.key for d in sampled.distributions] + list(sampled.requested or ())
+             # ... and every distribution the dataset's metadata named, sampled or not.
+             + ([d.ref.key for d in sampled.dataset.distributions] if sampled.dataset is not None else [])}
     no_sample = ("not-tested", "no-sample", "no sampled item to ask about")
     no_probe = ("not-tested", "error", "no identifier is known to be missing")
     steps = [Step("mcp.search", "search", "search", {"keyword": KEYWORD}, frozenset())]

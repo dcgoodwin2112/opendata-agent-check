@@ -465,6 +465,17 @@ class StageReview(Base):
             self.channel.authorise("search", {"keyword": "air"})
         self.assertEqual(refusal.exception.reason, "not-ready")
 
+    def test_a_request_that_was_never_written_is_not_logged_as_sent(self):
+        client = self.ready(profile=document())
+        plain = Portal(tls=False, routes={})  # the handshake fails: no request is written
+        self.addCleanup(plain.close)
+        self.fetcher.wiring.routes[PUBLIC_IP] = plain.port
+        self.assertIsNone(client.call("search", keyword="air"))
+        entry = self.fetcher.log.entries[-1]
+        self.assertEqual((entry["purpose"], entry["sent"], client.status), ("mcp:tools/call", False, "transport-error"))
+        self.assertEqual((self.fetcher.mcp_grant_summary()["called"], plain.hits, self.calls()), ({}, [], []))
+        self.assertTrue(all(e["sent"] for e in self.fetcher.log.entries[:-1]))
+
     def test_a_decimal_constant_is_not_loaded(self):
         base = {"type": "object", "properties": {"q": {"type": "number"}}}
         for text, loads in ((b"0.10000000000000001", False), (b"0.5", False), (b"1e2", False), (b"2", True), (b"true", False), (b'"x"', False)):
@@ -520,11 +531,61 @@ class ListChanges(Base):
         self.assertEqual(client.notifications, 16)
         # More came than are kept: one of them may have been the notice, so the approval ends.
         self.assertIsNone(client.call("search", keyword="air"))
-        self.assertEqual((client.denied, len(self.posts())), ("list-changed", 3))
+        self.assertEqual((client.denied, len(self.posts())), ("stream-unchecked", 3))
         # Exactly as many as are kept, none of them the notice: the approval stands.
         route = server(list=lambda m: self.stream(ok(m, {"tools": listing()}), *many[:16]))
         client = self.ready(profile=document(), route=route)
         self.assertEqual((client.notifications, self.channel.authorise("search", {"keyword": "air"})["name"]), (16, "search_datasets"))
+
+    def test_a_notice_that_comes_in_a_later_read_and_a_stream_left_open(self):
+        import time
+        changed = b'data: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}\n\n'
+
+        def route(late, hold):
+            def handle(handler):
+                length = int(handler.headers.get("Content-Length") or 0)
+                message = json.loads(handler.rfile.read(length))
+                method = message.get("method")
+                if method == "notifications/initialized":
+                    handler.send_response(202)
+                    handler.send_header("Content-Length", "0")
+                    handler.end_headers()
+                    return
+                result = INIT if method == "initialize" else {"tools": listing()} if method == "tools/list" else {"content": []}
+                handler.send_response(200)
+                handler.send_header("Content-Type", "text/event-stream")
+                handler.end_headers()
+                handler.wfile.write(events(ok(message, result)))
+                handler.wfile.flush()
+                if method == "tools/list":
+                    time.sleep(0.15)  # the answer has been read by now: what follows is another read
+                    if late in ("flood", "some"):
+                        # Comments, which are not events: 70 KiB is more than is read after an answer, 60 KiB is not.
+                        handler.wfile.write((b": " + b"x" * 1021 + b"\n") * (70 if late == "flood" else 60))
+                    elif late:
+                        handler.wfile.write(changed)
+                    handler.wfile.flush()
+                    time.sleep(hold)
+                handler.close_connection = True
+            return handle
+
+        from opendata_agent_check.fetcher import Limits
+        for late, hold, word in ((True, 0, "list-changed"), (False, 1.2, "stream-unchecked"), (False, 0, None),
+                                 ("flood", 0, "stream-unchecked"), ("some", 0, None)):
+            with self.subTest(late=late, hold=hold):
+                self.fake = McpFake()
+                self.portal = Portal(routes={"/mcp": route(late, hold)})
+                self.addCleanup(self.portal.close)
+                self.fetcher = make_fetcher(self.portal, mcp_endpoint=BASE + "/mcp", mcp_profile=load(document()),
+                                            limits=Limits(hop_timeout=5.0, io_timeout=0.4))
+                self.channel = self.fetcher.mcp_channel()
+                client = McpClient(self.channel, self.fetcher.redactor)
+                self.assertTrue(client.initialize())
+                listed = client.list_tools()
+                # The list itself was answered either way.
+                self.assertEqual((listed.complete, len(listed.tools), client.status), (True, 7, "ready"))
+                result = client.call("search", keyword="air")
+                self.assertEqual((client.denied, result is None), (word, word is not None))
 
     def test_a_change_notified_during_a_call_stops_the_next_one(self):
         changed = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}

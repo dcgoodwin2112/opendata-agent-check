@@ -42,7 +42,8 @@ MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
-MCP_TRAILING_MAX = 16  # events after an answer, in the same read, that are kept
+MCP_TRAILING_MAX = 16  # events after an answer that are kept
+MCP_DRAIN_MAX = 64 * 1024  # bytes read after an answer for the stream to end; each read waits at most the I/O timeout
 MCP_CALL = "tools/call"  # sent only as a ticket the grant issued
 MCP_ENDPOINT_LABEL = "mcp-endpoint"
 MCP_ACCEPT = "application/json, text/event-stream"
@@ -136,8 +137,9 @@ class McpHop:
     address: str = None
     size: int = 0
     headers: dict = field(default_factory=dict)
-    trailing: list = field(default_factory=list)  # events the same read held after the answer: untrusted
-    trailing_cut: bool = False  # more of them came than are kept
+    trailing: list = field(default_factory=list)  # events the stream held after the answer: untrusted
+    trailing_cut: bool = False  # the stream was not read to a clean end, or held more events than are kept
+    sent: bool = False  # the request was written to the connection
 
 
 @dataclass
@@ -1059,10 +1061,10 @@ class Fetcher:
         st.last_request = self._monotonic()
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
-        if purpose == f"mcp:{MCP_CALL}" and hop.address is not None:
+        if purpose == f"mcp:{MCP_CALL}" and hop.sent:
             self._mcp_grant.sent(message["params"]["name"])  # on the wire, whatever came back
         hop.seq = self.log.record(
-            purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.address is not None,
+            purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.sent,
             outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),
             address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, self.redactor.headers, session, hop.session))
         return hop
@@ -1148,6 +1150,7 @@ class Fetcher:
                 conn.putheader("Content-Type", "application/json")
                 conn.putheader("Content-Length", str(len(body)))
             conn.endheaders(body)
+            hop.sent = True  # written: a connection alone (its address) is not a request
             raw = conn.getresponse()
             raw.fp.reset(limits.max_stream_bytes)  # the body's allowance, beneath chunk framing
             hop.address = conn.address
@@ -1303,17 +1306,40 @@ class Fetcher:
                     return
                 if done is True:
                     hop.outcome = "answered"
-                    # What the same read already holds after the answer is kept for the client to look
-                    # through (a notice that the tool list changed), never to answer or to act as an answer.
-                    for later in parser_events:
-                        if later and len(hop.trailing) < MCP_TRAILING_MAX:  # its own small bound; the answer stands
-                            hop.trailing.append(later)
-                        elif later:
-                            hop.trailing_cut = True  # something was not kept: the client cannot know what
+                    self._mcp_drain(raw, parser, parser_events, hop)
                     return
                 if done is not False:
                     hop.outcome, hop.detail = "budget", "client-stopped"
                     return
+
+    @staticmethod
+    def _mcp_drain(raw, parser, pending, hop) -> None:
+        """After the answer: read what is left of the stream, briefly, and keep its events for the client
+        to look through (a notice that the tool list changed). Nothing here answers anything, and the answer
+        stands whatever happens. If the stream does not end cleanly within the bounds, `trailing_cut` says so:
+        the client cannot then know that no notice was on its way."""
+
+        def keep(events):
+            for later in events:
+                if later and len(hop.trailing) < MCP_TRAILING_MAX:
+                    hop.trailing.append(later)
+                elif later:
+                    hop.trailing_cut = True
+
+        try:
+            keep(pending)
+            drained = 0
+            while not hop.trailing_cut:
+                chunk = raw.read1(65536)
+                if not chunk:
+                    return  # the server closed the stream: nothing more was coming
+                hop.size += len(chunk)
+                drained += len(chunk)
+                keep(parser.feed(chunk))
+                if drained > MCP_DRAIN_MAX:
+                    hop.trailing_cut = True  # more followed the answer than is read
+        except (OSError, http.client.HTTPException, sse.EventTooLarge):
+            hop.trailing_cut = True
 
     @staticmethod
     def _read_body(raw, cap: int, headers: dict, chunks=None):

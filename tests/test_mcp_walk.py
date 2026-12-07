@@ -476,6 +476,16 @@ class Judging(Base):
         statuses = self.walk(doc, probes_succeed=True)
         self.assertEqual(statuses["mcp.error-names-columns"], ("not-tested", "error"))
 
+    def test_a_probe_key_that_is_a_distribution_left_out_of_the_sample_is_not_sent(self):
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        datasets[0]["resources"][1]["id"] = NIL  # a real distribution of the sampled dataset, not itself sampled
+        self.walk(sample=[{"key": AIR["id"], "distributions": [R1]}], datasets=datasets, tools=walk_tools(datasets))
+        rows = self.rows("mcp.errors")
+        self.assertEqual({key: rows[key] for key in rows if key.startswith("missing resource")},
+                         {"missing resource (schema)": ("not-tested", "error"), "missing resource (rows)": ("not-tested", "error"),
+                          "missing resource (sample)": ("not-tested", "error")})
+        self.assertEqual([call for call in self.fake.calls() if call[1].get("resource_id") == NIL], [])
+
     def test_a_probe_key_of_another_shape_is_another_row(self):
         datasets = copy.deepcopy(fixtures.DATASETS)
         datasets[1]["id"] = "budget-2026"

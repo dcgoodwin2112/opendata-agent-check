@@ -7238,8 +7238,8 @@
   {
     "id": "s3-trailing-dropped",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                            hop.trailing.append(later)",
-    "new": "                            pass",
+    "old": "                    hop.trailing.append(later)",
+    "new": "                    pass",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -7310,8 +7310,8 @@
   {
     "id": "s3-trailing-cut-unflagged",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                            hop.trailing_cut = True  # something was not kept: the client cannot know what",
-    "new": "                            pass",
+    "old": "                elif later:\n                    hop.trailing_cut = True",
+    "new": "                elif later:\n                    pass",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -7319,8 +7319,8 @@
   {
     "id": "s3-trailing-cut-ignored",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if hop.trailing_cut:\n            self._channel.lapse(\"list-changed\")",
-    "new": "        if False:\n            self._channel.lapse(\"list-changed\")",
+    "old": "        if hop.trailing_cut:\n            # The stream was not seen",
+    "new": "        if False:\n            # The stream was not seen",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -8263,19 +8263,21 @@
   {
     "id": "s4-sent-counted-when-unsent",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if purpose == f\"mcp:{MCP_CALL}\" and hop.address is not None:",
+    "old": "        if purpose == f\"mcp:{MCP_CALL}\" and hop.sent:",
     "new": "        if purpose == f\"mcp:{MCP_CALL}\":",
     "tests": [
-      "tests.test_mcp_walk"
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
     ]
   },
   {
     "id": "s4-sent-never-counted",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if purpose == f\"mcp:{MCP_CALL}\" and hop.address is not None:",
+    "old": "        if purpose == f\"mcp:{MCP_CALL}\" and hop.sent:",
     "new": "        if False:",
     "tests": [
-      "tests.test_mcp_walk"
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
     ]
   },
   {
@@ -8303,6 +8305,78 @@
     "new": "        known = _columns(walked.outcomes, step.target)\n        if reading.kind != \"error\":\n            return \"fail\", \"x\"\n        if not known:\n            # Without them",
     "tests": [
       "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-drain-skipped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            while not hop.trailing_cut:\n                chunk = raw.read1(65536)",
+    "new": "            while False:\n                chunk = raw.read1(65536)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-drain-later-events-dropped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                drained += len(chunk)\n                keep(parser.feed(chunk))",
+    "new": "                drained += len(chunk)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-drain-error-is-clean",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        except (OSError, http.client.HTTPException, sse.EventTooLarge):\n            hop.trailing_cut = True",
+    "new": "        except (OSError, http.client.HTTPException, sse.EventTooLarge):\n            pass",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-drain-unended-is-clean",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    hop.trailing_cut = True  # more followed the answer than is read",
+    "new": "                    return",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-log-sent-by-address",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "origin=origin, sent=hop.sent,",
+    "new": "origin=origin, sent=hop.address is not None,",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-sent-before-write",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.endheaders(body)\n            hop.sent = True",
+    "new": "            hop.sent = True\n            conn.endheaders(body)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-probe-unsampled-distributions",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "             + ([d.ref.key for d in sampled.dataset.distributions] if sampled.dataset is not None else [])}",
+    "new": "             }",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-drain-bound",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "MCP_DRAIN_MAX = 64 * 1024",
+    "new": "MCP_DRAIN_MAX = 56 * 1024",
+    "tests": [
+      "tests.test_mcp_broker"
     ]
   }
 ]

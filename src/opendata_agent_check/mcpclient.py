@@ -254,7 +254,8 @@ class McpClient:
         self.last_seq = hop.seq  # the request log entry of the last request made
         self._note(hop)
         if hop.trailing_cut:
-            self._channel.lapse("list-changed")  # an unread notice may have been that one
+            # The stream was not seen to its end: a notice that the tool list changed may have been on its way.
+            self._channel.lapse("stream-unchecked")
         for data in hop.trailing:
             # After the answer: looked through for one thing only. Nothing here is answered or acted on.
             later = _envelope(data)
