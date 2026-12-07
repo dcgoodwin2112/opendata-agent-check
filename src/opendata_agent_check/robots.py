@@ -21,7 +21,7 @@ _RESERVED = frozenset(":/?#[]@!$&'()*+,;=")
 _TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")
 _HEX = frozenset("0123456789abcdefABCDEF")
 _BLANK = " \t"
-_DELAY = re.compile(r"\d{1,4}(\.\d{1,3})?\Z")
+_DELAY = re.compile(r"[0-9]{1,4}(\.[0-9]*)?\Z")
 
 
 def _loose_path(path: str) -> str:

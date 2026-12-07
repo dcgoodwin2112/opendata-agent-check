@@ -383,10 +383,18 @@ class Fetcher:
         return answers
 
     def robots_decisions(self) -> list:
-        """(origin, purpose, request target, allowed) for each request a robots.txt
-        was consulted about, on every origin the run reached."""
+        """(origin, purpose, request target, allowed) for each request the run set
+        out to make on an origin it may request; allowed is None where that origin's
+        robots.txt was not read."""
         return [(origin, purpose, target, allowed) for origin, st in self._states.items()
                 for purpose, target, allowed in st.judged]
+
+    @staticmethod
+    def _judge(st, purpose, target):
+        allowed = st.rules.allowed(target) if st.rules is not None else None
+        if len(st.judged) < MAX_JUDGED:
+            st.judged.append((str(purpose), target, allowed))
+        return allowed
 
     def state_summary(self) -> dict:
         out = {}
@@ -426,18 +434,17 @@ class Fetcher:
             if origin not in self.allowed:
                 return blocked("off-origin", "not the portal's origin and not allowed with --allow-origin", origin)
             st = self._states.setdefault(origin, _OriginState())
-            if st.stopped:
-                return blocked(st.stopped[0], st.stopped[1], origin)
             # A robots.txt request skips the robots check only on the origin it is
             # for; a redirect to another allowed origin obeys that origin's rules.
-            if origin != discovery_for:
-                if not st.robots_started:
-                    self._discover_robots(origin, st)
-                    if st.stopped:
-                        return blocked(st.stopped[0], st.stopped[1], origin)
-                allowed = st.rules is not None and st.rules.allowed(target)
-                if len(st.judged) < MAX_JUDGED:
-                    st.judged.append((str(purpose), target, allowed))
+            judge = origin != discovery_for
+            if judge and not st.stopped and not st.robots_started:
+                self._discover_robots(origin, st)
+            # What robots.txt says is recorded for a request a stopped origin never
+            # gets too (None when the file was not read): asking the rules costs no request.
+            allowed = self._judge(st, purpose, target) if judge else True
+            if st.stopped:
+                return blocked(st.stopped[0], st.stopped[1], origin)
+            if judge:
                 if not allowed:
                     return blocked("robots-disallowed", "disallowed by robots.txt", origin)
             if target in st.auth_denied:
@@ -543,6 +550,9 @@ class Fetcher:
             st.rules = robots.parse(response.body, truncated=response.truncated)
             st.robots_body, st.robots_cut = response.body, response.truncated
             st.robots_status = "rules" if st.rules.group != "none" else "no-rules-for-this-client"
+            if st.rules.crawl_delay is not None and st.interval is not None:
+                # In force from the next request; reported even if no other request is made.
+                st.interval = max(st.interval, min(st.rules.crawl_delay, CRAWL_DELAY_CAP))
         elif result.outcome == "fetched" and 400 <= response.status < 500:
             st.rules = robots.Rules()
             st.robots_status = f"none ({response.status})"

@@ -186,3 +186,32 @@ Owner's decisions of 6 December 2026: a finding for a `robots.txt` that disallow
 
 The round 3 fixes (an API hop whose `robots.txt` could not be read leaves the finding untested; reaching the judging cap without a denial is untested, not a pass; one match per path for all unnamed agents) were checked by tests and mutations only. The new finding drew findings in all four rounds; it has had no cold read or adversarial pass of its own.
 
+
+## Release review of `access.robots-api` (7 December 2026)
+
+Run on `main` at `17aec62`, on `git archive` copies, before `v0.1.0` was recreated.
+
+| Role | Reviewer | Received | Reproduced | Dropped |
+|---|---|---|---|---|
+| cold-read | Opus 5.5 | 8 | 7 | 1 |
+| final-adversarial | Opus 5.5 | 4 (+3 unreproduced) | 4 | 3 |
+
+Fixed, each with a test and a mutation:
+
+- A request to an origin that had already stopped was never judged, so a `robots.txt` denial could read as `pass`. The fetcher now records what `robots.txt` says before the stop is applied.
+- A redirect to an allowed origin whose `robots.txt` answered 403, or whose address was blocked, read as `pass`; so did a redirect to an origin the run may not request. Both are `not-tested`.
+- On a detected platform, the other platform's probe being disallowed failed the finding. It no longer counts.
+- A refused platform probe read as `not-applicable`. It is `not-tested`.
+- Summaries said requests were "made" that the budget had stopped. They say "set out to make".
+- `Crawl-delay` values with more than three decimals were ignored, and Unicode digits were accepted.
+- `access.robots` reported the wait of the `robots.txt` request, not the one in force after it.
+
+Dropped: a redirect hop counts as a request of its own (it is one; status unaffected); the 2000-decision cap (not reachable with a sample of 20); `*bot` read as `*` and `Crawl-delay` before a further `User-agent` line (defensible readings of RFC 9309). 
+Confirmation rounds (codex `review_diff`, security profile):
+
+| Round | Received | Reproduced | Fixed | Dropped |
+|---|---|---|---|---|
+| 1 | 4 | 4 | 4 | 0 |
+| 2 | 3 | 2 | 2 | 1 |
+
+Round 1: a known denial to an AI token is reported before anything that leaves the question open; a plain-`http` redirect hop counts as not judged; `Crawl-delay` takes any number of decimals; `access.robots` reports the interval in force, not a wait. Round 2: a redirect chain cut at the limit counts as not judged; a DKAN `describedBy` link to another site has its own request purpose and is not an API request. Dropped in round 2: the other platform's probe redirecting to a disallowed endpoint of the detected platform (the run's own requests to that platform are judged themselves; see `DECISIONS.md`). No third round was run.
