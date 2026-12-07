@@ -59,15 +59,16 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. `compare` prints ids and keys redacted one by one,** so a key such as `public-key-registry` is not read together with its status as a secret.
 
 - **2026-12-06. `Crawl-delay` is read per group and followed up to 10 seconds;** a longer one is cut to 10 so a run finishes, and the report says what was asked and what was used. Reverse: `CRAWL_DELAY_CAP` in `fetcher.py`.
-- **2026-12-06. `access.robots-api` judges the platform's API root** (`/api/1/` or `/api/3/action/`; both when no platform was detected) for this client and for the AI agent tokens. It fails when the client is shut out, and also when the client is let in but an AI token is not.
+- **2026-12-06. `access.robots-api` is judged last, from the API requests the run made or was stopped from making,** on every origin they reached, for this client and for the AI agent tokens (first 300 targets). It fails when the client is shut out, and also when the client is let in but an AI token is not. An earlier version judged the platform's API root; replaced in review.
 - **2026-12-06. The local CKAN's `robots.txt` was given a group for this tool** so the adapter could be exercised; the stock file was run first and gave the expected `access.robots-api: fail`. Steps: `docs/local-ckan.md`.
 - **2026-12-06. Smoke results.** DKAN demo site: 26 requests, every finding matched the request log. Local CKAN 2.11.7: 26 requests, every finding matched the seeded data, including the 403 authorisation error for a private dataset and the 400 for the disabled SQL action. Outputs are kept locally in `smoke/` (not committed).
 
 ## Parked for the owner
 
-- **Release 0.1.** Recommended: tag `v0.1.0` as a pre-release, repository still private. Both adapters have now met a real installation. Not done: needs the owner's yes.
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
+
+Settled by the owner on 2026-12-07: `v0.1.0` is a pre-release, repository still private. The owner created it on the commit before the smoke-test follow-up; with the owner's yes it is recreated on the commit that sets `__version__` to 0.1.0.
 
 Settled by the owner on 2026-12-06 (`PLAN.md`, revision 6): loopback fixtures are the Phase 1 gate; the demo-site smoke test; a finding for a `robots.txt` that disallows the API; `Crawl-delay` followed up to a cap; plain-`http` download links fail; CKAN validated on a local install.
 

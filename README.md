@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: layers 1 to 4, not yet released.** The tool checks access, the catalogue, dataset pages and the data API. The MCP server checks (layer 5) and the task test (layer 6) are not built.
+**Status: 0.1.0, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. The MCP server checks (layer 5) and the task test (layer 6) are not built.
 
 **Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
 
