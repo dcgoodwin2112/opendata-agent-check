@@ -29,7 +29,7 @@ OUTCOME_TO_FINDING = {
     "error": ("not-tested", "error"),
 }
 
-_WORD = re.compile(r"[A-Za-z0-9:.\-]{1,64}\Z")  # a fixed word, a revision date or an address
+_WORD = re.compile(r"[A-Za-z0-9:._\-]{1,64}\Z")  # a fixed word, a revision date or an address
 
 _TYPES = {
     "object": dict, "array": list, "string": str, "boolean": bool, "null": type(None),

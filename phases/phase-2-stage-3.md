@@ -36,7 +36,7 @@ A JSON file the operator names with `--profile FILE` (shipped profiles and names
 - `name` and `version`: 1 to 64 characters of `[A-Za-z0-9._-]`. Tool names: the same shape stage 2 writes.
 - `input_schema`: the tool's `inputSchema` exactly as the server must list it.
 - A capability is one of `search`, `get_dataset`, `get_schema`, `query_rows`, `sample_rows`. Each capability is provided by at most one tool in a profile; a tool may provide several.
-- An argument's value comes from exactly one of: `const` (a JSON scalar fixed by the profile), `bind: "portal-origin"` (the origin of the portal URL of this run, as the client computed it), or `from` (one of the run's own inputs: `keyword`, `dataset`, `resource`, `columns`, `limit`, `offset`).
+- An argument's value comes from exactly one of: `const` (a string, boolean, integer or null fixed by the profile; no decimal), `bind: "portal-origin"` (the origin of the portal URL of this run, as the client computed it), or `from` (one of the run's own inputs: `keyword`, `dataset`, `resource`, `columns`, `limit`, `offset`).
 - Every argument named must be a property of `input_schema`; every `required` property must be given a source. Checked at load.
 - Result normalisation and the mapping of resource references are stage 4's and stage 5's additions to the format; the schema allows a `result` object per capability and this stage ignores it.
 
@@ -48,7 +48,7 @@ New module `mcpbroker.py`, no I/O. It holds the profile loader and the grant; th
 - **The fetcher makes the grant.** `Fetcher(..., mcp_profile=profile)` builds one `Grant` for its own endpoint and its own portal origin. A grant is never passed in, cannot be replaced, and is reached only through the channel, which is given out once. So an approval cannot be carried to another fetcher, endpoint or origin.
 - **Listing evidence** reaches the grant from the one client that holds the channel: `McpClient.list_tools()` hands a complete list to `channel.listed(tools)` at the point it completes. Once only. For each profile tool: `approved` (listed exactly once, `inputSchema` equal to the profile's), `schema-differs`, `not-listed`, `listed-twice`. An incomplete list approves nothing. Residual, stated: the evidence passes through the client's parser; both are this package's code.
 - **Schema equality** is structural and exact: key order is ignored; `1`, `1.0` and `true` differ; a decimal is compared by the text it was written with, in the profile and in the listing alike (the parser keeps it), so `0.1` and `0.10000000000000001` differ.
-- **Approval lapses** when the server sends `notifications/tools/list_changed` (during listing or a call), and when the client leaves the ready state. No later call is permitted in that run.
+- **Approval lapses** when the server sends `notifications/tools/list_changed` (during listing or a call), when a second listing begins (however it ends), and in effect when the client leaves the ready state, since nothing is then sent. No later call is permitted in that run.
 - **A call is a single-use ticket.** `channel.authorise(capability, inputs)` asks the grant to build the request: it takes the capability's tool and bindings from the profile, validates each input (`keyword`: at most 200 characters, no `://`; `dataset`, `resource`: `model.valid_key`; `columns`: at most 50 names of at most 128 characters; `limit`: 1 to 100; `offset`: 0 to 1,000,000), refuses an input the bindings do not use, fills constants and the portal origin, validates the finished arguments against the profile's schema, counts the call against `max_calls` (40) and records a ticket for exactly `{"name", "arguments"}`. Fixed-word refusals: `no-listing`, `list-changed`, `no-capability`, `not-listed`, `schema-differs`, `listed-twice`, `input`, `arguments`, `call-budget`. A new request for a ticket, a refused one included, and a lapse each discard a ticket not yet used.
 
 ## The gate (`fetcher.py`)
@@ -59,7 +59,7 @@ New module `mcpbroker.py`, no I/O. It holds the profile loader and the grant; th
 
 ## Callable profiles: what the loader requires
 
-- **Supported schema keywords** for a property a capability binds: `type`, `enum`, `const`, `minimum`, `maximum`, `minLength`, `maxLength`, `items` (the same subset), `minItems`, `maxItems`, and the annotations `title`, `description`, `default`. A bound property whose schema uses any other keyword makes the profile unusable (a usage error): the tool cannot promise to satisfy it. Unbound properties may hold anything; they are never sent. The top level must be `type: object` with `properties`; `additionalProperties`, if present, a boolean. Supported keywords are enforced in full on every ticket.
+- **Supported schema keywords** for a property a capability binds: `type`, `enum`, `const`, `minimum`, `maximum`, `minLength`, `maxLength`, `items` (the same subset), `minItems`, `maxItems`, and the annotations `title`, `description`, `default`. A bound property whose schema uses any other keyword makes the profile unusable (a usage error): the tool cannot promise to satisfy it. Unbound properties may hold anything; they are never sent. The top level must be `type: object` with `properties`; `additionalProperties`, if present, a boolean; beyond those, `required`, `title`, `description` and `$schema`, nothing else. Supported keywords are enforced in full on every ticket.
 - **Destinations (C7).** A property is a destination if its name, split as stage 2 splits names, holds one of `url`, `uri`, `endpoint`, `host`, `server`, `origin`, `domain`, `site`, `portal`, `base`, or its schema has `format` `uri`, `url` or `hostname`. In every capability of that tool, every destination property, optional ones included, must be bound to `portal-origin`. A `const` that holds `://` is refused. So a profile cannot aim a call anywhere but the portal origin of the run, whatever the MCP endpoint's own origin is. Stated limit: a destination under a name this list misses is not caught; shipped profiles are written against the servers' source.
 
 ## Findings and results
@@ -80,6 +80,10 @@ New module `mcpbroker.py`, no I/O. It holds the profile loader and the grant; th
 - **CLI:** with a matching profile `mcp.profile` passes and the fake received no call; with a changed schema the finding fails and names the tool; without `--profile` it is `not-applicable`; `--profile` without `--mcp` exits 2; results validate; `compare` of two runs with different profile versions is coverage.
 - **Secrets:** a profile path and its contents appear in no output beyond name, version and digest; a tool result planted with secrets (from the control call) is in no log entry and no client state.
 - Mutations for every clause of `Grant.check` and of the gate.
+
+## Stage review
+
+Codex, security profile: 5 received, 5 reproduced by failing test, 5 fixed: a listed name that is not text raised and stopped the run; a second listing that broke off left the first approval standing (approval now lapses when a second listing begins); a rule over the whole arguments object (`maxProperties`, `oneOf`) was not enforced, so such a schema is refused at load; a profile name with an underscore made the results fail their schema; a decimal constant would be sent as the nearest float, so constants are strings, booleans, integers or null.
 
 ## Plan review
 

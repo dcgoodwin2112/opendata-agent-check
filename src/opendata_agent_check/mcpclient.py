@@ -68,6 +68,7 @@ class McpClient:
         self.server_requests_answered = 0
         self.notifications = 0
         self.unexpected = 0
+        self._listings = 0
         self.calls = 0  # tool calls sent
         self.denied = None  # why the last call was not sent: the grant's fixed word
         self.call_error = None  # the reserved-range code of a JSON-RPC error that answered the last call
@@ -114,6 +115,10 @@ class McpClient:
         if not isinstance(self.capabilities.get("tools"), dict):
             listed.reason = "no-tools-capability"
             return listed
+        self._listings += 1
+        if self._listings > 1:
+            # Whatever this listing comes to, the one a profile was judged against is no longer the latest.
+            self._channel.lapse("list-changed")
         cursor, seen = None, set()
         for _ in range(MAX_PAGES):
             result = self._request("tools/list", None if cursor is None else {"cursor": cursor})

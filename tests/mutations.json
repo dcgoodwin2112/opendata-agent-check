@@ -6455,8 +6455,8 @@
   {
     "id": "s3-unapproved-count",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "self.unapproved_listed = sum(1 for tool in tools if not (isinstance(tool, dict) and tool.get(\"name\") in approved))",
-    "new": "self.unapproved_listed = 0",
+    "old": "        self.unapproved_listed = sum(1 for tool in tools if not (\n            isinstance(tool, dict) and type(tool.get(\"name\")) is str and tool[\"name\"] in approved))",
+    "new": "        self.unapproved_listed = 0",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -7121,6 +7121,61 @@
     "new": "        raise UrlError(f\"--profile: {exc} {data[:60]}\") from None",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-unapproved-name-not-text",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "isinstance(tool, dict) and type(tool.get(\"name\")) is str and tool[\"name\"] in approved))",
+    "new": "isinstance(tool, dict) and tool.get(\"name\") in approved))",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-object-keywords",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "            if set(schema) - _OBJECT_KEYWORDS:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-decimal-const",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "value is None or type(value) in (str, bool, int)):",
+    "new": "value is None or isinstance(value, (str, bool, int, float))):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-relisting-keeps-approval",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if self._listings > 1:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-first-listing-lapses",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if self._listings > 1:\n",
+    "new": "        if self._listings > 0:\n",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-results-word-no-underscore",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "_WORD = re.compile(r\"[A-Za-z0-9:._\\-]{1,64}\\Z\")",
+    "new": "_WORD = re.compile(r\"[A-Za-z0-9:.\\-]{1,64}\\Z\")",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_mcp_static"
     ]
   }
 ]

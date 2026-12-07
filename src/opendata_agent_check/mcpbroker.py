@@ -32,6 +32,7 @@ _DESTINATION_FORMATS = frozenset({"uri", "url", "hostname", "uri-reference", "ir
 # The keywords this tool can hold an argument to. A bound property that needs another cannot be promised.
 _ANNOTATIONS = frozenset({"title", "description", "default"})
 _CHECKED = frozenset({"type", "enum", "const", "minimum", "maximum", "minLength", "maxLength", "items", "minItems", "maxItems"})
+_OBJECT_KEYWORDS = frozenset({"type", "properties", "required", "additionalProperties", "title", "description", "$schema"})
 _JSON_TYPES = ("string", "integer", "number", "boolean", "array", "null")
 
 
@@ -186,6 +187,9 @@ class Profile:
                     and isinstance(schema.get("required", []), list)
                     and all(isinstance(item, str) for item in schema.get("required", []))):
                 raise ProfileError(f"{where}: input_schema must be an object schema with properties")
+            if set(schema) - _OBJECT_KEYWORDS:
+                # A rule over the arguments as a whole (maxProperties, oneOf): a ticket could break it unseen.
+                raise ProfileError(f"{where}: its input schema uses a keyword this tool cannot enforce")
             if not isinstance(capabilities, dict) or not capabilities:
                 raise ProfileError(f"{where}: it must provide at least one capability")
             properties = schema["properties"]
@@ -207,7 +211,8 @@ class Profile:
                     if not isinstance(source, dict) or len(source) != 1:
                         raise ProfileError(f"{where}: an argument needs exactly one of const, bind and from")
                     (kind, value), = source.items()
-                    if kind == "const" and (value is None or isinstance(value, (str, bool, int, float))):
+                    if kind == "const" and (value is None or type(value) in (str, bool, int)):
+                        # No decimal: it would be sent as the nearest float, not as the profile wrote it.
                         if isinstance(value, str) and "://" in value:
                             raise ProfileError(f"{where}: a constant that holds an address")
                         if not _satisfies(value, properties[argument]):
@@ -267,7 +272,9 @@ class Grant:
                                "approved" if same(matches[0].get("inputSchema"), spec.input_schema) else "schema-differs")
         self._decisions = decisions
         approved = {name for name, decision in decisions.items() if decision == "approved"}
-        self.unapproved_listed = sum(1 for tool in tools if not (isinstance(tool, dict) and tool.get("name") in approved))
+        # A name is whatever the server sent: only a plain string is looked up.
+        self.unapproved_listed = sum(1 for tool in tools if not (
+            isinstance(tool, dict) and type(tool.get("name")) is str and tool["name"] in approved))
 
     def lapse(self, reason) -> None:
         """No further call is permitted in this run."""

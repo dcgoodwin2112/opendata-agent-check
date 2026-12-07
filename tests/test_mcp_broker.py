@@ -327,10 +327,71 @@ class Refusals(Base):
         other = make_fetcher(portal, mcp_endpoint=BASE + "/other", mcp_profile=load(document()))
         self.assertIsNot(fetcher._mcp_grant, other._mcp_grant)
         # A listing given to one fetcher's grant approves nothing on another's channel.
-        fetcher.mcp_channel().listed(listing())
+        channel = fetcher.mcp_channel()
+        channel.listed(listing())
         with self.assertRaises(Denied) as refusal:
             other.mcp_channel().authorise("search", {"keyword": "air"})
         self.assertEqual((refusal.exception.reason, portal.hits), ("no-listing", []))
+        # A second list given to the same grant ends its approval, whoever gives it.
+        self.assertEqual(channel.authorise("search", {"keyword": "air"})["name"], "search_datasets")
+        channel.listed(listing())
+        with self.assertRaises(Denied) as refusal:
+            channel.authorise("search", {"keyword": "air"})
+        self.assertEqual(refusal.exception.reason, "list-changed")
+
+
+class StageReview(Base):
+    """Cases the stage review raised."""
+
+    def test_a_listed_name_that_is_not_text_does_not_stop_the_run(self):
+        tools = listing() + [{"name": ["search_datasets"], "inputSchema": {}}, {"name": {"a": 1}}, {"name": None}, "x"]
+        client = self.ready(profile=document(), route=serving(lambda m: (200, {}, ok(m, {"content": []})), tools=tools))
+        summary = self.fetcher.mcp_grant_summary()
+        self.assertEqual((summary["decisions"]["search_datasets"], summary["unapproved_listed"]), ("approved", 7))
+        self.assertEqual(client.call("search", keyword="air"), {"content": []})
+
+    def test_a_second_listing_that_breaks_off_still_ends_the_approval(self):
+        pages = iter([{"tools": listing()}, {"tools": [], "nextCursor": 5}])
+        seen = []
+
+        def answer(message):
+            method = message.get("method")
+            if method == "tools/list":
+                return 200, {}, ok(message, next(pages))
+            if method == "tools/call":
+                seen.append(message)
+                return 200, {}, ok(message, {"content": []})
+            return (200, {}, ok(message, INIT)) if method == "initialize" else (202, {}, None)
+
+        client = self.ready(profile=document(), route=scripted(answer))
+        self.assertEqual((client.list_tools().reason, client.status), ("invalid-cursor", "ready"))
+        self.assertIsNone(client.call("search", keyword="air"))
+        self.assertEqual((client.denied, seen), ("list-changed", []))
+
+    def test_a_schema_with_a_rule_over_the_whole_arguments_object_is_not_loaded(self):
+        for keyword, value in (("maxProperties", 1), ("minProperties", 1), ("oneOf", []), ("dependentRequired", {}), ("patternProperties", {}),
+                               ("propertyNames", {}), ("if", {}), ("allOf", []), ("not", {}), ("$ref", "#/x")):
+            with self.subTest(keyword=keyword):
+                doc = document()
+                doc["tools"]["query_rows"]["input_schema"][keyword] = value
+                with self.assertRaises(ProfileError) as refused:
+                    load(doc)
+                self.assertIn("cannot enforce", str(refused.exception))
+        doc = document()
+        doc["tools"]["query_rows"]["input_schema"].update({"title": "t", "description": "d", "$schema": "https://json-schema.org/draft/2020-12/schema"})
+        load(doc)
+
+    def test_a_decimal_constant_is_not_loaded(self):
+        base = {"type": "object", "properties": {"q": {"type": "number"}}}
+        for text, loads in ((b"0.10000000000000001", False), (b"0.5", False), (b"1e2", False), (b"2", True), (b"true", False), (b'"x"', False)):
+            with self.subTest(text=text):
+                data = (b'{"format":"' + mcpbroker.FORMAT.encode() + b'","name":"n","version":"1","tools":{"t":{"input_schema":'
+                        + json.dumps(base).encode() + b',"capabilities":{"search":{"arguments":{"q":{"const":' + text + b"}}}}}}}")
+                if loads:
+                    Profile.load(data)
+                else:
+                    with self.assertRaises(ProfileError):
+                        Profile.load(data)
 
 
 class ListChanges(Base):
@@ -590,6 +651,12 @@ class Finding(Base):
         finding = self.run_check(profile=document(), route=server(initialize=lambda m: (200, {}, ok(m, bare))))
         self.assertEqual((finding["status"], finding["reason"]), ("fail", None))
         self.assertIn("No tool may be called", finding["summary"])
+
+    def test_a_profile_name_with_every_character_it_may_have(self):
+        finding = self.run_check(profile=document(name="Example_profile.v-2", version="2026_12.07-a"))
+        self.assertEqual(finding["status"], "pass")
+        self.assertEqual((self.document["mcp"]["profile"]["name"], self.document["mcp"]["profile"]["version"]),
+                         ("Example_profile.v-2", "2026_12.07-a"))
 
     def test_profile_text_that_must_not_be_written(self):
         doc = document()
