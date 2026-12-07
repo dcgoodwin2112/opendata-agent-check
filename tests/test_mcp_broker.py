@@ -409,6 +409,29 @@ class StageReview(Base):
             load(doc)  # unbound, and not a destination: nothing to refuse
             self.assertFalse(mcpbroker.is_destination("q", {"format": value}))
 
+    def test_a_schema_nested_too_deep_to_compare_is_not_approved(self):
+        deep = {}
+        for _ in range(600):
+            deep = {"a": deep}
+        doc = document()
+        doc["tools"]["search_datasets"]["input_schema"]["properties"]["unbound"] = deep
+        profile = load(doc)
+        tools = listing()
+        tools[0] = dict(tools[0], inputSchema=doc["tools"]["search_datasets"]["input_schema"])
+        grant = Grant(profile, BASE)
+        grant.listed(tools)
+        self.assertEqual((grant.decisions()["search_datasets"], grant.decisions()["get_dataset"]), ("schema-differs", "approved"))
+
+    def test_a_bound_no_number_can_hold_is_a_profile_error(self):
+        for bound in (b"1e-9999999999999999999", b"1E+9999999999999999999"):
+            for source in (b'{"const": 1}', b'{"from": "limit"}'):
+                data = (b'{"format":"' + mcpbroker.FORMAT.encode() + b'","name":"n","version":"1","tools":{"t":{"input_schema":'
+                        b'{"type":"object","properties":{"q":{"type":"number","minimum":' + bound + b'}}},'
+                        b'"capabilities":{"search":{"arguments":{"q":' + source + b"}}}}}}")
+                with self.subTest(bound=bound, source=source):
+                    with self.assertRaises(ProfileError):
+                        Profile.load(data)
+
     def test_a_decimal_constant_is_not_loaded(self):
         base = {"type": "object", "properties": {"q": {"type": "number"}}}
         for text, loads in ((b"0.10000000000000001", False), (b"0.5", False), (b"1e2", False), (b"2", True), (b"true", False), (b'"x"', False)):
@@ -439,6 +462,29 @@ class ListChanges(Base):
         self.assertIsNone(client.call("search", keyword="air"))
         self.assertEqual((client.denied, client.notifications), ("list-changed", 1))
         self.assertEqual([hit for hit in self.portal.hits if b"tools/call" in str(hit).encode()], [])
+
+    def test_a_change_notified_just_after_the_answer(self):
+        changed = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
+        route = server(list=lambda m: self.stream(ok(m, {"tools": listing()}), {"jsonrpc": "2.0", "id": "s1", "method": "ping"}, changed))
+        client = self.ready(profile=document(), route=route)
+        self.assertIsNone(client.call("search", keyword="air"))
+        # The notice ends the approval; the request that came with it is not answered: the read was over.
+        self.assertEqual((client.denied, client.notifications, client.server_requests, len(self.posts())), ("list-changed", 1, 0, 3))
+        seen = []
+
+        def call(message):
+            seen.append(message["params"])
+            return self.stream(ok(message, {"content": []}), changed)
+
+        client = self.ready(profile=document(), route=serving(call))
+        self.assertEqual(client.call("search", keyword="air"), {"content": []})
+        self.assertIsNone(client.call("search", keyword="air"))
+        self.assertEqual((client.denied, len(seen)), ("list-changed", 1))
+        # Events after the answer are bounded and never parsed as an answer.
+        many = [{"jsonrpc": "2.0", "method": "notifications/progress"}] * 40 + [changed]
+        route = server(list=lambda m: self.stream(ok(m, {"tools": listing()}), *many))
+        client = self.ready(profile=document(), route=route)
+        self.assertEqual((client.notifications, self.channel.authorise("search", {"keyword": "air"})["name"]), (16, "search_datasets"))
 
     def test_a_change_notified_during_a_call_stops_the_next_one(self):
         changed = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}

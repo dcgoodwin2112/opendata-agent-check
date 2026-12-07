@@ -87,6 +87,8 @@ Codex, security profile: 5 received, 5 reproduced by failing test, 5 fixed: a li
 
 Confirmation 1: 4 received, 4 reproduced by failing test, 4 fixed: `compare` now knows a profile by its format and file digest, not by the name written (a server could pick the name as its session id and have a regression filed under coverage); closing the client ends the approval and takes any ticket, session or no session; a bound written as a decimal is compared as written; a `format` that is not text no longer raises in the loader.
 
+Confirmation 2: 3 received, 3 reproduced by failing test, 3 fixed: a `list_changed` notice that follows the answer in the same read is now seen (the fetcher keeps up to 16 events the read already held; the client looks through them for that notice and acts on nothing else in them); a schema nested too deep to compare is `schema-differs`, not an exception; a bound written with an exponent no number can hold makes the profile unusable. Stated limit: a notice sent in a later read of a stream that has already been answered is not seen until the next request; the connection is closed after each answer.
+
 ## Plan review
 
 Accepted: the single-use ticket for the exact request (the blocker: a gate that judged name and arguments let in-package code skip the bindings); the grant made by the fetcher for its own endpoint and origin; destinations identified by the loader and bound in every capability; supported validation keywords, enforced in full, and a profile refused when a bound property needs more; decimals compared by their text; approval lapsing on `list_changed`; display rules for profile and tool names; schema-listed reasons for an incomplete list; the profile record holding declarations only.

@@ -42,6 +42,7 @@ MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
+MCP_TRAILING_MAX = 16  # events after an answer, in the same read, that are kept
 MCP_CALL = "tools/call"  # sent only as a ticket the grant issued
 MCP_ENDPOINT_LABEL = "mcp-endpoint"
 MCP_ACCEPT = "application/json, text/event-stream"
@@ -135,6 +136,7 @@ class McpHop:
     address: str = None
     size: int = 0
     headers: dict = field(default_factory=dict)
+    trailing: list = field(default_factory=list)  # events the same read held after the answer: untrusted
 
 
 @dataclass
@@ -1270,7 +1272,8 @@ class Fetcher:
                 hop.outcome, hop.detail = "stream-ended", "stream-ended"
                 return
             hop.size += len(chunk)
-            for data in parser.feed(chunk):
+            parser_events = parser.feed(chunk)
+            for data in parser_events:
                 if not data:
                     continue  # framing: the priming event carries an id and no data
                 if not message_allowed():
@@ -1292,6 +1295,11 @@ class Fetcher:
                     return
                 if done is True:
                     hop.outcome = "answered"
+                    # What the same read already holds after the answer is kept for the client to look
+                    # through (a notice that the tool list changed), never to answer or to act as an answer.
+                    for later in parser_events:
+                        if later and len(hop.trailing) < MCP_TRAILING_MAX:  # its own small bound; the answer stands
+                            hop.trailing.append(later)
                     return
                 if done is not False:
                     hop.outcome, hop.detail = "budget", "client-stopped"

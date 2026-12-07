@@ -92,6 +92,13 @@ def same(a, b) -> bool:
     return a == b
 
 
+def _same_schema(listed, expected) -> bool:
+    try:
+        return same(listed, expected)
+    except RecursionError:
+        return False  # nested too deep to compare: equality is not established
+
+
 def is_destination(name, schema) -> bool:
     words = {token.lower() for token in _TOKENS.split(str(name)[:256])}
     return bool(words & _DESTINATION_WORDS) or (
@@ -109,6 +116,10 @@ def _supported(schema, depth=0) -> bool:
     for bound in ("minimum", "maximum"):
         if bound in schema and (isinstance(schema[bound], bool) or not isinstance(schema[bound], (int, float))):
             return False
+        try:
+            _exact(schema.get(bound, 0))
+        except ArithmeticError:
+            return False  # written with an exponent no number here can hold
     for bound in ("minLength", "maxLength", "minItems", "maxItems"):
         if bound in schema and (type(schema[bound]) is not int or schema[bound] < 0):
             return False
@@ -277,7 +288,7 @@ class Grant:
         for name, spec in self.profile.tools.items():
             matches = [tool for tool in tools if isinstance(tool, dict) and type(tool.get("name")) is str and tool["name"] == name]
             decisions[name] = ("not-listed" if not matches else "listed-twice" if len(matches) > 1 else
-                               "approved" if same(matches[0].get("inputSchema"), spec.input_schema) else "schema-differs")
+                               "approved" if _same_schema(matches[0].get("inputSchema"), spec.input_schema) else "schema-differs")
         self._decisions = decisions
         approved = {name for name, decision in decisions.items() if decision == "approved"}
         # A name is whatever the server sent: only a plain string is looked up.

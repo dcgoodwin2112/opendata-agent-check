@@ -248,6 +248,13 @@ class McpClient:
 
         hop = self._channel.post(message, protocol_version=self._version, session=carried, sink=sink)
         self._note(hop)
+        for data in hop.trailing:
+            # After the answer: looked through for one thing only. Nothing here is answered or acted on.
+            later = _envelope(data)
+            if later is not None and isinstance(later.get("method"), str) and "id" not in later:
+                self.notifications += 1
+                if later["method"] == "notifications/tools/list_changed":
+                    self._channel.lapse("list-changed")
         if self._expired(hop, carried):
             return None
         if self._stop is not None:

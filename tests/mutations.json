@@ -6437,7 +6437,7 @@
   {
     "id": "s3-schema-not-compared",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "\"approved\" if same(matches[0].get(\"inputSchema\"), spec.input_schema) else \"schema-differs\")",
+    "old": "\"approved\" if _same_schema(matches[0].get(\"inputSchema\"), spec.input_schema) else \"schema-differs\")",
     "new": "\"approved\")",
     "tests": [
       "tests.test_mcp_broker"
@@ -7242,6 +7242,60 @@
     "tests": [
       "tests.test_mcp_broker",
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-trailing-dropped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                            hop.trailing.append(later)",
+    "new": "                            pass",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-trailing-unbounded",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if later and len(hop.trailing) < MCP_TRAILING_MAX:",
+    "new": "if later:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-trailing-request-counted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "if later is not None and isinstance(later.get(\"method\"), str) and \"id\" not in later:",
+    "new": "if later is not None and isinstance(later.get(\"method\"), str):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-deep-schema-raises",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    except RecursionError:\n        return False  # nested too deep",
+    "new": "    except KeyError:\n        return False  # nested too deep",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-bound-unrepresentable",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        try:\n            _exact(schema.get(bound, 0))\n        except ArithmeticError:\n            return False",
+    "new": "        try:\n            _exact(schema.get(bound, 0))\n        except ArithmeticError:\n            pass",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-trailing-change-ignored",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                if later[\"method\"] == \"notifications/tools/list_changed\":\n                    self._channel.lapse(\"list-changed\")\n        if self._expired(hop, carried):",
+    "new": "        if self._expired(hop, carried):",
+    "tests": [
+      "tests.test_mcp_broker"
     ]
   }
 ]
