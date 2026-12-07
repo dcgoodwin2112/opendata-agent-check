@@ -81,8 +81,10 @@ class Http(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", portal.port, timeout=timeout)
         self.addCleanup(connection.close)
         body = json.dumps(message).encode() if message is not None else None
-        connection.request(method, "/mcp", body=body, headers=dict({"Content-Type": "application/json",
-                                                                    "Accept": "application/json, text/event-stream"}, **(headers or {})))
+        sent = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        if getattr(self, "version", None):
+            sent["MCP-Protocol-Version"] = self.version
+        connection.request(method, "/mcp", body=body, headers=dict(sent, **(headers or {})))
         response = connection.getresponse()
         return response, response.read()
 
@@ -101,6 +103,10 @@ class Http(unittest.TestCase):
         response, _ = self.send(portal, rpc("initialize", {"protocolVersion": "2025-11-25"}))
         session = response.getheader("Mcp-Session-Id")
         self.assertTrue(session)
+        # After initialize the fake insists on the negotiated version, DELETE included.
+        self.assertEqual(self.send(portal, rpc("tools/list"), headers={"Mcp-Session-Id": session})[0].status, 400)
+        self.assertEqual(self.send(portal, None, method="DELETE", headers={"Mcp-Session-Id": session})[0].status, 400)
+        self.version = "2025-11-25"
         self.assertEqual(self.send(portal, rpc("tools/list"), headers={"Mcp-Session-Id": session})[0].status, 200)
         self.assertEqual(self.send(portal, rpc("tools/list"), headers={"Mcp-Session-Id": "other"})[0].status, 404)
         self.assertEqual(self.send(portal, None, method="DELETE", headers={"Mcp-Session-Id": session})[0].status, 200)

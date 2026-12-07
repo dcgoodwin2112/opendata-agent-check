@@ -12,6 +12,7 @@ every message it receives is recorded.
 
 import json
 import sys
+import threading
 import time
 import uuid
 
@@ -119,7 +120,16 @@ class McpFake:
       status_after    apply `status` only after this many POSTs
       oversized       pad every result with this many bytes
       never_complete  seconds an SSE answer dribbles comments without ever sending the response
-      server_request  send a sampling/createMessage request on the stream before the response
+      server_request  send a sampling/createMessage request on the stream before the response;
+                      "ping" sends a ping, "wait" holds the response until the client has
+                      answered, a number sends that many requests
+      delay           seconds to wait before a server request is sent
+      priming         open the stream with an event that has an id and no data
+      eol             the line ending of the stream: "\n" (default), "\r\n" or "\r"
+      multiline       spread each event's JSON over several data lines
+      cut             end the stream after the response's data line, before its blank line
+      reply_status    the status answered to a response the client posts
+      location_session  repeat the session id in a Location header on the initialize answer
       version         the protocol version to answer initialize with, whatever was asked
       instructions    text returned from initialize
     """
@@ -131,6 +141,9 @@ class McpFake:
         self.posts = 0
         self.sessions = set()
         self.deleted = []  # session ids ended with DELETE
+        self.negotiated = None  # the version initialize answered with
+        self.replies = []  # responses the client posted to this server's requests
+        self.replied = threading.Event()
 
     # -- what tests ask ----------------------------------------------------
 
@@ -145,8 +158,12 @@ class McpFake:
     def handle(self, message):
         self.received.append(message)
         method, ident = message.get("method"), message.get("id")
+        if method is None:
+            self.replies.append(message)  # a response to a request of this server's
+            self.replied.set()
+            return None
         if ident is None:
-            return None  # a notification, or a response to a server request
+            return None  # a notification
         params = message.get("params") or {}
         if method == "initialize":
             asked = params.get("protocolVersion")
@@ -155,6 +172,7 @@ class McpFake:
                       "serverInfo": {"name": "mcp-fake", "version": "0.0.0"}}
             if self.switches.get("instructions"):
                 result["instructions"] = self.switches["instructions"]
+            self.negotiated = version
         elif method == "ping":
             result = {}
         elif method == "tools/list":
@@ -191,8 +209,11 @@ class McpFake:
     # -- Streamable HTTP, as a route for tests.support.Portal ----------------
 
     def route(self, handler):
-        send = _Sender(handler)
+        send = _Sender(handler, self.switches.get("eol", "\n"), self.switches.get("multiline"))
+        wrong_version = self.negotiated is not None and handler.headers.get("MCP-Protocol-Version") != self.negotiated
         if handler.command == "DELETE":
+            if wrong_version:
+                return send.plain(400)
             self.deleted.append(handler.headers.get("Mcp-Session-Id"))
             self.sessions.discard(handler.headers.get("Mcp-Session-Id"))
             return send.plain(200)
@@ -210,6 +231,12 @@ class McpFake:
             status, headers = scripted
             body = self._error(message.get("id"), -32001, "Authentication required") if status == 401 else None
             return send.json(status, body, headers) if body else send.plain(status, headers)
+        if "method" not in message and self.switches.get("reply_status"):
+            self.received.append(message)
+            return send.plain(self.switches["reply_status"])
+        if wrong_version and message.get("method") not in ("initialize", None):
+            self.received.append(message)
+            return send.json(400, self._error(message.get("id"), -32600, "Unsupported protocol version"))
         headers = {}
         if self.switches.get("session"):
             session = handler.headers.get("Mcp-Session-Id")
@@ -217,6 +244,8 @@ class McpFake:
                 session = str(uuid.uuid4())
                 self.sessions.add(session)
                 headers["Mcp-Session-Id"] = session
+                if self.switches.get("location_session"):
+                    headers["Location"] = f"/sessions/{session}"
             elif session is None:
                 self.received.append(message)
                 return send.json(400, self._error(message.get("id"), -32600, "A valid session id is REQUIRED for non-initialize requests."))
@@ -226,12 +255,26 @@ class McpFake:
         reply = self.handle(message)
         if reply is None:
             return send.plain(202, headers)
-        if not (self.switches.get("sse") or self.switches.get("never_complete") or self.switches.get("server_request")):
+        asks = self.switches.get("server_request")
+        streamed = ("sse", "never_complete", "priming", "cut")
+        if not (asks or any(self.switches.get(name) for name in streamed)):
             return send.json(200, reply, headers)
         send.stream(headers)
-        if self.switches.get("server_request"):
-            send.event({"jsonrpc": "2.0", "id": "srv-1", "method": "sampling/createMessage",
-                        "params": {"messages": [], "maxTokens": 1}})
+        if self.switches.get("priming"):
+            send.raw(f"id: 1{send.eol}data:{send.eol}{send.eol}".encode())
+        for number in range(asks if isinstance(asks, int) and not isinstance(asks, bool) else 1 if asks else 0):
+            self.replied.clear()
+            time.sleep(self.switches.get("delay", 0))
+            if asks == "ping":
+                send.event({"jsonrpc": "2.0", "id": f"srv-{number + 1}", "method": "ping"})
+            else:
+                send.event({"jsonrpc": "2.0", "id": f"srv-{number + 1}", "method": "sampling/createMessage",
+                            "params": {"messages": [], "maxTokens": 1}})
+            if asks == "wait" and not self.replied.wait(5):
+                return None
+        if self.switches.get("cut"):
+            send.raw(b"data: " + json.dumps(reply).encode() + send.eol.encode())
+            return None
         deadline = time.monotonic() + (self.switches.get("never_complete") or 0)
         while time.monotonic() < deadline:
             if not send.raw(b": waiting\n\n"):
@@ -261,8 +304,10 @@ class McpFake:
 
 
 class _Sender:
-    def __init__(self, handler):
+    def __init__(self, handler, eol="\n", multiline=False):
         self.handler = handler
+        self.eol = eol
+        self.multiline = multiline
 
     def plain(self, status, headers=None):
         self.handler.send_response(status)
@@ -299,7 +344,9 @@ class _Sender:
             return False  # the client went away
 
     def event(self, payload) -> bool:
-        return self.raw(b"event: message\ndata: " + json.dumps(payload).encode() + b"\n\n")
+        lines = json.dumps(payload, indent=1).split("\n") if self.multiline else [json.dumps(payload)]
+        text = "event: message" + self.eol + "".join(f"data: {line}{self.eol}" for line in lines) + self.eol
+        return self.raw(text.encode())
 
 
 if __name__ == "__main__":

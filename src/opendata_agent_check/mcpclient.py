@@ -1,0 +1,278 @@
+"""The MCP client: `initialize` and `tools/list` over the fetcher's channel.
+
+It speaks the `initialize` generation (2025-11-25, and the two revisions before
+it). It cannot call a tool: the channel does not send that method. Everything a
+server answers is untrusted; `status` and the counters are the only things here
+that may be written anywhere, and each is a fixed word or a number.
+"""
+
+import json
+import re
+from dataclasses import dataclass, field
+
+from . import __version__
+
+PROTOCOL = "2025-11-25"
+ACCEPTED = ("2025-11-25", "2025-06-18", "2025-03-26")
+MAX_PAGES = 10
+MAX_TOOLS = 500
+MAX_CURSOR = 1024
+MAX_ANSWERED = 3  # server requests answered in one session
+MAX_ID = 128  # the longest request id that is echoed
+_SESSION = re.compile(r"[!-~]{1,256}\Z")
+_REVISION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+
+# What a channel outcome means to the client. `answered` and `accepted` are
+# judged by the caller.
+_FAILURES = {
+    "auth-required": "auth-required", "refused": "refused", "refused-earlier": "refused",
+    "redirect-refused": "redirect-refused", "stream-ended": "stream-ended", "too-large": "too-large",
+    "budget": "budget", "deadline": "deadline", "blocked-address": "blocked-address", "closed": "closed",
+    "http-status": "http-status", "error": "transport-error",
+}
+
+
+@dataclass
+class ToolList:
+    tools: list = field(default_factory=list)  # as the server sent them: untrusted
+    complete: bool = False
+    reason: str = ""  # why the list is not complete: a fixed word
+
+
+class McpClient:
+    def __init__(self, channel, redactor):
+        self._channel = channel
+        self._redactor = redactor
+        self._session = None
+        self._version = None
+        self._ready = False
+        self._last_id = 0
+        self._stop = None
+        self.status = "not-started"
+        self.protocol_version = None  # negotiated, one of ACCEPTED
+        self.offered_version = None  # a revision the server answered with that this client does not speak
+        self.http_status = None  # of an answer that was not 200 or 202
+        self.error_code = None  # of a JSON-RPC error
+        self.answered_as = None  # "json" or "sse"
+        self.session_held = False
+        self.instructions_length = None
+        self.capabilities = {}  # untrusted
+        self.server_info = None  # untrusted
+        self.server_requests = 0
+        self.server_requests_answered = 0
+        self.notifications = 0
+        self.unexpected = 0
+
+    # -- public -------------------------------------------------------------
+
+    def initialize(self) -> bool:
+        if self.status != "not-started":
+            return False
+        result = self._request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+                                              "clientInfo": {"name": "opendata-agent-check", "version": __version__}},
+                               opening=True)
+        if result is None:
+            return False
+        version = result.get("protocolVersion")
+        if not isinstance(version, str) or version not in ACCEPTED:
+            if isinstance(version, str) and _REVISION.match(version):
+                self.offered_version = version
+            return self._fail("unsupported-version")
+        capabilities = result.get("capabilities")
+        if not isinstance(capabilities, dict):
+            return self._fail("protocol-error")
+        self._version = self.protocol_version = version
+        self.capabilities = capabilities
+        self.server_info = result.get("serverInfo")
+        instructions = result.get("instructions")
+        self.instructions_length = len(instructions) if isinstance(instructions, str) else None
+        hop = self._channel.post({"jsonrpc": "2.0", "method": "notifications/initialized"},
+                                 protocol_version=self._version, session=self._session)
+        if hop.outcome != "accepted":
+            self._note(hop)
+            return self._fail(_FAILURES.get(hop.outcome, "protocol-error"))
+        self._ready = True
+        self.status = "ready"
+        return True
+
+    def list_tools(self) -> ToolList:
+        listed = ToolList()
+        if not self._ready:
+            listed.reason = "not-ready"
+            return listed
+        if not isinstance(self.capabilities.get("tools"), dict):
+            listed.reason = "no-tools-capability"
+            return listed
+        cursor, seen = None, set()
+        for _ in range(MAX_PAGES):
+            result = self._request("tools/list", None if cursor is None else {"cursor": cursor})
+            if result is None:
+                listed.reason = self.status
+                return listed
+            page = result.get("tools")
+            if not isinstance(page, list):
+                self._fail("protocol-error")
+                listed.reason = self.status
+                return listed
+            for tool in page:
+                if len(listed.tools) >= MAX_TOOLS:
+                    listed.reason = "tool-limit"
+                    return listed
+                listed.tools.append(tool)
+            cursor = result.get("nextCursor")
+            if cursor is None:
+                listed.complete = True
+                return listed
+            if not isinstance(cursor, str) or len(cursor) > MAX_CURSOR:
+                listed.reason = "invalid-cursor"
+                return listed
+            if cursor in seen:
+                listed.reason = "cursor-loop"
+                return listed
+            seen.add(cursor)
+        listed.reason = "page-limit"
+        return listed
+
+    def close(self):
+        """End the session the server opened, once. The outcome, or None when
+        there was nothing to end."""
+        if self._session is None:
+            return None
+        session, self._session = self._session, None
+        return self._channel.end(session, self._version).outcome
+
+    def summary(self) -> dict:
+        return {
+            "status": self.status, "protocol_version": self.protocol_version, "offered_version": self.offered_version,
+            "http_status": self.http_status, "error_code": self.error_code, "answered_as": self.answered_as,
+            "session": self.session_held, "instructions_length": self.instructions_length,
+            "server_requests": self.server_requests, "server_requests_answered": self.server_requests_answered,
+            "notifications": self.notifications, "unexpected_responses": self.unexpected,
+        }
+
+    # -- one request ----------------------------------------------------------
+
+    def _fail(self, state) -> bool:
+        self.status = state
+        self._ready = False
+        return False
+
+    def _note(self, hop) -> None:
+        if hop.outcome == "http-status":
+            self.http_status = hop.status
+
+    def _request(self, method, params, opening=False):
+        """The result object of one request, or None with `status` set."""
+        self._last_id += 1
+        ident = self._last_id
+        message = {"jsonrpc": "2.0", "id": ident, "method": method}
+        if params is not None:
+            message["params"] = params
+        carried = self._session
+        box = {}
+        self._stop = None
+
+        def sink(data, hop):
+            if opening:
+                self._take_session(hop)
+            document = _envelope(data)
+            if document is None:
+                self._stop = "protocol-error"
+                return None
+            if "method" in document:
+                if not isinstance(document["method"], str):
+                    self._stop = "protocol-error"
+                    return None
+                if "id" in document:
+                    return self._server_request(document)
+                self.notifications += 1
+                return False
+            if _same_id(document.get("id"), ident):
+                box["document"] = document
+                return True
+            self.unexpected += 1
+            return False
+
+        hop = self._channel.post(message, protocol_version=self._version, session=carried, sink=sink)
+        self._note(hop)
+        if hop.outcome == "http-status" and hop.status == 404 and carried is not None:
+            # The session is gone. It is not restarted, and there is nothing to end.
+            self._session, self.session_held = None, False
+            self._fail("session-expired")
+            return None
+        if self._stop is not None:
+            self._fail(self._stop)
+            return None
+        if hop.outcome != "answered":
+            self._fail(_FAILURES.get(hop.outcome, "protocol-error"))
+            return None
+        if hop.body is not None:
+            self.answered_as = "json"
+            document = _envelope(hop.body)
+            if document is None or not _same_id(document.get("id"), ident):
+                self._fail("protocol-error")
+                return None
+        else:
+            self.answered_as = "sse"
+            document = box.get("document")
+        if opening and not self._take_session(hop):
+            self._fail("protocol-error")
+            return None
+        if document is None or ("result" in document) == ("error" in document):
+            self._fail("protocol-error")
+            return None
+        if "error" in document:
+            error = document["error"]
+            code = error.get("code") if isinstance(error, dict) else None
+            self.error_code = code if type(code) is int else None
+            self._fail("rpc-error")
+            return None
+        if not isinstance(document["result"], dict):
+            self._fail("protocol-error")
+            return None
+        return document["result"]
+
+    def _take_session(self, hop) -> bool:
+        """Keep the session id an `initialize` answer carried. False if it is not
+        one this client will send back."""
+        if hop.session is None:
+            return True
+        if not _SESSION.match(hop.session):
+            return False
+        if self._session is None:
+            self._redactor.register_secret(hop.session)
+            self._session, self.session_held = hop.session, True
+        return self._session == hop.session
+
+    def _server_request(self, document):
+        """Answer a request the server sent on the stream: a ping with an empty
+        result, anything else with an error. This client declared no capability."""
+        self.server_requests += 1
+        ident = document["id"]
+        echoed = (type(ident) is int and abs(ident) < 2 ** 53) or (isinstance(ident, str) and len(ident) <= MAX_ID)
+        if not echoed or self.server_requests_answered >= MAX_ANSWERED:
+            self._stop = "budget"
+            return None
+        self.server_requests_answered += 1
+        reply = {"jsonrpc": "2.0", "id": ident}
+        if document["method"] == "ping":
+            reply["result"] = {}
+        else:
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        self._channel.post(reply, protocol_version=self._version, session=self._session)
+        return False
+
+
+def _envelope(data):
+    """A JSON-RPC 2.0 object from strict UTF-8 JSON, or None."""
+    try:
+        document = json.loads(bytes(data).decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(document, dict) or document.get("jsonrpc") != "2.0":
+        return None
+    return document
+
+
+def _same_id(got, sent) -> bool:
+    return type(got) is int and got == sent  # True == 1 in Python: the type is checked too

@@ -322,8 +322,8 @@
   {
     "id": "f-http-allowed",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if origin.scheme != \"https\" and not self.allow_private:",
-    "new": "            if False:",
+    "old": "            if origin.scheme != \"https\" and not self.allow_private:\n                return blocked(\"blocked-url\", \"plain http",
+    "new": "            if False:\n                return blocked(\"blocked-url\", \"plain http",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -466,8 +466,8 @@
   {
     "id": "f-pacing-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                if wait > 0:",
-    "new": "                if False:",
+    "old": "            wait = self._pacing_wait(st, addresses)\n            if wait > 0:\n                self._sleep(wait)\n                deadline += wait",
+    "new": "            wait = self._pacing_wait(st, addresses)\n            if False:\n                self._sleep(wait)\n                deadline += wait",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -502,8 +502,8 @@
   {
     "id": "f-user-agent-not-sent",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            conn.putheader(\"User-Agent\", USER_AGENT)\n",
-    "new": "",
+    "old": "            conn.putheader(\"User-Agent\", USER_AGENT)\n            conn.putheader(\"Accept\", accept)",
+    "new": "            conn.putheader(\"Accept\", accept)",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -556,8 +556,8 @@
   {
     "id": "f-watchdog-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        watchdog.start()",
-    "new": "        pass",
+    "old": "        watchdog.start()\n        try:\n            conn.putrequest(method, target,",
+    "new": "        pass\n        try:\n            conn.putrequest(method, target,",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1039,8 +1039,8 @@
   {
     "id": "f-failed-dial-logged-as-sent",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "sent=hop.address is not None,",
-    "new": "sent=True,",
+    "old": "url=url_now, origin=origin, sent=hop.address is not None,",
+    "new": "url=url_now, origin=origin, sent=True,",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1077,7 +1077,7 @@
   {
     "id": "f-read-limit-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if self._left <= 0:\n            raise OSError(\"the response exceeded the size limit\")\n        return self._left if n is None or n < 0 or n > self._left else n",
+    "old": "        if self._left <= 0:\n            raise _OverLimit(\"the response exceeded the size limit\")\n        return self._left if n is None or n < 0 or n > self._left else n",
     "new": "        return n",
     "tests": [
       "tests.test_fetcher"
@@ -1086,8 +1086,8 @@
   {
     "id": "f-header-failure-not-latched",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if failure:\n                # A status line arrived",
-    "new": "            if False:\n                # A status line arrived",
+    "old": "            if failure:\n                # A status line arrived but the headers",
+    "new": "            if False:\n                # A status line arrived but the headers",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1113,8 +1113,8 @@
   {
     "id": "f-http-exception-text-kept",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            elif isinstance(exc, http.client.HTTPException):",
-    "new": "            elif False:",
+    "old": "            elif isinstance(exc, http.client.HTTPException):\n                # These messages",
+    "new": "            elif False:\n                # These messages",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1331,8 +1331,8 @@
   {
     "id": "auth-cap-does-not-stop",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if st.auth_answers >= MAX_AUTH_ANSWERS:",
-    "new": "if False:",
+    "old": "hop.auth_required = True\n                    st.auth_answers += 1\n                    if st.auth_answers >= MAX_AUTH_ANSWERS:",
+    "new": "hop.auth_required = True\n                    st.auth_answers += 1\n                    if False:",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1385,8 +1385,8 @@
   {
     "id": "pace-floor-ignores-address",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if not all(netpolicy.is_loopback(a) for a in addresses):\n                st.floored = True",
-    "new": "            if not self.allow_private:\n                st.floored = True",
+    "old": "        if not all(netpolicy.is_loopback(a) for a in addresses):\n            st.floored = True",
+    "new": "        if not self.allow_private:\n            st.floored = True",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1403,8 +1403,8 @@
   {
     "id": "pace-floor-not-sticky",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                st.floored = True\n",
-    "new": "                st.floored = True\n            else:\n                st.floored = False\n",
+    "old": "        if not all(netpolicy.is_loopback(a) for a in addresses):\n            st.floored = True\n",
+    "new": "        if not all(netpolicy.is_loopback(a) for a in addresses):\n            st.floored = True\n        else:\n            st.floored = False\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1412,8 +1412,8 @@
   {
     "id": "pace-floor-removed",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                st.interval = PACING_FLOOR\n",
-    "new": "                pass\n",
+    "old": "            st.interval = PACING_FLOOR\n",
+    "new": "            pass\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1457,8 +1457,8 @@
   {
     "id": "auth-cf-header-ignored2",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": " and not _tokens(headers.get(\"cf-mitigated\", \"\")) and",
-    "new": " and",
+    "old": "\n                and not _tokens(headers.get(\"cf-mitigated\", \"\")) and",
+    "new": "\n                and",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1466,8 +1466,8 @@
   {
     "id": "auth-waf-header-ignored",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": " and not _tokens(headers.get(\"x-amzn-waf-action\", \"\")))",
-    "new": ")",
+    "old": " and not _tokens(headers.get(\"x-amzn-waf-action\", \"\")))\n\n    @staticmethod",
+    "new": ")\n\n    @staticmethod",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -2933,8 +2933,8 @@
   {
     "id": "pace-address-not-shared",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]",
-    "new": "            last = [st.last_request]",
+    "old": "        last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]",
+    "new": "        last = [st.last_request]",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -3005,8 +3005,8 @@
   {
     "id": "pace-uses-requested-interval",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "wait = max(last) + st.interval - self._monotonic()",
-    "new": "wait = max(last) + self.limits.min_interval - self._monotonic()",
+    "old": "return max(last) + st.interval - self._monotonic() if last else 0.0",
+    "new": "return max(last) + self.limits.min_interval - self._monotonic() if last else 0.0",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -3131,7 +3131,7 @@
   {
     "id": "crawl-delay-ignored",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):\n                st.interval = min(asked, CRAWL_DELAY_CAP)\n",
+    "old": "        if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):\n            st.interval = min(asked, CRAWL_DELAY_CAP)\n",
     "new": "",
     "tests": [
       "tests.test_fetcher"
@@ -3140,8 +3140,8 @@
   {
     "id": "crawl-delay-uncapped",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                st.interval = min(asked, CRAWL_DELAY_CAP)\n",
-    "new": "                st.interval = asked\n",
+    "old": "            st.interval = min(asked, CRAWL_DELAY_CAP)\n",
+    "new": "            st.interval = asked\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -3495,6 +3495,1122 @@
     "new": "\n",
     "tests": [
       "tests.test_run"
+    ]
+  },
+  {
+    "id": "mcp-gate-any-method",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if not isinstance(method, str) or method not in MCP_METHODS:",
+    "new": "if not isinstance(method, str):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-gate-tools-call-listed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "MCP_METHODS = frozenset({\"initialize\", \"notifications/initialized\", \"tools/list\"})",
+    "new": "MCP_METHODS = frozenset({\"initialize\", \"notifications/initialized\", \"tools/list\", \"tools/call\"})",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-gate-response-shape",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "elif \"id\" in message and (\"result\" in message) != (\"error\" in message):",
+    "new": "elif \"id\" in message:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-gate-response-id",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "elif \"id\" in message and (\"result\" in message) != (\"error\" in message):",
+    "new": "elif (\"result\" in message) != (\"error\" in message):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-gate-body-cap",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if len(body) > MCP_BODY_MAX:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-header-values-unchecked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if value is not None and not (isinstance(value, str) and _MCP_HEADER_VALUE.match(value)):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-header-value-allows-space",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "_MCP_HEADER_VALUE = re.compile(r\"[!-~]{1,256}\\Z\")",
+    "new": "_MCP_HEADER_VALUE = re.compile(r\"[ -~]{1,256}\\Z\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-header-value-unbounded",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "_MCP_HEADER_VALUE = re.compile(r\"[!-~]{1,256}\\Z\")",
+    "new": "_MCP_HEADER_VALUE = re.compile(r\"[!-~]+\\Z\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-delete-without-session",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if http_method == \"DELETE\" and session is None:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-closed-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.closed:\n            return blocked(\"closed\", m.closed)",
+    "new": "        if False:\n            return blocked(\"closed\", m.closed)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-origin-stop-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if _refused(st):\n            return blocked(\"refused-earlier\", \"origin-stopped\")",
+    "new": "        if False:\n            return blocked(\"refused-earlier\", \"origin-stopped\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-robots-stop-stops-mcp",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "    return st.stopped is not None and st.stopped[0] == \"refused-earlier\"",
+    "new": "    return st.stopped is not None",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-session-deadline-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if now >= session_deadline:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-request-budget-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.used >= self.mcp_limits.max_requests:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-request-budget-plus-one",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.used >= self.mcp_limits.max_requests:",
+    "new": "        if m.used > self.mcp_limits.max_requests:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-request-not-charged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        m.used += 1\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-deadline-ignores-session",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)",
+    "new": "deadline = min([now + self.limits.hop_timeout] + m.outer)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-deadline-ignores-outer",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)",
+    "new": "deadline = min([now + self.limits.hop_timeout, session_deadline])",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-pin-not-checked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if m.pinned not in addresses:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-pin-not-applied",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            addresses = [m.pinned]\n",
+    "new": "            pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-pin-never-set",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if m.pinned is None and hop.status is not None:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-peer-change-leaves-channel-open",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                m.closed = \"peer-changed\"\n",
+    "new": "                pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-address-block-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        except AddressBlocked:\n            st.floored = True\n            return blocked(\"blocked-address\", \"address-not-allowed\")",
+    "new": "        except AddressBlocked:\n            addresses = [origin.host] if origin.is_ip else self._resolver(origin.host, origin.port)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-pacing-past-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if self._monotonic() + wait >= deadline:\n                return blocked(\"budget\", \"deadline-before-send\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-inflight-not-paced",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        st.last_request = sent_at = self._monotonic()",
+    "new": "        sent_at = self._monotonic()",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-connect-budget-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self._mcp.connects >= self.mcp_limits.max_connects:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-connect-not-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self._mcp.connects += 1\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-accept-not-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.putheader(\"Accept\", MCP_ACCEPT)\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-user-agent-not-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.putheader(\"User-Agent\", USER_AGENT)\n            conn.putheader(\"Accept\", MCP_ACCEPT)",
+    "new": "            conn.putheader(\"Accept\", MCP_ACCEPT)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-version-header-not-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                conn.putheader(\"MCP-Protocol-Version\", protocol_version)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-session-header-not-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                conn.putheader(\"Mcp-Session-Id\", session)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-without-challenge",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            auth = (status == 401 and bool(headers.get(\"www-authenticate\")) and \"retry-after\" not in headers",
+    "new": "            auth = (status == 401 and \"retry-after\" not in headers",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-any-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            auth = (status == 401 and bool(headers.get(\"www-authenticate\")) and \"retry-after\" not in headers",
+    "new": "            auth = (bool(headers.get(\"www-authenticate\")) and \"retry-after\" not in headers",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-with-retry-after",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "bool(headers.get(\"www-authenticate\")) and \"retry-after\" not in headers",
+    "new": "bool(headers.get(\"www-authenticate\"))",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-with-cf",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\n                    and not _tokens(headers.get(\"cf-mitigated\", \"\")) and",
+    "new": "\n                    and",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-with-waf",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": " and not _tokens(headers.get(\"x-amzn-waf-action\", \"\")))\n            if not auth:",
+    "new": ")\n            if not auth:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-refusal-headers-not-read",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if not auth:\n                self._latch_on_headers(st, status, headers)\n            if _refused(st):",
+    "new": "            if False:\n                self._latch_on_headers(st, status, headers)\n            if _refused(st):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-cut-body",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if answer and not cut and not coded and (media",
+    "new": "                if answer and not coded and (media",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-coded-body",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if answer and not cut and not coded and (media",
+    "new": "                if answer and not cut and (media",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-any-media",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "not coded and (media == \"application/json\" or media.endswith(\"+json\")):\n                    try:\n                        document = json.loads(answer",
+    "new": "not coded:\n                    try:\n                        document = json.loads(answer",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-any-json",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not answer or isinstance(document, dict):",
+    "new": "                if not answer or document is not None:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-leaves-channel-open",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    m.closed = \"auth-required\"\n",
+    "new": "                    pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-not-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    m.closed = \"auth-required\"\n                    st.auth_answers += 1\n",
+    "new": "                    m.closed = \"auth-required\"\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-auth-cap-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    m.closed = \"auth-required\"\n                    st.auth_answers += 1\n                    if st.auth_answers >= MAX_AUTH_ANSWERS:",
+    "new": "                    m.closed = \"auth-required\"\n                    st.auth_answers += 1\n                    if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-doubtful-auth-not-latched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                else:\n                    self._latch_on_headers(st, status, headers)\n                    hop.outcome, hop.detail = \"refused\", \"refusal-status-or-header\"",
+    "new": "                else:\n                    hop.outcome, hop.detail = \"refused\", \"refusal-status-or-header\"",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-challenge-page-not-read",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                self._latch_on_body(st, status, headers, page, cut)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "latch-body-kept-out-by-robots-stop",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if _refused(st) or status in REDIRECTS or \"html\" not in",
+    "new": "        if st.stopped or status in REDIRECTS or \"html\" not in",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-html-redirect-not-closed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                elif 300 <= status < 400:\n                    hop.outcome",
+    "new": "                elif False:\n                    hop.outcome",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-redirect-leaves-channel-open",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif 300 <= status < 400:\n                hop.outcome, hop.detail, m.closed = \"redirect-refused\", \"redirect\", \"redirect\"",
+    "new": "            elif 300 <= status < 400:\n                hop.outcome, hop.detail = \"redirect-refused\", \"redirect\"",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-coded-body-read",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif coded:\n                hop.detail = \"content-coding\"",
+    "new": "            elif False:\n                hop.detail = \"content-coding\"",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-accepted-not-known",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif status == 202:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-stream-on-any-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif status == 200 and media == \"text/event-stream\":",
+    "new": "            elif media == \"text/event-stream\":",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-oversized-json-handed-on",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if cut:\n                    # Refused before parsing",
+    "new": "                if False:\n                    # Refused before parsing",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-bound-off-by-one",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            return b\"\".join(parts)[:cap], size > cap",
+    "new": "            return b\"\".join(parts)[:cap], size >= cap",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-short-body-accepted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if size <= cap and getattr(raw, \"length\", None):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-message-budget-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if m.messages >= limits.max_messages:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-message-budget-plus-one",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if m.messages >= limits.max_messages:",
+    "new": "            if m.messages > limits.max_messages:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-message-not-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            m.messages += 1\n",
+    "new": "            pass\n",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-stream-message-uncounted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not message_allowed():",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-stream-end-is-an-answer",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.outcome, hop.detail = \"stream-ended\", \"stream-ended\"",
+    "new": "                hop.outcome, hop.detail = \"answered\", \"\"",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-priming-event-handed-on",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not data:\n                    continue  # framing",
+    "new": "                if False:\n                    continue  # framing",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-nested-refusal-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if _refused(st):\n                    # A reply this stream",
+    "new": "                if False:\n                    # A reply this stream",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-client-stop-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if done is not False:\n                    hop.outcome, hop.detail = \"budget\", \"client-stopped\"\n                    return\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-all-headers",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "headers={name: hop.headers[name] for name in MCP_LOG_HEADERS if name in hop.headers})",
+    "new": "headers=hop.headers)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-location",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "MCP_LOG_HEADERS = (\"content-type\",",
+    "new": "MCP_LOG_HEADERS = (\"location\", \"content-type\",",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-url-with-query",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self._mcp = _McpState(origin, target, f\"{origin}{path}\" + (f\"?{MARK}\" if query else \"\"))",
+    "new": "self._mcp = _McpState(origin, target, f\"{origin}{target}\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-endpoint-secrets-unregistered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                self.redactor.register_secret(secret)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-plain-http-endpoint",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if origin.scheme != \"https\" and not self.allow_private:\n                raise UrlError(\"a plain http MCP",
+    "new": "            if False:\n                raise UrlError(\"a plain http MCP",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-channel-given-twice",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self._mcp.taken:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-upper-bound-omits-mcp",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": " + (self.mcp_limits.max_requests if self._mcp else 0)",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-header-failure-not-latched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if failure:\n                # A status line arrived but its headers",
+    "new": "            if False:\n                # A status line arrived but its headers",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-stream-bytes-uncapped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            read_limit=limits.max_stream_bytes + 64 * 1024,",
+    "new": "            read_limit=2 ** 40,",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-io-timeout-unmapped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif isinstance(exc, TimeoutError):",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-too-large-unmapped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif isinstance(exc, (sse.EventTooLarge, _OverLimit)):",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-exception-text-logged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.outcome, hop.detail = \"error\", \"connect-failed\" if hop.status is None else \"io\"",
+    "new": "                hop.outcome, hop.detail = \"error\", str(exc)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-endpoint-opened-to-get",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._mcp = _McpState(origin,",
+    "new": "            self.allowed.add(origin)\n            self._mcp = _McpState(origin,",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-robots-fetched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        st = self._states.setdefault(origin, _OriginState())\n\n        def blocked(outcome, detail):\n            seq",
+    "new": "        st = self._states.setdefault(origin, _OriginState())\n        if not st.robots_started:\n            self._discover_robots(origin, st)\n\n        def blocked(outcome, detail):\n            seq",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-any-version",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not isinstance(version, str) or version not in ACCEPTED:",
+    "new": "        if not isinstance(version, str):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-offered-version-raw",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if isinstance(version, str) and _REVISION.match(version):",
+    "new": "            if isinstance(version, str):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-capabilities-unchecked",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not isinstance(capabilities, dict):\n            return self._fail(\"protocol-error\")",
+    "new": "        if False:\n            return self._fail(\"protocol-error\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-initialized-any-answer",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.outcome != \"accepted\":",
+    "new": "        if hop.outcome not in (\"accepted\", \"answered\"):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-list-without-ready",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not self._ready:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-fail-keeps-ready",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self.status = state\n        self._ready = False",
+    "new": "        self.status = state",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-tools-capability-loose",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not isinstance(self.capabilities.get(\"tools\"), dict):",
+    "new": "        if \"tools\" not in self.capabilities:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-page-limit",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        for _ in range(MAX_PAGES):",
+    "new": "        for _ in range(MAX_PAGES + 1):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-tool-limit",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                if len(listed.tools) >= MAX_TOOLS:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-tools-not-a-list",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not isinstance(page, list):",
+    "new": "            if page is None:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-cursor-length",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not isinstance(cursor, str) or len(cursor) > MAX_CURSOR:",
+    "new": "            if not isinstance(cursor, str):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-cursor-type",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not isinstance(cursor, str) or len(cursor) > MAX_CURSOR:",
+    "new": "            if len(str(cursor)) > MAX_CURSOR:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-cursor-loop",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if cursor in seen:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-empty-cursor-ends",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if cursor is None:\n                listed.complete",
+    "new": "            if not cursor:\n                listed.complete",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-expired-session-kept",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self._session, self.session_held = None, False\n            self._fail(\"session-expired\")",
+    "new": "            self._fail(\"session-expired\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-404-always-expiry",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.outcome == \"http-status\" and hop.status == 404 and carried is not None:",
+    "new": "        if hop.outcome == \"http-status\" and hop.status == 404:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-id-type",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "    return type(got) is int and got == sent",
+    "new": "    return got == sent",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-envelope-version",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "    if not isinstance(document, dict) or document.get(\"jsonrpc\") != \"2.0\":",
+    "new": "    if not isinstance(document, dict):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-envelope-object",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "    if not isinstance(document, dict) or document.get(\"jsonrpc\") != \"2.0\":",
+    "new": "    if isinstance(document, dict) and document.get(\"jsonrpc\") != \"2.0\":",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-result-and-error",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if document is None or (\"result\" in document) == (\"error\" in document):",
+    "new": "        if document is None or (\"result\" not in document and \"error\" not in document):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-result-not-object",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not isinstance(document[\"result\"], dict):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-json-id-unchecked",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if document is None or not _same_id(document.get(\"id\"), ident):",
+    "new": "            if document is None:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-session-unvalidated",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not _SESSION.match(hop.session):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-session-unregistered",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self._redactor.register_secret(hop.session)",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-session-not-taken-on-stream",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if opening:\n                self._take_session(hop)\n            document",
+    "new": "            document",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-session-check-skipped",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if opening and not self._take_session(hop):",
+    "new": "        if opening and self._take_session(hop) is None:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-reply-cap-off",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not echoed or self.server_requests_answered >= MAX_ANSWERED:",
+    "new": "        if not echoed:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-any-id-echoed",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not echoed or self.server_requests_answered >= MAX_ANSWERED:",
+    "new": "        if self.server_requests_answered >= MAX_ANSWERED:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-boolean-id-echoed",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        echoed = (type(ident) is int and abs(ident) < 2 ** 53)",
+    "new": "        echoed = (isinstance(ident, int) and abs(ident) < 2 ** 53)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-huge-id-echoed",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        echoed = (type(ident) is int and abs(ident) < 2 ** 53)",
+    "new": "        echoed = (type(ident) is int)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-id-length",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "isinstance(ident, str) and len(ident) <= MAX_ID)",
+    "new": "isinstance(ident, str) and len(ident) < MAX_ID)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-ping-refused",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if document[\"method\"] == \"ping\":",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-method-type",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                if not isinstance(document[\"method\"], str):",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-stop-reason-lost",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if self._stop is not None:\n            self._fail(self._stop)\n            return None\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-notification-answered",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                if \"id\" in document:\n                    return self._server_request(document)",
+    "new": "                if True:\n                    return self._server_request(document)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-protocol-revision",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "PROTOCOL = \"2025-11-25\"",
+    "new": "PROTOCOL = \"2025-06-18\"",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-instructions-kept",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self.instructions_length = len(instructions) if isinstance(instructions, str) else None",
+    "new": "        self.instructions_length = instructions",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "sse-cr-not-a-line-end",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "            if byte == 0x0D or byte == 0x0A:",
+    "new": "            if byte == 0x0A:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-crlf-is-two-lines",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "                self._skip_lf = byte == 0x0D",
+    "new": "                self._skip_lf = False",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-any-field-is-data",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "        if name != b\"data\":",
+    "new": "        if not name:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-leading-space-kept",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "        if value.startswith(b\" \"):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-all-leading-spaces-dropped",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "            value = value[1:]",
+    "new": "            value = value.lstrip(b\" \")",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-event-unbounded",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "        if self._size - 1 > self._max:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-event-bound-off-by-one",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "        if self._size - 1 > self._max:",
+    "new": "        if self._size > self._max:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-line-unbounded",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "                if len(self._line) > self._max + 16:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-open-event-yielded",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "                elif self._data is not None:",
+    "new": "                else:",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-data-not-reset",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "data, self._data, self._size = b\"\\n\".join(self._data), None, 0",
+    "new": "data, self._size = b\"\\n\".join(self._data), 0",
+    "tests": [
+      "tests.test_sse"
     ]
   }
 ]
