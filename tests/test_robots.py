@@ -12,6 +12,46 @@ def star(*lines):
     return rules("User-agent: *\n" + "\n".join(lines) + "\n")
 
 
+class CrawlDelay(unittest.TestCase):
+    def test_crawl_delay_belongs_to_its_group(self):
+        from opendata_agent_check.robots import parse
+        body = (b"User-agent: *\nDisallow: /api/\nCrawl-Delay: 10\n\nUser-agent: slowbot\nCrawl-delay: 30\nDisallow:\n\n"
+                b"User-agent: opendata-agent-check\nUser-agent: other\nCrawl-delay: 2.5\nAllow: /\n")
+        self.assertEqual(parse(body).crawl_delay, 2.5)
+        self.assertEqual(parse(body, token="slowbot").crawl_delay, 30)
+        self.assertEqual(parse(body, token="unnamed").crawl_delay, 10)
+        self.assertFalse(parse(body, token="unnamed").allowed("/api/3/action/x"))  # the record closes no group
+
+    def test_many_agents_and_many_crawl_delays_cost_linear_time(self):
+        import time
+        from opendata_agent_check.robots import parse
+
+        def seconds(n):
+            names = ["bot" + "".join("abcdefghij"[int(d)] for d in str(i)) for i in range(n)]  # tokens hold no digits
+            body = "".join(f"User-agent: {name}\n" for name in names).encode() + b"Crawl-delay: 1\n" * n
+            started = time.perf_counter()
+            self.assertEqual(parse(body, token=names[1]).crawl_delay, 1)
+            return time.perf_counter() - started
+        small, large = seconds(4000), seconds(16000)
+        self.assertLess(large, max(small, 0.005) * 10)
+
+    def test_an_unnamed_agent_gets_the_star_group_whatever_names_the_file_uses(self):
+        from opendata_agent_check.robots import parse
+        body = b"User-agent: none\nUser-agent: -unnamed-\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
+        rules = parse(body, token=None)
+        self.assertEqual((rules.group, rules.allowed("/api/x"), rules.allowed("/")), ("star", False, True))
+        self.assertEqual(parse(b"User-agent: gptbot\nDisallow: /\n", token=None).group, "none")
+
+    def test_absent_or_malformed_crawl_delay_is_none(self):
+        from opendata_agent_check.robots import parse
+        for line in (b"", b"Crawl-delay: soon", b"Crawl-delay: -1", b"Crawl-delay: 1e9", b"Crawl-delay: 99999", b"Crawl-delay:"):
+            self.assertIsNone(parse(b"User-agent: *\n" + line + b"\nDisallow: /x\n").crawl_delay, line)
+        self.assertIsNone(parse(b"Crawl-delay: 5\n").crawl_delay)  # before any group
+        self.assertIsNone(parse(b"Crawl-delay: 5\nUser-agent: *\nDisallow: /x\n").crawl_delay)  # not carried into the next group
+        self.assertIsNone(parse(b"User-agent: other\nCrawl-delay: 5\n").crawl_delay)  # no group applies
+        self.assertEqual(parse(b"User-agent: *\nCrawl-delay: 5\n\nUser-agent: *\nCrawl-delay: 7\n").crawl_delay, 7)
+
+
 class Rfc9309Matching(unittest.TestCase):
     """The matching table published with RFC 9309 (section 2.2.2 and Google's reference cases)."""
 

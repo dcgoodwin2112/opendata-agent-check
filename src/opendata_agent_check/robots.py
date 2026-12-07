@@ -9,6 +9,7 @@ second comparison a literal "*" or "$" that is not rule syntax is compared in
 its encoded form, so "%24" and "$" agree as well.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from . import ROBOTS_TOKEN
@@ -20,6 +21,7 @@ _RESERVED = frozenset(":/?#[]@!$&'()*+,;=")
 _TOKEN_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_-")
 _HEX = frozenset("0123456789abcdefABCDEF")
 _BLANK = " \t"
+_DELAY = re.compile(r"\d{1,4}(\.\d{1,3})?\Z")
 
 
 def _loose_path(path: str) -> str:
@@ -107,6 +109,7 @@ class Rules:
     group: str = "none"  # "specific", "star" or "none"
     agents: frozenset = frozenset()  # every user-agent token the file names
     truncated: bool = False
+    crawl_delay: float = None  # seconds the file asks this client to wait between requests (not in RFC 9309)
 
     def allowed(self, path_and_query: str) -> bool:
         path = normalise(path_and_query or "/")
@@ -126,7 +129,10 @@ class Rules:
 
 
 def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) -> Rules:
-    """Parse a robots.txt body. `truncated` means the fetcher already cut the body short."""
+    """Parse a robots.txt body. `truncated` means the fetcher already cut the body short.
+
+    `token=None` gives the rules for an agent the file does not name (its "*"
+    group, if any): no name the file could use stands in for it."""
     if len(body) > MAX_BYTES:
         body = body[:MAX_BYTES]
         truncated = True
@@ -140,8 +146,9 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
 
     # Each group's rules are stored once, however many agents share it, so the
     # work stays linear in the size of the file.
-    groups: dict = {}  # agent token -> list of rule lists (one per group naming it)
-    current_rules: list = []
+    groups: dict = {}  # agent token -> list of groups naming it; a group is [rules, crawl-delay]
+    current: list = [[], None]
+    current_rules: list = current[0]
     current_agents: set = set()
     in_rules = False
     for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
@@ -154,27 +161,34 @@ def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) ->
         value = value.strip(_BLANK)
         if key == "user-agent":
             if in_rules:
-                current_rules = []
+                current = [[], None]
+                current_rules = current[0]
                 current_agents = set()
                 in_rules = False
             agent = _agent_token(value)
             if agent and agent not in current_agents:
                 current_agents.add(agent)
-                groups.setdefault(agent, []).append(current_rules)
+                groups.setdefault(agent, []).append(current)
         elif key in ("allow", "disallow"):
             in_rules = True
             if value and current_agents:
                 allow = key == "allow"
                 loose = None if allow else _loose_rule(value)
                 current_rules.append((allow, normalise(value), loose))
-        # Any other record (sitemap, crawl-delay, unknown) is ignored and closes nothing.
+        elif key == "crawl-delay":
+            # Not in RFC 9309, but widely written. It belongs to the group, and closes nothing.
+            # Kept once on the group, not once per agent, so the work stays linear.
+            if _DELAY.match(value) and current_agents:
+                current[1] = max(current[1] or 0.0, float(value))
+        # Any other record (sitemap, unknown) is ignored and closes nothing.
 
-    token = token.lower()
-    if token in groups:
+    token = token.lower() if token is not None else None
+    if token is not None and token in groups:
         selected, group = groups[token], "specific"
     elif "*" in groups:
         selected, group = groups["*"], "star"
     else:
         selected, group = [], "none"
-    chosen = [rule for rules in selected for rule in rules]
-    return Rules(rules=chosen, group=group, agents=frozenset(groups), truncated=truncated)
+    chosen = [rule for rules, _ in selected for rule in rules]
+    delay = max((asked for _, asked in selected if asked is not None), default=None)
+    return Rules(rules=chosen, group=group, agents=frozenset(groups), truncated=truncated, crawl_delay=delay)

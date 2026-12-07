@@ -25,6 +25,10 @@
    "status": "pass",
    "items": {}
   },
+  "access.robots-api": {
+   "status": "pass",
+   "items": {}
+  },
   "access.llms-txt": {
    "status": "fail",
    "items": {}

@@ -1177,6 +1177,26 @@ class RobotsAndRewrittenPaths(Case):
         self.assertEqual(portal.count("/private/x.csv"), 0)
 
 
+class RobotsForOtherAgents(Case):
+    def test_agents_the_file_does_not_name_share_one_parse(self):
+        robots = b"User-agent: GPTBot\nDisallow: /a\n\nUser-agent: *\n" + b"Disallow: /x%d\n" * 2000 % tuple(range(2000))
+        portal = self.portal({"/robots.txt": page(robots, content_type="text/plain"), "/": page()})
+        fetcher = make_fetcher(portal)
+        fetcher.fetch("https://portal.test/", purpose="home")
+        tokens = [f"Agent-{chr(97 + n)}" for n in range(18)] + ["GPTBot"]
+        answers = fetcher.robots_agents(fetcher.origin, tokens, "/x7")
+        self.assertEqual(answers["Agent-a"], (False, False))
+        self.assertEqual(answers["GPTBot"], (True, True))
+        state = fetcher._states[fetcher.origin]
+        self.assertEqual(list(state.token_rules), ["GPTBot"])  # one parse for the named agent, one shared by the rest
+        self.assertIsNotNone(state.unnamed_rules)
+        self.assertEqual(fetcher.robots_decisions(), [(fetcher.origin, "home", "/", True)])
+        # One match per path for all the unnamed agents together, not one each.
+        with mock.patch.object(type(state.unnamed_rules), "allowed", autospec=True, side_effect=lambda rules, path: True) as allowed:
+            fetcher.robots_agents(fetcher.origin, tokens, "/x9")
+        self.assertEqual(allowed.call_count, 2)  # the unnamed group once, GPTBot once
+
+
 class PacingFloor(Case):
     def _waits(self, addresses, interval, allow_private=True):
         portal = self.portal({"/a": page(), "/b": page()})
@@ -1268,6 +1288,22 @@ class PacingFloor(Case):
         fetcher.fetch("https://portal.test/a", purpose="x")
         self.assertEqual(len(wiring.sleeps), 1)
         self.assertTrue(0.95 < wiring.sleeps[0] <= 1.0, wiring.sleeps)
+
+    def test_crawl_delay_is_followed_up_to_the_cap(self):
+        for asked, used, addresses in ((4, 4.0, [PUBLIC_IP]), (60, 10.0, [PUBLIC_IP]), (0.2, 1.0, [PUBLIC_IP]), (4, 4.0, ["127.0.0.1"])):
+            robots = page(f"User-agent: *\nCrawl-delay: {asked}\n".encode(), content_type="text/plain")
+            portal = self.portal({"/robots.txt": robots, "/a": page(), "/b": page()})
+            wiring = Wiring(names={"portal.test": addresses}, routes={address: portal.port for address in addresses})
+            fetcher = make_fetcher(portal, wiring, allow_private=True, limits=Limits(min_interval=1.0, hop_timeout=5, io_timeout=3))
+            fetcher.fetch("https://portal.test/a", purpose="x")
+            fetcher.fetch("https://portal.test/b", purpose="x")
+            state = fetcher.state_summary()["https://portal.test"]
+            self.assertEqual((state["min_interval_seconds"], state["crawl_delay_seconds"]), (used, asked), asked)
+            self.assertTrue(all(used - 0.1 < wait <= used for wait in wiring.sleeps), (asked, wiring.sleeps))
+        # A longer interval asked for on the command line is kept.
+        fetcher = make_fetcher(portal, limits=Limits(min_interval=20.0, hop_timeout=5, io_timeout=3))
+        fetcher.fetch("https://portal.test/a", purpose="x")
+        self.assertEqual(fetcher.state_summary()["https://portal.test"]["min_interval_seconds"], 20.0)
 
     def test_longer_interval_is_kept_everywhere(self):
         for addresses in ([PUBLIC_IP], ["127.0.0.1"]):

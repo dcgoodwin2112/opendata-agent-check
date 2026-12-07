@@ -189,6 +189,10 @@ def download(run) -> None:
             items.append(Item(sampled.label, "not-applicable", "no sampled distribution has a download URL"))
             continue
         label = distribution.ref.label
+        if distribution.download_url[:7].lower() == "http://" and run.fetcher.origin.scheme == "https":
+            # A fact about the portal's metadata, seen without a request: this tool, like many agents, asks for https only.
+            items.append(Item(label, "fail", "the download URL in the metadata is plain http on an https portal; it was not requested"))
+            continue
         result = run.fetcher.fetch(distribution.download_url, purpose="download", ranged=True, max_bytes=DOWNLOAD_BYTES)
         if result.outcome != "fetched":
             items.append(from_fetch(label, result))

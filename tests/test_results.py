@@ -151,6 +151,14 @@ class Documents(unittest.TestCase):
         self.assertIn("| `b\\|<img src=x>` | not-tested (budget) | `[click](http://evil.test) 'x'` |", report)
         self.assertNotIn("| `a` |", report)
 
+    def test_a_0_2_file_written_before_crawl_delay_was_recorded_still_validates(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        self.fetcher.fetch("https://portal.test/", purpose="home")
+        document = results.document()
+        for state in document["origins"].values():
+            del state["crawl_delay_seconds"]
+        self.assertEqual(validate(document, load_schema()), [])
+
     def test_report_shows_the_interval_used_for_each_origin(self):
         fetcher = make_fetcher(self.portal, limits=Limits(min_interval=0.1, hop_timeout=5, io_timeout=3))
         fetcher.fetch("https://portal.test/", purpose="home")

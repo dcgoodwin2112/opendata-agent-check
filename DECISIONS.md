@@ -58,12 +58,17 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-06. When no table could be probed and any sampled read failed, the probe checks are `not-tested`,** not `not-applicable`: the table might have been in what was not read.
 - **2026-12-06. `compare` prints ids and keys redacted one by one,** so a key such as `public-key-registry` is not read together with its status as a secret.
 
+- **2026-12-06. `Crawl-delay` is read per group and followed up to 10 seconds;** a longer one is cut to 10 so a run finishes, and the report says what was asked and what was used. Reverse: `CRAWL_DELAY_CAP` in `fetcher.py`.
+- **2026-12-06. `access.robots-api` judges the platform's API root** (`/api/1/` or `/api/3/action/`; both when no platform was detected) for this client and for the AI agent tokens. It fails when the client is shut out, and also when the client is let in but an AI token is not.
+- **2026-12-06. The local CKAN's `robots.txt` was given a group for this tool** so the adapter could be exercised; the stock file was run first and gave the expected `access.robots-api: fail`. Steps: `docs/local-ckan.md`.
+- **2026-12-06. Smoke results.** DKAN demo site: 26 requests, every finding matched the request log. Local CKAN 2.11.7: 26 requests, every finding matched the seeded data, including the 403 authorisation error for a private dataset and the 400 for the disabled SQL action. Outputs are kept locally in `smoke/` (not committed).
+
 ## Parked for the owner
 
-- **Stock CKAN's robots.txt disallows `/api/` to every agent.** On the CKAN demo site (6 December 2026) the tool was therefore allowed neither platform probe, and 20 of 24 findings were `not-tested (robots-disallowed)`. The CKAN adapter has still not met a real CKAN. To decide: how the tool should report this (it is the finding that matters most on such a portal, and today it is only a reason on `api.platform`), and where to validate the adapter (a CKAN whose robots.txt allows the API, or a local one).
-- **`Crawl-delay` is ignored.** The CKAN demo's robots.txt asks for one; RFC 9309 does not define it and the tool paces at one second.
-- **A plain-`http` download URL on an `https` portal is reported `not-tested (blocked)`.** Seen on the DKAN demo site for every sampled dataset. It may deserve to be a finding about the portal's metadata instead.
+- **Release 0.1.** Recommended: tag `v0.1.0` as a pre-release, repository still private. Both adapters have now met a real installation. Not done: needs the owner's yes.
+- **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
+- **A production portal.** Neither adapter has met one. The owner would name it.
 
-Settled by the owner on 2026-12-06 (`PLAN.md`, revision 6): loopback fixtures are the Phase 1 gate; the smoke test uses the projects' demo sites; `[validate]` approved, after the smoke test; 0.1 tagged as a pre-release after it.
+Settled by the owner on 2026-12-06 (`PLAN.md`, revision 6): loopback fixtures are the Phase 1 gate; the demo-site smoke test; a finding for a `robots.txt` that disallows the API; `Crawl-delay` followed up to a cap; plain-`http` download links fail; CKAN validated on a local install.
 
 Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "authentication required" case, which replaces "a 401 on one API path stops the whole origin"; and pacing below one second for loopback addresses only, which replaces "`--allow-private` also unlocks pacing below one second".

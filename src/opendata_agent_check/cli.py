@@ -147,8 +147,10 @@ def main(argv=None) -> int:
             say(f"{finding['id']}: {finding['status']}{reason}{why}")
         for origin, state in document["origins"].items():
             if state["min_interval_seconds"] is not None and state["min_interval_seconds"] > args.interval:
-                say(f"Requests to {origin} were paced at {state['min_interval_seconds']:g} s, not {args.interval:g} s: "
-                    "its address is not loopback.")
+                asked = state.get("crawl_delay_seconds")
+                why = ("its robots.txt asks for a crawl delay" if asked is not None and asked >= state["min_interval_seconds"]
+                       or asked is not None and state["min_interval_seconds"] > PACING_FLOOR else "its address is not loopback")
+                say(f"Requests to {origin} were paced at {state['min_interval_seconds']:g} s, not {args.interval:g} s: {why}.")
         if document["run"]["requests_sent"] == 0:
             say("Nothing was requested: see the access.home line above for the reason.")
         if saved is not None and (args.seed != DEFAULT_SEED or args.sample != DEFAULT_SIZE):

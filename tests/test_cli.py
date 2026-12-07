@@ -85,7 +85,7 @@ class Cli(unittest.TestCase):
             findings = {f["id"]: (f["status"], f["reason"]) for f in self.load()["findings"]}
             self.assertEqual({k: findings[k] for k in ("access.robots", "access.home")},
                              {"access.robots": expected_robots, "access.home": expected_home}, name)
-            self.assertEqual(len(findings), 24, name)  # every check is reported, run or not
+            self.assertEqual(len(findings), 25, name)  # every check is reported, run or not
             self.assertEqual(portal.paths(), ["/robots.txt"], name)
 
     def test_non_2xx_home_page_fails(self):
@@ -290,7 +290,7 @@ class CheckOptions(unittest.TestCase):
         code, stdout, stderr, document, out = self.check("a")
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(validate(document, load_schema()), [])
-        self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 24))
+        self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 25))
         self.assertIn("api.platform: pass", stdout)
         self.assertIn("pages.json-ld: pass", stdout)
         report = (Path(out) / "report.md").read_text()
@@ -313,6 +313,14 @@ class CheckOptions(unittest.TestCase):
         self.assertIn("--seed and --sample were ignored: --same-sample fixes the sample.", stdout)
         _, stdout, _, _, _ = self.check("e", "--same-sample", str(Path(out) / "results.json"))
         self.assertNotIn("were ignored", stdout)
+
+    def test_a_crawl_delay_is_named_as_the_reason_for_a_slower_pace(self):
+        robots = self.portal.routes["/robots.txt"]
+        self.portal.routes["/robots.txt"] = (200, {"Content-Type": "text/plain"}, robots[2] + b"Crawl-delay: 0.05\n")
+        code, stdout, _, document, _ = self.check("a", "--sample", "1")
+        self.assertEqual(code, 0)
+        self.assertIn("were paced at 0.05 s, not 0 s: its robots.txt asks for a crawl delay.", stdout)
+        self.assertEqual(document["origins"][self.base]["crawl_delay_seconds"], 0.05)
 
     def test_named_platform(self):
         code, stdout, _, document, _ = self.check("a", "--platform", "dkan")

@@ -47,7 +47,7 @@ class Compare(unittest.TestCase):
         document = self.document(saved_sample=[{"key": BY_NAME["air-quality"]["id"],
                                                 "distributions": [BY_NAME["air-quality"]["resources"][0]["id"]]}])
         result = compare.compare(document, copy.deepcopy(document))
-        self.assertEqual((result["notes"], result["changed"], result["coverage"], result["unchanged"]), ([], [], [], 24))
+        self.assertEqual((result["notes"], result["changed"], result["coverage"], result["unchanged"]), ([], [], [], 25))
         self.assertIn("cover the same portal", compare.render(result)[0])
 
     def test_a_change_on_the_portal_with_the_same_sample_is_a_changed_finding(self):
@@ -195,7 +195,7 @@ class Compare(unittest.TestCase):
         directory = self.save(document, "a")
         code, out, _ = cli(["compare", directory, str(Path(directory) / "results.json")])
         self.assertEqual(code, 0)
-        self.assertIn("Findings with the same result in both runs: 24", out)
+        self.assertIn("Findings with the same result in both runs: 25", out)
         bad = Path(self.tmp.name) / "bad.json"
         for content in ("{", "[]", json.dumps(dict(document, schema_version="9.9")), json.dumps(dict(document, extra=1)),
                         json.dumps({k: v for k, v in document.items() if k != "findings"})):

@@ -177,6 +177,12 @@
           },
           "auth_required": {
             "type": "integer"
+          },
+          "crawl_delay_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       }

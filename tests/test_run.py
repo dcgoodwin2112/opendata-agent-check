@@ -58,7 +58,7 @@ class FixtureTables(Case):
         self.assertEqual(document["run"]["requests_sent"], expected["requests"])
         self.assertEqual(portal.count(), expected["requests"])
         self.assertEqual(len(document["findings"]), len(set(got)), "a finding id was reported twice")
-        self.assertEqual(set(got), {"access.robots", "access.home", "access.robots-agents", "access.llms-txt", "access.markdown",
+        self.assertEqual(set(got), {"access.robots", "access.home", "access.robots-agents", "access.robots-api", "access.llms-txt", "access.markdown",
                                     "api.platform"} | {name for name, _ in PLATFORM_FINDINGS + SAMPLE_FINDINGS})
         self.assertFalse(document["run"]["complete"])
         self.assertEqual(document["platform"]["name"], platform)
@@ -357,7 +357,7 @@ class Limits_(Case):
         self.assertEqual(label(findings["api.download"]), "not-tested (budget)")
         self.assertEqual(label(findings["catalogue.native"]), "pass")
         self.assertFalse(document["run"]["complete"])
-        self.assertEqual(len(findings), 24)
+        self.assertEqual(len(findings), 25)
 
     def test_a_refusal_midway_stops_every_later_request(self):
         for platform, path in (("dkan", "/api/1/search"), ("ckan", "/api/3/action/package_list")):
@@ -499,6 +499,171 @@ class Checks(Case):
         self.assertEqual((finding["evidence"]["named"], finding["evidence"]["disallowed"],
                           finding["evidence"]["disallowed_by_default_rules"]), ("GPTBot", None, 17))
         self.assertEqual(label(findings["api.platform"]), "pass")  # this tool has its own group and may read the portal
+
+    def test_robots_that_disallows_the_api_is_a_finding_of_its_own(self):
+        # CKAN's shipped robots.txt: the data API is closed to every agent that follows it.
+        stock = b"User-agent: *\nDisallow: /dataset/rate/\nDisallow: /revision/\nDisallow: /dataset/*/history\nDisallow: /api/\nCrawl-Delay: 10\n"
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(stock, content_type="text/plain")
+        document, fetcher = self.run_on(portal)
+        findings = self.by_id(document)
+        finding = findings["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["api_requests_judged"], finding["evidence"]["disallowed_to_this_client"]),
+                         ("fail", 2, 2))
+        self.assertIn("(the DKAN platform probe, the CKAN platform probe)", finding["summary"])
+        self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)")
+        self.assertEqual(portal.paths(), ["/robots.txt", "/", "/llms.txt", "/"])
+        self.assertEqual(document["origins"][BASE]["crawl_delay_seconds"], 10)
+        self.assertIn("It asks for 10 s between requests; this run waited 10 s.", findings["access.robots"]["summary"])
+        self.assertTrue(all(9.9 < wait <= 10 for wait in fetcher.wiring.sleeps), fetcher.wiring.sleeps)
+
+    def test_robots_api_passes_or_fails_for_named_agents_and_needs_robots(self):
+        findings, _ = self._one("ckan")
+        self.assertEqual((label(findings["access.robots-api"]), findings["access.robots-api"]["evidence"]["disallowed_to_this_client"]),
+                         ("pass", 0))
+        self.assertGreater(findings["access.robots-api"]["evidence"]["api_requests_judged"], 10)
+        only_us = b"User-agent: opendata-agent-check\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(only_us, content_type="text/plain")})
+        finding = findings["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"], finding["evidence"]["ai_tokens_disallowed"]),
+                         ("fail", 0, 18))
+        self.assertEqual(label(findings["api.platform"]), "pass")
+        findings, _ = self._one("ckan", routes={"/robots.txt": (503, {}, b"")})
+        self.assertEqual(label(findings["access.robots-api"]), "not-tested (robots-unreachable)")
+        findings, _ = self._one("dkan", routes={"/robots.txt": (404, {}, b"")})
+        self.assertEqual(label(findings["access.robots-api"]), "pass")
+
+    def test_robots_api_is_judged_on_the_paths_the_tool_requests(self):
+        # The probe is allowed, the catalogue is not: detection succeeds and the finding still fails.
+        partly = b"User-agent: *\nDisallow: /api/3/action/package_\n"
+        findings, portal = self._one("ckan", routes={"/robots.txt": page(partly, content_type="text/plain")})
+        finding = findings["access.robots-api"]
+        self.assertEqual((label(findings["api.platform"]), label(finding)), ("pass", "fail"))
+        self.assertIn("(listing the catalogue)", finding["summary"])
+        self.assertEqual(label(findings["catalogue.native"]), "not-tested (robots-disallowed)")
+
+    def test_robots_api_with_no_platform(self):
+        # The paths are open but nothing answers on them: there is no API to judge.
+        portal = self.portal()
+        portal.routes.update({"/robots.txt": (404, {}, b""), "/": page()})
+        document, _ = self.run_on(portal)
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-applicable")
+        # The operator named the platform whose paths are closed: the other platform's open paths do not count.
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/3/\n", content_type="text/plain")
+        for options in ({"platform": "ckan"}, {}):
+            # Named or detected: the CKAN probe was stopped by robots.txt, so this is a failure, not "no API".
+            document, _ = self.run_on(portal, **options)
+            findings = self.by_id(document)
+            self.assertEqual(label(findings["access.robots-api"]), "fail", options)
+            self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)", options)
+
+    def test_robots_api_is_judged_on_the_requests_as_they_were_built(self):
+        # A rule that matches only the request with its query string, and one that matches only one dataset.
+        with_query = b"User-agent: *\nDisallow: /api/3/action/package_list?\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(with_query, content_type="text/plain")})
+        self.assertEqual((label(findings["access.robots-api"]), label(findings["catalogue.native"])),
+                         ("fail", "not-tested (robots-disallowed)"))
+        bare_only = b"User-agent: *\nDisallow: /api/3/action/package_list$\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(bare_only, content_type="text/plain")})
+        self.assertEqual((label(findings["access.robots-api"]), label(findings["catalogue.native"])), ("pass", "pass"))
+        one_dataset = b"User-agent: *\nDisallow: /api/3/action/package_show?id=budget\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(one_dataset, content_type="text/plain")})
+        self.assertEqual(label(findings["access.robots-api"]), "fail")
+        self.assertIn("1 of the", findings["access.robots-api"]["summary"])
+        schema = b"User-agent: *\nDisallow: /api/1/datastore/query/schema\n"
+        findings, _ = self._one("dkan", routes={"/robots.txt": page(schema, content_type="text/plain")})
+        self.assertEqual(label(findings["access.robots-api"]), "fail")
+
+    def test_a_portal_supplied_path_that_robots_blocks_is_not_quoted(self):
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        secret = "Hunter2Secret"
+
+        def item(query):
+            document = fixtures._dkan_dataset(portal.routes["__datasets__"][0], BASE)
+            document["distribution"][0]["data"]["describedBy"] = f"{BASE}/api/1/metastore/schemas/data-dictionary/items/api_key%3D{secret}"
+            return 200, document
+        portal.routes[f"/api/1/metastore/schemas/dataset/items/{air['id']}"] = fixtures.route(item)
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/1/metastore/schemas/data-dictionary/\n", content_type="text/plain")
+        document, fetcher = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual(label(finding), "fail")
+        self.assertIn("(data dictionaries)", finding["summary"])
+        self.assertNotIn(secret, json.dumps(document) + fetcher.log.dumps())
+
+    def test_a_group_for_a_made_up_name_does_not_stand_in_for_unnamed_agents(self):
+        robots = b"User-agent: -unnamed-\nUser-agent: unnamed\nAllow: /\n\nUser-agent: opendata-agent-check\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
+        findings, _ = self._one("ckan", routes={"/robots.txt": page(robots, content_type="text/plain")})
+        finding = findings["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("fail", 18))
+
+    def test_a_denial_on_an_origin_a_redirect_led_to_counts(self):
+        files = Portal(routes={"/robots.txt": page(b"User-agent: *\nDisallow: /dict/\n", content_type="text/plain")})
+        self.addCleanup(files.close)
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
+        portal.routes[dictionary] = (302, {"Location": "https://files.test/dict/a.json"}, b"")
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        document, _ = self.run_on(portal, wiring, allow_origins=["https://files.test"],
+                                  saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"]), ("fail", 1))
+        self.assertEqual(files.paths(), ["/robots.txt"])
+
+    def test_robots_api_says_when_not_every_request_was_judged_for_the_ai_tokens(self):
+        from opendata_agent_check.checks import access
+        portal = self.portal("ckan")
+        original = access.MAX_TARGETS
+        access.MAX_TARGETS = 3
+        self.addCleanup(setattr, access, "MAX_TARGETS", original)
+        document, _ = self.run_on(portal)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual(finding["evidence"]["requests_judged_for_ai_tokens"], 3)
+        self.assertEqual(label(finding), "not-tested (budget)")  # no denial among three is not "no denial"
+        self.assertIn("Only the first 3 were judged", finding["summary"])
+
+    def test_an_api_hop_whose_robots_could_not_be_read_leaves_the_question_open(self):
+        files = Portal(routes={"/robots.txt": (503, {}, b"")})
+        self.addCleanup(files.close)
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        portal.routes["/robots.txt"] = (404, {}, b"")
+        dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
+        portal.routes[dictionary] = (302, {"Location": "https://files.test/dict/a.json"}, b"")
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        document, _ = self.run_on(portal, wiring, allow_origins=["https://files.test"],
+                                  saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (robots-unreachable)")
+
+    def test_robots_api_untested_when_the_run_never_reached_the_api(self):
+        portal = self.portal("ckan")
+        portal.routes["/"] = (403, {}, b"")
+        document, _ = self.run_on(portal)
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (error)")
+
+    def test_a_plain_http_download_link_is_a_failure_even_when_plain_http_is_allowed(self):
+        air = BY_NAME["air-quality"]
+        resources = [dict(air["resources"][0], url_override=f"http://portal.test/files/{air['resources'][0]['id']}.csv")]
+        portal = self.portal("dkan", datasets=[dict(air, resources=resources)])
+        fetcher = make_fetcher(portal, allow_private=True)
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(saved_sample=[{"key": air["id"], "distributions": [resources[0]["id"]]}])).run()
+        item = self.by_id(results.document())["api.download"]["items"][0]
+        self.assertEqual(label(item), "fail")
+        self.assertFalse(any(path.startswith("/files/") for path in portal.paths()))
+
+    def test_a_plain_http_download_link_on_an_https_portal_is_a_failure_and_is_not_requested(self):
+        air = BY_NAME["air-quality"]
+        resources = [dict(air["resources"][0], url_override=f"http://portal.test/files/{air['resources'][0]['id']}.csv")]
+        portal = self.portal("dkan", datasets=[dict(air, resources=resources)])
+        wiring = Wiring()
+        document, _ = self.run_on(portal, wiring, saved_sample=[{"key": air["id"], "distributions": [resources[0]["id"]]}])
+        item = self.by_id(document)["api.download"]["items"][0]
+        self.assertEqual((label(item), "plain http on an https portal" in item["detail"]), ("fail", True))
+        self.assertFalse(any(path.startswith("/files/") for path in portal.paths()))
+        self.assertTrue(document["run"]["complete"])
 
     def test_an_agent_allowed_by_name_is_not_reported_as_disallowed(self):
         robots = b"User-agent: GPTBot\nDisallow: /private/\n\nUser-agent: CCBot\nDisallow: /\n\nUser-agent: *\nDisallow:\n"
