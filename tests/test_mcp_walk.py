@@ -239,6 +239,30 @@ class Shapes(Base):
         self.assertEqual(statuses["mcp.sample"], ("not-applicable", None))
         self.assertEqual([call for call in self.fake.calls() if call[0] == "sample_rows"], [])
 
+    def test_columns_a_server_takes_as_one_string(self):
+        tools = walk_tools()
+        inner = tools[3]["handler"]
+        tools[3] = dict(tools[3], handler=lambda args: inner(dict(args, columns=args["columns"].split(",")) if "columns" in args else args),
+                        inputSchema=dict(tools[3]["inputSchema"], properties=dict(tools[3]["inputSchema"]["properties"], columns=STRING)))
+        doc = profile()
+        doc["tools"]["query_rows"]["input_schema"]["properties"]["columns"] = STRING
+        doc["tools"]["query_rows"]["capabilities"]["query_rows"]["arguments"]["columns"] = {"from": "columns", "join": ","}
+        self.assertEqual(self.walk(doc, tools=tools), ALL_PASS)
+        self.assertEqual(self.fake.calls()[11], ("query_rows", {"resource_id": R1, "limit": 5, "columns": "oac_no_such_column"}))
+        grant = self.fetcher._mcp_grant
+        grant._lapsed, grant._max_calls = None, 100
+        self.assertEqual(grant.authorise("query_rows", {"resource": R1, "columns": ["a", "b c"]})["arguments"]["columns"], "a,b c")
+        with self.assertRaises(mcpbroker.Denied) as refused:
+            grant.authorise("query_rows", {"resource": R1, "columns": ["a", "b,c"]})
+        self.assertEqual(refused.exception.reason, "input")
+        for source in ({"from": "columns", "join": "\n"}, {"from": "columns", "join": 5}, {"from": "keyword", "join": ","},
+                       {"const": "a", "join": ","}, {"from": "columns", "join": ",", "extra": 1}):
+            bad = profile()
+            bad["tools"]["query_rows"]["input_schema"]["properties"]["columns"] = STRING
+            bad["tools"]["query_rows"]["capabilities"]["query_rows"]["arguments"]["columns"] = source
+            with self.assertRaises(ProfileError):
+                Profile.load(json.dumps(bad).encode())
+
     def test_a_keyword_the_profile_fixes(self):
         doc = profile()
         doc["tools"]["search_datasets"]["capabilities"]["search"]["arguments"]["keyword"] = {"const": "budget"}

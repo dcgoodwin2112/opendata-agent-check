@@ -25,6 +25,7 @@ MAX_ARGUMENT_BYTES = 16 * 1024
 MAX_STRING = 2000
 CAPABILITIES = ("search", "get_dataset", "get_schema", "query_rows", "sample_rows")
 INPUTS = ("keyword", "dataset", "resource", "columns", "limit", "offset")
+JOINS = (",", ", ", ";", "|")  # how a list of column names may be written as one string
 _NAME = re.compile(r"[A-Za-z0-9_.\-]{1,64}\Z")
 _TOKENS = re.compile(r"[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])")
 # A property that says where a server should go. It is filled with the portal origin or the profile is refused.
@@ -322,6 +323,13 @@ class Profile:
                         raise ProfileError(f"{where}: an argument that is not a property of its input schema")
                     if not _supported(properties[argument]):
                         raise ProfileError(f"{where}: a bound argument whose schema uses a keyword this tool cannot enforce")
+                    joined = None
+                    if isinstance(source, dict) and set(source) == {"from", "join"} and source["from"] == "columns":
+                        # A server that takes its column list as one string: "a,b".
+                        joined = source["join"]
+                        if joined not in JOINS:
+                            raise ProfileError(f"{where}: a join this version does not know")
+                        source = {"from": "columns"}
                     if not isinstance(source, dict) or len(source) != 1:
                         raise ProfileError(f"{where}: an argument needs exactly one of const, bind and from")
                     (kind, value), = source.items()
@@ -335,7 +343,7 @@ class Profile:
                     elif kind == "bind" and value == "portal-origin":
                         bindings[argument] = ("origin",)
                     elif kind == "from" and value in INPUTS:
-                        bindings[argument] = ("from", value)
+                        bindings[argument] = ("from", value) if joined is None else ("from", value, joined)
                     else:
                         raise ProfileError(f"{where}: an argument source this version does not know")
                 if set(schema.get("required", [])) - set(bindings):
@@ -437,6 +445,10 @@ class Grant:
                 arguments[argument] = copy.deepcopy(source[1])
             elif source[0] == "origin":
                 arguments[argument] = self._origin
+            elif source[1] in inputs and len(source) == 3:
+                if any(source[2].strip() in column for column in inputs[source[1]]):
+                    raise Denied("input")  # a name that holds the separator would read as two
+                arguments[argument] = source[2].join(inputs[source[1]])
             elif source[1] in inputs:
                 arguments[argument] = copy.deepcopy(inputs[source[1]])
         schema = spec.input_schema

@@ -8090,5 +8090,45 @@
     "tests": [
       "tests.test_mcp_walk"
     ]
+  },
+  {
+    "id": "s4-join-any-separator",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                        if joined not in JOINS:\n                            raise ProfileError(f\"{where}: a join this version does not know\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-join-any-input",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "set(source) == {\"from\", \"join\"} and source[\"from\"] == \"columns\":",
+    "new": "set(source) == {\"from\", \"join\"}:",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-join-separator-in-name",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if any(source[2].strip() in column for column in inputs[source[1]]):\n                    raise Denied(\"input\")  # a name that holds the separator would read as two\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-join-not-applied",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "            elif source[1] in inputs and len(source) == 3:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
+    ]
   }
 ]

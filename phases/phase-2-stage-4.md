@@ -39,6 +39,8 @@ A step is made only if the profile's bindings can express it. The grant reports,
 
 At most 16 calls.
 
+A binding may join the column list into one string for a server that takes it so: `{"from": "columns", "join": ","}` (one of `,` `, ` `;` `|`); a column name holding the separator is refused. Added after the smoke run against a real `dkan_mcp_server`, whose row query takes comma-separated text.
+
 ## Budgets and stopping (C2)
 
 - **Calls:** the grant's 40. **Pages:** every `query_rows` and `sample_rows` call is one page; at most 10 in a walk, charged before the call is asked for, whatever comes back. (The schedule above uses 9.) Both caps are parameters, so tests exercise the stop with smaller ones.
