@@ -1,6 +1,7 @@
 """Layer 1: can this client reach the portal, and what does the portal say to agents."""
 
 from . import from_fetch
+from ..results import OUTCOME_TO_FINDING
 
 # Tokens that AI crawlers and agents publish for robots.txt.
 AI_TOKENS = (
@@ -44,7 +45,7 @@ def home_and_robots(run) -> None:
         results.add_finding("access.robots", 1, "not-tested", "robots.txt was not requested.", reason="blocked")
     else:
         asked = state.get("crawl_delay_seconds")
-        delay = "" if asked is None else (f" It asks for {asked:g} s between requests; this run waited "
+        delay = "" if asked is None else (f" It asks for {asked:g} s between requests; this run's interval is "
                                           f"{state.get('min_interval_seconds'):g} s.")
         results.add_finding("access.robots", 1, "pass", f"robots.txt was read: {robots}.{delay}",
                             evidence={"robots": robots, "group": state.get("robots_group"), "crawl_delay_seconds": asked},
@@ -126,10 +127,12 @@ def robots_api(run) -> None:
         else:
             decisions.setdefault((origin, target), (purpose, allowed))
     stopped = [purpose for purpose, allowed in decisions.values() if not allowed]
-    off_origin = [entry for entry in fetcher.log.entries if entry["purpose"] in purposes and entry["outcome"] == "off-origin"]
+    # A hop the tool would not make (another origin, plain http) went to a robots.txt that was never read.
+    unmade = [entry["outcome"] for entry in fetcher.log.entries
+              if entry["purpose"] in purposes and entry["outcome"] in ("off-origin", "blocked-url")]
     evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped),
-                "not_judged": len(unread) + len(off_origin), "tokens_checked": len(AI_TOKENS)}
-    if not decisions and not unread and not off_origin:
+                "not_judged": len(unread) + len(unmade), "tokens_checked": len(AI_TOKENS)}
+    if not decisions and not unread and not unmade:
         run.results.add_finding("access.robots-api", 1, "not-tested", "The run did not get as far as an API request, so "
                                 "robots.txt was not consulted about the API.", reason="error", evidence=evidence)
         return
@@ -141,37 +144,37 @@ def robots_api(run) -> None:
             f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
             "were not run. The requests are in requests.jsonl.", evidence=evidence)
         return
-    # An API request to an origin whose robots.txt was not read (one a redirect led to, say), or to one
-    # the run may not request, was never judged: without a confirmed denial, that leaves the question open.
+    judged = list(decisions)[:MAX_TARGETS] if run.adapter is not None else []
+    if judged:
+        # Before anything that leaves the question open: a confirmed denial is a denial whatever else is unknown.
+        shut_out = set()
+        for origin, target in judged:
+            answers = fetcher.robots_agents(origin, AI_TOKENS, target) or {}
+            shut_out |= {token for token, (allowed, _) in answers.items() if not allowed}
+        evidence.update(ai_tokens_disallowed=len(shut_out), requests_judged_for_ai_tokens=len(judged))
+        if shut_out:
+            run.results.add_finding(
+                "access.robots-api", 1, "fail", "robots.txt did not stop this client's API requests, but disallows one or "
+                f"more of the same requests to {len(shut_out)} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
+            return
+    # An API request to an origin whose robots.txt was not read (one a redirect led to, say), or a hop the
+    # tool would not make, was never judged: without a confirmed denial, that leaves the question open.
     if unread:
         run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unread)} API request(s) went to an origin whose "
                                 "robots.txt was not read, so what it says about them is unknown.",
                                 reason="robots-unreachable", evidence=evidence)
-        return
-    if off_origin:
-        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(off_origin)} API request(s) led to an origin this "
-                                "run may not request, so its robots.txt was not read.", reason="off-origin", evidence=evidence)
-        return
-    if run.adapter is None and run.probe_untested:
+    elif unmade:
+        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unmade)} API request(s) led to a URL this run "
+                                "may not request, so the robots.txt there was not read.",
+                                reason=OUTCOME_TO_FINDING[unmade[0]][1], evidence=evidence)
+    elif run.adapter is None and run.probe_untested:
         run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt allows the platform probes, but one was "
                                 "refused or was not made, so the platform and its API requests are unknown.",
                                 reason=run.probe_untested, evidence=evidence)
-        return
-    if run.adapter is None:
+    elif run.adapter is None:
         # The probes were allowed and made; nothing answered as a supported platform.
         run.results.add_finding("access.robots-api", 1, "not-applicable", "No supported platform was detected, so there is no "
                                 "data API to judge robots.txt against.", evidence=evidence)
-        return
-    judged = list(decisions)[:MAX_TARGETS]
-    shut_out = set()
-    for origin, target in judged:
-        answers = fetcher.robots_agents(origin, AI_TOKENS, target) or {}
-        shut_out |= {token for token, (allowed, _) in answers.items() if not allowed}
-    evidence.update(ai_tokens_disallowed=len(shut_out), requests_judged_for_ai_tokens=len(judged))
-    if shut_out:
-        run.results.add_finding(
-            "access.robots-api", 1, "fail", f"robots.txt allowed this client every API request it set out to make, but disallows one or "
-            f"more of the same requests to {len(shut_out)} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
     elif len(judged) < len(decisions):
         # No denial among those judged is not "no denial".
         run.results.add_finding(

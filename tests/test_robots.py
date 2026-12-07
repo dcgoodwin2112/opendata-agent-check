@@ -44,7 +44,7 @@ class CrawlDelay(unittest.TestCase):
 
     def test_crawl_delay_with_any_number_of_decimals_is_read(self):
         parse = robots.parse
-        for value, expected in (("5.0000", 5.0), ("10.0000001", 10.0000001), ("3.", 3.0), ("0.5", 0.5)):
+        for value, expected in (("5.0000", 5.0), ("10.0000001", 10.0000001), ("5." + "0" * 40, 5.0), ("3.", 3.0), ("0.5", 0.5)):
             self.assertEqual(parse(f"User-agent: *\nCrawl-delay: {value}\n".encode()).crawl_delay, expected, value)
         for value in ("\u0667", "5s", "+5", "1e1", "."):
             self.assertIsNone(parse(f"User-agent: *\nCrawl-delay: {value}\n".encode()).crawl_delay, value)

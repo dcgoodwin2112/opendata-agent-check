@@ -3275,7 +3275,7 @@
   {
     "id": "robots-api-unreached-passes",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if not decisions and not unread and not off_origin:\n",
+    "old": "    if not decisions and not unread and not unmade:\n",
     "new": "    if False:\n",
     "tests": [
       "tests.test_run"
@@ -3338,8 +3338,8 @@
   {
     "id": "robots-api-no-platform-passes",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if run.adapter is None:\n        # The probes were allowed",
-    "new": "    if False:\n        # The probes were allowed",
+    "old": "    elif run.adapter is None:\n        # The probes were allowed",
+    "new": "    elif False:\n        # The probes were allowed",
     "tests": [
       "tests.test_run"
     ]
@@ -3383,8 +3383,8 @@
   {
     "id": "robots-api-off-origin-ignored",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if off_origin:\n",
-    "new": "    if False:\n",
+    "old": "    elif unmade:\n",
+    "new": "    elif False:\n",
     "tests": [
       "tests.test_run"
     ]
@@ -3401,8 +3401,8 @@
   {
     "id": "robots-api-refused-probe-not-applicable",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if run.adapter is None and run.probe_untested:\n",
-    "new": "    if False:\n",
+    "old": "    elif run.adapter is None and run.probe_untested:\n",
+    "new": "    elif False:\n",
     "tests": [
       "tests.test_run"
     ]
@@ -3419,7 +3419,7 @@
   {
     "id": "crawl-delay-three-decimals",
     "file": "src/opendata_agent_check/robots.py",
-    "old": "(\\.[0-9]{0,12})?\\Z",
+    "old": "(\\.[0-9]*)?\\Z",
     "new": "(\\.[0-9]{0,3})?\\Z",
     "tests": [
       "tests.test_robots"
@@ -3428,8 +3428,8 @@
   {
     "id": "crawl-delay-unicode-digits",
     "file": "src/opendata_agent_check/robots.py",
-    "old": "r\"[0-9]{1,4}(\\.[0-9]{0,12})?\\Z\"",
-    "new": "r\"\\d{1,4}(\\.\\d{0,12})?\\Z\"",
+    "old": "r\"[0-9]{1,4}(\\.[0-9]*)?\\Z\"",
+    "new": "r\"\\d{1,4}(\\.\\d*)?\\Z\"",
     "tests": [
       "tests.test_robots"
     ]
@@ -3439,6 +3439,24 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "                st.interval = max(st.interval, min(st.rules.crawl_delay, CRAWL_DELAY_CAP))\n",
     "new": "                pass\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-plain-http-hop-ignored",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "in (\"off-origin\", \"blocked-url\")]",
+    "new": "in (\"off-origin\",)]",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-open-question-hides-ai-denial",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if shut_out:\n",
+    "new": "        if shut_out and not unread and not unmade:\n",
     "tests": [
       "tests.test_run"
     ]

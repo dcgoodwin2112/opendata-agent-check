@@ -514,7 +514,7 @@ class Checks(Case):
         self.assertEqual(label(findings["api.platform"]), "not-tested (robots-disallowed)")
         self.assertEqual(portal.paths(), ["/robots.txt", "/", "/llms.txt", "/"])
         self.assertEqual(document["origins"][BASE]["crawl_delay_seconds"], 10)
-        self.assertIn("It asks for 10 s between requests; this run waited 10 s.", findings["access.robots"]["summary"])
+        self.assertIn("It asks for 10 s between requests; this run's interval is 10 s.", findings["access.robots"]["summary"])
         self.assertTrue(all(9.9 < wait <= 10 for wait in fetcher.wiring.sleeps), fetcher.wiring.sleeps)
 
     def test_robots_api_passes_or_fails_for_named_agents_and_needs_robots(self):
@@ -654,10 +654,26 @@ class Checks(Case):
     def test_an_api_hop_to_an_origin_the_run_may_not_request_leaves_the_question_open(self):
         air = BY_NAME["air-quality"]
         portal = self.portal("dkan", datasets=[air])
+        portal.routes["/robots.txt"] = (404, {}, b"")
         dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
         portal.routes[dictionary] = (302, {"Location": "https://elsewhere.test/dict/a.json"}, b"")
         document, _ = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
         self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (off-origin)")
+
+    def test_a_plain_http_api_redirect_leaves_the_question_open(self):
+        portal = self.portal("ckan")
+        portal.routes["/api/3/action/package_list"] = (302, {"Location": "http://elsewhere.test/api/3/action/package_list"}, b"")
+        document, _ = self.run_on(portal)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["not_judged"]), ("not-tested (blocked)", 1))
+
+    def test_a_confirmed_denial_to_an_ai_token_is_not_hidden_by_a_hop_that_was_not_judged(self):
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: GPTBot\nDisallow: /api/3/action/status_show\n", content_type="text/plain")
+        portal.routes["/api/3/action/package_list"] = (302, {"Location": "https://elsewhere.test/list"}, b"")
+        document, _ = self.run_on(portal)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"], finding["evidence"]["not_judged"]), ("fail", 1, 1))
 
     def test_a_request_robots_disallows_counts_even_when_the_origin_had_already_stopped(self):
         air = BY_NAME["air-quality"]
@@ -690,7 +706,7 @@ class Checks(Case):
         portal = self.portal("ckan")
         portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /$\nCrawl-delay: 5\n", content_type="text/plain")
         document, _ = self.run_on(portal)
-        self.assertIn("asks for 5 s between requests; this run waited 5 s", self.by_id(document)["access.robots"]["summary"])
+        self.assertIn("asks for 5 s between requests; this run's interval is 5 s", self.by_id(document)["access.robots"]["summary"])
 
     def test_robots_api_does_not_say_requests_were_made_that_the_budget_stopped(self):
         portal = self.portal("ckan")
