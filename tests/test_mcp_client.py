@@ -277,6 +277,19 @@ class Protocol(Base):
         self.assertEqual(client.list_tools().reason, "not-ready")
         self.assertEqual(len(self.portal.hits), before)
 
+    def test_session_expiry_at_the_notification(self):
+        client = self.start(route=server(initialize=lambda m: (200, {"Mcp-Session-Id": "session-123456"}, ok(m, INIT)),
+                                         initialized=lambda m: (404, {}, None)))
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, client.session_held, client.close()), ("session-expired", False, None))
+        self.assertEqual((len(self.sent()), self.sent("DELETE")), (2, []))
+
+    def test_session_expiry_at_a_reply_ends_the_outer_request(self):
+        client = self.start(session=True, server_request=True, reply_status=404)
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, client.session_held, client.close()), ("session-expired", False, None))
+        self.assertEqual((len(self.sent()), self.sent("DELETE")), (2, []))
+
     def test_a_404_without_a_session_is_a_status(self):
         client = self.start(route=server(list=lambda m: (404, {}, None)))
         client.initialize()
@@ -387,6 +400,13 @@ class OneEndpoint(Base):
         self.assertFalse(client.initialize())
         self.assertEqual((client.status, self.fetcher.mcp_summary()["closed"]), ("redirect-refused", "redirect"))
 
+    def test_a_challenge_page_on_a_redirect_stops_the_origin(self):
+        moved = (302, {"Location": "/challenge", "Content-Type": "text/html"}, b"<html><title>Just a moment...</title></html>")
+        client = self.start(routes={"/mcp": moved})
+        self.assertFalse(client.initialize())
+        self.assertEqual(client.status, "refused")
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
+
     def test_a_redirect_that_also_refuses_stops_the_origin(self):
         client = self.start(status=(307, {"Location": "/other", "Retry-After": "30"}))
         self.assertFalse(client.initialize())
@@ -403,6 +423,16 @@ class OneEndpoint(Base):
         self.assertEqual((wiring.dials, len(self.sent())), ([PUBLIC_IP], 1))
         self.assertEqual((self.log()[-1]["detail"], self.log()[-1]["sent"]), ("peer-changed", False))
         self.assertEqual(self.channel.post({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).outcome, "closed")
+
+    def test_the_peer_is_kept_before_a_reply_can_be_set_off(self):
+        # The resolver's answer changes while the initialize stream is open; the reply
+        # that stream asks for carries the session id and goes nowhere.
+        wiring = Wiring(names={"portal.test": lambda n: [PUBLIC_IP] if n == 1 else [SECOND_IP]})
+        client = self.start(wiring=wiring, session=True, server_request=True)
+        wiring.routes[SECOND_IP] = self.portal.port
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, wiring.dials, len(self.sent()), self.fake.replies), ("closed", [PUBLIC_IP], 1, []))
+        self.assertEqual(self.fetcher.mcp_summary()["closed"], "peer-changed")
 
     def test_only_the_kept_peer_is_dialled_from_a_mixed_answer(self):
         wiring = Wiring(names={"portal.test": lambda n: [PUBLIC_IP] if n == 1 else [SECOND_IP, PUBLIC_IP]})
@@ -451,7 +481,7 @@ class Caps(Base):
         client = self.start(page_size=1, mcp_limits=McpLimits(max_connects=3))
         client.initialize()
         self.assertEqual(client.list_tools().reason, "budget")
-        self.assertEqual((len(self.fetcher.wiring.dials), len(self.sent())), (3, 3))
+        self.assertEqual((len(self.fetcher.wiring.dials), len(self.sent()), len(self.fetcher.wiring.lookups)), (3, 3, 3))
         self.assertEqual(self.log()[-1]["detail"], "connect-budget")
         self.assertEqual(self.fetcher.mcp_summary()["connects"], 3)
 
@@ -462,12 +492,15 @@ class Caps(Base):
         self.assertEqual((client.status, wiring.dials, self.portal.hits), ("budget", [SECOND_IP, "93.184.216.36"], []))
 
     def test_messages(self):
-        client = self.start(mcp_limits=McpLimits(max_messages=1))
+        client = self.start(session=True, page_size=1, mcp_limits=McpLimits(max_messages=2))
         self.assertTrue(client.initialize())
         listed = client.list_tools()
-        self.assertEqual((listed.reason, listed.tools), ("budget", []))
-        self.assertEqual(self.log()[-1]["detail"], "message-budget")
-        self.assertEqual(self.fetcher.mcp_summary()["messages"], 1)
+        self.assertEqual((listed.reason, len(listed.tools)), ("budget", 1))
+        # Once the allowance is used nothing is resolved, dialled or sent: the teardown included.
+        self.assertEqual(client.close(), "budget")
+        self.assertEqual((len(self.sent()), self.sent("DELETE"), len(self.fetcher.wiring.dials)), (3, [], 3))
+        self.assertEqual([(entry["detail"], entry["sent"]) for entry in self.log()[3:]], [("message-budget", False)] * 2)
+        self.assertEqual((self.fetcher.mcp_summary()["messages"], len(self.fetcher.wiring.lookups)), (2, 3))
 
     def test_messages_on_a_stream(self):
         stream = {"Content-Type": "text/event-stream"}
@@ -476,6 +509,8 @@ class Caps(Base):
                             mcp_limits=McpLimits(max_messages=2))
         self.assertFalse(client.initialize())
         self.assertEqual((client.status, client.notifications), ("budget", 2))
+        # The third message was not handed on: the read ended inside the first request.
+        self.assertEqual([(entry["detail"], entry["sent"]) for entry in self.log()], [("message-budget", True)])
 
     def test_an_oversized_message_is_refused_before_it_is_parsed(self):
         for switches in ({}, {"sse": True}):
@@ -492,6 +527,15 @@ class Caps(Base):
             with self.subTest(size=size):
                 client = self.start(route=server(initialize=lambda m: (200, {"Content-Type": "application/json"}, body)),
                                     mcp_limits=McpLimits(max_message_bytes=size))
+                client.initialize()
+                self.assertEqual(client.status, status)
+
+    def test_the_stream_allowance_is_exact(self):
+        body = events({"jsonrpc": "2.0", "id": 1, "result": INIT})
+        for size, status in ((len(body), "ready"), (len(body) - 1, "too-large")):
+            with self.subTest(size=size):
+                client = self.start(route=server(initialize=lambda m: (200, {"Content-Type": "text/event-stream"}, body)),
+                                    mcp_limits=McpLimits(max_stream_bytes=size))
                 client.initialize()
                 self.assertEqual(client.status, status)
 
@@ -663,6 +707,13 @@ class Log(Base):
         self.assertEqual((client.status, self.log()[0]["detail"]), ("transport-error", "connect-failed"))
         self.assertNotIn("EXCSECRET", self.written())
 
+    def test_a_content_type_is_logged_as_a_fixed_word(self):
+        client = self.start(endpoint=ENDPOINT + "?k=KeySecret-31337",
+                            route=server(initialize=lambda m: (200, {"Content-Type": "application/KeySecret-31337"}, b"{}")))
+        self.assertFalse(client.initialize())
+        self.assertNotIn("keysecret", self.written().lower())
+        self.assertEqual(self.log()[-1]["headers"]["content-type"], "other/other")
+
     def test_fixed_details(self):
         cases = {
             "content-type": lambda m: (200, {"Content-Type": "text/plain"}, b"hello"),
@@ -774,6 +825,22 @@ class SharedRefusals(Base):
         client = self.start(routes={"/mcp": (401, challenge, b"")})
         self.assertFalse(client.initialize())
         self.assertEqual(client.status, "auth-required")
+
+    def test_an_authentication_answer_whose_body_fails_is_a_refusal(self):
+        def route(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.send_response(401)
+            handler.send_header("WWW-Authenticate", "Bearer")
+            handler.send_header("Content-Type", "application/json")
+            handler.send_header("Content-Length", "500")
+            handler.end_headers()
+            handler.wfile.write(b"{}")
+            handler.close_connection = True
+
+        client = self.start(route=route)
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "refusal-status-or-header"))
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
 
     def test_the_third_authentication_answer_on_an_origin_stops_it(self):
         denied = (401, {"WWW-Authenticate": "Bearer", "Content-Type": "application/json"}, b"{}")

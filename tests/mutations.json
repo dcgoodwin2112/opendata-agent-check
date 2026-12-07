@@ -3680,8 +3680,8 @@
   {
     "id": "mcp-pin-never-set",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if m.pinned is None and hop.status is not None:",
-    "new": "            if False:",
+    "old": "            if m.pinned is None:\n                # Before anything",
+    "new": "            if False:\n                # Before anything",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -3905,7 +3905,7 @@
   {
     "id": "mcp-challenge-page-not-read",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                self._latch_on_body(st, status, headers, page, cut)",
+    "old": "                self._latch_on_body(st, status, headers, page, cut, redirects=True)",
     "new": "                pass",
     "tests": [
       "tests.test_mcp_client"
@@ -3914,8 +3914,8 @@
   {
     "id": "latch-body-kept-out-by-robots-stop",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if _refused(st) or status in REDIRECTS or \"html\" not in",
-    "new": "        if st.stopped or status in REDIRECTS or \"html\" not in",
+    "old": "        if _refused(st) or (status in REDIRECTS and not redirects) or",
+    "new": "        if st.stopped or (status in REDIRECTS and not redirects) or",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4067,7 +4067,7 @@
   {
     "id": "mcp-log-all-headers",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "headers={name: hop.headers[name] for name in MCP_LOG_HEADERS if name in hop.headers})",
+    "old": "headers=_mcp_log_headers(hop.headers))",
     "new": "headers=hop.headers)",
     "tests": [
       "tests.test_mcp_client"
@@ -4139,8 +4139,8 @@
   {
     "id": "mcp-stream-bytes-uncapped",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            read_limit=limits.max_stream_bytes + 64 * 1024,",
-    "new": "            read_limit=2 ** 40,",
+    "old": "raw.fp.reset(limits.max_stream_bytes)",
+    "new": "raw.fp.reset(2 ** 40)",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4320,7 +4320,7 @@
     "id": "mcpc-expired-session-kept",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "            self._session, self.session_held = None, False\n            self._fail(\"session-expired\")",
-    "new": "            self._fail(\"session-expired\")",
+    "new": "            self.session_held = False\n            self._fail(\"session-expired\")",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4611,6 +4611,85 @@
     "new": "data, self._size = b\"\\n\".join(self._data), 0",
     "tests": [
       "tests.test_sse"
+    ]
+  },
+  {
+    "id": "mcp-body-allowance-not-reset",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            raw.fp.reset(limits.max_stream_bytes)  # the body",
+    "new": "            pass  # the body",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-pending-auth-not-latched",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if pending:\n                # The body that would",
+    "new": "            if False:\n                # The body that would",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-media-raw",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        kept[\"content-type\"] = media if media in MCP_LOG_MEDIA else \"other/other\"",
+    "new": "        kept[\"content-type\"] = media",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-message-precheck-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.messages >= self.mcp_limits.max_messages:\n            return blocked",
+    "new": "        if False:\n            return blocked",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-connect-precheck-off",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.connects >= self.mcp_limits.max_connects:\n            return blocked",
+    "new": "        if False:\n            return blocked",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-redirect-page-not-read",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self._latch_on_body(st, status, headers, page, cut, redirects=True)",
+    "new": "self._latch_on_body(st, status, headers, page, cut)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "latch-body-reads-followed-redirects",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(status in REDIRECTS and not redirects)",
+    "new": "False",
+    "tests": []
+  },
+  {
+    "id": "mcpc-expiry-at-notification-missed",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if self._expired(hop, self._session):\n            return False\n        if hop.outcome != \"accepted\":",
+    "new": "        if hop.outcome != \"accepted\":",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-expiry-at-reply-missed",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "session=carried), carried):",
+    "new": "session=carried), None):",
+    "tests": [
+      "tests.test_mcp_client"
     ]
   }
 ]

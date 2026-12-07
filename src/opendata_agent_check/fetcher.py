@@ -38,9 +38,11 @@ AUTH_BODY_MAX = 64 * 1024
 MCP_METHODS = frozenset({"initialize", "notifications/initialized", "tools/list"})
 MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
+MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ACCEPT = "application/json, text/event-stream"
 # Response headers an MCP log entry may show: none that carries a URL or free text.
 MCP_LOG_HEADERS = ("content-type", "content-length", "retry-after", "cf-mitigated", "x-amzn-waf-action")
+MCP_LOG_MEDIA = ("application/json", "text/event-stream", "text/html", "text/plain")
 _MCP_HEADER_VALUE = re.compile(r"[!-~]{1,256}\Z")
 
 
@@ -229,6 +231,10 @@ class _LimitedReader:
         self._fp = fp
         self._left = limit
         self.line_hit_eof = False  # a readline returned nothing: the stream ended mid-structure
+
+    def reset(self, limit: int) -> None:
+        """Start a new allowance: the headers are read, the body has its own."""
+        self._left = limit
 
     def _allow(self, n):
         if self._left <= 0:
@@ -713,9 +719,11 @@ class Fetcher:
         elif _tokens(headers.get("x-amzn-waf-action", "")) & {"challenge", "captcha"}:
             st.stopped = ("refused-earlier", "challenge page (x-amzn-waf-action header)")
 
-    def _latch_on_body(self, st: _OriginState, status: int, headers: dict, body: bytes, truncated: bool) -> None:
+    def _latch_on_body(self, st: _OriginState, status: int, headers: dict, body: bytes, truncated: bool,
+                       redirects=False) -> None:
         # A stop for unreadable robots.txt is not a refusal: a challenge page replaces it.
-        if _refused(st) or status in REDIRECTS or "html" not in headers.get("content-type", "").lower():
+        # A redirect's page is read only where the redirect is not followed (MCP).
+        if _refused(st) or (status in REDIRECTS and not redirects) or "html" not in headers.get("content-type", "").lower():
             return
         head = body[:CHALLENGE_SCAN].lower()
         if 200 <= status < 300:
@@ -911,6 +919,10 @@ class Fetcher:
             return blocked("budget", "session-deadline")
         if m.used >= self.mcp_limits.max_requests:
             return blocked("budget", "request-budget")
+        if m.messages >= self.mcp_limits.max_messages:
+            return blocked("budget", "message-budget")
+        if m.connects >= self.mcp_limits.max_connects:
+            return blocked("budget", "connect-budget")
         m.used += 1
         # One deadline for resolution, pacing, connecting, writing and reading; a
         # nested request also ends with the hop it runs inside.
@@ -939,13 +951,10 @@ class Fetcher:
         st.last_request = self._monotonic()
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
-            if m.pinned is None and hop.status is not None:
-                m.pinned = hop.address
         hop.seq = self.log.record(
             purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.address is not None,
             outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),
-            address=hop.address, detail=hop.detail,
-            headers={name: hop.headers[name] for name in MCP_LOG_HEADERS if name in hop.headers})
+            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers))
         return hop
 
     def _mcp_dial(self, address, port, timeout):
@@ -957,6 +966,7 @@ class Fetcher:
     def _mcp_send(self, origin, target, http_method, body, protocol_version, session, addresses, deadline, st, sink) -> McpHop:
         m, limits = self._mcp, self.mcp_limits
         hop = McpHop("error")
+        pending = False  # a 401 whose body will say whether it is the application's answer
         remaining = deadline - self._monotonic()
         if remaining <= 0:
             hop.outcome, hop.detail = "deadline", "deadline"
@@ -965,7 +975,7 @@ class Fetcher:
             origin.host, origin.port, addresses=addresses, dial=self._mcp_dial,
             timeout=min(self.limits.io_timeout, remaining),
             time_left=lambda: deadline - self._monotonic(),
-            read_limit=limits.max_stream_bytes + 64 * 1024,
+            read_limit=MCP_HEADERS_MAX,
             context=self._context if origin.scheme == "https" else None,
         )
         watchdog = threading.Timer(remaining, conn.abort)
@@ -1012,8 +1022,12 @@ class Fetcher:
                 conn.putheader("Content-Length", str(len(body)))
             conn.endheaders(body)
             raw = conn.getresponse()
+            raw.fp.reset(limits.max_stream_bytes)  # the body's allowance, beneath chunk framing
             hop.address = conn.address
             hop.status = status = raw.status
+            if m.pinned is None:
+                # Before anything a response can set off: a nested request goes to this peer or nowhere.
+                m.pinned = hop.address
             headers = hop.headers
             for name, value in raw.getheaders():
                 name = name.lower()
@@ -1035,7 +1049,9 @@ class Fetcher:
             if _refused(st):
                 hop.outcome, hop.detail = "refused", "refusal-status-or-header"
             elif auth:
+                pending = True
                 answer, cut = read(AUTH_BODY_MAX)
+                pending = False
                 document = None
                 if answer and not cut and not coded and (media == "application/json" or media.endswith("+json")):
                     try:
@@ -1053,7 +1069,7 @@ class Fetcher:
                     hop.outcome, hop.detail = "refused", "refusal-status-or-header"
             elif "html" in media and not coded:
                 page, cut = read(CHALLENGE_SCAN)
-                self._latch_on_body(st, status, headers, page, cut)
+                self._latch_on_body(st, status, headers, page, cut, redirects=True)
                 if _refused(st):
                     hop.outcome, hop.detail = "refused", "challenge-page"
                 elif 300 <= status < 400:
@@ -1106,6 +1122,10 @@ class Fetcher:
             else:
                 hop.outcome, hop.detail = "error", "connect-failed" if hop.status is None else "io"
             failure = conn.header_failure
+            if pending:
+                # The body that would have shown an application's answer did not arrive whole.
+                self._latch_on_headers(st, hop.status, hop.headers)
+                hop.outcome, hop.detail = "refused", "refusal-status-or-header"
             if failure:
                 # A status line arrived but its headers did not: a refusal cannot be ruled out.
                 hop.status = failure[0]
@@ -1204,6 +1224,16 @@ class Fetcher:
         if getattr(raw, "length", None):
             raise http.client.IncompleteRead(b"", raw.length)
         return body, False, False
+
+
+def _mcp_log_headers(headers: dict) -> dict:
+    """What an MCP log entry shows of the response headers: listed names, and a
+    content type only as one of a few fixed words."""
+    kept = {name: headers[name] for name in MCP_LOG_HEADERS if name in headers}
+    if "content-type" in kept:
+        media = kept["content-type"].split(";", 1)[0].strip().lower()
+        kept["content-type"] = media if media in MCP_LOG_MEDIA else "other/other"
+    return kept
 
 
 def _refused(st) -> bool:

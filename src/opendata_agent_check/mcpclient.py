@@ -88,6 +88,8 @@ class McpClient:
         self.instructions_length = len(instructions) if isinstance(instructions, str) else None
         hop = self._channel.post({"jsonrpc": "2.0", "method": "notifications/initialized"},
                                  protocol_version=self._version, session=self._session)
+        if self._expired(hop, self._session):
+            return False
         if hop.outcome != "accepted":
             self._note(hop)
             return self._fail(_FAILURES.get(hop.outcome, "protocol-error"))
@@ -195,10 +197,7 @@ class McpClient:
 
         hop = self._channel.post(message, protocol_version=self._version, session=carried, sink=sink)
         self._note(hop)
-        if hop.outcome == "http-status" and hop.status == 404 and carried is not None:
-            # The session is gone. It is not restarted, and there is nothing to end.
-            self._session, self.session_held = None, False
-            self._fail("session-expired")
+        if self._expired(hop, carried):
             return None
         if self._stop is not None:
             self._fail(self._stop)
@@ -232,6 +231,15 @@ class McpClient:
             return None
         return document["result"]
 
+    def _expired(self, hop, carried) -> bool:
+        """A 404 on a request that carried the session id: the session is gone. It
+        is not restarted, and there is nothing left to end."""
+        if hop.outcome == "http-status" and hop.status == 404 and carried is not None:
+            self._session, self.session_held = None, False
+            self._fail("session-expired")
+            return True
+        return False
+
     def _take_session(self, hop) -> bool:
         """Keep the session id an `initialize` answer carried. False if it is not
         one this client will send back."""
@@ -259,7 +267,10 @@ class McpClient:
             reply["result"] = {}
         else:
             reply["error"] = {"code": -32601, "message": "Method not found"}
-        self._channel.post(reply, protocol_version=self._version, session=self._session)
+        carried = self._session
+        if self._expired(self._channel.post(reply, protocol_version=self._version, session=carried), carried):
+            self._stop = "session-expired"
+            return None
         return False
 
 
