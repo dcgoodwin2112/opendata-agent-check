@@ -4328,8 +4328,8 @@
   {
     "id": "mcpc-404-always-expiry",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if hop.outcome == \"http-status\" and hop.status == 404 and carried is not None:",
-    "new": "        if hop.outcome == \"http-status\" and hop.status == 404:",
+    "old": "        if hop.status == 404 and carried is not None and hop.outcome in (\"http-status\", \"error\"):",
+    "new": "        if hop.status == 404 and hop.outcome in (\"http-status\", \"error\"):",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4688,6 +4688,51 @@
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "session=carried), carried):",
     "new": "session=carried), None):",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-unreadable-page-ignored",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif coded and \"html\" in media and not 200 <= status < 300:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-unreadable-page-any-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif coded and \"html\" in media and not 200 <= status < 300:",
+    "new": "            elif coded and \"html\" in media:",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-teardown-any-status-ended",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.outcome = \"ended\" if 200 <= status < 300 else \"http-status\"",
+    "new": "                hop.outcome = \"ended\"",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-teardown-html-ended",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.outcome, hop.detail = (\"ended\", \"\") if http_method == \"DELETE\" else (\"error\", \"content-type\")",
+    "new": "hop.outcome, hop.detail = (\"error\", \"content-type\")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-expiry-needs-readable-body",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "and hop.outcome in (\"http-status\", \"error\"):",
+    "new": "and hop.outcome in (\"http-status\",):",
     "tests": [
       "tests.test_mcp_client"
     ]

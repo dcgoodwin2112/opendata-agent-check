@@ -1074,17 +1074,19 @@ class Fetcher:
                     hop.outcome, hop.detail = "refused", "challenge-page"
                 elif 300 <= status < 400:
                     hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
-                elif http_method == "DELETE":
-                    hop.outcome = "ended"
                 elif 200 <= status < 300:
-                    hop.detail = "content-type"
+                    hop.outcome, hop.detail = ("ended", "") if http_method == "DELETE" else ("error", "content-type")
                 else:
                     hop.outcome = "http-status"
             elif 300 <= status < 400:
                 hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
+            elif coded and "html" in media and not 200 <= status < 300:
+                # An error page this client cannot read: a challenge cannot be ruled out.
+                st.stopped = ("refused-earlier", f"an error page could not be read (status {status})")
+                hop.outcome, hop.detail = "refused", "unreadable-page"
             elif http_method == "DELETE":
                 read(MCP_DROPPED_MAX)
-                hop.outcome = "ended"
+                hop.outcome = "ended" if 200 <= status < 300 else "http-status"
             elif coded:
                 hop.detail = "content-coding"
             elif status == 202:

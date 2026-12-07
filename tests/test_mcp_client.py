@@ -290,6 +290,31 @@ class Protocol(Base):
         self.assertEqual((client.status, client.session_held, client.close()), ("session-expired", False, None))
         self.assertEqual((len(self.sent()), self.sent("DELETE")), (2, []))
 
+    def test_session_expiry_with_a_body_that_cannot_be_read(self):
+        gone = (404, {"Content-Type": "application/json", "Content-Encoding": "br"}, b"\x0b")
+        client = self.start(route=server(initialize=lambda m: (200, {"Mcp-Session-Id": "session-123456"}, ok(m, INIT)),
+                                         list=lambda m: gone))
+        client.initialize()
+        self.assertEqual((client.list_tools().reason, client.session_held, client.close()), ("session-expired", False, None))
+        self.assertEqual(self.sent("DELETE"), [])
+
+    def test_a_teardown_the_server_did_not_accept_is_not_ended(self):
+        for status, outcome in ((405, "http-status"), (500, "http-status"), (204, "ended")):
+            with self.subTest(status=status):
+                answers = {None: (status, {}, None)}
+                client = self.start(route=scripted(lambda m: answers[None] if m is None else (
+                    (200, {"Mcp-Session-Id": "session-123456"}, ok(m, INIT)) if m.get("method") == "initialize" else (202, {}, None))))
+                self.assertTrue(client.initialize())
+                self.assertEqual(client.close(), outcome)
+        client = self.start(route=scripted(lambda m: (500, {"Content-Type": "text/html"}, b"<html>error</html>") if m is None else (
+            (200, {"Mcp-Session-Id": "session-123456"}, ok(m, INIT)) if m.get("method") == "initialize" else (202, {}, None))))
+        client.initialize()
+        self.assertEqual(client.close(), "http-status")
+        client = self.start(route=scripted(lambda m: (200, {"Content-Type": "text/html"}, b"<html>bye</html>") if m is None else (
+            (200, {"Mcp-Session-Id": "session-123456"}, ok(m, INIT)) if m.get("method") == "initialize" else (202, {}, None))))
+        client.initialize()
+        self.assertEqual(client.close(), "ended")
+
     def test_a_404_without_a_session_is_a_status(self):
         client = self.start(route=server(list=lambda m: (404, {}, None)))
         client.initialize()
@@ -714,6 +739,14 @@ class Log(Base):
         self.assertNotIn("keysecret", self.written().lower())
         self.assertEqual(self.log()[-1]["headers"]["content-type"], "other/other")
 
+    def test_listed_headers_are_logged_as_parsed_values(self):
+        opaque = {"x-amzn-waf-action": "TOKENSECRET-55555", "cf-mitigated": "TOKENSECRET-55555",
+                  "Retry-After": "TOKENSECRET-55555", "Content-Type": "application/json"}
+        client = self.start(route=server(initialize=lambda m: (200, opaque, ok(m, INIT))))
+        client.initialize()
+        self.assertNotIn("TOKENSECRET", self.written())
+        self.assertEqual(self.log()[-1]["headers"]["retry-after"], "malformed")
+
     def test_fixed_details(self):
         cases = {
             "content-type": lambda m: (200, {"Content-Type": "text/plain"}, b"hello"),
@@ -782,6 +815,18 @@ class SharedRefusals(Base):
         self.assertEqual(self.fetcher.state_summary()["https://portal.test"]["stopped"], "refused-earlier")
         self.assertEqual(self.channel.post({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).outcome, "refused-earlier")
         self.assertEqual(len(self.sent()), 1)
+
+    def test_an_error_page_that_cannot_be_read_stops_the_origin(self):
+        coded = (503, {"Content-Type": "text/html", "Content-Encoding": "gzip"}, b"\x1f\x8b\x08")
+        client = self.start(routes={"/mcp": coded})
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "unreadable-page"))
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
+        # A coded page on a 200 is a transport error, not a refusal.
+        client = self.start(routes={"/mcp": (200, {"Content-Type": "text/html", "Content-Encoding": "gzip"}, b"\x1f\x8b\x08")})
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("transport-error", "content-coding"))
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "fetched")
 
     def test_an_html_error_page_that_is_no_challenge(self):
         client = self.start(routes={"/mcp": page(b"<html>gone</html>", status=404)})

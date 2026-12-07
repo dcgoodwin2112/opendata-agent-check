@@ -232,9 +232,9 @@ class McpClient:
         return document["result"]
 
     def _expired(self, hop, carried) -> bool:
-        """A 404 on a request that carried the session id: the session is gone. It
-        is not restarted, and there is nothing left to end."""
-        if hop.outcome == "http-status" and hop.status == 404 and carried is not None:
+        """A 404 on a request that carried the session id, whatever came with it:
+        the session is gone. It is not restarted, and there is nothing left to end."""
+        if hop.status == 404 and carried is not None and hop.outcome in ("http-status", "error"):
             self._session, self.session_held = None, False
             self._fail("session-expired")
             return True
