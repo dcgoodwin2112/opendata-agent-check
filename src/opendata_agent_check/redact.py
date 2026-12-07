@@ -8,7 +8,7 @@ to the results, the request log or the report.
 
 import re
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 MARK = "REDACTED"
 MAX_INPUT = 200_000  # characters of one text looked at; a portal's error message is far shorter
@@ -102,6 +102,7 @@ class Redactor:
     def __init__(self, safe_query=SAFE_QUERY):
         self._safe_query = frozenset(name.lower() for name in safe_query)
         self._secrets: list = []
+        self._escaped: list = []  # a pattern for each secret with any of its characters as a percent escape
         self._closed: set = set()  # paths whose query is never shown
 
     def close_query(self, path) -> None:
@@ -113,19 +114,21 @@ class Redactor:
         value = str(value or "")
         if len(value) < 6:
             return
-        for form in {value, quote(value, safe="")}:
-            if form not in self._secrets:
-                self._secrets.append(form)
-        self._secrets.sort(key=len, reverse=True)
+        if value not in self._secrets:
+            self._secrets.append(value)
+            self._secrets.sort(key=len, reverse=True)
+            self._escaped.append((len(value), re.compile("".join(
+                "(?:" + re.escape(c) + "|" + "".join(f"%(?i:{byte:02x})" for byte in c.encode("utf-8", "replace")) + ")" for c in value))))
+            self._escaped.sort(key=lambda entry: entry[0], reverse=True)
 
     def _known(self, text: str) -> str:
-        if "%" in text and self._secrets:
-            # A secret spelt with percent escapes is the same secret to the server that reads it.
-            plain = unquote(text)
-            if any(secret in plain and secret not in text for secret in self._secrets):
-                text = plain
         for secret in self._secrets:
             text = text.replace(secret, MARK)
+        if "%" in text:
+            # A secret spelt with percent escapes is the same secret to the server that reads it. Matched
+            # in place: decoding the text first would move the boundaries of a URL's parts.
+            for _, pattern in self._escaped:
+                text = pattern.sub(MARK, text)
         return text
 
     def _query(self, query: str, safe) -> str:
@@ -155,7 +158,8 @@ class Redactor:
         closed = False
         if self._closed:
             try:
-                closed = unquote(urlsplit(_CONTROL.sub("", value).replace("\\", "/")).path) in self._closed
+                # No path at all is the root, as a server reads it.
+                closed = (unquote(urlsplit(_CONTROL.sub("", value).replace("\\", "/")).path) or "/") in self._closed
             except ValueError:
                 closed = False
         # Parse the whole value: cutting it first could drop the "@" that marks userinfo.

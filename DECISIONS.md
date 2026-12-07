@@ -80,6 +80,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-07. `mcp.input-schemas` is a shape check, not JSON Schema validation,** and says so. Full validation needs the parked `[validate]` extra.
 - **2026-12-07. `mcp.write-tools` fails when a listed tool looks like it writes,** by annotation or by a verb in its name; a read-only annotation does not clear a name. The name rule can be wrong in both directions; the finding says no tool was called.
 - **2026-12-07. The MCP step runs after the portal checks,** so a refusal on the portal is already known and later stages have the sample. A refusal on the endpoint therefore cannot cut the portal checks short.
+- **2026-12-07. `"nextCursor": null` ends a tool list, like an absent cursor.** A plan reviewer asked for it to count as a broken list. Kept lenient: the field is optional and some serialisers write null for "none"; calling it invalid would fail `mcp.tools` on a harmless server. Reverse: `list_tools` in `mcpclient.py`.
 - **2026-12-07. The method gate is in the fetcher:** `McpChannel.post` sends only `initialize`, `notifications/initialized`, `tools/list` and a response to a server request. Stage 3 adds `tools/call` behind the broker's authorisation at that gate.
 - **2026-12-07. The MCP budget is separate from the portal's:** 80 requests, 100 dial attempts, 200 messages, 1 MiB a message, 4 MiB a response, 300 s a session. Pacing and refusals are shared with GET traffic on the same origin. Reverse: `McpLimits`.
 

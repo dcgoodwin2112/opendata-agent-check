@@ -240,7 +240,7 @@ class Tools(Base):
 
     def test_names_that_are_not_written_and_tools_that_are_not_tools(self):
         hostile = ["[click](http://evil.test)", "line\nbreak", "x" * 5000, "", "spaced name", 7, None]
-        tools = [tool("first")] + [tool(name) for name in hostile] + ["not a tool", tool("first"), tool("last")]
+        tools = [tool("first")] + [tool(name) for name in hostile] + ["planted-entry", tool("first"), tool("last")]
         self.run_check(mcp_route=server(list=lambda m: (200, {}, ok(m, {"tools": tools}))))
         keys = [item["key"] for item in self.findings["mcp.tools"]["items"]]
         self.assertEqual(keys, ["first"] + [f"tool#{n} (unmatched)" for n in range(2, 11)] + ["last"])
@@ -256,7 +256,7 @@ class Tools(Base):
             self.assertEqual(self.items(name)["tool#9 (unmatched)"], "fail", name)
         self.assertEqual(self.items("mcp.descriptions")["tool#2 (unmatched)"], "pass")
         written = self.written()
-        for text in ("evil.test", "click", "xxxxxxxxxxxx", "spaced name", "not a tool", "line"):
+        for text in ("evil.test", "click", "xxxxxxxxxxxx", "spaced name", "planted-entry", "line"):
             self.assertNotIn(text, written)
 
     def test_nothing_of_a_tool_but_its_name_is_written(self):
@@ -489,6 +489,46 @@ class StageReview(Base):
         self.assertEqual([entry["id"] for entry in result["changed"] if entry["id"].startswith("mcp.")], [])
         self.assertEqual([entry["why"] for entry in result["coverage"] if entry["id"] == "mcp.write-tools"],
                          ["an MCP tool list was not read to its end"])
+
+    def test_an_escaped_secret_does_not_move_the_parts_of_a_url(self):
+        redactor = self.run_check(endpoint=ENDPOINT + "?k=Tenant-Key-31337") and self.fetcher.redactor
+        shown = redactor.url("https://user:pa%2Fss-WORD9@portal.test/a/%54enant-Key-31337/b?x=1")
+        self.assertEqual(shown, "https://portal.test/a/REDACTED/b?x=REDACTED")
+        self.assertNotIn("WORD9", redactor.headers({"location": "https://u:pa%2Fss-WORD9@portal.test/%54enant-Key-31337"})["location"])
+        self.assertEqual(redactor.text("see %54enant%2DKey-31337 and 100%"), "see REDACTED and 100%")
+        self.assertEqual(redactor.text("see Tenant%2dKey%2d31337"), "see REDACTED")
+
+    def test_a_redirect_to_an_endpoint_at_the_root_does_not_show_its_query(self):
+        portal = Portal(routes={"/go": (302, {"Location": "https://second.test?limit=63874"}, b""), "/robots.txt": ROBOTS_NONE})
+        self.addCleanup(portal.close)
+        fetcher = make_fetcher(portal, url=BASE + "/start", mcp_endpoint="https://second.test/?limit=63874")
+        fetcher.fetch(BASE + "/go", purpose="x")
+        self.assertNotIn("63874", fetcher.log.dumps())
+        self.assertEqual(fetcher.redactor.url("https://second.test?limit=63874"), "https://second.test?REDACTED")
+
+    def test_a_tool_added_to_a_complete_list_is_a_change(self):
+        self.run_check(tools=[tool("get_a")])
+        before = self.document
+        self.run_check(tools=[tool("get_a"), tool("delete_a")])
+        result = compare.compare(before, self.document)
+        self.assertEqual([(entry["id"], entry["before"], entry["after"]) for entry in result["changed"]],
+                         [("mcp.write-tools", "pass", "fail")])
+        self.assertEqual([entry for entry in result["coverage"] if entry["id"].startswith("mcp.")], [])
+
+    def test_findings_without_their_mcp_section_are_not_compared(self):
+        self.run_check(tools=[tool("get_a")])
+        before = dict(self.document, mcp=None)
+        self.run_check(tools=[tool("get_a", description=None)])
+        result = compare.compare(before, dict(self.document, mcp=None))
+        self.assertEqual([entry["id"] for entry in result["changed"]], [])
+        self.assertEqual([entry["why"] for entry in result["coverage"] if entry["id"] == "mcp.descriptions"],
+                         ["a results file has MCP findings and no MCP section"])
+
+    def test_an_entry_that_is_not_a_tool_is_not_counted_as_one_that_writes(self):
+        self.run_check(mcp_route=server(list=lambda m: (200, {}, ok(m, {"tools": [None, tool("delete_a"), tool("get_a")]}))))
+        self.assertIn("1 of 3 tools listed", self.findings["mcp.write-tools"]["summary"])
+        self.assertIn("1 more entry is not a tool and was not judged", self.findings["mcp.write-tools"]["summary"])
+        self.assertEqual(list(self.items("mcp.write-tools").values()), ["fail", "fail", "pass"])
 
     def test_a_hidden_path_that_holds_one_of_this_tools_words_still_writes_valid_results(self):
         path = "/server/2025-11-25/tools/Token-9f8e7d/mcp"

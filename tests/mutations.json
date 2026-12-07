@@ -198,15 +198,6 @@
     ]
   },
   {
-    "id": "redact-encoded-form-not-registered",
-    "file": "src/opendata_agent_check/redact.py",
-    "old": "for form in {value, quote(value, safe=\"\")}:",
-    "new": "for form in {value}:",
-    "tests": [
-      "tests.test_redact"
-    ]
-  },
-  {
     "id": "redact-unbounded",
     "file": "src/opendata_agent_check/redact.py",
     "old": "        if len(text) > limit:",
@@ -5291,7 +5282,7 @@
   {
     "id": "s2-non-object-tool-judged",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "ok, detail = judge(tool) if isinstance(tool, dict) else (False, \"the tool is not a JSON object\")",
+    "old": "ok, detail = judge(tool) if isinstance(tool, dict) else (False, _NOT_A_TOOL)",
     "new": "ok, detail = judge(tool) if isinstance(tool, dict) else (True, \"\")",
     "tests": [
       "tests.test_mcp_static"
@@ -5984,16 +5975,6 @@
     ]
   },
   {
-    "id": "s2-compare-capped-rows-as-coverage",
-    "file": "src/opendata_agent_check/compare.py",
-    "old": "other_items = not capped and (",
-    "new": "other_items = (",
-    "tests": [
-      "tests.test_mcp_static",
-      "tests.test_compare"
-    ]
-  },
-  {
     "id": "mcp-notification-202-only",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "            elif status == 202 or unanswered and 200 <= status < 300:",
@@ -6119,7 +6100,7 @@
   {
     "id": "red-escaped-secret-kept",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "            if any(secret in plain and secret not in text for secret in self._secrets):\n                text = plain",
+    "old": "            for _, pattern in self._escaped:\n                text = pattern.sub(MARK, text)",
     "new": "            pass",
     "tests": [
       "tests.test_mcp_static",
@@ -6154,8 +6135,8 @@
   {
     "id": "red-closed-escaped-path-open",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "closed = unquote(urlsplit(_CONTROL.sub(\"\", value).replace(\"\\\\\", \"/\")).path) in self._closed",
-    "new": "closed = urlsplit(_CONTROL.sub(\"\", value).replace(\"\\\\\", \"/\")).path in self._closed",
+    "old": "closed = (unquote(urlsplit(_CONTROL.sub(\"\", value).replace(\"\\\\\", \"/\")).path) or \"/\") in self._closed",
+    "new": "closed = (urlsplit(_CONTROL.sub(\"\", value).replace(\"\\\\\", \"/\")).path or \"/\") in self._closed",
     "tests": [
       "tests.test_mcp_static",
       "tests.test_redact",
@@ -6176,6 +6157,86 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "a[\"mcp\"][\"tools\"][\"complete\"] and b[\"mcp\"][\"tools\"][\"complete\"]):",
     "new": "a[\"mcp\"][\"tools\"][\"complete\"] or b[\"mcp\"][\"tools\"][\"complete\"]):",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "red-escaped-upper-only",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "f\"%(?i:{byte:02x})\"",
+    "new": "f\"%{byte:02X}\"",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "red-closed-root-open",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": ".path) or \"/\") in self._closed",
+    "new": ".path)) in self._closed",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "red-escaped-decodes-whole",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "            for _, pattern in self._escaped:\n                text = pattern.sub(MARK, text)",
+    "new": "            text = unquote(text)\n            for secret in self._secrets:\n                text = text.replace(secret, MARK)",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "s2-compare-tool-set-as-coverage",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "other_items = not finding_id.startswith(\"mcp.\") and (",
+    "new": "other_items = (",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "s2-compare-all-sets-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "other_items = not finding_id.startswith(\"mcp.\") and (",
+    "new": "other_items = False and (",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "s2-compare-no-section-crashes",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id.startswith(\"mcp.\") and not (a.get(\"mcp\") and b.get(\"mcp\")):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-count-includes-non-tools",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "sum(1 for item in items if item.status == 'fail') - odd} of",
+    "new": "sum(1 for item in items if item.status == 'fail')} of",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-non-tools-unsaid",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "not judged.\" if odd else \"\"))",
+    "new": "not judged.\" if False else \"\"))",
     "tests": [
       "tests.test_mcp_static"
     ]

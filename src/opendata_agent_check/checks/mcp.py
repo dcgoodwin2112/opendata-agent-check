@@ -20,6 +20,7 @@ _WRITE_VERBS = frozenset({
     "create", "update", "delete", "remove", "destroy", "drop", "publish", "unpublish", "import", "upload", "write",
     "edit", "patch", "insert", "purge", "revise", "archive", "add"})
 _REST = "the rest of the list"
+_NOT_A_TOOL = "the tool is not a JSON object"
 
 # The client's state after `initialize` -> (status, reason, summary).
 _CONNECT = {
@@ -151,7 +152,7 @@ def _tools(run, client, listed, seqs) -> dict:
     def per_tool(finding_id, judge, text):
         judged = []
         for key, tool in zip(keys, listed.tools):
-            ok, detail = judge(tool) if isinstance(tool, dict) else (False, "the tool is not a JSON object")
+            ok, detail = judge(tool) if isinstance(tool, dict) else (False, _NOT_A_TOOL)
             judged.append(Item(key, "pass" if ok else "fail", "" if ok else detail))
         add(run, finding_id, LAYER, judged + tail, text(judged))
 
@@ -160,9 +161,14 @@ def _tools(run, client, listed, seqs) -> dict:
              "expected shape (an object schema; its keywords are not validated further).")
     per_tool("mcp.annotations", _annotations, lambda items: f"{share(items)} listed tools carry a behaviour annotation. "
              "Annotations are the server's claim; this tool grants nothing on them.")
-    per_tool("mcp.write-tools", _reads_only, lambda items: (
-        f"{sum(1 for item in items if item.status == 'fail')} of {len(items)} tools listed through this endpoint, to a client "
-        "that sent no Authorization header, look like they write. None was called: whether a call would succeed is not known."))
+    def writers(items):
+        odd = sum(1 for item in items if item.detail == _NOT_A_TOOL)
+        return (f"{sum(1 for item in items if item.status == 'fail') - odd} of {len(items)} tools listed through this endpoint, "
+                "to a client that sent no Authorization header, look like they write. None was called: whether a call would "
+                "succeed is not known." + (f" {odd} more {'entry is' if odd == 1 else 'entries are'} not a tool and "
+                                           f"{'was' if odd == 1 else 'were'} not judged." if odd else ""))
+
+    per_tool("mcp.write-tools", _reads_only, writers)
     return summary
 
 

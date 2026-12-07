@@ -129,10 +129,9 @@ def compare(a: dict, b: dict) -> dict:
         moved = [{"key": key, "before": _label(items_before[key]), "after": _label(items_after[key])}
                  for key in sorted(set(items_before) & set(items_after))
                  if not key.endswith(_UNMATCHED) and _label(items_before[key]) != _label(items_after[key])]
-        # Rows beyond the cap were left out, failures kept first: which rows are there then says nothing
-        # about what was checked.
-        capped = before.get("items_omitted") or after.get("items_omitted")
-        other_items = not capped and ({k for k in items_before if not k.endswith(_UNMATCHED)}
+        # An MCP finding's rows are the server's tools: another set of them is a change in what it lists
+        # (and with more tools than rows are kept, which rows are there says nothing).
+        other_items = not finding_id.startswith("mcp.") and ({k for k in items_before if not k.endswith(_UNMATCHED)}
                                       != {k for k in items_after if not k.endswith(_UNMATCHED)})
         if _label(before) == _label(after) and not moved and not anonymous and not other_items:
             unchanged += 1
@@ -144,6 +143,8 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="the runs are not of the same portal, platform or results version"))
         elif finding_id.startswith("mcp.") and mcp_differs:
             coverage.append(dict(entry, why=mcp_differs))
+        elif finding_id.startswith("mcp.") and not (a.get("mcp") and b.get("mcp")):
+            coverage.append(dict(entry, why="a results file has MCP findings and no MCP section"))
         elif finding_id.startswith("mcp.") and finding_id not in _MCP_WHOLE and not (
                 a["mcp"]["tools"]["complete"] and b["mcp"]["tools"]["complete"]):
             # A finding over the tools received: with part of a list unread, a pass is not known to be one.
