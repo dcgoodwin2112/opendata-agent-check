@@ -220,6 +220,7 @@ class Protocol(Base):
 
     def test_initialized_is_acknowledged_by_any_2xx_and_by_nothing_else(self):
         for answer in ((200, {}, {"jsonrpc": "2.0", "id": 1, "result": {}}), (200, {}, None), (204, {}, None),
+                       (204, {"Content-Encoding": "gzip"}, None), (202, {"Content-Encoding": "gzip"}, None),
                        (200, {"Content-Type": "text/html"}, b"<html>ok</html>")):
             with self.subTest(answer=answer[:2]):
                 client = self.start(route=server(initialized=lambda m: answer))

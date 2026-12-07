@@ -67,6 +67,7 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 ## Compare (C18)
 
 - Coverage notes: one run has an `mcp` section and the other does not; the origins or the endpoint ids differ; either path was hidden (the endpoints are not known to be the same); either endpoint was given with a query string (results do not record it, so the endpoints may differ); the modes differ; the profiles differ.
+- A changed finding over the tool list is a coverage difference when either run's list was not read to its end.
 - A changed `mcp.*` finding is a coverage difference, not a change, when any of those notes applies; otherwise it is compared like any other finding. A 0.2 run has no `mcp.*` findings, which is already "only one run made this check".
 
 ## Report
@@ -92,6 +93,8 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 Codex, security profile: 6 received, 6 reproduced by failing test, 6 fixed: a short hidden path segment repeated as a tool name; the endpoint id no longer covers the query; a hidden path holding a protocol revision made the results fail their schema, so nothing was written; `run.complete` is counted before rows are capped; the report says whether the list was read, partly read or not read, and that no `Authorization` header was sent; a null `properties` or `required` fails the shape check.
 
 Confirmation 1: 3 received. Fixed, each from a failing test: a piece of the endpoint's address inside a tool name; `compare` calling a change a coverage difference when a finding has more rows than are kept. The third, the hash of a hidden path in `endpoint.id`, was put to the owner, who dropped the hash: `id` is null when the path is hidden.
+
+Confirmation 2: 4 received, 4 reproduced by failing test, 4 fixed: a redirect that spells a hidden path with percent escapes (the redactor now also matches a secret in the decoded text); a redirect to the endpoint showing its query under a safe-listed parameter name (a URL with the endpoint's path is written with no query; a bare query token is registered as a secret); `compare` reporting a per-tool pass over an unfinished list as a change; a coded acknowledgement refused.
 
 ## Plan review
 

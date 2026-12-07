@@ -427,6 +427,11 @@ class Fetcher:
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
             values = {value for _, value in parse_qsl(parts.query, keep_blank_values=True)}
+            for token in bare:
+                self.redactor.register_secret(token)
+            if parts.query:
+                # A link or redirect to the endpoint shows none of its query, whatever the parameter is called.
+                self.redactor.close_query(path)
             self._mcp_pieces = frozenset(piece for piece in (pieces if mcp_hide_path else set()) | bare | values if piece)
 
     # -- public -----------------------------------------------------------
@@ -1158,11 +1163,12 @@ class Fetcher:
             elif http_method == "DELETE":
                 read(MCP_DROPPED_MAX)
                 hop.outcome = "ended" if 200 <= status < 300 else "http-status"
-            elif coded:
-                hop.detail = "content-coding"
             elif status == 202 or unanswered and 200 <= status < 300:
+                # An acknowledgement: what comes with it is dropped unread, so its coding does not matter.
                 read(MCP_DROPPED_MAX)
                 hop.outcome = "accepted"
+            elif coded:
+                hop.detail = "content-coding"
             elif status == 200 and media == "text/event-stream":
                 self._mcp_stream(raw, conn, hop, st, sink, deadline, message_allowed)
             elif media == "application/json":

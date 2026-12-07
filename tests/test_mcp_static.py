@@ -452,6 +452,44 @@ class StageReview(Base):
                          [("mcp.descriptions", "pass", "fail")])
         self.assertEqual([entry["id"] for entry in result["coverage"] if entry["id"].startswith("mcp.")], [])
 
+    def test_a_redirect_that_spells_the_hidden_path_with_escapes(self):
+        path = "/hooks/PathToken-Zq81/mcp"
+        self.run_check(endpoint=BASE + path, hide=True, routes={
+            path: McpFake().route, "/enc": (302, {"Location": "/hooks/%50athToken-Zq81/mcp"}, b""),
+            "/enc2": (302, {"Location": "/v2/Path%54oken%2DZq81"}, b"")})
+        self.fetcher.fetch(BASE + "/enc", purpose="x")
+        self.fetcher.fetch(BASE + "/enc2", purpose="x")
+        written = self.written()
+        for piece in ("athToken", "oken-Zq81", "Zq81"):
+            self.assertNotIn(piece, written)
+        self.assertEqual(len([hit for hit in self.portal.hits if hit[0] == "GET" and "Zq81" in hit[1]]), 2)
+
+    def test_a_redirect_to_the_endpoint_does_not_show_its_query(self):
+        self.run_check(endpoint=ENDPOINT + "?limit=63874&Bare-Token-77", routes={
+            "/r1": (302, {"Location": "/mcp?limit=63874"}, b""), "/r2": (302, {"Location": BASE + "/mcp?limit=63874&Bare-Token-77"}, b""),
+            "/r3": (302, {"Location": "/x/Bare-Token-77"}, b""), "/r4": (302, {"Location": "/%6Dcp?limit=63874"}, b""),
+            "/other": (302, {"Location": "/elsewhere?limit=5"}, b"")})
+        for name in ("/r1", "/r2", "/r3", "/r4", "/other"):
+            self.fetcher.fetch(BASE + name, purpose="x")
+        written = self.written()
+        self.assertNotIn("63874", written)
+        self.assertNotIn("Bare-Token", written)
+        # Another address keeps its ordinary query.
+        self.assertIn("/elsewhere?limit=5", written)
+
+    def test_a_pass_over_an_incomplete_list_is_not_a_change(self):
+        tools = [tool(f"t{n}") for n in range(61)] + [tool("delete_all")]
+        self.run_check(mcp_route=server(list=lambda m: (200, {}, ok(m, {"tools": tools}))))
+        before = self.document
+        self.assertEqual(self.status("mcp.write-tools"), ("fail", None))
+        pages = iter([{"tools": tools[:61], "nextCursor": "c"}] + [{"tools": [], "nextCursor": f"c{n}"} for n in range(20)])
+        self.run_check(mcp_route=server(list=lambda m: (200, {}, ok(m, next(pages)))))
+        self.assertEqual((self.status("mcp.write-tools"), self.document["mcp"]["tools"]["complete"]), (("pass", None), False))
+        result = compare.compare(before, self.document)
+        self.assertEqual([entry["id"] for entry in result["changed"] if entry["id"].startswith("mcp.")], [])
+        self.assertEqual([entry["why"] for entry in result["coverage"] if entry["id"] == "mcp.write-tools"],
+                         ["an MCP tool list was not read to its end"])
+
     def test_a_hidden_path_that_holds_one_of_this_tools_words_still_writes_valid_results(self):
         path = "/server/2025-11-25/tools/Token-9f8e7d/mcp"
         self.run_check(endpoint=BASE + path, hide=True, routes={path: McpFake(session=True).route})

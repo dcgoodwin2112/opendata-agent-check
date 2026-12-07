@@ -11,6 +11,7 @@ _UNTESTED = ("refused", "not-tested")
 _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
 # Checks of the page the run was pointed at, not of the portal as a whole.
 _OF_TARGET = frozenset({"access.home", "access.markdown"})
+_MCP_WHOLE = frozenset({"mcp.connect", "mcp.robots"})  # MCP findings that do not turn on the tool list
 _UNMATCHED = "(unmatched)"  # how a results row names a resource that has no identifier
 
 
@@ -143,6 +144,10 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="the runs are not of the same portal, platform or results version"))
         elif finding_id.startswith("mcp.") and mcp_differs:
             coverage.append(dict(entry, why=mcp_differs))
+        elif finding_id.startswith("mcp.") and finding_id not in _MCP_WHOLE and not (
+                a["mcp"]["tools"]["complete"] and b["mcp"]["tools"]["complete"]):
+            # A finding over the tools received: with part of a list unread, a pass is not known to be one.
+            coverage.append(dict(entry, why="an MCP tool list was not read to its end"))
         elif untested:
             coverage.append(dict(entry, why="one run could not test this"))
         elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:

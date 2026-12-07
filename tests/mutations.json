@@ -6088,5 +6088,96 @@
     "tests": [
       "tests.test_mcp_static"
     ]
+  },
+  {
+    "id": "mcp-ack-coded-refused",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif status == 202 or unanswered and 200 <= status < 300:\n                # An acknowledgement",
+    "new": "            elif coded:\n                hop.detail = \"content-coding\"\n            elif status == 202 or unanswered and 200 <= status < 300:\n                # An acknowledgement",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "s2-bare-token-unregistered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            for token in bare:\n                self.redactor.register_secret(token)\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-endpoint-query-open",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                self.redactor.close_query(path)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "red-escaped-secret-kept",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "            if any(secret in plain and secret not in text for secret in self._secrets):\n                text = plain",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "red-closed-query-shown",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "out += \"?\" + (MARK if closed else self._query(parts.query, safe))",
+    "new": "out += \"?\" + self._query(parts.query, safe)",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "red-closed-every-query",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "out += \"?\" + (MARK if closed else self._query(parts.query, safe))",
+    "new": "out += \"?\" + MARK",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e",
+      "tests.test_requestlog",
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "red-closed-escaped-path-open",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "closed = unquote(urlsplit(_CONTROL.sub(\"\", value).replace(\"\\\\\", \"/\")).path) in self._closed",
+    "new": "closed = urlsplit(_CONTROL.sub(\"\", value).replace(\"\\\\\", \"/\")).path in self._closed",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_redact",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "s2-compare-incomplete-list-as-change",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id.startswith(\"mcp.\") and finding_id not in _MCP_WHOLE and not (",
+    "new": "        elif False and not (",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-incomplete-either",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "a[\"mcp\"][\"tools\"][\"complete\"] and b[\"mcp\"][\"tools\"][\"complete\"]):",
+    "new": "a[\"mcp\"][\"tools\"][\"complete\"] or b[\"mcp\"][\"tools\"][\"complete\"]):",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
   }
 ]

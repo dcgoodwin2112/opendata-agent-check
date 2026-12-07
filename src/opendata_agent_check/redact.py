@@ -8,7 +8,7 @@ to the results, the request log or the report.
 
 import re
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 MARK = "REDACTED"
 MAX_INPUT = 200_000  # characters of one text looked at; a portal's error message is far shorter
@@ -102,6 +102,11 @@ class Redactor:
     def __init__(self, safe_query=SAFE_QUERY):
         self._safe_query = frozenset(name.lower() for name in safe_query)
         self._secrets: list = []
+        self._closed: set = set()  # paths whose query is never shown
+
+    def close_query(self, path) -> None:
+        """A URL with this path is written with no part of its query, on any host."""
+        self._closed.add(unquote(str(path)))
 
     def register_secret(self, value) -> None:
         """Any later text containing this exact value has it replaced."""
@@ -114,6 +119,11 @@ class Redactor:
         self._secrets.sort(key=len, reverse=True)
 
     def _known(self, text: str) -> str:
+        if "%" in text and self._secrets:
+            # A secret spelt with percent escapes is the same secret to the server that reads it.
+            plain = unquote(text)
+            if any(secret in plain and secret not in text for secret in self._secrets):
+                text = plain
         for secret in self._secrets:
             text = text.replace(secret, MARK)
         return text
@@ -142,6 +152,12 @@ class Redactor:
         value = _encodable(str(value))
         if len(value) > 65536:
             return "[url-too-long]"
+        closed = False
+        if self._closed:
+            try:
+                closed = unquote(urlsplit(_CONTROL.sub("", value).replace("\\", "/")).path) in self._closed
+            except ValueError:
+                closed = False
         # Parse the whole value: cutting it first could drop the "@" that marks userinfo.
         # Browsers read "\\" as "/", so "https:\\\\user:pw@host" carries userinfo too.
         value = self._known(_CONTROL.sub("", value))
@@ -177,7 +193,7 @@ class Redactor:
         path = _PATH_PAIR.sub(lambda m: f"{m.group(1)}={MARK}", path)
         out += path
         if parts.query:
-            out += "?" + self._query(parts.query, safe)
+            out += "?" + (MARK if closed else self._query(parts.query, safe))
         return out if len(out) <= 2000 else out[:1999] + "\u2026"
 
     def _url_in_text(self, match, depth=0) -> str:
