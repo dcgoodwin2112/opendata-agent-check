@@ -221,10 +221,12 @@ class DkanAdapter(Adapter):
         # without stopping its origin; any other URL a publisher put there is an ordinary request.
         try:
             origin, target = netpolicy.parse_url(distribution.dictionary_url)
-            own = origin == self.fetcher.origin and target.startswith("/api/1/metastore/schemas/data-dictionary/")
+            here = origin == self.fetcher.origin
+            own = here and target.startswith("/api/1/metastore/schemas/data-dictionary/")
         except netpolicy.UrlError:
-            own = False  # the fetcher will refuse it
-        failure, answer = self.get_json(distribution.dictionary_url, purpose="dictionary", marked=own)
+            here = own = False  # the fetcher will refuse it
+        # A link a publisher pointed at another site is not a call to this portal's API.
+        failure, answer = self.get_json(distribution.dictionary_url, purpose="dictionary" if here else "dictionary-link", marked=own)
         if failure is not None:
             return failure
         document = as_dict(answer.document)

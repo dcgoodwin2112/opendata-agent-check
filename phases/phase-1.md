@@ -206,4 +206,12 @@ Fixed, each with a test and a mutation:
 - `Crawl-delay` values with more than three decimals were ignored, and Unicode digits were accepted.
 - `access.robots` reported the wait of the `robots.txt` request, not the one in force after it.
 
-Dropped: a redirect hop counts as a request of its own (it is one; status unaffected); the 2000-decision cap (not reachable with a sample of 20); `*bot` read as `*` and `Crawl-delay` before a further `User-agent` line (defensible readings of RFC 9309). No confirmation round has been run on these fixes.
+Dropped: a redirect hop counts as a request of its own (it is one; status unaffected); the 2000-decision cap (not reachable with a sample of 20); `*bot` read as `*` and `Crawl-delay` before a further `User-agent` line (defensible readings of RFC 9309). 
+Confirmation rounds (codex `review_diff`, security profile):
+
+| Round | Received | Reproduced | Fixed | Dropped |
+|---|---|---|---|---|
+| 1 | 4 | 4 | 4 | 0 |
+| 2 | 3 | 2 | 2 | 1 |
+
+Round 1: a known denial to an AI token is reported before anything that leaves the question open; a plain-`http` redirect hop counts as not judged; `Crawl-delay` takes any number of decimals; `access.robots` reports the interval in force, not a wait. Round 2: a redirect chain cut at the limit counts as not judged; a DKAN `describedBy` link to another site has its own request purpose and is not an API request. Dropped in round 2: the other platform's probe redirecting to a disallowed endpoint of the detected platform (the run's own requests to that platform are judged themselves; see `DECISIONS.md`). No third round was run.

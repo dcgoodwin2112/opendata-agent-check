@@ -660,6 +660,24 @@ class Checks(Case):
         document, _ = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
         self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (off-origin)")
 
+    def test_an_api_redirect_chain_cut_at_the_limit_leaves_the_question_open(self):
+        portal = self.portal("ckan")
+        for n in range(12):
+            portal.routes[f"/hop{n}"] = (302, {"Location": f"/hop{n + 1}"}, b"")
+        portal.routes["/api/3/action/package_list"] = (302, {"Location": "/hop0"}, b"")
+        document, fetcher = self.run_on(portal)
+        self.assertIn("too-many-redirects", [e["outcome"] for e in fetcher.log.entries if e["purpose"] == "enumerate"])
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (error)")
+
+    def test_a_dictionary_link_to_another_site_is_not_an_api_request(self):
+        air = BY_NAME["air-quality"]
+        resources = [dict(air["resources"][0], dictionary_override="https://elsewhere.test/dict/a.json")]
+        portal = self.portal("dkan", datasets=[dict(air, resources=resources)])
+        portal.routes["/robots.txt"] = (404, {}, b"")
+        document, fetcher = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [resources[0]["id"]]}])
+        self.assertEqual([e["outcome"] for e in fetcher.log.entries if e["purpose"] == "dictionary-link"], ["off-origin"])
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "pass")
+
     def test_a_plain_http_api_redirect_leaves_the_question_open(self):
         portal = self.portal("ckan")
         portal.routes["/api/3/action/package_list"] = (302, {"Location": "http://elsewhere.test/api/3/action/package_list"}, b"")

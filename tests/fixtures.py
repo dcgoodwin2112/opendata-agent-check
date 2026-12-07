@@ -120,7 +120,8 @@ def _dkan_dataset(dataset, base, references=True):
         data = {"@type": "dcat:Distribution", "title": resource["title"], "format": resource["format"],
                 "mediaType": resource["media"], "downloadURL": resource["url"]}
         if resource["dictionary"]:
-            data["describedBy"] = f"{base}/api/1/metastore/schemas/data-dictionary/items/dict-{resource['id']}"
+            data["describedBy"] = (resource.get("dictionary_override") or
+                                   f"{base}/api/1/metastore/schemas/data-dictionary/items/dict-{resource['id']}")
             data["describedByType"] = "application/vnd.tableschema+json"
         distributions.append({"identifier": resource["id"], "data": data} if references else data)
     document = {"@type": "dcat:Dataset", "identifier": dataset["id"], "title": dataset["title"],

@@ -127,9 +127,9 @@ def robots_api(run) -> None:
         else:
             decisions.setdefault((origin, target), (purpose, allowed))
     stopped = [purpose for purpose, allowed in decisions.values() if not allowed]
-    # A hop the tool would not make (another origin, plain http) went to a robots.txt that was never read.
+    # A hop the tool would not make (another origin, plain http, past the redirect limit) went to a robots.txt that was never read.
     unmade = [entry["outcome"] for entry in fetcher.log.entries
-              if entry["purpose"] in purposes and entry["outcome"] in ("off-origin", "blocked-url")]
+              if entry["purpose"] in purposes and entry["outcome"] in ("off-origin", "blocked-url", "too-many-redirects")]
     evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped),
                 "not_judged": len(unread) + len(unmade), "tokens_checked": len(AI_TOKENS)}
     if not decisions and not unread and not unmade:

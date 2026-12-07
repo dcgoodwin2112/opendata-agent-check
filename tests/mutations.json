@@ -2861,8 +2861,8 @@
   {
     "id": "dkan-dictionary-origin-by-prefix",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "own = origin == self.fetcher.origin and target.startswith",
-    "new": "own = distribution.dictionary_url.startswith(self.base) and target.startswith",
+    "old": "            here = origin == self.fetcher.origin\n",
+    "new": "            here = distribution.dictionary_url.startswith(self.base)\n",
     "tests": [
       "tests.test_adapters"
     ]
@@ -3446,8 +3446,8 @@
   {
     "id": "robots-api-plain-http-hop-ignored",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "in (\"off-origin\", \"blocked-url\")]",
-    "new": "in (\"off-origin\",)]",
+    "old": "in (\"off-origin\", \"blocked-url\", \"too-many-redirects\")]",
+    "new": "in (\"off-origin\", \"too-many-redirects\")]",
     "tests": [
       "tests.test_run"
     ]
@@ -3457,6 +3457,24 @@
     "file": "src/opendata_agent_check/checks/access.py",
     "old": "        if shut_out:\n",
     "new": "        if shut_out and not unread and not unmade:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-redirect-limit-ignored",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "in (\"off-origin\", \"blocked-url\", \"too-many-redirects\")]",
+    "new": "in (\"off-origin\", \"blocked-url\")]",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "dictionary-link-counted-as-api",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "purpose=\"dictionary\" if here else \"dictionary-link\"",
+    "new": "purpose=\"dictionary\"",
     "tests": [
       "tests.test_run"
     ]
