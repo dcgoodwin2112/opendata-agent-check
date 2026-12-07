@@ -44,9 +44,30 @@ def check(mutation):
         return "killed" if run_tests(tmp, mutation.get("tests", [])) != 0 else "SURVIVED"
 
 
+def changed_since(ref, mutations) -> set:
+    """Ids of the mutations a change since `ref` can have affected: those of a
+    source file that changed, those whose tests changed, and those that are new
+    or were rewritten."""
+    git = lambda *args: subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    files = set(git("diff", "--name-only", ref).split())
+    try:
+        before = {m["id"]: m for m in json.loads(git("show", f"{ref}:tests/mutations.json"))}
+    except (subprocess.CalledProcessError, ValueError):
+        before = {}
+    return {m["id"] for m in mutations if m["file"] in files or before.get(m["id"]) != m
+            or any(module.replace(".", "/") + ".py" in files for module in m.get("tests", []))}
+
+
 def main(argv):
-    only = set(argv)
     mutations = json.loads((ROOT / "tests" / "mutations.json").read_text())
+    if argv[:1] == ["--changed"]:
+        # For work in progress: `--changed [REF]` (default HEAD). The full set is run before a stage's last commit.
+        only = changed_since(argv[1] if len(argv) > 1 else "HEAD", mutations)
+        if not only:
+            print("mutations: nothing changed")
+            return 0
+    else:
+        only = set(argv)
     ids = [m["id"] for m in mutations]
     if len(ids) != len(set(ids)):
         print("duplicate mutation ids")
