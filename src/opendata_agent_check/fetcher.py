@@ -41,6 +41,7 @@ MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
+_TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
 MCP_ENDPOINT_LABEL = "mcp-endpoint"
 MCP_ACCEPT = "application/json, text/event-stream"
 # Response headers an MCP log entry may show: none that carries a URL or free text.
@@ -412,14 +413,17 @@ class Fetcher:
             parts = urlsplit(mcp_endpoint)
             secrets = [value for _, value in parse_qsl(parts.query, keep_blank_values=True)] + [parts.password]
             path = target.split("?", 1)[0]
+            pieces = {form for piece in path.split("/") if piece for form in (piece, unquote(piece))}
             if mcp_hide_path:
-                # Wherever else the path turns up (a link, a redirect), it is not written.
-                secrets += [path, path.strip("/")] + path.split("/") + [unquote(piece) for piece in path.split("/")]
+                # Wherever else the path turns up (a link, a redirect), it is not written. Of its segments,
+                # only those that read as a token: an ordinary word ("server", "tools") is this tool's to use.
+                secrets += [path, path.strip("/")] + [piece for piece in pieces if _TOKEN_LIKE.search(piece) or len(piece) >= 16]
             for secret in secrets:
                 self.redactor.register_secret(secret)
             # Logged as its origin and a fixed label: an endpoint's path or query can be a credential.
             self._mcp = _McpState(origin, target, f"{origin}/{MCP_ENDPOINT_LABEL}")
             self._mcp_hidden = bool(mcp_hide_path)
+            self._mcp_pieces = frozenset(pieces) if mcp_hide_path else frozenset()
 
     # -- public -----------------------------------------------------------
 
@@ -478,9 +482,15 @@ class Fetcher:
             return None
         path, _, query = m.target.partition("?")
         digest = lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
-        return {"origin": str(m.origin), "id": digest(f"{m.origin}{m.target}"), "query": bool(query),
+        # Over the origin and path. Not the query: a digest of a short code can be guessed against.
+        return {"origin": str(m.origin), "id": digest(f"{m.origin}{path}"), "query": bool(query),
                 "path": None if self._mcp_hidden else self.redactor.url(f"{m.origin}{path}")[len(str(m.origin)):],
                 "path_hidden": self._mcp_hidden}
+
+    def mcp_hides(self, name) -> bool:
+        """Whether `name` is a segment of an endpoint path that is being kept out
+        of the output, however short: a server can repeat one as a tool's name."""
+        return self._mcp is not None and name in self._mcp_pieces
 
     def mcp_robots(self):
         """Whether the robots.txt already read for the endpoint's origin lets this

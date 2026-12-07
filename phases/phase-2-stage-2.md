@@ -53,7 +53,7 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 
 - `schema_version` `"0.3"`; `schema/results-0.3.schema.json`; `SUPPORTED_SCHEMAS` gains `"0.3"`. 0.1 and 0.2 files validate against their own schemas as now.
 - New top-level `mcp`: null without `--mcp`, else
-  - `endpoint`: `origin`, `path` (null when hidden), `path_hidden`, `query` (boolean: a query string was given), `id` (16 hex characters of SHA-256 over origin, path and query: what `compare` matches on, since two endpoints can share a displayed path);
+  - `endpoint`: `origin`, `path` (null when hidden), `path_hidden`, `query` (boolean: a query string was given), `id` (16 hex characters of SHA-256 over origin and path, what `compare` matches on; never the query, since a digest of a short code can be guessed against);
   - `mode`: `"list-only"`; `profile`: null (stage 3 fills both);
   - `client`: the client's summary as it stood after the handshake (`offered_version` is one of two known revisions or `other`, never the server's text); `transport`: requests, connects, messages, closed reason, address; `teardown`: outcome word or null;
   - `tools`: count, complete, reason, approximate tokens;
@@ -62,11 +62,11 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 - `run.complete` already follows from finding statuses.
 - `--same-sample` accepts a 0.2 or 0.3 file, validated against its own schema (C18).
 
-`Fetcher.mcp_identity()` returns those endpoint fields for `Results` alone. The request log keeps the fixed label. With `--mcp-hide-path` the path, and each of its segments of six characters or more, is registered with the redactor, so a link or redirect that repeats it is not written either. A portal URL with the same origin and path as the endpoint is a usage error.
+`Fetcher.mcp_identity()` returns those endpoint fields for `Results` alone. The request log keeps the fixed label. With `--mcp-hide-path` the path, and each of its segments of six characters or more that reads as a token (anything but lower-case letters, or 16 characters and up), is registered with the redactor, so a link or redirect that repeats it is not written either; and a tool whose name equals any segment, however short, is written by position. A shorter code repeated elsewhere (a redirect) is not caught: the redactor's stated floor. The `mcp` section's fixed words are checked for shape and not passed through the redactor, so a secret equal to one cannot rewrite it. A portal URL with the same origin and path as the endpoint is a usage error.
 
 ## Compare (C18)
 
-- Coverage notes: one run has an `mcp` section and the other does not; the endpoint ids differ; the modes differ; the profiles differ.
+- Coverage notes: one run has an `mcp` section and the other does not; the endpoint ids differ; either endpoint was given with a query string (results do not record it, so the endpoints may differ); the modes differ; the profiles differ.
 - A changed `mcp.*` finding is a coverage difference, not a change, when any of those notes applies; otherwise it is compared like any other finding. A 0.2 run has no `mcp.*` findings, which is already "only one run made this check".
 
 ## Report
@@ -86,6 +86,10 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 - Schema: a 0.3 document validates; `mcp` null without the flag; a 0.2 file still loads in `compare` and `--same-sample`.
 - C18: compare 0.2 against 0.3; same endpoint both runs with a finding changed (reported as changed); different endpoint (coverage); hidden against shown path (coverage).
 - Usage: bad endpoint, plain `http` without `--allow-private`, `--mcp-hide-path` alone: exit 2, zero requests.
+
+## Stage review
+
+Codex, security profile: 6 received, 6 reproduced by failing test, 6 fixed: a short hidden path segment repeated as a tool name; the endpoint id no longer covers the query; a hidden path holding a protocol revision made the results fail their schema, so nothing was written; `run.complete` is counted before rows are capped; the report says whether the list was read, partly read or not read, and that no `Authorization` header was sent; a null `properties` or `required` fails the shape check.
 
 ## Plan review
 

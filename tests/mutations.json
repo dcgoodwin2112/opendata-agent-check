@@ -1310,16 +1310,6 @@
     ]
   },
   {
-    "id": "res-untested-run-called-complete",
-    "file": "src/opendata_agent_check/results.py",
-    "old": "                and not any(finding[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings)\n",
-    "new": "                and True\n",
-    "tests": [
-      "tests.test_cli",
-      "tests.test_results"
-    ]
-  },
-  {
     "id": "cli-reason-not-printed",
     "file": "src/opendata_agent_check/cli.py",
     "old": "why = \"\" if finding[\"status\"] == \"pass\" else f\": {finding['summary']}\"",
@@ -2226,15 +2216,6 @@
     "new": "\"detail\": str(item.get(\"detail\") or \"\")})",
     "tests": [
       "tests.test_results"
-    ]
-  },
-  {
-    "id": "results-untested-item-complete",
-    "file": "src/opendata_agent_check/results.py",
-    "old": "                and not any(item[\"status\"] in (\"refused\", \"not-tested\") for finding in self._findings for item in finding[\"items\"]),\n",
-    "new": "                and True,\n",
-    "tests": [
-      "tests.test_run"
     ]
   },
   {
@@ -5220,8 +5201,8 @@
   {
     "id": "s2-name-through-client-text",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "label = client.text(name, 80) if plain else None",
-    "new": "label = name if plain else None",
+    "old": "label = client.text(name, 80) if plain and not fetcher.mcp_hides(name) else None",
+    "new": "label = name if plain and not fetcher.mcp_hides(name) else None",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5382,8 +5363,8 @@
   {
     "id": "s2-schema-properties-unchecked",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if properties is not None and not (isinstance(properties, dict) and all(",
-    "new": "if False and not (isinstance(properties, dict) and all(",
+    "old": "if \"properties\" in schema and not (",
+    "new": "if False and not (",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5409,8 +5390,8 @@
   {
     "id": "s2-schema-required-unchecked",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if required is not None and not (isinstance(required, list) and all(",
-    "new": "if False and not (isinstance(required, list) and all(",
+    "old": "if \"required\" in schema and not (",
+    "new": "if False and not (",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5601,19 +5582,10 @@
     ]
   },
   {
-    "id": "s2-id-ignores-query",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "\"id\": digest(f\"{m.origin}{m.target}\")",
-    "new": "\"id\": digest(f\"{m.origin}{path}\")",
-    "tests": [
-      "tests.test_mcp_static"
-    ]
-  },
-  {
     "id": "s2-id-ignores-origin",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "\"id\": digest(f\"{m.origin}{m.target}\")",
-    "new": "\"id\": digest(m.target)",
+    "old": "\"id\": digest(f\"{m.origin}{path}\")",
+    "new": "\"id\": digest(path)",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5825,6 +5797,161 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "        elif finding_id.startswith(\"mcp.\") and mcp_differs:",
     "new": "        elif finding_id.startswith(\"mcp.\"):",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-id-holds-query",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"id\": digest(f\"{m.origin}{path}\")",
+    "new": "\"id\": digest(f\"{m.origin}{m.target}\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-hidden-segment-as-name",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if plain and not fetcher.mcp_hides(name) else None",
+    "new": "if plain else None",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-shown-segment-not-a-name",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self._mcp_pieces = frozenset(pieces) if mcp_hide_path else frozenset()",
+    "new": "self._mcp_pieces = frozenset(pieces)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-hidden-words-registered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "[piece for piece in pieces if _TOKEN_LIKE.search(piece) or len(piece) >= 16]",
+    "new": "list(pieces)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-hidden-tokens-unregistered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "[piece for piece in pieces if _TOKEN_LIKE.search(piece) or len(piece) >= 16]",
+    "new": "[]",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "s2-schema-null-properties",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if \"properties\" in schema and not (",
+    "new": "if properties is not None and not (",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-null-required",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if \"required\" in schema and not (",
+    "new": "if required is not None and not (",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-complete-from-kept-rows",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if status in (\"refused\", \"not-tested\") or any(item[\"status\"] in (\"refused\", \"not-tested\") for item in items):\n            self._untested.add(len(self._findings))\n",
+    "new": "        if status in (\"refused\", \"not-tested\") or any(item[\"status\"] in (\"refused\", \"not-tested\") for item in items[:MAX_ITEMS]):\n            self._untested.add(len(self._findings))\n",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_results",
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "s2-complete-ignores-items",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if status in (\"refused\", \"not-tested\") or any(item[\"status\"] in (\"refused\", \"not-tested\") for item in items):",
+    "new": "        if status in (\"refused\", \"not-tested\"):",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_results",
+      "tests.test_run",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-complete-ignores-status",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if status in (\"refused\", \"not-tested\") or any(",
+    "new": "        if any(",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_results",
+      "tests.test_run",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-section-through-redactor",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"client\": plain(client),",
+    "new": "\"client\": {name: self._clean(value, 80) for name, value in client.items()},",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-section-any-text",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "isinstance(value, str) and _WORD.match(value)) else None",
+    "new": "isinstance(value, str)) else None",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "s2-report-list-unread-unsaid",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"the tool list was not read (see `mcp.connect`)\" if tools[\"reason\"] == \"not-listed\" else",
+    "new": "\"the tool list was not read (see `mcp.connect`)\" if False else",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-report-partial-unsaid",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "(\"\" if tools[\"complete\"] else \", not the whole list,\")",
+    "new": "\"\"",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-query-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if first[\"endpoint\"][\"query\"] or second[\"endpoint\"][\"query\"]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-query-both",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if first[\"endpoint\"][\"query\"] or second[\"endpoint\"][\"query\"]:",
+    "new": "    if first[\"endpoint\"][\"query\"] and second[\"endpoint\"][\"query\"]:",
     "tests": [
       "tests.test_mcp_static"
     ]

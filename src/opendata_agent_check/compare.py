@@ -93,6 +93,8 @@ def _mcp_difference(a, b):
         return "only one run checked an MCP server"
     if first["endpoint"]["id"] != second["endpoint"]["id"]:
         return "the runs checked different MCP endpoints"
+    if first["endpoint"]["query"] or second["endpoint"]["query"]:
+        return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
     if first["mode"] != second["mode"]:
         return "the runs checked the MCP server in different modes"
     if first["profile"] != second["profile"]:

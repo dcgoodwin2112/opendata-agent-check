@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from importlib import resources
 
@@ -27,6 +28,8 @@ OUTCOME_TO_FINDING = {
     "too-many-redirects": ("not-tested", "error"),
     "error": ("not-tested", "error"),
 }
+
+_WORD = re.compile(r"[A-Za-z0-9:.\-]{1,64}\Z")  # a fixed word, a revision date or an address
 
 _TYPES = {
     "object": dict, "array": list, "string": str, "boolean": bool, "null": type(None),
@@ -102,6 +105,7 @@ class Results:
         self._platform = None
         self._sample = None
         self._mcp = None
+        self._untested = set()  # findings with something refused or not tested, counted before rows are capped
 
     def _clean(self, value, limit=200):
         """Everything stored passes through here: text is redacted and bounded,
@@ -121,6 +125,8 @@ class Results:
         for name, value in list((evidence or {}).items())[:20]:
             cleaned[str(name)[:40]] = self._clean(value)
         rows, items = [], list(items)
+        if status in ("refused", "not-tested") or any(item["status"] in ("refused", "not-tested") for item in items):
+            self._untested.add(len(self._findings))
         if len(items) > MAX_ITEMS:
             # What did not pass is kept first: the rows are there to say what to fix.
             items = [item for item in items if item["status"] != "pass"] + [item for item in items if item["status"] == "pass"]
@@ -154,10 +160,13 @@ class Results:
     def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits) -> None:
         """The MCP section. Every value is a number, a boolean or a fixed word of
         this tool's, but for the endpoint's origin and path, which the operator gave."""
-        clean = lambda mapping: {str(name): self._clean(value, 80) for name, value in mapping.items()}
-        self._mcp = {"endpoint": clean(endpoint), "mode": "list-only", "profile": None, "client": clean(client),
-                     "transport": clean(transport), "teardown": self._clean(teardown, 40), "tools": clean(tools),
-                     "limits": clean(limits)}
+        # Not passed through the redactor: these are this tool's own words and the schema lists them, so a
+        # secret that happens to equal one (a path segment "2025-11-25") must not rewrite it. Shapes are checked.
+        plain = lambda mapping: {str(name): value if value is None or isinstance(value, (bool, int, float)) or (
+            isinstance(value, str) and _WORD.match(value)) else None for name, value in mapping.items()}
+        self._mcp = {"endpoint": dict(endpoint, origin=self._clean(endpoint["origin"], 200), path=self._clean(endpoint["path"], 200)),
+                     "mode": "list-only", "profile": None, "client": plain(client), "transport": plain(transport),
+                     "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}
         self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
 
     def add_fetch_failure(self, finding_id, layer, result, what) -> None:
@@ -183,8 +192,7 @@ class Results:
                 "allow_private": fetcher.allow_private,
                 # Complete means every check ran: no origin stopped, nothing refused or left untested.
                 "complete": not any(state["stopped"] for state in origins.values())
-                and not any(finding["status"] in ("refused", "not-tested") for finding in self._findings)
-                and not any(item["status"] in ("refused", "not-tested") for finding in self._findings for item in finding["items"]),
+                and not self._untested,
                 "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"]),
                 "limits": {
                     "max_requests_per_origin": limits.max_requests,
@@ -224,9 +232,13 @@ class Results:
             where = _cell(mcp["endpoint"]["origin"] + (mcp["endpoint"]["path"] or ""))
             hidden = " (path not shown, as asked)" if mcp["endpoint"]["path_hidden"] else ""
             query = " A query string was sent with it and is not shown." if mcp["endpoint"]["query"] else ""
+            tools = mcp["tools"]
+            listed = ("the tool list was not read (see `mcp.connect`)" if tools["reason"] == "not-listed" else
+                      f"{tools['count']} tools were listed" + ("" if tools["complete"] else ", not the whole list,"))
             lines += [
-                f"- MCP endpoint: {where}{hidden}.{query} List-only: the tool list was read and **no tool was called**. "
-                f"{mcp['transport']['requests']} MCP requests of at most {mcp['limits']['max_requests']}; no credential was sent.",
+                f"- MCP endpoint: {where}{hidden}.{query} List-only: {listed} and **no tool was called**. "
+                f"{mcp['transport']['requests']} MCP requests of at most {mcp['limits']['max_requests']}; no `Authorization` "
+                "header was sent; the endpoint's own address may grant access.",
                 "- **What the MCP server does behind its interface was not observed:** its own requests to the portal, its "
                 "caching, and what a tool does when called. Tool descriptions and annotations are the server's claims, "
                 "reported as given and trusted for nothing.",

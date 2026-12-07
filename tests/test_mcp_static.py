@@ -377,9 +377,7 @@ class Endpoint(Base):
         self.assertNotIn("Tenant-Key", written)
         self.assertNotIn("t=7", written)
         self.assertIn("A query string was sent with it and is not shown.", self.results.report(self.document))
-        self.run_check(endpoint=ENDPOINT + "?k=Tenant-Key-31337&t=8")
-        self.assertNotEqual(self.document["mcp"]["endpoint"]["id"], first["id"])
-        self.run_check(endpoint=ENDPOINT + "?k=Tenant-Key-31337&t=7")
+        self.run_check(endpoint=BASE + "/mcp?k=Tenant-Key-31337&t=7", routes={"/other": McpFake().route})
         self.assertEqual(self.document["mcp"]["endpoint"]["id"], first["id"])
         self.assertRegex(first["id"], r"\A[0-9a-f]{16}\Z")
 
@@ -387,8 +385,10 @@ class Endpoint(Base):
         route = McpFake().route
         link = page(b'<html><a href="/hooks/PathToken-Zq81/mcp">x</a></html>', Link="</hooks/PathToken-Zq81/mcp>; rel=x")
         self.run_check(endpoint=BASE + "/hooks/PathToken-Zq81/mcp", hide=True,
-                       routes={"/hooks/PathToken-Zq81/mcp": route, "/": link, "/old": (302, {"Location": "/hooks/PathToken-Zq81/mcp"}, b"")})
+                       routes={"/hooks/PathToken-Zq81/mcp": route, "/": link, "/old": (302, {"Location": "/hooks/PathToken-Zq81/mcp"}, b""),
+                               "/older": (302, {"Location": "/v1/PathToken-Zq81"}, b"")})
         self.fetcher.fetch(BASE + "/old", purpose="x")
+        self.fetcher.fetch(BASE + "/older", purpose="x")  # the token alone, in another path
         self.assertEqual(self.status("mcp.connect"), ("pass", None))
         endpoint = self.document["mcp"]["endpoint"]
         self.assertEqual((endpoint["path"], endpoint["path_hidden"]), (None, True))
@@ -414,8 +414,92 @@ class Endpoint(Base):
         report = self.results.report(self.document)
         for text in ("### 5. MCP server", "MCP endpoint: `https://portal.test/mcp`.", "**no tool was called**",
                      "**What the MCP server does behind its interface was not observed:**", "trusted for nothing",
-                     "3 MCP requests of at most 80; no credential was sent.", "and what an MCP server lists (layer 5)"):
+                     "3 MCP requests of at most 80; no `Authorization` header was sent", "and what an MCP server lists (layer 5)"):
             self.assertIn(text, report)
+
+
+class StageReview(Base):
+    """Cases the stage review raised."""
+
+    def test_a_short_hidden_path_code_is_not_written_as_a_tool_name(self):
+        route = server(list=lambda m: (200, {}, ok(m, {"tools": [tool("k7"), tool("hooks"), tool("mcp"), tool("fine")]})))
+        self.run_check(endpoint=BASE + "/hooks/k7/mcp", hide=True, routes={"/hooks/k7/mcp": route})
+        self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]],
+                         ["tool#1 (unmatched)", "tool#2 (unmatched)", "tool#3 (unmatched)", "fine"])
+        self.assertEqual(self.status("mcp.tools"), ("pass", None))
+        # Shown, the path is the operator's to show: its words are ordinary names.
+        self.run_check(endpoint=BASE + "/hooks/k7/mcp", routes={"/hooks/k7/mcp": route})
+        self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]], ["k7", "hooks", "mcp", "fine"])
+
+    def test_a_hidden_path_that_holds_one_of_this_tools_words_still_writes_valid_results(self):
+        path = "/server/2025-11-25/tools/Token-9f8e7d/mcp"
+        self.run_check(endpoint=BASE + path, hide=True, routes={path: McpFake(session=True).route})
+        self.assertEqual([self.status(name) for name in ALL[:5]], [("pass", None)] * 5)
+        # The section's fixed words are kept; free evidence may lose a value that is also in the hidden path.
+        self.assertEqual(self.document["mcp"]["client"]["protocol_version"], "2025-11-25")
+        self.assertIn("The server completed the MCP handshake.", self.findings["mcp.connect"]["summary"])
+        self.assertIn("listed tools have a description", self.findings["mcp.descriptions"]["summary"])
+        self.assertNotIn("Token-9f8e7d", self.written())
+
+    def test_the_endpoint_id_holds_nothing_of_the_query(self):
+        self.run_check(endpoint=ENDPOINT + "?code=1234")
+        first = self.document
+        self.run_check(endpoint=ENDPOINT + "?code=9999", tools=[tool("a", description=None)])
+        self.assertEqual(self.document["mcp"]["endpoint"]["id"], first["mcp"]["endpoint"]["id"])
+        self.run_check()
+        self.assertEqual(self.document["mcp"]["endpoint"]["id"], first["mcp"]["endpoint"]["id"])
+        # So two runs whose endpoints had a query cannot be said to be of the same endpoint.
+        self.run_check(endpoint=ENDPOINT + "?code=9999", tools=[tool("a", description=None)])
+        result = compare.compare(first, self.document)
+        self.assertIn("an MCP endpoint was given with a query string, which results do not record: the endpoints may differ", result["notes"])
+        self.assertEqual([entry["id"] for entry in result["changed"] if entry["id"].startswith("mcp.")], [])
+        self.assertIn("mcp.descriptions", [entry["id"] for entry in result["coverage"]])
+        # One run with a query is enough: the other's endpoint may not be the same one.
+        self.run_check(tools=[tool("a")])
+        without = self.document
+        self.run_check(endpoint=ENDPOINT + "?code=9999", tools=[tool("a", description=None)])
+        result = compare.compare(without, self.document)
+        self.assertEqual([entry["id"] for entry in result["changed"] if entry["id"].startswith("mcp.")], [])
+        self.assertEqual([entry["why"] for entry in result["coverage"] if entry["id"] == "mcp.descriptions"],
+                         ["an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"])
+
+    def test_the_mcp_section_holds_only_words_of_a_plain_shape(self):
+        self.run_check()
+        self.results.set_mcp(endpoint=self.fetcher.mcp_identity(), client={"status": "ready", "odd": "two words", "long": "x" * 65,
+                                                                             "mark": "a|b", "n": 3, "f": 1.5, "b": True, "none": None, "list": [1]},
+                             transport={"address": "2001:db8::1", "endpoint": "x"}, teardown="not ok", tools={}, limits={})
+        section = self.results.document()["mcp"]
+        self.assertEqual(section["client"], {"status": "ready", "odd": None, "long": None, "mark": None, "n": 3, "f": 1.5, "b": True,
+                                             "none": None, "list": None})
+        self.assertEqual((section["transport"], section["teardown"]), ({"address": "2001:db8::1"}, None))
+
+    def test_a_run_is_not_complete_when_the_untested_row_is_beyond_the_row_cap(self):
+        self.run_check(routes=fixtures.ckan_routes(BASE, datasets=fixtures.DATASETS[:3]))
+        complete = self.document["run"]["complete"]
+        tools = [tool(f"bad name {n}", description=None, inputSchema=None, annotations=None) for n in range(65)]
+        pages = iter([{"tools": tools, "nextCursor": "more"}] + [{"tools": [], "nextCursor": f"c{n}"} for n in range(20)])
+        self.run_check(routes=fixtures.ckan_routes(BASE, datasets=fixtures.DATASETS[:3]),
+                       mcp_route=server(list=lambda m: (200, {}, ok(m, next(pages)))))
+        self.assertEqual((self.status("mcp.descriptions"), self.findings["mcp.tools"]["evidence"]["incomplete_reason"]),
+                         (("fail", None), "page-limit"))
+        self.assertNotIn("not-tested", [item["status"] for item in self.findings["mcp.descriptions"]["items"]])
+        self.assertEqual((complete, self.document["run"]["complete"]), (True, False))
+
+    def test_the_report_says_what_was_read(self):
+        self.run_check(endpoint=ENDPOINT + "?key=Tenant-Key-31337")
+        report = self.results.report(self.document)
+        self.assertIn("List-only: 7 tools were listed and **no tool was called**.", report)
+        self.assertIn("no `Authorization` header was sent; the endpoint's own address may grant access", report)
+        self.run_check(status=(401, {"WWW-Authenticate": "Bearer"}))
+        report = self.results.report(self.document)
+        self.assertIn("List-only: the tool list was not read (see `mcp.connect`) and **no tool was called**.", report)
+        self.run_check(tools=[tool(f"t{n}") for n in range(12)], page_size=1)
+        self.assertIn("List-only: 10 tools were listed, not the whole list, and **no tool was called**.", self.results.report(self.document))
+
+    def test_a_null_schema_keyword_is_not_a_missing_one(self):
+        self.run_check(tools=[tool("a", inputSchema={"type": "object", "properties": None}),
+                              tool("b", inputSchema={"type": "object", "required": None}), tool("c", inputSchema={"type": "object"})])
+        self.assertEqual(self.items("mcp.input-schemas"), {"a": "fail", "b": "fail", "c": "pass"})
 
 
 class Compared(Base):
@@ -437,8 +521,7 @@ class Compared(Base):
         self.assertEqual(changed, {"mcp.descriptions": ("pass", "fail", None)})
 
     def test_another_endpoint_is_a_difference_in_coverage(self):
-        cases = {"query": {"endpoint": ENDPOINT + "?tenant=second"},
-                 "path": {"endpoint": BASE + "/other/mcp", "routes": {"/other/mcp": McpFake(tools=[tool("a", description=None)]).route}},
+        cases = {"path": {"endpoint": BASE + "/other/mcp", "routes": {"/other/mcp": McpFake(tools=[tool("a", description=None)]).route}},
                  "hidden path": {"endpoint": BASE + "/other/mcp", "hide": True,
                                  "routes": {"/other/mcp": McpFake(tools=[tool("a", description=None)]).route}}}
         for name, second in cases.items():

@@ -102,7 +102,7 @@ def _rest(reason):
 
 
 def _tools(run, client, listed, seqs) -> dict:
-    results = run.results
+    results, fetcher = run.results, run.fetcher
     weight = _weight(listed.tools)
     summary = {"count": len(listed.tools), "complete": listed.complete, "reason": listed.reason or None, "approx_tokens": weight}
     if listed.reason == "no-tools-capability":
@@ -114,7 +114,7 @@ def _tools(run, client, listed, seqs) -> dict:
     for index, tool in enumerate(listed.tools):
         name = tool.get("name") if isinstance(tool, dict) else None
         plain = isinstance(name, str) and _NAME.match(name) is not None
-        label = client.text(name, 80) if plain else None
+        label = client.text(name, 80) if plain and not fetcher.mcp_hides(name) else None
         problem = ("is not a JSON object" if not isinstance(tool, dict) else
                    "has a name that is not 1 to 64 letters, digits, '_', '.' or '-'" if not plain else
                    "repeats the name of an earlier tool" if name in seen else "")
@@ -192,9 +192,9 @@ def _input_schema(tool):
     if schema.get("type") != "object":
         return False, "inputSchema is not an object schema"
     properties, required = schema.get("properties"), schema.get("required")
-    if properties is not None and not (isinstance(properties, dict) and all(isinstance(v, (dict, bool)) for v in properties.values())):
+    if "properties" in schema and not (isinstance(properties, dict) and all(isinstance(v, (dict, bool)) for v in properties.values())):
         return False, "inputSchema properties are not schemas"
-    if required is not None and not (isinstance(required, list) and all(isinstance(name, str) for name in required)):
+    if "required" in schema and not (isinstance(required, list) and all(isinstance(name, str) for name in required)):
         return False, "inputSchema required is not a list of names"
     return True, ""
 
