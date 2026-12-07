@@ -10,7 +10,7 @@ from dataclasses import asdict
 
 from ..mcpbroker import FORMAT
 from ..mcpclient import McpClient
-from . import Item, add, share
+from . import Item, add, mcpwalk, share
 
 LAYER = 5
 PER_TOOL = ("mcp.descriptions", "mcp.input-schemas", "mcp.annotations", "mcp.write-tools")
@@ -54,7 +54,8 @@ def static(run) -> None:
     if fetcher.mcp_summary() is None:
         return
     refused_before = fetcher.mcp_refused()
-    client = McpClient(fetcher.mcp_channel(), fetcher.redactor)
+    channel = fetcher.mcp_channel()
+    client = McpClient(channel, fetcher.redactor)
     first = len(fetcher.log.entries)
     client.initialize()
     # Taken now: listing and teardown change the client's state, and the finding is about the handshake.
@@ -65,6 +66,10 @@ def static(run) -> None:
         first = len(fetcher.log.entries)
         listed = client.list_tools()
         list_seqs = [entry["seq"] for entry in fetcher.log.entries[first:]]
+    # The calls a paired profile permits, made before the session is closed and judged further down.
+    walked = None
+    if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()["decisions"] is not None:
+        walked = mcpwalk.make_calls(run, client, channel)
     teardown = client.close()
 
     status, reason, summary = _CONNECT.get(connect["status"], ("fail", None, "The handshake did not complete."))
@@ -85,9 +90,10 @@ def static(run) -> None:
     else:
         tools_summary = _tools(run, client, listed, list_seqs)
     profile = _profile(run, client, listed)
+    walk = mcpwalk.findings(run, walked, fetcher.mcp_grant_summary())
     _robots(run)
     results.set_mcp(endpoint=fetcher.mcp_identity(), client=connect, transport=fetcher.mcp_summary(), teardown=teardown,
-                    tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile)
+                    tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile, walk=walk)
 
 
 def _rest(reason):
@@ -154,8 +160,8 @@ def _profile(run, client, listed):
         named = f"{name}: " if _shown(run, client, name) else ""
         items.append(Item(f"profile tool {number}", status, named + detail))
     add(run, "mcp.profile", LAYER, items, f"{share(items)} tools of the paired profile are listed with the schema it expects. "
-        f"The server lists {summary['unapproved_listed']} more that the profile does not approve; none may be called. "
-        "This version calls no tool.", evidence=dict(evidence, approved=sum(1 for item in items if item.status == "pass"),
+        f"The server lists {summary['unapproved_listed']} more that the profile does not approve; none of those may be called.",
+        evidence=dict(evidence, approved=sum(1 for item in items if item.status == "pass"),
                                                     listed_not_approved=summary["unapproved_listed"]))
     return record
 

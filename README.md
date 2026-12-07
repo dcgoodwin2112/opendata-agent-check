@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch, `--mcp` adds a list-only check of an MCP server (layer 5, unreleased): its tools are listed and judged, none is called. `--profile` pairs a profile with the endpoint and reports which of its tools the server lists as expected; the walk that calls them, and the task test (layer 6), are not built.
+**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch, `--mcp` adds a list-only check of an MCP server (layer 5, unreleased): its tools are listed and judged, none is called. `--profile` pairs a profile with the endpoint; the tools it approves, and only those, are then called in a short walk (up to 16 calls) over the run's sample. Comparing the answers with the portal's API, stdio servers, shipped profiles and the task test (layer 6) are not built.
 
 **Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
 
@@ -100,7 +100,11 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `mcp.input-schemas` | every listed tool has an input schema of the expected shape (an object schema; `properties` and `required` well formed). Not full JSON Schema validation |
 | | `mcp.annotations` | every listed tool carries a behaviour annotation. Annotations are the server's claim and grant nothing |
 | | `mcp.write-tools` | no listed tool looks like it writes (annotated not read-only or destructive, or a write verb in a name that does not open with a read verb). Tools are listed to a client that sent no `Authorization` header; none is called, so whether a call would succeed is not known |
-| | `mcp.profile` | with `--profile`: every tool the profile approves is listed by the server, once, with exactly the input schema the profile expects. Without a profile: `not-applicable`, and no tool may be called. No tool is called in this version either way |
+| | `mcp.profile` | with `--profile`: every tool the profile approves is listed by the server, once, with exactly the input schema the profile expects. Without a profile: `not-applicable`, and no tool may be called |
+| | `mcp.search`, `mcp.dataset`, `mcp.schema`, `mcp.rows`, `mcp.sample` | with a profile: each approved capability answers for the first two sampled datasets and resources, in the form the profile's result rule describes (rows within the limit asked, a total, field names). The search word is the fixed word `data`, or the profile's own |
+| | `mcp.paging` | rows 4 and 5, asked for by offset, are the rows the first page showed there. Not judged on a table too short to show it |
+| | `mcp.errors` | a dataset or resource that does not exist is answered with an error, not a success |
+| | `mcp.error-names-columns` | the error for a column that does not exist lists the table's columns |
 | | `mcp.robots` | the portal's `robots.txt`, where it was read, does not disallow the endpoint. The tool does not apply `robots.txt` to the endpoint; a disallow means an agent that follows it would not use the server |
 
 Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
@@ -120,7 +124,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so. A longer `Crawl-delay` in `robots.txt` is followed, up to 10 seconds |
 | `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
 | `--mcp ENDPOINT` | An MCP server's Streamable HTTP endpoint (`https`, or `http` with `--allow-private`). The tool runs the handshake and lists the tools; it calls none. Up to 80 more requests, to that endpoint only; a redirect is not followed. The endpoint's query string is sent and never written |
-| `--profile FILE` | A profile (JSON) paired with the `--mcp` endpoint: the tools that may be called, the exact input schema each must be listed with, and where each argument comes from. Format: `phases/phase-2-stage-3.md`. A profile that cannot be used is a usage error. This version judges the pairing and calls nothing |
+| `--profile FILE` | A profile (JSON) paired with the `--mcp` endpoint: the tools that may be called, the exact input schema each must be listed with, and where each argument comes from. Format: `phases/phase-2-stage-3.md`. A profile that cannot be used is a usage error. The run then calls the approved tools: at most 16 calls, never more than 40, each built by this tool from the profile's bindings. Nothing a server answers, and no text from the portal, is put into a call |
 | `--mcp-hide-path` | Keep the endpoint's path out of every output, for an endpoint whose path is a credential. Results then identify the endpoint by its origin alone, and `compare` treats two such runs as possibly of different endpoints. Path segments that read as tokens are also removed wherever else they turn up; a code shorter than six characters is not caught outside tool names |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
 
@@ -148,10 +152,12 @@ To compare like with like, make the second run with `--same-sample` pointing at 
 - **Paced as the site asks.** One request a second by default; a `Crawl-delay` in `robots.txt` for this client is followed up to 10 seconds, so a run of a stock CKAN can take ten minutes.
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
-- **MCP, list-only.** With `--mcp` the tool POSTs `initialize`, `notifications/initialized` and `tools/list` to the one endpoint named, answers a server's own requests with an error, and ends the session. It cannot send `tools/call`. A refusal on the portal stops MCP requests to the same origin, and the reverse. Of what a server sends, only counts, fixed words and plainly shaped tool names are written.
+- **MCP, list-only.** With `--mcp` the tool POSTs `initialize`, `notifications/initialized` and `tools/list` to the one endpoint named, answers a server's own requests with an error, and ends the session. Without `--profile` it cannot send `tools/call`; with one, it sends only calls the profile's bindings produce, for tools the server lists with exactly the schema the profile expects. A refusal on the portal stops MCP requests to the same origin, and the reverse. Of what a server sends, only counts, sizes, timings, fixed words and plainly shaped tool names are written; never a row, a title or an error's text.
 
 Limits worth knowing:
 
+- A tool call can change a server. That a profile's tools only read is the operator's statement; the tool cannot verify it.
+- The walk's answers are not checked against the portal's API in this version.
 - What an MCP server does behind its interface is not observed: its own requests to the portal, its caching, and what a tool does when called.
 
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.

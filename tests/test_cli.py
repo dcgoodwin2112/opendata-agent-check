@@ -511,12 +511,14 @@ class McpOptions(Cli):
         path.write_text(json.dumps(document(**changes)))
         return str(path)
 
-    def test_a_paired_profile_is_judged_and_no_tool_is_called(self):
+    def test_a_paired_profile_is_judged_and_only_its_tools_are_called(self):
         portal, base = self.served()
         code, stdout, stderr = self.check(base, "--mcp", base + "/mcp", "--profile", self.profile_file(notes="PROFILESECRET-1"))
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("mcp.profile: pass", stdout.splitlines())
-        self.assertEqual(self.fake.calls(), [])
+        # The plain test portal has no datasets to ask about: the walk comes to one search, with the fixed word.
+        self.assertEqual(self.fake.calls(), [("search_datasets", {"keyword": "data"})])
+        self.assertIn("mcp.search: pass", stdout.splitlines())
         document = self.load()
         self.assertEqual(validate(document, load_schema()), [])
         self.assertEqual((document["mcp"]["profile"]["name"], document["mcp"]["profile"]["version"], document["mcp"]["profile"]["tools"]),

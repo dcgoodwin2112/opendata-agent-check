@@ -69,6 +69,7 @@ class McpClient:
         self.notifications = 0
         self.unexpected = 0
         self._listings = 0
+        self.last_seq = None
         self.calls = 0  # tool calls sent
         self.denied = None  # why the last call was not sent: the grant's fixed word
         self.call_error = None  # the reserved-range code of a JSON-RPC error that answered the last call
@@ -250,6 +251,7 @@ class McpClient:
             return False
 
         hop = self._channel.post(message, protocol_version=self._version, session=carried, sink=sink)
+        self.last_seq = hop.seq  # the request log entry of the last request made
         self._note(hop)
         if hop.trailing_cut:
             self._channel.lapse("list-changed")  # an unread notice may have been that one

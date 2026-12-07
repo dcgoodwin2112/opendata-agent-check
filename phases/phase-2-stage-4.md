@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-2.md` (ledger C2 tool calls and result pages, C11). Builds on stage 3: every call goes through `McpClient.call`, so through the grant and the gate. **This is the first stage in which a command-line run calls tools.**
 
-Status: **planned.** Plan review: codex `review_plan`, 12 received (10 major, 2 minor), all accepted and folded in below.
+Status: **built.** Plan review: codex `review_plan`, 12 received (10 major, 2 minor), all accepted and folded in below.
 
 ## What a run does after this stage
 
@@ -42,7 +42,7 @@ At most 16 calls.
 ## Budgets and stopping (C2)
 
 - **Calls:** the grant's 40. **Pages:** every `query_rows` and `sample_rows` call is one page; at most 10 in a walk, charged before the call is asked for, whatever comes back. (The schedule above uses 9.) Both caps are parameters, so tests exercise the stop with smaller ones.
-- The walk stops when the client leaves the ready state, the approval lapses, or a cap is reached. Every step not made is a row saying why (`budget`, `refused-earlier`, `mcp-not-ready`, `error`), never silently dropped.
+- The walk stops when the client leaves the ready state, the approval lapses, or the call cap is reached; past the page cap only the page steps are skipped. Every step not made is a row saying why (`budget`, `refused-earlier`, `mcp-not-ready`, `error`), never silently dropped; once the walk has stopped, later rows give the reason it stopped.
 - Three counts are kept apart and reported: tickets the grant issued, calls sent (a request log entry with `sent`), and answers read.
 
 ## Results: the profile's `result` rules
@@ -68,7 +68,7 @@ Every finding has one row per step, keyed by the sampled dataset or resource key
 | `mcp.search` | 1 | a readable non-error answer; where the rule gives `rows` or `total`, one of them is present | error, unreadable, configured value absent | |
 | `mcp.dataset` | 2, 3 | a readable non-error answer | error, unreadable | |
 | `mcp.schema` | 5, 6 | readable; where the rule gives `fields`, at least one | error, unreadable, `fields` absent or empty | |
-| `mcp.rows` | 8, 9 | readable; `rows` present and at most 5; where the rule gives `total`, it is present | error, unreadable, `rows` absent, more than 5, `total` absent | no `rows` rule: `not-applicable` beyond success |
+| `mcp.rows` | 8, 9 | readable; `rows` present and at most 5; where the rule gives `total`, it is present | error, unreadable, `rows` absent, more than 5, `total` absent | no `rows` rule: a pass says only that the call succeeded |
 | `mcp.sample` | 14, 15 | readable; where the rule gives `rows`, present and at most 5 | error, unreadable, more than 5 | |
 | `mcp.paging` | 10, 11 with 8, 9 | the two rows returned equal rows 4 and 5 of the first page, compared in memory, and differ from rows 1 and 2 | error; more than 2 rows; other rows than the slice asked for | first page under 5 rows, or its rows 4 and 5 equal its rows 1 and 2: `not-tested (no-sample)`, paging cannot be shown on this table |
 | `mcp.errors` | 4, 7, 13, 16 | the probe is answered with an error | answered as a success | probe key not usable: `not-tested` |

@@ -431,7 +431,8 @@
         "transport",
         "teardown",
         "tools",
-        "limits"
+        "limits",
+        "walk"
       ],
       "properties": {
         "endpoint": {
@@ -470,7 +471,8 @@
         },
         "mode": {
           "enum": [
-            "list-only"
+            "list-only",
+            "walk"
           ]
         },
         "profile": {
@@ -684,6 +686,33 @@
             },
             "session_seconds": {
               "type": "number"
+            }
+          }
+        },
+        "walk": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "tickets",
+            "calls_sent",
+            "pages",
+            "answers_read"
+          ],
+          "properties": {
+            "tickets": {
+              "type": "integer"
+            },
+            "calls_sent": {
+              "type": "integer"
+            },
+            "pages": {
+              "type": "integer"
+            },
+            "answers_read": {
+              "type": "integer"
             }
           }
         }

@@ -182,6 +182,10 @@ class McpChannel:
         if self._fetcher._mcp_grant is not None:
             self._fetcher._mcp_grant.lapse(reason)
 
+    def capability(self, capability):
+        """The grant's account of a capability (`mcpbroker.Grant.capability`), or None with no profile."""
+        return None if self._fetcher._mcp_grant is None else self._fetcher._mcp_grant.capability(capability)
+
     def authorise(self, capability, inputs) -> dict:
         """The `params` of the one `tools/call` the grant now permits, or
         `mcpbroker.Denied`. `post` sends that request and no other call."""

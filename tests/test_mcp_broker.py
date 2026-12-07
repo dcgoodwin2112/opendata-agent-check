@@ -628,7 +628,7 @@ class Loading(Base):
         self.assertEqual(profile.provides, {"search": "search_datasets", "get_dataset": "get_dataset",
                                             "query_rows": "query_rows", "sample_rows": "sample_rows"})
         doc = document(notes="free text")
-        doc["tools"]["search_datasets"]["capabilities"]["search"]["result"] = {"anything": 1}
+        doc["tools"]["search_datasets"]["capabilities"]["search"]["result"] = {"source": "structured", "rows": "results", "total": "total"}
         doc["tools"]["search_datasets"]["capabilities"]["search"]["arguments"]["keyword"] = {"const": "fixed"}
         load(doc)
 
@@ -721,22 +721,23 @@ class Finding(Base):
         self.assertEqual(validate(self.document, load_schema()), [])
         return next(f for f in self.document["findings"] if f["id"] == "mcp.profile")
 
-    def test_a_matching_profile_passes_and_nothing_is_called(self):
+    def test_a_matching_profile_passes(self):
         finding = self.run_check(profile=document())
         self.assertEqual((finding["status"], finding["reason"], [item["status"] for item in finding["items"]]), ("pass", None, ["pass"] * 4))
         self.assertEqual([item["key"] for item in finding["items"]], [f"profile tool {n}" for n in (1, 2, 3, 4)])
         self.assertEqual(finding["items"][0]["detail"], "search_datasets: listed with the schema the profile expects")
         self.assertIn("4 of 4 tools of the paired profile", finding["summary"])
         self.assertIn("lists 3 more that the profile does not approve", finding["summary"])
-        self.assertEqual((finding["evidence"]["approved"], finding["evidence"]["listed_not_approved"], finding["evidence"]["calls"]), (4, 3, 0))
-        self.assertEqual(self.fake.calls(), [])
+        self.assertEqual((finding["evidence"]["approved"], finding["evidence"]["listed_not_approved"], finding["evidence"]["calls"]), (4, 3, 1))
+        self.assertEqual(self.fake.calls(), [("search_datasets", {"keyword": "data"})])
         record = self.document["mcp"]["profile"]
         self.assertEqual((record["name"], record["version"], record["format"], record["tools"], len(record["sha256"])),
                          ("demo", "1", mcpbroker.FORMAT, 4, 64))
-        self.assertEqual(self.document["mcp"]["mode"], "list-only")
+        self.assertEqual((self.document["mcp"]["mode"], self.document["mcp"]["walk"]["calls_sent"]), ("walk", 1))
         report = self.results.report(self.document)
         self.assertIn("Profile paired with the endpoint: `demo`, version `1` (4 tools).", report)
-        self.assertIn("This version calls none of them.", report)
+        self.assertIn("only those can be called.", report)
+        self.assertIn("**1 tool calls were made**, each one the paired profile permits", report)
 
     def test_a_changed_schema_fails_and_names_the_tool(self):
         tools = copy.deepcopy(listing())

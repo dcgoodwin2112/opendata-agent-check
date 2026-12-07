@@ -5092,8 +5092,8 @@
   {
     "id": "s2-robots-skipped-when-not-ready",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "    profile = _profile(run, client, listed)\n    _robots(run)",
-    "new": "    profile = _profile(run, client, listed)\n    if listed is not None:\n        _robots(run)",
+    "old": "    walk = mcpwalk.findings(run, walked, fetcher.mcp_grant_summary())\n    _robots(run)",
+    "new": "    walk = mcpwalk.findings(run, walked, fetcher.mcp_grant_summary())\n    if listed is not None:\n        _robots(run)",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6161,7 +6161,7 @@
   {
     "id": "s2-compare-tool-set-as-coverage",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "other_items = not finding_id.startswith(\"mcp.\") and (",
+    "old": "other_items = (finding_id in _MCP_WALK or not finding_id.startswith(\"mcp.\")) and (",
     "new": "other_items = (",
     "tests": [
       "tests.test_mcp_static",
@@ -6171,7 +6171,7 @@
   {
     "id": "s2-compare-all-sets-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "other_items = not finding_id.startswith(\"mcp.\") and (",
+    "old": "other_items = (finding_id in _MCP_WALK or not finding_id.startswith(\"mcp.\")) and (",
     "new": "other_items = False and (",
     "tests": [
       "tests.test_mcp_static",
@@ -7071,8 +7071,8 @@
   {
     "id": "s3-record-dropped",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile)",
-    "new": "tools=tools_summary, limits=asdict(fetcher.mcp_limits))",
+    "old": "tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile, walk=walk)",
+    "new": "tools=tools_summary, limits=asdict(fetcher.mcp_limits), walk=walk)",
     "tests": [
       "tests.test_mcp_broker",
       "tests.test_cli"
@@ -7350,6 +7350,745 @@
     "new": "if _WRITE_VERBS & set(tokens):",
     "tests": [
       "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s4-keyword-other",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "KEYWORD = \"data\"",
+    "new": "KEYWORD = \"air\"",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-two-datasets-only",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "valid_key(sampled.dataset.ref.key)][:2]",
+    "new": "valid_key(sampled.dataset.ref.key)][:3]",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-probe-collision-sent",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "    return None if probe in known else probe",
+    "new": "    return probe",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-probe-not-uuid-shaped",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "probe = NIL_UUID if isinstance(key, str) and _UUID.match(key) else PROBE_KEY",
+    "new": "probe = PROBE_KEY",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-limit",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "{\"resource\": key, \"limit\": 2, \"offset\": 3}",
+    "new": "{\"resource\": key, \"limit\": 2, \"offset\": 2}",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rows-limit",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "Step(\"mcp.rows\", key, \"query_rows\", {\"resource\": key, \"limit\": 5}, rows, target=i, page=True)",
+    "new": "Step(\"mcp.rows\", key, \"query_rows\", {\"resource\": key, \"limit\": 6}, rows, target=i, page=True)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-weaker-form-sent",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif step.needs - shape[\"takes\"]:\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-unapproved-called",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif shape[\"state\"] != \"approved\":\n",
+    "new": "        elif False:\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-no-capability-not-na",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            outcome.status, outcome.detail = \"not-applicable\", \"the profile provides no such capability\"",
+    "new": "            outcome.status, outcome.reason, outcome.detail = \"not-tested\", \"error\", \"the profile provides no such capability\"",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-unmade-step-sent",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif step.unmade is not None:\n            outcome.status, outcome.reason, outcome.detail = step.unmade\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-probe-column-present-sent",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif step.kind == \"column\" and PROBE_COLUMN in (_columns(walked.outcomes, step.target) or ()):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-page-budget-ignored",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif step.page and walked.pages >= max_pages:",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-page-budget-off-by-one",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif step.page and walked.pages >= max_pages:",
+    "new": "        elif step.page and walked.pages > max_pages:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-page-not-charged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if step.page:\n                walked.pages += 1  # charged before the call, whatever comes back\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-all-calls-are-pages",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if step.page:\n                walked.pages += 1",
+    "new": "            if True:\n                walked.pages += 1",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-max-pages",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "MAX_PAGES = 10",
+    "new": "MAX_PAGES = 8",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-unused-inputs-passed",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "inputs = {name: value for name, value in step.inputs.items() if name in shape[\"takes\"]}",
+    "new": "inputs = dict(step.inputs)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-stop-not-said-first",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif stopped is not None:\n            # Said first",
+    "new": "        elif False:\n            # Said first",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-call-budget-goes-on",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", False)}",
+    "new": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", True)}",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-call-budget-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", False)}",
+    "new": "_DENIED = {\"call-budget\": (\"not-tested\", \"error\", False)}",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-refusal-not-stop",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "                stopped = (\"not-tested\", \"refused-earlier\" if status == \"refused\" else reason or \"error\",",
+    "new": "                stopped = None if status == \"refused\" else (\"not-tested\", reason or \"error\",",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-refusal-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "\"refused-earlier\" if status == \"refused\" else reason or \"error\"",
+    "new": "reason or \"error\"",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-refused-status",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "_FAILED = {\"refused\": (\"refused\", None),",
+    "new": "_FAILED = {\"refused\": (\"not-tested\", \"error\"),",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-failed-budget-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "\"budget\": (\"not-tested\", \"budget\")}",
+    "new": "\"budget\": (\"not-tested\", \"error\")}",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rpc-error-not-an-answer",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            elif client.call_error is not None:\n                outcome.reading = read_result({\"isError\": True}, None)  # a JSON-RPC error answered the call\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-ticket-counted-when-denied",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if client.denied is None:\n                walked.tickets += 1",
+    "new": "            if True:\n                walked.tickets += 1",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-probe-success-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "return (\"pass\", \"\") if reading.kind == \"error\" else (\"fail\", \"an identifier that does not exist was answered as a success\")",
+    "new": "return (\"pass\", \"\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-column-success-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if reading.kind != \"error\":\n            return \"fail\", \"a column that does not exist was answered as a success\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-column-no-rule-fails",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if outcome.members is None or \"error_columns\" not in outcome.members:\n            return \"not-tested\", \"the profile gives no rule for reading the columns an error names\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-column-unknown-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if not known:\n            return \"not-tested\", \"the table's columns are not known to this walk\"\n",
+    "new": "        if not known:\n            return \"pass\", \"\"\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-column-no-list-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if reading.error_columns is None:\n            return \"fail\", \"the error does not list the valid columns where the profile says it would\"\n",
+    "new": "        if reading.error_columns is None:\n            return \"pass\", \"\"\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-column-partial-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        return (\"pass\", \"\") if not missing else (\"fail\", f\"the error's list lacks {missing} of the table's {len(known)} columns\")",
+    "new": "        return (\"pass\", \"\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-error-answer-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "    if reading.kind == \"error\":\n        return \"fail\", \"the call was answered with an error\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-unreadable-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "    if reading.kind == \"unreadable\":\n        return \"fail\", \"the answer could not be read as the profile says it would be\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-search-empty-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if wanted and reading.rows is None and reading.total is None:\n            return \"fail\", \"the answer holds neither the rows nor the total the profile points to\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-schema-no-field-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if \"fields\" in members and not reading.fields:\n            return \"fail\", \"the answer names no field\"",
+    "new": "        if False:\n            return \"fail\", \"the answer names no field\"",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rows-absent-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if reading.rows is None:\n                return \"fail\", \"the answer holds no rows where the profile says they would be\"\n",
+    "new": "            if reading.rows is None:\n                return \"pass\", \"\"\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-too-many-rows-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if reading.rows == \"too-many\" or len(reading.rows) > asked:",
+    "new": "            if reading.rows == \"too-many\":",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-no-total-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-short-table-judged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):",
+    "new": "if first is None or same(first.rows[3:5], first.rows[0:2]):",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-repeats-judged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):",
+    "new": "if first is None or len(first.rows) < 5:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-offset-unchecked",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if not same(reading.rows, first.rows[3:5]):\n                return \"fail\", \"rows 4 and 5 were asked for and other rows came back: the offset was not applied\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-wrong-slice",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if not same(reading.rows, first.rows[3:5]):",
+    "new": "            if not same(reading.rows, first.rows[2:4]):",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-no-rule-passes",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "return (\"pass\", \"\") if step.finding != \"mcp.paging\" else (\"not-tested\", \"the profile gives no rule for reading rows\")",
+    "new": "return (\"pass\", \"\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-columns-from-rows-unused",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if finding == \"mcp.rows\" and isinstance(reading.rows, list) and reading.rows:\n                return {name for row in reading.rows for name in row if isinstance(name, str)}\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-no-profile-not-na",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "((\"not-applicable\", None, \"No profile was paired with this endpoint: no tool was called.\")\n                               if summary is None else",
+    "new": "((\"not-tested\", \"error\", \"No profile was paired with this endpoint: no tool was called.\")\n                               if summary is None else",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-unjudged-profile-na",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "(\"not-tested\", \"mcp-not-ready\", \"Not run: the paired profile could not be judged, so no tool was called.\"))",
+    "new": "(\"not-applicable\", None, \"Not run: the paired profile could not be judged, so no tool was called.\"))",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-sent-counts-unsent",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "sent = [outcome for outcome in walked.outcomes if outcome.seq in log and log[outcome.seq][\"sent\"]]",
+    "new": "sent = [outcome for outcome in walked.outcomes if outcome.seq in log]",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-requests-dropped",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            seqs = (outcome.seq,) if outcome.seq is not None else ()",
+    "new": "            seqs = ()",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-paging-untested-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "reason = None if status != \"not-tested\" else \"no-sample\" if outcome.step.kind == \"paging\" else \"error\"",
+    "new": "reason = None if status != \"not-tested\" else \"error\"",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-evidence-answers",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "\"answers_read\": sum(1 for outcome in mine if outcome.reading is not None),",
+    "new": "\"answers_read\": len(mine),",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-walk-without-decisions",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()[\"decisions\"] is not None:\n        walked = mcpwalk.make_calls(run, client, channel)",
+    "new": "    if fetcher.mcp_grant_summary() is not None:\n        walked = mcpwalk.make_calls(run, client, channel)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-walk-after-close",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    walked = None\n    if fetcher.mcp_grant_summary() is not None",
+    "new": "    client.close()\n    walked = None\n    if fetcher.mcp_grant_summary() is not None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-walk-record-dropped",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "profile=profile, walk=walk)",
+    "new": "profile=profile)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-mode-always-list",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"mode\": \"walk\" if walk and walk[\"calls_sent\"] else \"list-only\",",
+    "new": "\"mode\": \"list-only\",",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-mode-walk-without-calls",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"mode\": \"walk\" if walk and walk[\"calls_sent\"] else \"list-only\",",
+    "new": "\"mode\": \"walk\" if walk else \"list-only\",",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-report-calls-unsaid",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "called = (\"**no tool was called**\" if mcp[\"mode\"] == \"list-only\" else",
+    "new": "called = (\"**no tool was called**\" if True else",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-report-walk-limit-unsaid",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            if mcp[\"mode\"] == \"walk\":\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-compare-walk-sample-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif (finding_id in _SAMPLED or finding_id in _MCP_WALK) and not same_sample:",
+    "new": "        elif finding_id in _SAMPLED and not same_sample:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-compare-mode-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id in _MCP_WALK and _modes_differ(a, b):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-compare-mode-all-findings",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id in _MCP_WALK and _modes_differ(a, b):",
+    "new": "        elif finding_id.startswith(\"mcp.\") and _modes_differ(a, b):",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-compare-mode-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    elif _modes_differ(a, b):\n        notes.append(",
+    "new": "    elif False:\n        notes.append(",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-capability-state-ignores-lapse",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "state = self._lapsed or (\"no-listing\" if self._decisions is None else self._decisions[tool])",
+    "new": "state = \"no-listing\" if self._decisions is None else self._decisions[tool]",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-capability-takes-all",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"takes\": frozenset(source[1] for source in spec.capabilities[capability].values() if source[0] == \"from\")}",
+    "new": "\"takes\": frozenset(INPUTS)}",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rule-unvalidated",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                try:\n                    rules[capability] = _rule(detail)\n                except ValueError:\n                    raise ProfileError(f\"{where}: a result rule this version does not read\") from None",
+    "new": "                try:\n                    rules[capability] = _rule(detail)\n                except ValueError:\n                    rules[capability] = None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rule-any-source",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "rule.get(\"source\") not in (\"structured\", \"text\") or set(rule)",
+    "new": "set(rule)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rule-any-member",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "or set(rule) - {\"source\", *RESULT_MEMBERS}:",
+    "new": "or False:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rule-path-depth",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not 1 <= len(segments) <= 6 or",
+    "new": "if not 1 <= len(segments) <= 7 or",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rule-two-maps",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": " or path.count(\"[]\") > 1:",
+    "new": ":",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-rule-segment-shape",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "not all(_SEGMENT.match(piece) for piece in segments) or",
+    "new": "False or",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-error-flag",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "failed = isinstance(result, dict) and result.get(\"isError\") is True",
+    "new": "failed = isinstance(result, dict) and bool(result.get(\"isError\"))",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-error-ignored",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "failed = isinstance(result, dict) and result.get(\"isError\") is True",
+    "new": "failed = False",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-text-cap",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "isinstance(text, str) and len(text) <= MAX_RESULT_TEXT else None",
+    "new": "isinstance(text, str) else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-content-cap",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if isinstance(content, list) and len(content) <= 100 else None",
+    "new": "if isinstance(content, list) else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-non-object-document",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if not isinstance(document, dict):\n            return Reading(\"error\" if failed else \"unreadable\")",
+    "new": "        if not isinstance(document, dict):\n            return Reading(\"error\" if failed else \"ok\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-rows-cap",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "rows = \"too-many\" if len(rows) > MAX_ROWS else rows if",
+    "new": "rows = rows if",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-rows-not-objects",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "rows if all(isinstance(row, dict) for row in rows) else None",
+    "new": "rows",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-total-bool",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "total = total if type(total) is int and 0 <= total <= 10 ** 12 else None",
+    "new": "total = total if isinstance(total, int) and 0 <= total <= 10 ** 12 else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-total-range",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "total = total if type(total) is int and 0 <= total <= 10 ** 12 else None",
+    "new": "total = total if type(total) is int else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-names-cap",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not isinstance(value, list) or len(value) > MAX_NAMES or not all(",
+    "new": "if not isinstance(value, list) or not all(",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-name-shape",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "all(isinstance(name, str) and 0 < len(name) <= 128 for name in value)",
+    "new": "all(isinstance(name, str) for name in value)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-follow-map-cap",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "            if not isinstance(value, list) or len(value) > MAX_ROWS:\n                return None",
+    "new": "            if not isinstance(value, list):\n                return None",
+    "tests": [
+      "tests.test_mcp_walk"
     ]
   }
 ]

@@ -157,7 +157,7 @@ class Results:
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 
-    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None) -> None:
+    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None) -> None:
         """The MCP section. Every value is a number, a boolean or a fixed word of
         this tool's, but for the endpoint's origin and path, which the operator gave."""
         # Not passed through the redactor: these are this tool's own words and the schema lists them, so a
@@ -165,7 +165,8 @@ class Results:
         plain = lambda mapping: {str(name): value if value is None or isinstance(value, (bool, int, float)) or (
             isinstance(value, str) and _WORD.match(value)) else None for name, value in mapping.items()}
         self._mcp = {"endpoint": dict(endpoint, origin=self._clean(endpoint["origin"], 200), path=self._clean(endpoint["path"], 200)),
-                     "mode": "list-only", "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
+                     "mode": "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
+                     "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
                      "client": plain(client), "transport": plain(transport),
                      "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}
         self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
@@ -236,8 +237,10 @@ class Results:
             tools = mcp["tools"]
             listed = ("the tool list was not read (see `mcp.connect`)" if tools["reason"] == "not-listed" else
                       f"{tools['count']} tools were listed" + ("" if tools["complete"] else ", not the whole list,"))
+            called = ("**no tool was called**" if mcp["mode"] == "list-only" else
+                      f"**{mcp['walk']['calls_sent']} tool calls were made**, each one the paired profile permits")
             lines += [
-                f"- MCP endpoint: {where}{hidden}.{query} List-only: {listed} and **no tool was called**. "
+                f"- MCP endpoint: {where}{hidden}.{query} {'List-only' if mcp['mode'] == 'list-only' else 'Walk'}: {listed} and {called}. "
                 f"{mcp['transport']['requests']} MCP requests of at most {mcp['limits']['max_requests']}; no `Authorization` "
                 "header was sent; the endpoint's own address may grant access.",
                 "- **What the MCP server does behind its interface was not observed:** its own requests to the portal, its "
@@ -247,7 +250,11 @@ class Results:
             if mcp["profile"]:
                 lines.append(f"- Profile paired with the endpoint: {_cell(mcp['profile']['name'])}, version "
                              f"{_cell(mcp['profile']['version'])} ({mcp['profile']['tools']} tools). `mcp.profile` says which of "
-                             "them the server lists as the profile expects. This version calls none of them.")
+                             "them the server lists as the profile expects; only those can be called.")
+            if mcp["mode"] == "walk":
+                lines.append("- The walk's answers are the MCP server's own: this run does not check them against the portal's "
+                             "API. A tool call can change a server; that the profile's tools only read is the operator's "
+                             "statement, which this tool cannot verify.")
         platform, sample = document["platform"], document["sample"]
         if platform:
             lines.append(f"- Platform: {_cell(platform['name'])}, version {_cell(platform['version'] or 'not exposed')} "

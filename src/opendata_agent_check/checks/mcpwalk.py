@@ -1,0 +1,277 @@
+"""Layer 5, the behaviour walk: the calls a paired profile lets this run make.
+
+Every call goes through `McpClient.call`: the grant builds it, the gate sends
+it. What may flow into a call is a fixed word, an identifier the portal's API
+gave for the sample, or a probe this tool chose. Nothing an MCP answer holds is
+ever an input to a later call, and nothing of an answer is written but counts.
+"""
+
+import re
+import statistics
+from dataclasses import dataclass, field
+
+from ..mcpbroker import read_result, same
+from ..model import valid_key
+from . import Item, add
+
+LAYER = 5
+MAX_PAGES = 10
+KEYWORD = "data"
+PROBE_COLUMN = "oac_no_such_column"
+PROBE_KEY = "oac-no-such-item-0000"
+NIL_UUID = "00000000-0000-0000-0000-000000000000"
+_UUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\Z")
+FINDINGS = ("mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.sample", "mcp.paging", "mcp.errors",
+            "mcp.error-names-columns")
+# The grant's word for a call it did not permit -> (status, reason, whether the walk goes on).
+# (A lapsed approval is seen before a call is asked for, in the capability's state.)
+_DENIED = {"call-budget": ("not-tested", "budget", False)}
+# The client's state after a call that got no answer -> (status, reason).
+_FAILED = {"refused": ("refused", None), "auth-required": ("refused", "auth-required"), "budget": ("not-tested", "budget")}
+
+
+@dataclass
+class Step:
+    finding: str
+    key: str  # the row's key: a sampled identifier, or a fixed phrase for a probe
+    capability: str
+    inputs: dict
+    needs: frozenset
+    kind: str = "plain"  # plain, paging, probe, column
+    target: int = None  # which sampled resource the step is about
+    page: bool = False
+    unmade: tuple = None  # (status, reason, detail) when the step cannot be made at all
+
+
+@dataclass
+class Outcome:
+    step: Step
+    status: str = None  # set when the step was not made or got no answer
+    reason: str = None
+    detail: str = ""
+    reading: object = None
+    seq: int = None
+    members: frozenset = None  # what the capability's result rule reads, or None with no rule
+
+
+@dataclass
+class Walked:
+    outcomes: list = field(default_factory=list)
+    tickets: int = 0
+    pages: int = 0
+
+
+def _probe_for(key, known):
+    """A key of the same shape as `key` that names nothing, or None when it would name something."""
+    probe = NIL_UUID if isinstance(key, str) and _UUID.match(key) else PROBE_KEY
+    return None if probe in known else probe
+
+
+def _steps(run):
+    """The schedule, from the run's own sample."""
+    read = [sampled for sampled in run.sampled if sampled.dataset is not None and valid_key(sampled.dataset.ref.key)][:2]
+    datasets = [sampled.dataset.ref.key for sampled in read]
+    resources = []
+    for sampled in read:
+        resources.append(next((d.ref.key for d in sampled.distributions if valid_key(d.ref.key)), None))
+    resources = [key for key in resources if key is not None]
+    known = {key for sampled in run.sampled for key in
+             [sampled.label] + [d.ref.key for d in sampled.distributions] + list(sampled.requested or ())}
+    no_sample = ("not-tested", "no-sample", "no sampled item to ask about")
+    no_probe = ("not-tested", "error", "no identifier is known to be missing")
+    steps = [Step("mcp.search", "search", "search", {"keyword": KEYWORD}, frozenset())]
+
+    def per(items, make, placeholder):
+        return [make(index, key) for index, key in enumerate(items)] or [placeholder]
+
+    def probe(finding, key, capability, sample_key, extra):
+        missing = _probe_for(sample_key, known) if sample_key is not None else None
+        name = "dataset" if capability == "get_dataset" else "resource"
+        return Step(finding, key, capability, dict({name: missing}, **extra), frozenset({name, *extra}), "probe",
+                    page=capability in ("query_rows", "sample_rows"),
+                    unmade=no_sample if sample_key is None else no_probe if missing is None else None)
+
+    first_dataset = datasets[0] if datasets else None
+    first_resource = resources[0] if resources else None
+    steps += per(datasets, lambda i, key: Step("mcp.dataset", key, "get_dataset", {"dataset": key}, frozenset({"dataset"})),
+                 Step("mcp.dataset", "dataset", "get_dataset", {}, frozenset({"dataset"}), unmade=no_sample))
+    steps.append(probe("mcp.errors", "missing dataset", "get_dataset", first_dataset, {}))
+    steps += per(resources, lambda i, key: Step("mcp.schema", key, "get_schema", {"resource": key}, frozenset({"resource"}), target=i),
+                 Step("mcp.schema", "resource", "get_schema", {}, frozenset({"resource"}), unmade=no_sample))
+    steps.append(probe("mcp.errors", "missing resource (schema)", "get_schema", first_resource, {}))
+    rows = frozenset({"resource", "limit"})
+    steps += per(resources, lambda i, key: Step("mcp.rows", key, "query_rows", {"resource": key, "limit": 5}, rows, target=i, page=True),
+                 Step("mcp.rows", "resource", "query_rows", {}, rows, unmade=no_sample))
+    steps += per(resources, lambda i, key: Step("mcp.paging", key, "query_rows", {"resource": key, "limit": 2, "offset": 3},
+                                                rows | {"offset"}, "paging", target=i, page=True),
+                 Step("mcp.paging", "resource", "query_rows", {}, rows | {"offset"}, "paging", unmade=no_sample))
+    steps.append(Step("mcp.error-names-columns", "wrong column", "query_rows",
+                      {"resource": first_resource, "limit": 5, "columns": [PROBE_COLUMN]}, rows | {"columns"}, "column",
+                      target=0, page=True, unmade=None if first_resource is not None else no_sample))
+    steps.append(probe("mcp.errors", "missing resource (rows)", "query_rows", first_resource, {"limit": 5}))
+    steps += per(resources, lambda i, key: Step("mcp.sample", key, "sample_rows", {"resource": key, "limit": 5}, rows, target=i, page=True),
+                 Step("mcp.sample", "resource", "sample_rows", {}, rows, unmade=no_sample))
+    steps.append(probe("mcp.errors", "missing resource (sample)", "sample_rows", first_resource, {"limit": 5}))
+    return steps
+
+
+def _columns(outcomes, target):
+    """The columns this walk has seen for a resource: from its schema answer, else from the keys of its rows."""
+    for finding in ("mcp.schema", "mcp.rows"):
+        for outcome in outcomes:
+            reading = outcome.reading
+            if outcome.step.finding != finding or outcome.step.target != target or reading is None or reading.kind != "ok":
+                continue
+            if finding == "mcp.schema" and reading.fields:
+                return set(reading.fields)
+            if finding == "mcp.rows" and isinstance(reading.rows, list) and reading.rows:
+                return {name for row in reading.rows for name in row if isinstance(name, str)}
+    return None
+
+
+def make_calls(run, client, channel, max_pages=None) -> Walked:
+    """Make the calls. Returns what each step came to; judges nothing."""
+    max_pages = MAX_PAGES if max_pages is None else max_pages
+    walked = Walked()
+    stopped = None  # (status, reason, detail) once nothing more may be asked
+    for step in _steps(run):
+        outcome = Outcome(step)
+        walked.outcomes.append(outcome)
+        shape = channel.capability(step.capability)
+        if shape["state"] == "no-capability":
+            outcome.status, outcome.detail = "not-applicable", "the profile provides no such capability"
+        elif stopped is not None:
+            # Said first: once the walk has stopped, the approval has usually lapsed too, and why it stopped is the news.
+            outcome.status, outcome.reason, outcome.detail = stopped
+        elif shape["state"] != "approved":
+            outcome.status, outcome.reason = "not-tested", "mcp-not-ready"
+            outcome.detail = f"the pairing does not let this tool be called ({shape['state']})"
+        elif step.needs - shape["takes"]:
+            # Never sent in a weaker form: a paging step without an offset would be another question.
+            outcome.status, outcome.detail = "not-applicable", "the profile's bindings cannot express this step"
+        elif step.unmade is not None:
+            outcome.status, outcome.reason, outcome.detail = step.unmade
+        elif step.kind == "column" and PROBE_COLUMN in (_columns(walked.outcomes, step.target) or ()):
+            outcome.status, outcome.reason, outcome.detail = "not-tested", "error", "the probe column exists in this table"
+        elif step.page and walked.pages >= max_pages:
+            outcome.status, outcome.reason, outcome.detail = "not-tested", "budget", "the walk's page budget was used up"
+        else:
+            if step.page:
+                walked.pages += 1  # charged before the call, whatever comes back
+            inputs = {name: value for name, value in step.inputs.items() if name in shape["takes"]}
+            result = client.call(step.capability, **inputs)
+            if client.denied is None:
+                walked.tickets += 1
+                outcome.seq = client.last_seq
+            outcome.members = frozenset(shape["rule"][1]) if shape["rule"] is not None else None
+            if result is not None:
+                outcome.reading = read_result(result, shape["rule"])
+            elif client.denied is not None:
+                status, reason, goes_on = _DENIED.get(client.denied, ("not-tested", "error", True))
+                outcome.status, outcome.reason, outcome.detail = status, reason, f"the call was not permitted ({client.denied})"
+                if not goes_on:
+                    stopped = (status, reason, f"the walk had stopped ({client.denied})")
+            elif client.call_error is not None:
+                outcome.reading = read_result({"isError": True}, None)  # a JSON-RPC error answered the call
+            else:
+                status, reason = _FAILED.get(client.status, ("not-tested", "error"))
+                outcome.status, outcome.reason, outcome.detail = status, reason, f"the call got no answer ({client.status})"
+                stopped = ("not-tested", "refused-earlier" if status == "refused" else reason or "error",
+                           f"the walk had stopped ({client.status})")
+    return walked
+
+
+def _judge(outcome, walked):
+    """(status, detail) for a step that was answered."""
+    step, reading = outcome.step, outcome.reading
+    if step.kind == "probe":
+        return ("pass", "") if reading.kind == "error" else ("fail", "an identifier that does not exist was answered as a success")
+    if step.kind == "column":
+        if reading.kind != "error":
+            return "fail", "a column that does not exist was answered as a success"
+        if outcome.members is None or "error_columns" not in outcome.members:
+            return "not-tested", "the profile gives no rule for reading the columns an error names"
+        known = _columns(walked.outcomes, step.target)
+        if not known:
+            return "not-tested", "the table's columns are not known to this walk"
+        if reading.error_columns is None:
+            return "fail", "the error does not list the valid columns where the profile says it would"
+        missing = len(known - set(reading.error_columns))
+        return ("pass", "") if not missing else ("fail", f"the error's list lacks {missing} of the table's {len(known)} columns")
+    if reading.kind == "error":
+        return "fail", "the call was answered with an error"
+    if reading.kind == "unreadable":
+        return "fail", "the answer could not be read as the profile says it would be"
+    members = outcome.members or ()
+    if step.finding == "mcp.search":
+        wanted = [name for name in ("rows", "total") if name in members]
+        if wanted and reading.rows is None and reading.total is None:
+            return "fail", "the answer holds neither the rows nor the total the profile points to"
+    elif step.finding == "mcp.schema":
+        if "fields" in members and not reading.fields:
+            return "fail", "the answer names no field"
+    elif step.finding in ("mcp.rows", "mcp.sample", "mcp.paging"):
+        asked = step.inputs["limit"]
+        if "rows" not in members:
+            # Nothing says where the rows are: only that the call succeeded can be said.
+            return ("pass", "") if step.finding != "mcp.paging" else ("not-tested", "the profile gives no rule for reading rows")
+        else:
+            if reading.rows is None:
+                return "fail", "the answer holds no rows where the profile says they would be"
+            if reading.rows == "too-many" or len(reading.rows) > asked:
+                return "fail", f"more rows came back than the {asked} asked for"
+        if step.finding == "mcp.rows" and "total" in members and reading.total is None:
+            return "fail", "the answer gives no total"
+        if step.finding == "mcp.paging":
+            first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
+                          and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)), None)
+            if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):
+                return "not-tested", "paging cannot be shown on this table (too few rows, or rows that repeat)"
+            if not same(reading.rows, first.rows[3:5]):
+                return "fail", "rows 4 and 5 were asked for and other rows came back: the offset was not applied"
+    return "pass", ""
+
+
+def findings(run, walked, summary) -> dict:
+    """Add the walk's findings. Returns the walk's record for results, or None when there was no walk."""
+    results, log = run.results, {entry["seq"]: entry for entry in run.fetcher.log.entries}
+    if walked is None:
+        status, reason, why = (("not-applicable", None, "No profile was paired with this endpoint: no tool was called.")
+                               if summary is None else
+                               ("not-tested", "mcp-not-ready", "Not run: the paired profile could not be judged, so no tool was called."))
+        for finding_id in FINDINGS:
+            results.add_finding(finding_id, LAYER, status, why, reason=reason)
+        return None
+    sent = [outcome for outcome in walked.outcomes if outcome.seq in log and log[outcome.seq]["sent"]]
+    for finding_id in FINDINGS:
+        items, mine = [], [outcome for outcome in walked.outcomes if outcome.step.finding == finding_id]
+        for outcome in mine:
+            seqs = (outcome.seq,) if outcome.seq is not None else ()
+            if outcome.reading is None:
+                items.append(Item(outcome.step.key, outcome.status, outcome.detail, outcome.reason, seqs))
+                continue
+            status, detail = _judge(outcome, walked)
+            reason = None if status != "not-tested" else "no-sample" if outcome.step.kind == "paging" else "error"
+            items.append(Item(outcome.step.key, status, detail, reason, seqs))
+        made = [outcome for outcome in mine if outcome in sent]
+        times = [log[outcome.seq]["elapsed_ms"] for outcome in made if log[outcome.seq]["elapsed_ms"] is not None]
+        evidence = {"calls_sent": len(made), "answers_read": sum(1 for outcome in mine if outcome.reading is not None),
+                    "median_latency_ms": int(statistics.median(times)) if times else None,
+                    "largest_answer_bytes": max((log[outcome.seq]["bytes"] or 0 for outcome in made), default=None)}
+        judged = sum(1 for item in items if item.status in ("pass", "fail"))
+        passed = sum(1 for item in items if item.status == "pass")
+        add(run, finding_id, LAYER, items, f"{passed} of {judged} {_WORDS[finding_id]}", evidence=evidence)
+    return {"tickets": walked.tickets, "calls_sent": len(sent), "pages": walked.pages,
+            "answers_read": sum(1 for outcome in walked.outcomes if outcome.reading is not None)}
+
+
+_WORDS = {
+    "mcp.search": "search calls were answered as the profile expects.",
+    "mcp.dataset": "sampled datasets were returned by the server's dataset tool.",
+    "mcp.schema": "sampled resources had their fields returned.",
+    "mcp.rows": "sampled resources returned rows within the limit asked, with a total where the profile expects one.",
+    "mcp.sample": "sampled resources returned sample rows within the limit asked.",
+    "mcp.paging": "sampled resources returned exactly the rows an offset asked for.",
+    "mcp.errors": "requests for an identifier that does not exist were answered with an error.",
+    "mcp.error-names-columns": "requests for a column that does not exist were answered with an error that lists the table's columns.",
+}

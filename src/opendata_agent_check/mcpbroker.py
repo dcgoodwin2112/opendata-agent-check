@@ -165,6 +165,101 @@ def _satisfies(value, schema) -> bool:
 class ToolSpec:
     input_schema: dict
     capabilities: dict  # capability -> {argument: ("const", value) | ("origin",) | ("from", input)}
+    results: dict = None  # capability -> its result rule, or None
+
+
+RESULT_MEMBERS = ("rows", "total", "fields", "error_columns")
+MAX_RESULT_TEXT = 1024 * 1024
+MAX_ROWS = 1000
+MAX_NAMES = 500
+_SEGMENT = re.compile(r"[A-Za-z0-9_\-]{1,64}(\[\])?\Z")
+
+
+def _rule(detail):
+    """A capability's result rule as (source, {member: path segments}), or None
+    when it has none. ValueError when it is not one this version reads."""
+    if "result" not in detail:
+        return None
+    rule = detail["result"]
+    if not isinstance(rule, dict) or rule.get("source") not in ("structured", "text") or set(rule) - {"source", *RESULT_MEMBERS}:
+        raise ValueError("result")
+    paths = {}
+    for member in RESULT_MEMBERS:
+        if member in rule:
+            path = rule[member]
+            segments = path.split(".") if isinstance(path, str) else []
+            if not 1 <= len(segments) <= 6 or not all(_SEGMENT.match(piece) for piece in segments) or path.count("[]") > 1:
+                raise ValueError("result")
+            paths[member] = tuple(segments)
+    return rule["source"], paths
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What a tool's answer came to under a result rule. Held in memory only.
+    `kind`: ok, error (the tool or the server said so), unreadable. A member is
+    None when the rule does not ask for it or the answer does not hold it in the
+    expected type; `rows` is the string "too-many" past the cap."""
+
+    kind: str
+    rows: object = None
+    total: int = None
+    fields: tuple = None
+    error_columns: tuple = None
+
+
+def _follow(value, segments):
+    """The value at a path, or a list of values where the path maps over a list. None when it does not resolve."""
+    for index, segment in enumerate(segments):
+        mapped = segment.endswith("[]")
+        key = segment[:-2] if mapped else segment
+        if not isinstance(value, dict) or key not in value:
+            return None
+        value = value[key]
+        if mapped:
+            if not isinstance(value, list) or len(value) > MAX_ROWS:
+                return None
+            rest = segments[index + 1:]
+            return [_follow(item, rest) if rest else item for item in value]
+    return value
+
+
+def _names(value):
+    if not isinstance(value, list) or len(value) > MAX_NAMES or not all(isinstance(name, str) and 0 < len(name) <= 128 for name in value):
+        return None
+    return tuple(value)
+
+
+def read_result(result, rule) -> Reading:
+    """Read a tool's answer. Never raises: anything unexpected is absent or unreadable."""
+    try:
+        failed = isinstance(result, dict) and result.get("isError") is True
+        if not isinstance(result, dict):
+            return Reading("unreadable")
+        if rule is None:
+            return Reading("error" if failed else "ok")
+        source, paths = rule
+        if source == "structured":
+            document = result.get("structuredContent")
+        else:
+            content = result.get("content")
+            text = next((item.get("text") for item in content if isinstance(item, dict) and item.get("type") == "text"), None) \
+                if isinstance(content, list) and len(content) <= 100 else None
+            document = loads(text.encode("utf-8")) if isinstance(text, str) and len(text) <= MAX_RESULT_TEXT else None
+        if not isinstance(document, dict):
+            return Reading("error" if failed else "unreadable")
+        rows = _follow(document, paths["rows"]) if "rows" in paths else None
+        if isinstance(rows, list):
+            rows = "too-many" if len(rows) > MAX_ROWS else rows if all(isinstance(row, dict) for row in rows) else None
+        else:
+            rows = None
+        total = _follow(document, paths["total"]) if "total" in paths else None
+        total = total if type(total) is int and 0 <= total <= 10 ** 12 else None
+        return Reading("error" if failed else "ok", rows, total,
+                       _names(_follow(document, paths["fields"])) if "fields" in paths else None,
+                       _names(_follow(document, paths["error_columns"])) if "error_columns" in paths else None)
+    except (ValueError, RecursionError, UnicodeError):
+        return Reading("unreadable")
 
 
 @dataclass(frozen=True)
@@ -213,7 +308,7 @@ class Profile:
                 raise ProfileError(f"{where}: it must provide at least one capability")
             properties = schema["properties"]
             destinations = {prop for prop, sub in properties.items() if is_destination(prop, sub)}
-            bound = {}
+            bound, rules = {}, {}
             for capability, detail in capabilities.items():
                 if capability not in CAPABILITIES:
                     raise ProfileError(f"{where}: an unknown capability")
@@ -247,9 +342,13 @@ class Profile:
                     raise ProfileError(f"{where}: a required property with no source")
                 if any(bindings.get(prop) != ("origin",) for prop in destinations):
                     raise ProfileError(f"{where}: a destination property that is not bound to the portal origin")
+                try:
+                    rules[capability] = _rule(detail)
+                except ValueError:
+                    raise ProfileError(f"{where}: a result rule this version does not read") from None
                 bound[capability] = bindings
                 provides[capability] = tool
-            specs[tool] = ToolSpec(schema, bound)
+            specs[tool] = ToolSpec(schema, bound, rules)
         return cls(name, version, hashlib.sha256(bytes(data)).hexdigest(), specs, provides)
 
 
@@ -302,6 +401,18 @@ class Grant:
 
     def decisions(self):
         return None if self._decisions is None else dict(self._decisions)
+
+    def capability(self, capability) -> dict:
+        """What the pairing came to for a capability, and the shape of call its
+        bindings can express: `state` (approved, or why not), the run inputs the
+        bindings take, and its result rule."""
+        tool = self.profile.provides.get(capability) if isinstance(capability, str) else None
+        if tool is None:
+            return {"state": "no-capability", "takes": frozenset(), "rule": None}
+        spec = self.profile.tools[tool]
+        state = self._lapsed or ("no-listing" if self._decisions is None else self._decisions[tool])
+        return {"state": state, "rule": spec.results[capability],
+                "takes": frozenset(source[1] for source in spec.capabilities[capability].values() if source[0] == "from")}
 
     def authorise(self, capability, inputs) -> dict:
         """The `params` of the one call now permitted, or Denied."""
