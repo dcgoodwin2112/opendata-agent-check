@@ -5417,8 +5417,8 @@
   {
     "id": "s2-write-name-ignored",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if isinstance(name, str) and _WRITE_VERBS &",
-    "new": "if False and _WRITE_VERBS &",
+    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "new": "if False:",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5426,8 +5426,8 @@
   {
     "id": "s2-write-name-case",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "{token.lower() for token in _TOKENS.split(name[:256])}",
-    "new": "{token for token in _TOKENS.split(name[:256])}",
+    "old": "tokens = [token.lower() for token in _TOKENS.split(name[:256]) if token]",
+    "new": "tokens = [token for token in _TOKENS.split(name[:256]) if token]",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5444,8 +5444,8 @@
   {
     "id": "s2-write-name-substring",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "_WRITE_VERBS & {token.lower() for token in _TOKENS.split(name[:256])}",
-    "new": "any(verb in name.lower() for verb in _WRITE_VERBS)",
+    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "new": "if any(verb in name.lower() for verb in _WRITE_VERBS) if isinstance(name, str) else False:",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -7332,6 +7332,24 @@
     "new": "",
     "tests": [
       "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s2-write-read-verb-anywhere",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "new": "if _WRITE_VERBS & set(tokens) and not _READ_VERBS & set(tokens):",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-read-verb-ignored",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "new": "if _WRITE_VERBS & set(tokens):",
+    "tests": [
+      "tests.test_mcp_static"
     ]
   }
 ]

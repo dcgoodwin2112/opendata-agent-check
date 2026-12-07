@@ -99,7 +99,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `mcp.descriptions` | every listed tool has a description |
 | | `mcp.input-schemas` | every listed tool has an input schema of the expected shape (an object schema; `properties` and `required` well formed). Not full JSON Schema validation |
 | | `mcp.annotations` | every listed tool carries a behaviour annotation. Annotations are the server's claim and grant nothing |
-| | `mcp.write-tools` | no listed tool looks like it writes (annotated not read-only or destructive, or a write verb in its name). Tools are listed to a client that sent no `Authorization` header; none is called, so whether a call would succeed is not known |
+| | `mcp.write-tools` | no listed tool looks like it writes (annotated not read-only or destructive, or a write verb in a name that does not open with a read verb). Tools are listed to a client that sent no `Authorization` header; none is called, so whether a call would succeed is not known |
 | | `mcp.profile` | with `--profile`: every tool the profile approves is listed by the server, once, with exactly the input schema the profile expects. Without a profile: `not-applicable`, and no tool may be called. No tool is called in this version either way |
 | | `mcp.robots` | the portal's `robots.txt`, where it was read, does not disallow the endpoint. The tool does not apply `robots.txt` to the endpoint; a disallow means an agent that follows it would not use the server |
 

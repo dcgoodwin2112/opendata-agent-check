@@ -237,6 +237,11 @@ class Tools(Base):
                          ("annotated as not read-only", "annotated as destructive", "its name holds a write verb"))
         self.run_check(tools=[tool("get_a"), tool("get_b")])
         self.assertEqual(self.status("mcp.write-tools"), ("pass", None))
+        # A read verb first: the write word names what is read (seen on a real dkan_mcp_server).
+        self.run_check(tools=[tool("get_import_status"), tool("listUploadJobs"), tool("check-delete-queue"), tool("import_status_get"),
+                              tool("get_and_delete", annotations={"readOnlyHint": False}), tool("_delete")])
+        self.assertEqual(self.items("mcp.write-tools"), {"get_import_status": "pass", "listUploadJobs": "pass", "check-delete-queue": "pass",
+                                                         "import_status_get": "fail", "get_and_delete": "fail", "_delete": "fail"})
 
     def test_names_that_are_not_written_and_tools_that_are_not_tools(self):
         hostile = ["[click](http://evil.test)", "line\nbreak", "x" * 5000, "", "spaced name", 7, None]

@@ -20,6 +20,7 @@ _HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 _WRITE_VERBS = frozenset({
     "create", "update", "delete", "remove", "destroy", "drop", "publish", "unpublish", "import", "upload", "write",
     "edit", "patch", "insert", "purge", "revise", "archive", "add"})
+_READ_VERBS = frozenset({"get", "list", "search", "find", "show", "describe", "read", "count", "query", "fetch", "check"})
 _REST = "the rest of the list"
 _NOT_A_TOOL = "the tool is not a JSON object"
 
@@ -275,7 +276,9 @@ def _reads_only(tool):
         signs.append("annotated as not read-only")
     if notes.get("destructiveHint") is True:
         signs.append("annotated as destructive")
-    if isinstance(name, str) and _WRITE_VERBS & {token.lower() for token in _TOKENS.split(name[:256])}:
+    tokens = [token.lower() for token in _TOKENS.split(name[:256]) if token] if isinstance(name, str) else []
+    # A name that opens with a read verb names what it reads: `get_import_status` reads the status of an import.
+    if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:
         signs.append("its name holds a write verb")
     return not signs, "; ".join(signs)
 
