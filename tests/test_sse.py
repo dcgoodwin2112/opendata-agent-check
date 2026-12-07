@@ -54,6 +54,29 @@ class Framing(unittest.TestCase):
             events(b"x" * 27, max_event=10)
         self.assertEqual(events(b"x" * 26, max_event=10), [])
 
+    def test_a_leading_byte_order_mark_is_dropped(self):
+        bom = b"\xef\xbb\xbf"
+        self.assertEqual(events(bom + b"data: one\n\n"), [b"one"])
+        self.assertEqual(events(bom[:1], bom[1:2], bom[2:] + b"data: one\n\n"), [b"one"])
+        # Only at the very start, and only a whole one.
+        self.assertEqual(events(b"data: one\n\n" + bom + b"data: two\n\n"), [b"one"])
+        self.assertEqual(events(bom[:2], b"data: one\n\n"), [])
+        self.assertEqual(events(b"d", b"a", b"ta: one\n\n"), [b"one"])
+
+    def test_any_split_of_a_stream_gives_the_same_events(self):
+        import random
+
+        rng = random.Random(20261207)
+        pieces = [b"data: a", b"data:b", b"data", b": comment", b"event: x", b"id: 1", b"", b"", b"data:  two  ", b"\x00data: n",
+                  b"data: \xff\xfe", b"retry: 5"]
+        for _ in range(300):
+            stream = b"".join(rng.choice(pieces) + rng.choice((b"\n", b"\r", b"\r\n")) for _ in range(rng.randrange(1, 30)))
+            whole = events(stream)
+            cuts = sorted(rng.randrange(len(stream) + 1) for _ in range(rng.randrange(0, 8)))
+            split = [stream[a:b] for a, b in zip([0] + cuts, cuts + [len(stream)])]
+            self.assertEqual(events(*split), whole, (stream, cuts))
+            self.assertEqual(events(*[stream[i:i + 1] for i in range(len(stream))]), whole, stream)
+
 
 if __name__ == "__main__":
     unittest.main()

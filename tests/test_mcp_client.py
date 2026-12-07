@@ -785,8 +785,9 @@ class Log(Base):
             self.assertLessEqual(set(entry["headers"]), allowed)
             self.assertEqual(entry["detail"], "")
         self.assertEqual(client.instructions_length, len("INSTRSECRET-12345"))
-        # The session id is a registered secret: free text that quotes it is redacted.
-        self.assertNotIn(session, self.fetcher.redactor.text(f"error for session {session}"))
+        # Server text that quotes the session id is written without it; the run's own redactor never learns it.
+        self.assertNotIn(session, client.text(f"error for session {session}"))
+        self.assertIn(session, self.fetcher.redactor.text(f"error for session {session}"))
         self.assertNotIn("KEYSECRET", self.fetcher.redactor.text("bad key KEYSECRET-31337"))
 
     def test_the_endpoint_path_is_not_written(self):
@@ -1033,6 +1034,69 @@ class SharedRefusals(Base):
         self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "headers-unreadable"))
         self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
 
+    def test_a_repeated_key_or_a_method_in_an_answer_is_not_an_answer(self):
+        bodies = {
+            "repeated id": b'{"jsonrpc":"2.0","id":"x","id":1,"result":%s}' % json.dumps(INIT).encode(),
+            "repeated key inside": b'{"jsonrpc":"2.0","id":1,"result":{"a":1,"a":2}}',
+            "method": b'{"jsonrpc":"2.0","id":1,"method":"ping","result":%s}' % json.dumps(INIT).encode(),
+        }
+        for name, body in bodies.items():
+            with self.subTest(name=name):
+                client = self.start(route=server(initialize=lambda m: (200, {"Content-Type": "application/json"}, body)))
+                self.assertFalse(client.initialize())
+                self.assertEqual((client.status, len(self.sent())), ("protocol-error", 1))
+
+    def test_a_session_id_that_is_one_of_the_tools_words_changes_nothing_written(self):
+        first = lambda m: (200, {"Mcp-Session-Id": "mcp-endpoint"}, ok(m, INIT))
+        client = self.start(endpoint=ENDPOINT + "?k=KeySecret-31337", route=server(initialize=first))
+        self.assertTrue(client.initialize())
+        self.assertEqual(self.log()[-1]["url"], "https://portal.test/mcp-endpoint")
+        self.assertNotIn("KeySecret", client.text("bad key KeySecret-31337"))
+        self.assertEqual(client.text("the mcp-endpoint session"), "the REDACTED session")
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LaterReview(Base):
+    """Cases a fourth review of stage 1 raised."""
+
+    def test_a_carried_session_id_repeated_by_a_later_response_is_not_logged(self):
+        first = lambda m: (200, {"Mcp-Session-Id": "7777"}, ok(m, INIT))
+        client = self.start(route=server(initialize=first, initialized=lambda m: (202, {"Retry-After": "7777"}, None)))
+        self.assertFalse(client.initialize())
+        self.assertEqual(self.sent()[-1][2]["mcp-session-id"], "7777")
+        self.assertNotIn("7777", json.dumps([entry["headers"] for entry in self.log()]))
+
+    def test_a_challenge_page_cut_inside_a_chunk_still_stops_the_origin(self):
+        def route(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.protocol_version = "HTTP/1.1"
+            handler.send_response(503)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            handler.wfile.write(b"1000\r\n<html><title>Just a moment...</title>")
+            handler.close_connection = True
+
+        client = self.start(route=route)
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "challenge-page"))
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
+
+    def test_a_coded_redirect_page_stops_the_origin(self):
+        coded = (302, {"Content-Type": "text/html", "Content-Encoding": "gzip", "Location": "/elsewhere"}, b"\x1f\x8b\x08")
+        client = self.start(routes={"/mcp": coded})
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "unreadable-page"))
+        self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
+        self.assertEqual(self.portal.count("/elsewhere"), 0)
+
+    def test_an_error_code_outside_the_reserved_range_is_not_reported(self):
+        error = lambda code: (lambda m: (200, {}, {"jsonrpc": "2.0", "id": m["id"], "error": {"code": code, "message": "x"}}))
+        for code, shown in ((31337, None), (-32000, -32000), (-32768, -32768), (-31999, None), (-32769, None)):
+            with self.subTest(code=code):
+                client = self.start(route=server(initialize=error(code)))
+                self.assertFalse(client.initialize())
+                self.assertEqual((client.status, client.summary()["error_code"]), ("rpc-error", shown))

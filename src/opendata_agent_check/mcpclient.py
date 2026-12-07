@@ -44,6 +44,7 @@ class McpClient:
         self._channel = channel
         self._redactor = redactor
         self._session = None
+        self._issued = None  # the session id the server gave, kept after the session ends
         self._version = None
         self._ready = False
         self._last_id = 0
@@ -144,6 +145,15 @@ class McpClient:
         session, self._session = self._session, None
         return self._channel.end(session, self._version).outcome
 
+    def text(self, value, limit: int = 300) -> str:
+        """Text a server sent, made safe to write: its session id removed, then
+        the run's redactor. The id is not given to the run's redactor, where a
+        server could pick one that blanks the tool's own words."""
+        value = str(value)
+        if self._issued:
+            value = value.replace(self._issued, "REDACTED")
+        return self._redactor.text(value, limit)
+
     def summary(self) -> dict:
         return {
             "status": self.status, "protocol_version": self.protocol_version, "offered_version": self.offered_version,
@@ -210,7 +220,7 @@ class McpClient:
         if hop.body is not None:
             self.answered_as = "json"
             document = _envelope(hop.body)
-            if document is None or not _same_id(document.get("id"), ident):
+            if document is None or "method" in document or not _same_id(document.get("id"), ident):
                 self._fail("protocol-error")
                 return None
         else:
@@ -225,7 +235,8 @@ class McpClient:
         if "error" in document:
             error = document["error"]
             code = error.get("code") if isinstance(error, dict) else None
-            self.error_code = code if type(code) is int else None
+            # Only a code in the range JSON-RPC reserves: any other number is the server's to choose.
+            self.error_code = code if type(code) is int and -32768 <= code <= -32000 else None
             self._fail("rpc-error")
             return None
         if not isinstance(document["result"], dict):
@@ -250,8 +261,8 @@ class McpClient:
         if not _SESSION.match(hop.session):
             return False
         if self._session is None:
-            self._redactor.register_secret(hop.session)
             self._session, self.session_held = hop.session, True
+            self._issued = hop.session
         return self._session == hop.session
 
     def _server_request(self, document):
@@ -283,13 +294,25 @@ class McpClient:
 
 
 def _envelope(data):
-    """A JSON-RPC 2.0 object from strict UTF-8 JSON, or None."""
+    """A JSON-RPC 2.0 object from strict UTF-8 JSON, or None. `NaN` and its
+    kind are not JSON, and a repeated key is read differently by different parsers."""
     try:
-        document = json.loads(bytes(data).decode("utf-8"))
+        document = json.loads(bytes(data).decode("utf-8"), parse_constant=_refuse, object_pairs_hook=_unique)
     except (ValueError, RecursionError):
         return None
     if not isinstance(document, dict) or document.get("jsonrpc") != "2.0":
         return None
+    return document
+
+
+def _refuse(token):
+    raise ValueError("not JSON")
+
+
+def _unique(pairs) -> dict:
+    document = dict(pairs)
+    if len(document) != len(pairs):
+        raise ValueError("a repeated key")
     return document
 
 

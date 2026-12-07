@@ -880,7 +880,7 @@ class Fetcher:
             raise ValueError("an MCP message is a JSON object")
         if "method" in message:
             method = message["method"]
-            if not isinstance(method, str) or method not in MCP_METHODS:
+            if type(method) is not str or method not in MCP_METHODS:  # a subclass could compare as it likes
                 raise ValueError("this MCP method is not sent")
             purpose = f"mcp:{method}"
         elif "id" in message and ("result" in message) != ("error" in message):
@@ -932,6 +932,8 @@ class Fetcher:
             addresses = self._vetted_addresses(origin, deadline)
         except AddressBlocked:
             st.floored = True
+            if m.pinned is not None:
+                m.closed = "peer-changed"  # the name no longer answers with the session's peer
             return blocked("blocked-address", "address-not-allowed")
         except (OSError, _Deadline):
             return blocked("error", "name-resolution")
@@ -955,7 +957,7 @@ class Fetcher:
         hop.seq = self.log.record(
             purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.address is not None,
             outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),
-            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, hop.session))
+            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, session, hop.session))
         return hop
 
     def _mcp_dial(self, address, port, timeout):
@@ -998,7 +1000,13 @@ class Fetcher:
                 except (OSError, http.client.HTTPException) as exc:
                     if whole or conn.aborted:
                         raise
-                    chunk, short = getattr(exc, "partial", b"") or b"", True
+                    # For a chunked body what arrived is on the exception that caused this one.
+                    chunk, short, cause = b"", True, exc
+                    for _ in range(3):
+                        if cause is None or chunk:
+                            break
+                        chunk = getattr(cause, "partial", b"") or b""
+                        cause = cause.__cause__ or cause.__context__
                 if not chunk:
                     break
                 parts.append(chunk)
@@ -1070,7 +1078,7 @@ class Fetcher:
                         document = json.loads(answer.decode("utf-8"))
                     except (ValueError, RecursionError):
                         document = None
-                if not answer or isinstance(document, dict):
+                if (not answer and not coded) or isinstance(document, dict):
                     hop.outcome, hop.detail = "auth-required", "authentication-required"
                     m.closed = "auth-required"
                     st.auth_answers += 1
@@ -1092,12 +1100,12 @@ class Fetcher:
                     hop.outcome, hop.detail = ("ended", "") if http_method == "DELETE" else ("error", "content-type")
                 else:
                     hop.outcome = "http-status"
-            elif 300 <= status < 400:
-                hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
             elif coded and "html" in media and not 200 <= status < 300:
-                # An error page this client cannot read: a challenge cannot be ruled out.
+                # An error or redirect page this client cannot read: a challenge cannot be ruled out.
                 st.stopped = ("refused-earlier", f"an error page could not be read (status {status})")
                 hop.outcome, hop.detail = "refused", "unreadable-page"
+            elif 300 <= status < 400:
+                hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
             elif http_method == "DELETE":
                 read(MCP_DROPPED_MAX)
                 hop.outcome = "ended" if 200 <= status < 300 else "http-status"
@@ -1242,13 +1250,14 @@ class Fetcher:
         return body, False, False
 
 
-def _mcp_log_headers(headers: dict, session=None) -> dict:
+def _mcp_log_headers(headers: dict, *sessions) -> dict:
     """What an MCP log entry shows of the response headers: listed names, a
-    content type only as one of a few fixed words, and no value that repeats the
-    session id the same response carried."""
+    content type only as one of a few fixed words, and no value that repeats a
+    session id the request or the response carried."""
     kept = {name: headers[name] for name in MCP_LOG_HEADERS if name in headers}
-    if session:
-        kept = {name: (MCP_ECHO if session in value else value) for name, value in kept.items()}
+    for session in sessions:
+        if session:
+            kept = {name: (MCP_ECHO if session in value else value) for name, value in kept.items()}
     if "content-type" in kept:
         media = kept["content-type"].split(";", 1)[0].strip().lower()
         kept["content-type"] = media if media in MCP_LOG_MEDIA else "other/other"

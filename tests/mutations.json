@@ -1176,8 +1176,8 @@
   {
     "id": "f-chunked-partial-lost",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                cause = cause.__cause__ or cause.__context__",
-    "new": "                cause = None",
+    "old": "                cause = cause.__cause__ or cause.__context__\n                if cause is None:",
+    "new": "                cause = None\n                if cause is None:",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -3500,8 +3500,8 @@
   {
     "id": "mcp-gate-any-method",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if not isinstance(method, str) or method not in MCP_METHODS:",
-    "new": "if not isinstance(method, str):",
+    "old": "if type(method) is not str or method not in MCP_METHODS:",
+    "new": "if type(method) is not str:",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -3698,7 +3698,7 @@
   {
     "id": "mcp-address-block-ignored",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        except AddressBlocked:\n            st.floored = True\n            return blocked(\"blocked-address\", \"address-not-allowed\")",
+    "old": "        except AddressBlocked:\n            st.floored = True\n            if m.pinned is not None:\n                m.closed = \"peer-changed\"  # the name no longer answers with the session's peer\n            return blocked(\"blocked-address\", \"address-not-allowed\")",
     "new": "        except AddressBlocked:\n            addresses = [origin.host] if origin.is_ip else self._resolver(origin.host, origin.port)",
     "tests": [
       "tests.test_mcp_client"
@@ -3860,8 +3860,8 @@
   {
     "id": "mcp-auth-any-json",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                if not answer or isinstance(document, dict):",
-    "new": "                if not answer or document is not None:",
+    "old": "                if (not answer and not coded) or isinstance(document, dict):",
+    "new": "                if (not answer and not coded) or document is not None:",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4067,7 +4067,7 @@
   {
     "id": "mcp-log-all-headers",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "headers=_mcp_log_headers(hop.headers, hop.session))",
+    "old": "headers=_mcp_log_headers(hop.headers, session, hop.session))",
     "new": "headers=hop.headers)",
     "tests": [
       "tests.test_mcp_client"
@@ -4382,7 +4382,7 @@
   {
     "id": "mcpc-json-id-unchecked",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            if document is None or not _same_id(document.get(\"id\"), ident):",
+    "old": "            if document is None or \"method\" in document or not _same_id(document.get(\"id\"), ident):",
     "new": "            if document is None:",
     "tests": [
       "tests.test_mcp_client"
@@ -4398,9 +4398,9 @@
     ]
   },
   {
-    "id": "mcpc-session-unregistered",
+    "id": "mcpc-session-left-in-text",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            self._redactor.register_secret(hop.session)",
+    "old": "            value = value.replace(self._issued, \"REDACTED\")",
     "new": "            pass",
     "tests": [
       "tests.test_mcp_client"
@@ -4812,8 +4812,8 @@
   {
     "id": "mcp-session-echo-logged",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "    if session:\n        kept = {name: (MCP_ECHO",
-    "new": "    if False:\n        kept = {name: (MCP_ECHO",
+    "old": "        if session:\n            kept = {name: (MCP_ECHO",
+    "new": "        if False:\n            kept = {name: (MCP_ECHO",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4825,6 +4825,170 @@
     "new": "            if opening and self._take_session(hop) is None:\n                self._stop",
     "tests": [
       "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-carried-session",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "_mcp_log_headers(hop.headers, session, hop.session))",
+    "new": "_mcp_log_headers(hop.headers, hop.session))",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcp-read-chunk-cause",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "chunk = getattr(cause, \"partial\", b\"\") or b\"\"",
+    "new": "chunk = getattr(exc, \"partial\", b\"\") or b\"\"",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcp-coded-redirect",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "elif coded and \"html\" in media and not 200 <= status < 300:",
+    "new": "elif coded and \"html\" in media and not 200 <= status < 400:",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcpc-error-code-low",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "-32768 <= code <= -32000",
+    "new": "-99999 <= code <= -32000",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcpc-error-code-high",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "-32768 <= code <= -32000",
+    "new": "-32768 <= code <= 99999",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcpc-error-code-low-edge",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "-32768 <= code <= -32000",
+    "new": "-32768 < code <= -32000",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcpc-error-code-high-edge",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "-32768 <= code <= -32000",
+    "new": "-32768 <= code < -32000",
+    "tests": [
+      "tests.test_mcp_client.LaterReview"
+    ]
+  },
+  {
+    "id": "mcp-gate-str-subclass",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if type(method) is not str or",
+    "new": "if not isinstance(method, str) or",
+    "tests": [
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-pinned-block-stays-open",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                m.closed = \"peer-changed\"  # the name no longer answers with the session's peer",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-auth-coded-empty",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if (not answer and not coded) or",
+    "new": "if not answer or",
+    "tests": [
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcpc-session-registered-with-run",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self._issued = hop.session",
+    "new": "            self._issued = hop.session\n            self._redactor.register_secret(hop.session)",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcpc-issued-forgotten",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self._issued = hop.session",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcpc-text-skips-redactor",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        return self._redactor.text(value, limit)",
+    "new": "        return value[:limit]",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-json-answer-with-method",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "if document is None or \"method\" in document or not _same_id",
+    "new": "if document is None or not _same_id",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-nan-accepted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "parse_constant=_refuse, ",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcpc-repeated-key-accepted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": ", object_pairs_hook=_unique)",
+    "new": ")",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "sse-bom-kept",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "self._start[3:] if self._start.startswith(_BOM) else self._start",
+    "new": "self._start",
+    "tests": [
+      "tests.test_sse"
+    ]
+  },
+  {
+    "id": "sse-bom-anywhere",
+    "file": "src/opendata_agent_check/sse.py",
+    "old": "            self._started = True\n",
+    "new": "",
+    "tests": [
+      "tests.test_sse"
     ]
   }
 ]
