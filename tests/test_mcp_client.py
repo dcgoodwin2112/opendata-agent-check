@@ -218,12 +218,23 @@ class Protocol(Base):
         self.assertTrue(client.initialize())
         self.assertEqual((client.notifications, client.unexpected), (1, 2))
 
-    def test_initialized_must_be_accepted(self):
-        client = self.start(route=server(initialized=lambda m: (200, {}, {"jsonrpc": "2.0", "id": 1, "result": {}})))
-        self.assertFalse(client.initialize())
-        self.assertEqual(client.status, "protocol-error")
-        self.assertEqual(client.list_tools().reason, "not-ready")
-        self.assertEqual(len(self.sent()), 2)
+    def test_initialized_is_acknowledged_by_any_2xx_and_by_nothing_else(self):
+        for answer in ((200, {}, {"jsonrpc": "2.0", "id": 1, "result": {}}), (200, {}, None), (204, {}, None),
+                       (200, {"Content-Type": "text/html"}, b"<html>ok</html>")):
+            with self.subTest(answer=answer[:2]):
+                client = self.start(route=server(initialized=lambda m: answer))
+                self.assertTrue(client.initialize())
+                self.assertEqual((self.log()[-1]["outcome"], len(self.sent())), ("accepted", 2))
+        for status in (400, 500):
+            with self.subTest(status=status):
+                client = self.start(route=server(initialized=lambda m: (status, {}, None)))
+                self.assertFalse(client.initialize())
+                self.assertEqual((client.status, client.list_tools().reason, len(self.sent())), ("http-status", "not-ready", 2))
+
+    def test_a_request_is_still_owed_an_answer(self):
+        client = self.start(route=server(list=lambda m: (204, {}, None)))
+        self.assertTrue(client.initialize())
+        self.assertEqual((client.list_tools().reason, client.status), ("http-status", "http-status"))
 
     def test_an_acknowledgement_labelled_as_a_page_is_accepted(self):
         client = self.start(route=server(initialized=lambda m: (202, {"Content-Type": "text/html; charset=UTF-8"}, None)))

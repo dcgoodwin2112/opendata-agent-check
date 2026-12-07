@@ -487,7 +487,8 @@ class Fetcher:
         path, _, query = m.target.partition("?")
         digest = lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
         # Over the origin and path. Not the query: a digest of a short code can be guessed against.
-        return {"origin": str(m.origin), "id": digest(f"{m.origin}{path}"), "query": bool(query),
+        # None when the path is hidden: a digest of a short path code could be guessed against too.
+        return {"origin": str(m.origin), "id": None if self._mcp_hidden else digest(f"{m.origin}{path}"), "query": bool(query),
                 "path": None if self._mcp_hidden else self.redactor.url(f"{m.origin}{path}")[len(str(m.origin)):],
                 "path_hidden": self._mcp_hidden}
 
@@ -996,7 +997,10 @@ class Fetcher:
 
         # Held from the moment it is sent: a nested request is paced against this one.
         st.last_request = sent_at = self._monotonic()
-        hop = self._mcp_send(origin, m.target, http_method, body, protocol_version, session, addresses, deadline, st, sink)
+        # A notification, or a reply to the server's request, is owed no answer: any 2xx acknowledges it.
+        unanswered = http_method == "POST" and not ("method" in message and "id" in message)
+        hop = self._mcp_send(origin, m.target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
+                             unanswered)
         st.last_request = self._monotonic()
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
@@ -1016,7 +1020,8 @@ class Fetcher:
             self._mcp.pinned = address
         return sock
 
-    def _mcp_send(self, origin, target, http_method, body, protocol_version, session, addresses, deadline, st, sink) -> McpHop:
+    def _mcp_send(self, origin, target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
+                  unanswered=False) -> McpHop:
         m, limits = self._mcp, self.mcp_limits
         hop = McpHop("error")
         pending = False  # a 401 whose body will say whether it is the application's answer
@@ -1138,7 +1143,7 @@ class Fetcher:
                     raise _Deadline()  # whichever noticed first, the watchdog or the socket
                 elif 300 <= status < 400:
                     hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
-                elif status == 202 and http_method == "POST":
+                elif (status == 202 or unanswered and 200 <= status < 300) and http_method == "POST":
                     hop.outcome = "accepted"  # an acknowledgement, whatever type its empty body is given
                 elif 200 <= status < 300:
                     hop.outcome, hop.detail = ("ended", "") if http_method == "DELETE" else ("error", "content-type")
@@ -1155,7 +1160,7 @@ class Fetcher:
                 hop.outcome = "ended" if 200 <= status < 300 else "http-status"
             elif coded:
                 hop.detail = "content-coding"
-            elif status == 202:
+            elif status == 202 or unanswered and 200 <= status < 300:
                 read(MCP_DROPPED_MAX)
                 hop.outcome = "accepted"
             elif status == 200 and media == "text/event-stream":

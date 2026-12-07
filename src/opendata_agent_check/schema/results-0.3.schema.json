@@ -458,7 +458,10 @@
               "type": "boolean"
             },
             "id": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "query": {
               "type": "boolean"

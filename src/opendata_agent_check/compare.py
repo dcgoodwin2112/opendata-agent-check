@@ -91,8 +91,11 @@ def _mcp_difference(a, b):
         return None
     if not first or not second:
         return "only one run checked an MCP server"
-    if first["endpoint"]["id"] != second["endpoint"]["id"]:
+    if first["endpoint"]["origin"] != second["endpoint"]["origin"] or (
+            first["endpoint"]["id"] and second["endpoint"]["id"] and first["endpoint"]["id"] != second["endpoint"]["id"]):
         return "the runs checked different MCP endpoints"
+    if not first["endpoint"]["id"] or not second["endpoint"]["id"]:
+        return "an MCP endpoint's path was kept out of the results: the endpoints are not known to be the same"
     if first["endpoint"]["query"] or second["endpoint"]["query"]:
         return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
     if first["mode"] != second["mode"]:

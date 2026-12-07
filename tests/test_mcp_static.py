@@ -543,17 +543,25 @@ class Compared(Base):
 
     def test_another_endpoint_is_a_difference_in_coverage(self):
         cases = {"path": {"endpoint": BASE + "/other/mcp", "routes": {"/other/mcp": McpFake(tools=[tool("a", description=None)]).route}},
-                 "hidden path": {"endpoint": BASE + "/other/mcp", "hide": True,
-                                 "routes": {"/other/mcp": McpFake(tools=[tool("a", description=None)]).route}}}
+                 "origin": {"endpoint": "https://second.test/mcp", "hide": True,
+                            "wiring": Wiring(names={"second.test": [PUBLIC_IP]})}}
         for name, second in cases.items():
             with self.subTest(name=name):
                 notes, changed, coverage = self.pair({"tools": [tool("a")]}, dict({"tools": [tool("a", description=None)]}, **second))
                 self.assertEqual((notes, changed), (["the runs checked different MCP endpoints"], {}))
-                self.assertEqual(coverage, {"mcp.descriptions": ("pass", "fail", "the runs checked different MCP endpoints")})
+                self.assertEqual(coverage["mcp.descriptions"], ("pass", "fail", "the runs checked different MCP endpoints"))
+                self.assertEqual({why for _, _, why in coverage.values()}, {"the runs checked different MCP endpoints"})
 
-    def test_hiding_the_path_does_not_change_which_endpoint_it_is(self):
-        notes, changed, coverage = self.pair({"tools": [tool("a")]}, {"tools": [tool("a")], "hide": True})
-        self.assertEqual((notes, changed, coverage), ([], {}, {}))
+    def test_a_hidden_path_leaves_the_endpoint_unknown(self):
+        why = "an MCP endpoint's path was kept out of the results: the endpoints are not known to be the same"
+        for first, second in (({}, {"hide": True}), ({"hide": True}, {"hide": True})):
+            with self.subTest(first=first):
+                notes, changed, coverage = self.pair(dict({"tools": [tool("a")]}, **first),
+                                                     dict({"tools": [tool("a", description=None)]}, **second))
+                self.assertEqual((notes, changed), ([why], {}))
+                self.assertEqual(coverage, {"mcp.descriptions": ("pass", "fail", why)})
+        self.run_check(hide=True)
+        self.assertEqual(self.document["mcp"]["endpoint"], {"origin": BASE, "path": None, "path_hidden": True, "query": False, "id": None})
 
     def test_a_run_without_an_mcp_check(self):
         self.run_check(tools=[tool("a")])

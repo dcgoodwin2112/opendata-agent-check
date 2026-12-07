@@ -3931,7 +3931,7 @@
   {
     "id": "mcp-accepted-not-known",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            elif status == 202:",
+    "old": "            elif status == 202 or unanswered and 200 <= status < 300:",
     "new": "            elif False:",
     "tests": [
       "tests.test_mcp_client"
@@ -4193,7 +4193,7 @@
     "id": "mcpc-initialized-any-answer",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "        if hop.outcome != \"accepted\":\n            self._note(hop)",
-    "new": "        if hop.outcome not in (\"accepted\", \"answered\"):\n            self._note(hop)",
+    "new": "        if hop.outcome not in (\"accepted\", \"http-status\"):\n            self._note(hop)",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4766,7 +4766,7 @@
   {
     "id": "mcp-accepted-page-rejected",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                elif status == 202 and http_method == \"POST\":",
+    "old": "                elif (status == 202 or unanswered and 200 <= status < 300) and http_method == \"POST\":",
     "new": "                elif False:",
     "tests": [
       "tests.test_mcp_client"
@@ -5584,8 +5584,8 @@
   {
     "id": "s2-id-ignores-origin",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "\"id\": digest(f\"{m.origin}{path}\")",
-    "new": "\"id\": digest(path)",
+    "old": "else digest(f\"{m.origin}{path}\")",
+    "new": "else digest(path)",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5768,17 +5768,8 @@
   {
     "id": "s2-compare-endpoint-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if first[\"endpoint\"][\"id\"] != second[\"endpoint\"][\"id\"]:",
-    "new": "    if False:",
-    "tests": [
-      "tests.test_mcp_static"
-    ]
-  },
-  {
-    "id": "s2-compare-endpoint-by-path",
-    "file": "src/opendata_agent_check/compare.py",
-    "old": "    if first[\"endpoint\"][\"id\"] != second[\"endpoint\"][\"id\"]:",
-    "new": "    if first[\"endpoint\"][\"path\"] != second[\"endpoint\"][\"path\"]:",
+    "old": "            first[\"endpoint\"][\"id\"] and second[\"endpoint\"][\"id\"] and first[\"endpoint\"][\"id\"] != second[\"endpoint\"][\"id\"]):",
+    "new": "            False):",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5804,8 +5795,8 @@
   {
     "id": "s2-id-holds-query",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "\"id\": digest(f\"{m.origin}{path}\")",
-    "new": "\"id\": digest(f\"{m.origin}{m.target}\")",
+    "old": "else digest(f\"{m.origin}{path}\")",
+    "new": "else digest(f\"{m.origin}{m.target}\")",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6000,6 +5991,102 @@
     "tests": [
       "tests.test_mcp_static",
       "tests.test_compare"
+    ]
+  },
+  {
+    "id": "mcp-notification-202-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif status == 202 or unanswered and 200 <= status < 300:",
+    "new": "            elif status == 202:",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-request-acknowledged-by-2xx",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif status == 202 or unanswered and 200 <= status < 300:",
+    "new": "            elif status == 202 or 200 <= status < 300:",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-notification-any-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            elif status == 202 or unanswered and 200 <= status < 300:",
+    "new": "            elif status == 202 or unanswered:",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-notification-page-202-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "elif (status == 202 or unanswered and 200 <= status < 300) and http_method == \"POST\":",
+    "new": "elif status == 202 and http_method == \"POST\":",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-unanswered-for-requests",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "unanswered = http_method == \"POST\" and not (\"method\" in message and \"id\" in message)",
+    "new": "unanswered = http_method == \"POST\"",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcp-unanswered-never",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "unanswered = http_method == \"POST\" and not (\"method\" in message and \"id\" in message)",
+    "new": "unanswered = False",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "s2-hidden-id-written",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"id\": None if self._mcp_hidden else digest",
+    "new": "\"id\": None if False else digest",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-origin-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if first[\"endpoint\"][\"origin\"] != second[\"endpoint\"][\"origin\"] or (",
+    "new": "    if (",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-hidden-as-same",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if not first[\"endpoint\"][\"id\"] or not second[\"endpoint\"][\"id\"]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-hidden-both-only",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if not first[\"endpoint\"][\"id\"] or not second[\"endpoint\"][\"id\"]:",
+    "new": "    if not first[\"endpoint\"][\"id\"] and not second[\"endpoint\"][\"id\"]:",
+    "tests": [
+      "tests.test_mcp_static"
     ]
   }
 ]

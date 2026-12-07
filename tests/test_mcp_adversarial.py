@@ -492,7 +492,7 @@ class Envelopes(Adversarial):
         listed = client.list_tools()
         self.assertEqual((listed.tools, listed.reason), ([], "protocol-error"))
 
-    def test_a_notification_answered_with_a_body_does_not_make_the_client_ready(self):
+    def test_any_2xx_acknowledges_a_notification_and_what_comes_with_it_is_dropped(self):
         answers = {
             "json result": http(200, JSON, b'{"jsonrpc":"2.0","id":null,"result":{}}'),
             "json error": http(200, JSON, b'{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"FUZZSECRET-777777"}}'),
@@ -506,12 +506,17 @@ class Envelopes(Adversarial):
         for name, response in answers.items():
             with self.subTest(name=name):
                 client = self.raw(on("notifications/initialized", lambda m: response))
-                self.assertFalse(client.initialize())
-                self.assertIn(client.status, FIXED - {"ready"})
-                self.assertEqual(client.list_tools().reason, "not-ready")
-                self.assertEqual((len(self.sent()), client.server_requests), (2, 0))
+                self.assertTrue(client.initialize())
+                # Nothing in the body is acted on: not a request of the server's, not an error.
+                self.assertEqual((client.status, len(self.sent()), client.server_requests, client.error_code), ("ready", 2, 0, None))
                 self.assertNotIn("FUZZSECRET", self.written())
                 self.assert_only_allowed_left()
+        for status in (300, 400, 404, 500):
+            with self.subTest(status=status):
+                client = self.raw(on("notifications/initialized", lambda m: http(status)))
+                self.assertFalse(client.initialize())
+                self.assertIn(client.status, FIXED - {"ready"})
+                self.assertEqual((client.list_tools().reason, len(self.sent())), ("not-ready", 2))
 
 
 class Streams(Adversarial):
@@ -602,12 +607,13 @@ class Reentrancy(Adversarial):
                 return nested
 
         client = self.raw(answer)
-        self.assertFalse(client.initialize())
-        self.assertEqual((client.status, client.server_requests, client.server_requests_answered), ("protocol-error", 1, 0))
-        self.assertEqual([m.get("id") for m in self.route.messages], [1, "s1"])
+        self.assertTrue(client.initialize())
+        # The reply was acknowledged; the requests that came back with the acknowledgement are not read.
+        self.assertEqual((client.status, client.server_requests, client.server_requests_answered), ("ready", 1, 1))
+        self.assertEqual([m["id"] for m in self.route.messages if "id" in m], [1, "s1"])
         self.assert_only_allowed_left()
 
-    def test_a_reply_answered_with_json_is_not_accepted(self):
+    def test_a_reply_answered_with_json_is_acknowledged_and_the_json_dropped(self):
         def answer(m):
             if m and m.get("method") == "initialize":
                 return self.stream(m, INIT, ("s1", "ping"))
@@ -615,8 +621,8 @@ class Reentrancy(Adversarial):
                 return http(200, JSON, b'{"jsonrpc":"2.0","id":"n1","method":"ping"}')
 
         client = self.raw(answer)
-        self.assertFalse(client.initialize())
-        self.assertEqual((client.status, client.server_requests_answered, len(self.sent())), ("protocol-error", 0, 2))
+        self.assertTrue(client.initialize())
+        self.assertEqual((client.status, client.server_requests, client.server_requests_answered, len(self.sent())), ("ready", 1, 1, 3))
 
     def test_the_reply_allowance_is_for_the_session_not_the_request(self):
         def answer(m):

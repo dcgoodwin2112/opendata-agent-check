@@ -119,7 +119,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so. A longer `Crawl-delay` in `robots.txt` is followed, up to 10 seconds |
 | `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
 | `--mcp ENDPOINT` | An MCP server's Streamable HTTP endpoint (`https`, or `http` with `--allow-private`). The tool runs the handshake and lists the tools; it calls none. Up to 80 more requests, to that endpoint only; a redirect is not followed. The endpoint's query string is sent and never written |
-| `--mcp-hide-path` | Keep the endpoint's path out of every output, for an endpoint whose path is a credential. Results then identify the endpoint by its origin and a short hash of the path. Path segments that read as tokens are also removed wherever else they turn up; a code shorter than six characters is not caught outside tool names |
+| `--mcp-hide-path` | Keep the endpoint's path out of every output, for an endpoint whose path is a credential. Results then identify the endpoint by its origin alone, and `compare` treats two such runs as possibly of different endpoints. Path segments that read as tokens are also removed wherever else they turn up; a code shorter than six characters is not caught outside tool names |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
 
 ## Compare two runs

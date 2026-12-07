@@ -7,7 +7,7 @@ Status: **built.** Plan review: codex `review_plan`, 12 received (10 major, 2 mi
 ## Owner's decisions for this stage (7 December 2026)
 
 1. `robots.txt` stays unapplied to the MCP endpoint; whether it would disallow the path is a finding.
-2. Results identify the endpoint by origin and path, never the query. `--mcp-hide-path` replaces the path with a short hash for servers whose path is the credential.
+2. Results identify the endpoint by origin and path, never the query. `--mcp-hide-path` leaves the path out for servers whose path is the credential; no hash of it is written (decided after the stage's confirmation review).
 
 ## Command line
 
@@ -53,7 +53,7 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 
 - `schema_version` `"0.3"`; `schema/results-0.3.schema.json`; `SUPPORTED_SCHEMAS` gains `"0.3"`. 0.1 and 0.2 files validate against their own schemas as now.
 - New top-level `mcp`: null without `--mcp`, else
-  - `endpoint`: `origin`, `path` (null when hidden), `path_hidden`, `query` (boolean: a query string was given), `id` (16 hex characters of SHA-256 over origin and path, what `compare` matches on; never the query, since a digest of a short code can be guessed against);
+  - `endpoint`: `origin`, `path` (null when hidden), `path_hidden`, `query` (boolean: a query string was given), `id` (16 hex characters of SHA-256 over origin and path, what `compare` matches on; null when the path is hidden, and never over the query, since a digest of a short code can be guessed against);
   - `mode`: `"list-only"`; `profile`: null (stage 3 fills both);
   - `client`: the client's summary as it stood after the handshake (`offered_version` is one of two known revisions or `other`, never the server's text); `transport`: requests, connects, messages, closed reason, address; `teardown`: outcome word or null;
   - `tools`: count, complete, reason, approximate tokens;
@@ -66,7 +66,7 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 
 ## Compare (C18)
 
-- Coverage notes: one run has an `mcp` section and the other does not; the endpoint ids differ; either endpoint was given with a query string (results do not record it, so the endpoints may differ); the modes differ; the profiles differ.
+- Coverage notes: one run has an `mcp` section and the other does not; the origins or the endpoint ids differ; either path was hidden (the endpoints are not known to be the same); either endpoint was given with a query string (results do not record it, so the endpoints may differ); the modes differ; the profiles differ.
 - A changed `mcp.*` finding is a coverage difference, not a change, when any of those notes applies; otherwise it is compared like any other finding. A 0.2 run has no `mcp.*` findings, which is already "only one run made this check".
 
 ## Report
@@ -91,7 +91,7 @@ When `mcp.connect` is not `pass`, `mcp.tools` and the four per-tool findings are
 
 Codex, security profile: 6 received, 6 reproduced by failing test, 6 fixed: a short hidden path segment repeated as a tool name; the endpoint id no longer covers the query; a hidden path holding a protocol revision made the results fail their schema, so nothing was written; `run.complete` is counted before rows are capped; the report says whether the list was read, partly read or not read, and that no `Authorization` header was sent; a null `properties` or `required` fails the shape check.
 
-Confirmation 1: 3 received. Fixed, each from a failing test: a piece of the endpoint's address inside a tool name; `compare` calling a change a coverage difference when a finding has more rows than are kept. Kept and logged: the hash of a hidden path in `endpoint.id`, which the owner chose so that `compare` can match runs; a reviewer holds that a short path code could be guessed from it.
+Confirmation 1: 3 received. Fixed, each from a failing test: a piece of the endpoint's address inside a tool name; `compare` calling a change a coverage difference when a finding has more rows than are kept. The third, the hash of a hidden path in `endpoint.id`, was put to the owner, who dropped the hash: `id` is null when the path is hidden.
 
 ## Plan review
 
