@@ -667,7 +667,28 @@ class Checks(Case):
         portal.routes["/api/3/action/package_list"] = (302, {"Location": "/hop0"}, b"")
         document, fetcher = self.run_on(portal)
         self.assertIn("too-many-redirects", [e["outcome"] for e in fetcher.log.entries if e["purpose"] == "enumerate"])
-        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (error)")
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual(label(finding), "not-tested (error)")
+        self.assertIn("redirected to a URL this run did not request", finding["summary"])
+
+    def test_a_refused_probe_of_a_named_platform_still_shows_a_denial_to_an_ai_token(self):
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: GPTBot\nDisallow: /api/3/\n", content_type="text/plain")
+        portal.routes["/api/3/action/status_show"] = (429, {"Content-Type": "text/plain"}, b"slow down")
+        document, _ = self.run_on(portal, platform="ckan")
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "fail")
+        document, _ = self.run_on(portal)
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (refused-earlier)")
+
+    def test_a_dictionary_link_on_the_portal_that_is_not_its_api_is_not_an_api_request(self):
+        air = BY_NAME["air-quality"]
+        resources = [dict(air["resources"][0], dictionary_override="https://portal.test/files/dict.json")]
+        portal = self.portal("dkan", datasets=[dict(air, resources=resources)])
+        portal.routes["/robots.txt"] = (404, {}, b"")
+        portal.routes["/files/dict.json"] = (302, {"Location": "https://elsewhere.test/dict.json"}, b"")
+        document, fetcher = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [resources[0]["id"]]}])
+        self.assertEqual([e["outcome"] for e in fetcher.log.entries if e["purpose"] == "dictionary-link"], ["redirect", "off-origin"])
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "pass")
 
     def test_a_dictionary_link_to_another_site_is_not_an_api_request(self):
         air = BY_NAME["air-quality"]

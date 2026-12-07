@@ -144,7 +144,9 @@ def robots_api(run) -> None:
             f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
             "were not run. The requests are in requests.jsonl.", evidence=evidence)
         return
-    judged = list(decisions)[:MAX_TARGETS] if run.adapter is not None else []
+    # With no platform confirmed, the probe of a platform the operator named is still a known API request.
+    named = run.adapter is None and run.probe_untested and run.options.platform != "auto"
+    judged = list(decisions)[:MAX_TARGETS] if run.adapter is not None or named else []
     if judged:
         # Before anything that leaves the question open: a confirmed denial is a denial whatever else is unknown.
         shut_out = set()
@@ -164,8 +166,8 @@ def robots_api(run) -> None:
                                 "robots.txt was not read, so what it says about them is unknown.",
                                 reason="robots-unreachable", evidence=evidence)
     elif unmade:
-        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unmade)} API request(s) led to a URL this run "
-                                "may not request, so the robots.txt there was not read.",
+        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unmade)} API request(s) were redirected to a URL "
+                                "this run did not request, so robots.txt was not judged for where they led.",
                                 reason=OUTCOME_TO_FINDING[unmade[0]][1], evidence=evidence)
     elif run.adapter is None and run.probe_untested:
         run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt allows the platform probes, but one was "
