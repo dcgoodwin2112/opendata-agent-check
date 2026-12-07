@@ -163,7 +163,7 @@ class Table(Base):
         self.assertEqual(self.rows("mcp.dataset"), {AIR["id"]: ("pass", None), BUDGET["id"]: ("pass", None)})
         self.assertEqual(set(self.rows("mcp.errors")), {"missing dataset", "missing resource (schema)", "missing resource (rows)",
                                                          "missing resource (sample)"})
-        self.assertEqual(self.rows("mcp.error-names-columns"), {"wrong column": ("pass", None)})
+        self.assertEqual(self.rows("mcp.error-names-columns"), {R1: ("pass", None)})
         self.assertEqual(self.rows("mcp.paging"), {R1: ("pass", None), R2: ("pass", None)})
         self.assertEqual(self.document["mcp"]["walk"], {"tickets": 16, "calls_sent": 16, "pages": 9, "answers_read": 16})
         self.assertEqual((self.document["mcp"]["mode"], self.findings["mcp.profile"]["evidence"]["calls"]), ("walk", 16))
@@ -352,6 +352,28 @@ class Judging(Base):
         statuses = self.walk(tools=walk_tools(repeated))
         self.assertEqual(self.rows("mcp.paging"), {R1: ("not-tested", "no-sample"), R2: ("pass", None)})
 
+    def test_rows_nested_too_deep_to_compare_do_not_stop_the_run(self):
+        deep = {}
+        for _ in range(600):
+            deep = {"a": deep}
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        table = datasets[0]["resources"][0]["table"]
+        table["rows"] = [dict(row, nest=deep, n=n) for n, row in enumerate(table["rows"])]
+        statuses = self.walk(tools=walk_tools(datasets))
+        self.assertEqual(self.rows("mcp.paging"), {R1: ("not-tested", "no-sample"), R2: ("pass", None)})
+        self.assertIn("too deep to compare", self.details("mcp.paging")[R1])
+        self.assertEqual(statuses["mcp.rows"], ("pass", None))
+
+    def test_the_wrong_column_row_is_keyed_by_its_resource(self):
+        self.walk()
+        before = self.document
+        self.assertEqual(self.rows("mcp.error-names-columns"), {R1: ("pass", None)})
+        # The same sample in another order probes another table: not the same row, so not a change.
+        self.walk(sample=SAMPLE[::-1], error_columns="none")
+        self.assertEqual(self.rows("mcp.error-names-columns"), {R2: ("fail", None)})
+        result = compare.compare(before, self.document)
+        self.assertNotIn("mcp.error-names-columns", [entry["id"] for entry in result["changed"]])
+
     def test_rows_and_totals(self):
         self.assertEqual(self.walk(no_total=True)["mcp.rows"], ("fail", None))
         self.assertIn("gives no total", self.details("mcp.rows")[R1])
@@ -364,22 +386,22 @@ class Judging(Base):
         statuses = self.walk(doc)
         self.assertEqual((statuses["mcp.rows"], statuses["mcp.paging"], statuses["mcp.error-names-columns"]),
                          (("pass", None), ("not-tested", "no-sample"), ("not-tested", "error")))
-        self.assertIn("no rule for reading the columns", self.details("mcp.error-names-columns")["wrong column"])
+        self.assertIn("no rule for reading the columns", self.details("mcp.error-names-columns")[R1])
         # A rule for the error's list, and no way to know the table's columns: still not judged.
         doc = profile()
         del doc["tools"]["get_schema"]
         doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"] = {"source": "structured", "error_columns": "available_columns"}
         statuses = self.walk(doc)
         self.assertEqual(statuses["mcp.error-names-columns"], ("not-tested", "error"))
-        self.assertIn("columns are not known", self.details("mcp.error-names-columns")["wrong column"])
+        self.assertIn("columns are not known", self.details("mcp.error-names-columns")[R1])
 
     def test_errors(self):
         statuses = self.walk(probes_succeed=True)
         self.assertEqual((statuses["mcp.errors"], statuses["mcp.error-names-columns"]), (("fail", None), ("fail", None)))
         self.assertEqual(set(self.rows("mcp.errors").values()), {("fail", None)})
-        self.assertIn("answered as a success", self.details("mcp.error-names-columns")["wrong column"])
+        self.assertIn("answered as a success", self.details("mcp.error-names-columns")[R1])
         self.assertEqual(self.walk(error_columns="some")["mcp.error-names-columns"], ("fail", None))
-        self.assertIn("lacks 2 of the table's 3 columns", self.details("mcp.error-names-columns")["wrong column"])
+        self.assertIn("lacks 2 of the table's 3 columns", self.details("mcp.error-names-columns")[R1])
         statuses = self.walk(error_columns="none")
         self.assertEqual((statuses["mcp.error-names-columns"], statuses["mcp.errors"]), (("fail", None), ("pass", None)))
         # A JSON-RPC error is an error too, but carries no list this tool reads.
@@ -483,6 +505,10 @@ class Hostile(Base):
         self.assertEqual(read_result({"content": "x"}, rule).kind, "unreadable")
         self.assertEqual(read_result({"content": [{"type": "text", "text": "{}"}] * 101}, rule).kind, "unreadable")
         self.assertEqual(read_result({"isError": True, "content": []}, rule).kind, "error")
+        # A tool's error in plain words is still its error.
+        for value in ("Unknown dataset", "[1]", big, 5):
+            self.assertEqual(read_result(dict(text(value), isError=True), rule).kind, "error", str(value)[:20])
+        self.assertEqual(read_result({"isError": True, "structuredContent": "x"}, ("structured", {})).kind, "error")
         self.assertEqual(read_result({"isError": "yes", "structuredContent": {}}, ("structured", {})).kind, "ok")
 
     def test_secrets_in_answers_are_not_written(self):
@@ -602,6 +628,21 @@ class Compared(Base):
         result = compare.compare(before, self.document)
         self.assertEqual([e["id"] for e in result["changed"] if e["id"].startswith("mcp.")], [])
         self.assertIn("the runs sampled different datasets", {e["why"] for e in result["coverage"] if e["id"] == "mcp.paging"})
+
+    def test_a_results_file_from_before_the_walk_still_loads(self):
+        import tempfile
+        from pathlib import Path
+        self.walk()
+        earlier = copy.deepcopy(self.document)
+        del earlier["mcp"]["walk"]
+        earlier["mcp"]["mode"] = "list-only"
+        earlier["findings"] = [f for f in earlier["findings"] if f["id"] not in mcpwalk.FINDINGS]
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "results.json").write_text(json.dumps(earlier))
+            loaded = compare.load(directory)
+        result = compare.compare(loaded, self.document)
+        self.assertIn("one run only listed the MCP server's tools and the other called them", result["notes"])
+        self.assertEqual(result["changed"], [])
 
     def test_a_listing_against_a_walk(self):
         self.walk()

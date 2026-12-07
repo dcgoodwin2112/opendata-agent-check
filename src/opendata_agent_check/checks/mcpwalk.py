@@ -105,7 +105,8 @@ def _steps(run):
     steps += per(resources, lambda i, key: Step("mcp.paging", key, "query_rows", {"resource": key, "limit": 2, "offset": 3},
                                                 rows | {"offset"}, "paging", target=i, page=True),
                  Step("mcp.paging", "resource", "query_rows", {}, rows | {"offset"}, "paging", unmade=no_sample))
-    steps.append(Step("mcp.error-names-columns", "wrong column", "query_rows",
+    # Keyed by the resource it asks about: another table is another row.
+    steps.append(Step("mcp.error-names-columns", first_resource or "resource", "query_rows",
                       {"resource": first_resource, "limit": 5, "columns": [PROBE_COLUMN]}, rows | {"columns"}, "column",
                       target=0, page=True, unmade=None if first_resource is not None else no_sample))
     steps.append(probe("mcp.errors", "missing resource (rows)", "query_rows", first_resource, {"limit": 5}))
@@ -225,10 +226,13 @@ def _judge(outcome, walked):
         if step.finding == "mcp.paging":
             first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
                           and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)), None)
-            if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):
-                return "not-tested", "paging cannot be shown on this table (too few rows, or rows that repeat)"
-            if not same(reading.rows, first.rows[3:5]):
-                return "fail", "rows 4 and 5 were asked for and other rows came back: the offset was not applied"
+            try:
+                if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):
+                    return "not-tested", "paging cannot be shown on this table (too few rows, or rows that repeat)"
+                if not same(reading.rows, first.rows[3:5]):
+                    return "fail", "rows 4 and 5 were asked for and other rows came back: the offset was not applied"
+            except RecursionError:
+                return "not-tested", "paging cannot be shown on this table (its rows are nested too deep to compare)"
     return "pass", ""
 
 

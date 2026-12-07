@@ -7724,8 +7724,8 @@
   {
     "id": "s4-paging-offset-unchecked",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "            if not same(reading.rows, first.rows[3:5]):\n                return \"fail\", \"rows 4 and 5 were asked for and other rows came back: the offset was not applied\"\n",
-    "new": "",
+    "old": "                if not same(reading.rows, first.rows[3:5]):\n                    return \"fail\", \"rows 4 and 5 were asked for and other rows came back: the offset was not applied\"\n",
+    "new": "                pass\n",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8129,6 +8129,33 @@
     "tests": [
       "tests.test_mcp_walk",
       "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s4-deep-rows-raise",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            except RecursionError:\n                return \"not-tested\", \"paging cannot be shown on this table (its rows are nested too deep to compare)\"",
+    "new": "            except KeyError:\n                return \"not-tested\", \"paging cannot be shown on this table (its rows are nested too deep to compare)\"",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-wrong-column-fixed-key",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "steps.append(Step(\"mcp.error-names-columns\", first_resource or \"resource\", \"query_rows\",",
+    "new": "steps.append(Step(\"mcp.error-names-columns\", \"wrong column\", \"query_rows\",",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-read-error-lost-when-unreadable",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        return Reading(\"error\" if failed else \"unreadable\")\n\n\n@dataclass(frozen=True)\nclass Profile",
+    "new": "        return Reading(\"unreadable\")\n\n\n@dataclass(frozen=True)\nclass Profile",
+    "tests": [
+      "tests.test_mcp_walk"
     ]
   }
 ]

@@ -431,8 +431,7 @@
         "transport",
         "teardown",
         "tools",
-        "limits",
-        "walk"
+        "limits"
       ],
       "properties": {
         "endpoint": {

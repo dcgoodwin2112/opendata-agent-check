@@ -95,7 +95,7 @@ def _profile_identity(section):
 
 
 def _modes_differ(a, b) -> bool:
-    return bool(a.get("mcp") and b.get("mcp")) and a["mcp"]["mode"] != b["mcp"]["mode"]
+    return bool(a.get("mcp") and b.get("mcp")) and a["mcp"]["mode"] != b["mcp"]["mode"]  # a file from before the walk is list-only
 
 
 def _mcp_difference(a, b):

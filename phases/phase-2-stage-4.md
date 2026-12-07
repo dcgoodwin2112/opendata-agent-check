@@ -63,7 +63,7 @@ The format's `result` object, ignored in stage 3, is now defined and **validated
 
 ## Findings (layer 5)
 
-Every finding has one row per step, keyed by the sampled dataset or resource key (probe rows: `missing dataset`, `missing resource (schema)`, `wrong column`, ...), with the request's sequence number.
+Every finding has one row per step, keyed by the sampled dataset or resource key (probe rows: `missing dataset`, `missing resource (schema)`, ...; the wrong-column row by its resource), with the request's sequence number.
 
 | ID | Steps | pass (each row) | fail | not judged |
 |---|---|---|---|---|
@@ -79,6 +79,10 @@ Every finding has one row per step, keyed by the sampled dataset or resource key
 Evidence on each: tickets, calls sent, answers read, median latency (ms, request log), largest response body (bytes, request log). A capability the profile lacks, or a step its bindings cannot express: `not-applicable`. A tool the pairing did not approve: the pairing's word, as `not-tested (mcp-not-ready)`.
 
 What is written of an answer: counts, booleans, latencies, sizes. No row, title, field name or error text.
+
+## Stage review
+
+Codex, security profile: 4 received, 4 reproduced by failing test, 4 fixed: rows nested too deep to compare raised in the paging judgment (now not judged, and the run goes on); the wrong-column row is keyed by the resource it asks about, so the same sample in another order is not read as a change; a tool's error in plain words under a `text` rule is still an error; `mcp.walk` is optional in schema 0.3, so a results file from before the walk still loads.
 
 ## Compare
 

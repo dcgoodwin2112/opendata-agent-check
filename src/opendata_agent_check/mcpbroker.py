@@ -233,8 +233,9 @@ def _names(value):
 
 def read_result(result, rule) -> Reading:
     """Read a tool's answer. Never raises: anything unexpected is absent or unreadable."""
+    # Said by the tool itself, and kept whatever else of the answer can or cannot be read.
+    failed = isinstance(result, dict) and result.get("isError") is True
     try:
-        failed = isinstance(result, dict) and result.get("isError") is True
         if not isinstance(result, dict):
             return Reading("unreadable")
         if rule is None:
@@ -260,7 +261,7 @@ def read_result(result, rule) -> Reading:
                        _names(_follow(document, paths["fields"])) if "fields" in paths else None,
                        _names(_follow(document, paths["error_columns"])) if "error_columns" in paths else None)
     except (ValueError, RecursionError, UnicodeError):
-        return Reading("unreadable")
+        return Reading("error" if failed else "unreadable")
 
 
 @dataclass(frozen=True)
