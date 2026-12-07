@@ -9,9 +9,9 @@ that may be written anywhere, and each is a fixed word or a number.
 import json
 import re
 from dataclasses import dataclass, field
-from urllib.parse import quote
 
 from . import __version__
+from .redact import MARK, MAX_INPUT
 
 PROTOCOL = "2025-11-25"
 ACCEPTED = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -150,11 +150,13 @@ class McpClient:
         """Text a server sent, made safe to write: its session id removed, then
         the run's redactor. The id is not given to the run's redactor, where a
         server could pick one that blanks the tool's own words."""
-        value = str(value)
-        if self._issued:
-            for form in sorted({self._issued, quote(self._issued, safe="")}, key=len, reverse=True):
-                value = value.replace(form, "REDACTED")
-        return self._redactor.text(value, limit)
+        if self._issued is None:
+            return self._redactor.text(value, limit)
+        # Before the redactor, which may rewrite part of the id, and after it,
+        # which removes characters that could have been hiding one.
+        value = self._redactor.text(self._issued.sub(MARK, str(value)), MAX_INPUT)
+        value = self._issued.sub(MARK, value)
+        return value if len(value) <= limit else value[: max(limit - 1, 0)] + "…"
 
     def summary(self) -> dict:
         return {
@@ -264,7 +266,8 @@ class McpClient:
             return False
         if self._session is None:
             self._session, self.session_held = hop.session, True
-            self._issued = hop.session
+            # Each character as itself or as a percent escape in either case.
+            self._issued = re.compile("".join(f"(?:{re.escape(c)}|%(?i:{ord(c):02x}))" for c in hop.session))
         return self._session == hop.session
 
     def _server_request(self, document):

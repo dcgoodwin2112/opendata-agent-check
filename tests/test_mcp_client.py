@@ -1130,6 +1130,72 @@ class LaterReview(Base):
                 client = self.start(route=server(initialize=error(code)))
                 self.assertFalse(client.initialize())
                 self.assertEqual((client.status, client.summary()["error_code"]), ("rpc-error", shown))
+    def test_a_disguised_session_id_is_removed_from_server_text(self):
+        first = lambda m: (200, {"Mcp-Session-Id": "ab/cd+ef="}, ok(m, INIT))
+        client = self.start(route=server(initialize=first))
+        self.assertTrue(client.initialize())
+        for disguised in ("ab%2fcd%2bef%3d", "a%62/cd+ef=", "ab/c\u200bd+ef=", "ab/cd\u200b%2Bef="):
+            with self.subTest(disguised=disguised):
+                self.assertEqual(client.text(f"see {disguised} here"), "see REDACTED here")
+        self.assertEqual(client.text("x" * 400, limit=20), "x" * 19 + "…")
+        cut = client.text("y" * 295 + " ab/cd+ef= and more")
+        self.assertEqual((len(cut), cut[-5:]), (300, " RED…"))
+
+    def test_a_challenge_page_that_stalls_after_its_marker_still_stops_the_origin(self):
+        import time
+
+        def route(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.protocol_version = "HTTP/1.1"
+            handler.send_response(503)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            handler.wfile.write(b"2c\r\n<html><title>Just a moment...</title></html>\r\n")
+            handler.wfile.flush()
+            for _ in range(12):
+                time.sleep(0.1)
+                if drip:  # no read waits long enough to time out: only the deadline ends it
+                    handler.wfile.write(b"1\r\n \r\n")
+                    handler.wfile.flush()
+            handler.close_connection = True
+
+        # Stopped by the read timeout, by the hop's deadline, and by the deadline alone.
+        cases = ((Limits(hop_timeout=5.0, io_timeout=0.3), False), (Limits(hop_timeout=0.4, io_timeout=3.0), False),
+                 (Limits(hop_timeout=0.4, io_timeout=3.0), True))
+        for limits, drip in cases:
+            with self.subTest(limits=limits, drip=drip):
+                client = self.start(route=route, limits=limits)
+                self.assertFalse(client.initialize())
+                self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "challenge-page"))
+                self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
+
+    def test_a_session_id_the_redactor_would_only_half_remove_is_removed_whole(self):
+        first = lambda m: (200, {"Mcp-Session-Id": "token=abc123XYZ"}, ok(m, INIT))
+        client = self.start(route=server(initialize=first))
+        self.assertTrue(client.initialize())
+        self.assertEqual(client.text("see token=abc123XYZ here"), "see REDACTED here")
+
+    def test_a_page_that_stalls_without_a_challenge_ends_on_the_deadline(self):
+        import time
+
+        def route(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.protocol_version = "HTTP/1.1"
+            handler.send_response(503)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            handler.wfile.write(b"11\r\n<html>busy</html>\r\n")
+            handler.wfile.flush()
+            time.sleep(1.2)
+            handler.close_connection = True
+
+        client = self.start(route=route, limits=Limits(hop_timeout=0.4, io_timeout=3.0))
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("deadline", "deadline"))
+        self.assertEqual(self.fetcher.state_summary()["https://portal.test"]["stopped"], None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -996,24 +996,18 @@ class Fetcher:
             parts, size, short = [], 0, False
             while size <= cap:
                 try:
-                    chunk = raw.read(min(65536, cap + 1 - size))
-                except (OSError, http.client.HTTPException) as exc:
-                    if whole or conn.aborted:
+                    # A page being scanned is taken a read at a time: what has
+                    # arrived is kept if the next read fails or the deadline passes.
+                    chunk = (raw.read if whole else raw.read1)(min(65536, cap + 1 - size))
+                except (OSError, http.client.HTTPException):
+                    if whole:
                         raise
-                    # For a chunked body the whole chunks are on this exception and the
-                    # cut one on the exception that caused it: both, in the order they came.
-                    chunk, short, cause = b"", True, exc
-                    for _ in range(3):
-                        if cause is None:
-                            break
-                        chunk += getattr(cause, "partial", b"") or b""
-                        cause = cause.__cause__ or cause.__context__
-                    chunk = chunk[:cap + 1 - size]
+                    chunk, short = b"", True
                 if not chunk:
                     break
                 parts.append(chunk)
                 size += len(chunk)
-            if conn.aborted:
+            if conn.aborted and whole:
                 raise _Deadline()
             if size <= cap and getattr(raw, "length", None):
                 # Fewer bytes than the response declared: not a whole message.
@@ -1094,6 +1088,8 @@ class Fetcher:
                 self._latch_on_body(st, status, headers, page, cut, redirects=True)
                 if _refused(st):
                     hop.outcome, hop.detail = "refused", "challenge-page"
+                elif conn.aborted or self._monotonic() >= deadline:
+                    raise _Deadline()  # whichever noticed first, the watchdog or the socket
                 elif 300 <= status < 400:
                     hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
                 elif status == 202 and http_method == "POST":

@@ -4398,15 +4398,6 @@
     ]
   },
   {
-    "id": "mcpc-session-left-in-text",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "                value = value.replace(form, \"REDACTED\")",
-    "new": "                pass",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
     "id": "mcpc-session-not-taken-on-stream",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "            if opening and not self._take_session(hop):\n                self._stop = \"protocol-error\"  # before any event is acted on\n                return None\n            document",
@@ -4837,15 +4828,6 @@
     ]
   },
   {
-    "id": "mcp-read-chunk-cause",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "chunk += getattr(cause, \"partial\", b\"\") or b\"\"",
-    "new": "chunk += getattr(exc, \"partial\", b\"\") or b\"\"; break",
-    "tests": [
-      "tests.test_mcp_client.LaterReview"
-    ]
-  },
-  {
     "id": "mcp-coded-redirect",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "elif coded and \"html\" in media and not 200 <= status < 300:",
@@ -4918,35 +4900,6 @@
     ]
   },
   {
-    "id": "mcpc-session-registered-with-run",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            self._issued = hop.session",
-    "new": "            self._issued = hop.session\n            self._redactor.register_secret(hop.session)",
-    "tests": [
-      "tests.test_mcp_client",
-      "tests.test_mcp_adversarial"
-    ]
-  },
-  {
-    "id": "mcpc-issued-forgotten",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            self._issued = hop.session",
-    "new": "            pass",
-    "tests": [
-      "tests.test_mcp_client",
-      "tests.test_mcp_adversarial"
-    ]
-  },
-  {
-    "id": "mcpc-text-skips-redactor",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        return self._redactor.text(value, limit)",
-    "new": "        return value[:limit]",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
     "id": "mcpc-json-answer-with-method",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "if document is None or \"method\" in document or not _same_id",
@@ -4992,24 +4945,6 @@
     ]
   },
   {
-    "id": "mcp-read-chunk-first-only",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                        if cause is None:\n                            break\n                        chunk +=",
-    "new": "                        if cause is None or chunk:\n                            break\n                        chunk +=",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
-    "id": "mcpc-text-literal-only",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "{self._issued, quote(self._issued, safe=\"\")}",
-    "new": "{self._issued}",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
     "id": "mcp-log-echo-unchecked",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "if session in written({name: value}).get(name, \"\") else value",
@@ -5017,6 +4952,97 @@
     "tests": [
       "tests.test_mcp_client",
       "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcpc-session-registered-with-run",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self._issued = re.compile(",
+    "new": "            self._redactor.register_secret(hop.session)\n            self._issued = re.compile(",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "mcpc-text-not-before",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "self._redactor.text(self._issued.sub(MARK, str(value)), MAX_INPUT)",
+    "new": "self._redactor.text(str(value), MAX_INPUT)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-text-not-after",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        value = self._issued.sub(MARK, value)\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-text-skips-redactor",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "value = self._redactor.text(self._issued.sub(MARK, str(value)), MAX_INPUT)",
+    "new": "value = self._issued.sub(MARK, str(value))",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-text-unbounded",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "return value if len(value) <= limit else value[: max(limit - 1, 0)] + \"\u2026\"",
+    "new": "return value",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-text-escape-upper-only",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "|%(?i:{ord(c):02x}))",
+    "new": "|%{ord(c):02X})",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-text-no-escapes",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "f\"(?:{re.escape(c)}|%(?i:{ord(c):02x}))\"",
+    "new": "re.escape(c)",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-scan-whole-read",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "chunk = (raw.read if whole else raw.read1)(",
+    "new": "chunk = raw.read(",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-scan-deadline-drops-page",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if conn.aborted and whole:\n                raise _Deadline()",
+    "new": "            if conn.aborted:\n                raise _Deadline()",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-scan-deadline-unreported",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                elif conn.aborted or self._monotonic() >= deadline:\n                    raise _Deadline()  # whichever noticed first, the watchdog or the socket\n                elif 300 <= status < 400:",
+    "new": "                elif 300 <= status < 400:",
+    "tests": [
+      "tests.test_mcp_client"
     ]
   }
 ]
