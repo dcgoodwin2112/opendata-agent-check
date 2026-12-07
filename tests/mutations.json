@@ -4067,7 +4067,7 @@
   {
     "id": "mcp-log-all-headers",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "headers=_mcp_log_headers(hop.headers, session, hop.session))",
+    "old": "headers=_mcp_log_headers(hop.headers, self.redactor.headers, session, hop.session))",
     "new": "headers=hop.headers)",
     "tests": [
       "tests.test_mcp_client"
@@ -4400,8 +4400,8 @@
   {
     "id": "mcpc-session-left-in-text",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            value = value.replace(self._issued, \"REDACTED\")",
-    "new": "            pass",
+    "old": "                value = value.replace(form, \"REDACTED\")",
+    "new": "                pass",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4830,8 +4830,8 @@
   {
     "id": "mcp-log-carried-session",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "_mcp_log_headers(hop.headers, session, hop.session))",
-    "new": "_mcp_log_headers(hop.headers, hop.session))",
+    "old": "_mcp_log_headers(hop.headers, self.redactor.headers, session, hop.session))",
+    "new": "_mcp_log_headers(hop.headers, self.redactor.headers, hop.session))",
     "tests": [
       "tests.test_mcp_client.LaterReview"
     ]
@@ -4839,8 +4839,8 @@
   {
     "id": "mcp-read-chunk-cause",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "chunk = getattr(cause, \"partial\", b\"\") or b\"\"",
-    "new": "chunk = getattr(exc, \"partial\", b\"\") or b\"\"",
+    "old": "chunk += getattr(cause, \"partial\", b\"\") or b\"\"",
+    "new": "chunk += getattr(exc, \"partial\", b\"\") or b\"\"; break",
     "tests": [
       "tests.test_mcp_client.LaterReview"
     ]
@@ -4989,6 +4989,34 @@
     "new": "",
     "tests": [
       "tests.test_sse"
+    ]
+  },
+  {
+    "id": "mcp-read-chunk-first-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                        if cause is None:\n                            break\n                        chunk +=",
+    "new": "                        if cause is None or chunk:\n                            break\n                        chunk +=",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcpc-text-literal-only",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "{self._issued, quote(self._issued, safe=\"\")}",
+    "new": "{self._issued}",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "mcp-log-echo-unchecked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if session in written({name: value}).get(name, \"\") else value",
+    "new": "if False else value",
+    "tests": [
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
     ]
   }
 ]

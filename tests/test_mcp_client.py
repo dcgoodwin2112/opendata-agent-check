@@ -1034,6 +1034,10 @@ class SharedRefusals(Base):
         self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "headers-unreadable"))
         self.assertEqual(self.fetcher.fetch("https://portal.test/", purpose="x").outcome, "refused-earlier")
 
+
+class LaterReview(Base):
+    """Cases the extra testing of stage 1 raised."""
+
     def test_a_repeated_key_or_a_method_in_an_answer_is_not_an_answer(self):
         bodies = {
             "repeated id": b'{"jsonrpc":"2.0","id":"x","id":1,"result":%s}' % json.dumps(INIT).encode(),
@@ -1054,13 +1058,39 @@ class SharedRefusals(Base):
         self.assertNotIn("KeySecret", client.text("bad key KeySecret-31337"))
         self.assertEqual(client.text("the mcp-endpoint session"), "the REDACTED session")
 
+    def test_a_challenge_in_a_cut_chunk_after_a_whole_one_still_stops_the_origin(self):
+        def route(handler):
+            handler.rfile.read(int(handler.headers.get("Content-Length") or 0))
+            handler.protocol_version = "HTTP/1.1"
+            handler.send_response(503)
+            handler.send_header("Content-Type", "text/html")
+            handler.send_header("Transfer-Encoding", "chunked")
+            handler.end_headers()
+            handler.wfile.write(b"d\r\n<html><title>\r\n1000\r\nJust a moment...</title>")
+            handler.close_connection = True
 
-if __name__ == "__main__":
-    unittest.main()
+        client = self.start(route=route)
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, self.log()[-1]["detail"]), ("refused", "challenge-page"))
 
+    def test_a_session_id_repeated_as_a_date_the_log_would_rewrite_is_not_logged(self):
+        from opendata_agent_check.redact import retry_after
 
-class LaterReview(Base):
-    """Cases a fourth review of stage 1 raised."""
+        date = "Wed, 21 Oct 2037 07:28:00 GMT"
+        session = retry_after(date)  # what the log writes for that header
+        self.assertNotEqual(session, "malformed")
+        first = lambda m: (200, {"Mcp-Session-Id": session}, ok(m, INIT))
+        client = self.start(route=server(initialize=first, initialized=lambda m: (202, {"Retry-After": date}, None)))
+        self.assertFalse(client.initialize())
+        self.assertEqual(self.sent()[-1][2]["mcp-session-id"], session)
+        self.assertNotIn(session, json.dumps([entry["headers"] for entry in self.log()]))
+
+    def test_a_percent_encoded_session_id_is_removed_from_server_text(self):
+        first = lambda m: (200, {"Mcp-Session-Id": "ab/cd+ef="}, ok(m, INIT))
+        client = self.start(route=server(initialize=first))
+        self.assertTrue(client.initialize())
+        self.assertEqual(client.text("see /s/ab%2Fcd%2Bef%3D and ab/cd+ef="), "see /s/REDACTED and REDACTED")
+
 
     def test_a_carried_session_id_repeated_by_a_later_response_is_not_logged(self):
         first = lambda m: (200, {"Mcp-Session-Id": "7777"}, ok(m, INIT))
@@ -1100,3 +1130,6 @@ class LaterReview(Base):
                 client = self.start(route=server(initialize=error(code)))
                 self.assertFalse(client.initialize())
                 self.assertEqual((client.status, client.summary()["error_code"]), ("rpc-error", shown))
+
+if __name__ == "__main__":
+    unittest.main()

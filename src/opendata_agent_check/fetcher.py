@@ -957,7 +957,7 @@ class Fetcher:
         hop.seq = self.log.record(
             purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.address is not None,
             outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),
-            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, session, hop.session))
+            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, self.redactor.headers, session, hop.session))
         return hop
 
     def _mcp_dial(self, address, port, timeout):
@@ -1000,13 +1000,15 @@ class Fetcher:
                 except (OSError, http.client.HTTPException) as exc:
                     if whole or conn.aborted:
                         raise
-                    # For a chunked body what arrived is on the exception that caused this one.
+                    # For a chunked body the whole chunks are on this exception and the
+                    # cut one on the exception that caused it: both, in the order they came.
                     chunk, short, cause = b"", True, exc
                     for _ in range(3):
-                        if cause is None or chunk:
+                        if cause is None:
                             break
-                        chunk = getattr(cause, "partial", b"") or b""
+                        chunk += getattr(cause, "partial", b"") or b""
                         cause = cause.__cause__ or cause.__context__
+                    chunk = chunk[:cap + 1 - size]
                 if not chunk:
                     break
                 parts.append(chunk)
@@ -1250,14 +1252,16 @@ class Fetcher:
         return body, False, False
 
 
-def _mcp_log_headers(headers: dict, *sessions) -> dict:
+def _mcp_log_headers(headers: dict, written, *sessions) -> dict:
     """What an MCP log entry shows of the response headers: listed names, a
     content type only as one of a few fixed words, and no value that repeats a
-    session id the request or the response carried."""
+    session id the request or the response carried. `written` gives the log's
+    own form of a header, which is what would be read."""
     kept = {name: headers[name] for name in MCP_LOG_HEADERS if name in headers}
     for session in sessions:
         if session:
-            kept = {name: (MCP_ECHO if session in value else value) for name, value in kept.items()}
+            kept = {name: (MCP_ECHO if session in written({name: value}).get(name, "") else value)
+                    for name, value in kept.items()}
     if "content-type" in kept:
         media = kept["content-type"].split(";", 1)[0].strip().lower()
         kept["content-type"] = media if media in MCP_LOG_MEDIA else "other/other"

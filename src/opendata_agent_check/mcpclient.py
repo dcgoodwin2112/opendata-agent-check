@@ -9,6 +9,7 @@ that may be written anywhere, and each is a fixed word or a number.
 import json
 import re
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from . import __version__
 
@@ -151,7 +152,8 @@ class McpClient:
         server could pick one that blanks the tool's own words."""
         value = str(value)
         if self._issued:
-            value = value.replace(self._issued, "REDACTED")
+            for form in sorted({self._issued, quote(self._issued, safe="")}, key=len, reverse=True):
+                value = value.replace(form, "REDACTED")
         return self._redactor.text(value, limit)
 
     def summary(self) -> dict:
