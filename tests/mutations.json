@@ -2861,8 +2861,8 @@
   {
     "id": "dkan-dictionary-origin-by-prefix",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "            here = origin == self.fetcher.origin\n",
-    "new": "            here = distribution.dictionary_url.startswith(self.base)\n",
+    "old": "own = origin == self.fetcher.origin and target.startswith",
+    "new": "own = distribution.dictionary_url.startswith(self.base) and target.startswith",
     "tests": [
       "tests.test_adapters"
     ]
@@ -3473,8 +3473,26 @@
   {
     "id": "dictionary-link-counted-as-api",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "purpose=\"dictionary\" if here else \"dictionary-link\"",
+    "old": "purpose=\"dictionary\" if own else \"dictionary-link\"",
     "new": "purpose=\"dictionary\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-named-probe-not-judged",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if run.adapter is not None or named else []",
+    "new": "if run.adapter is not None else []",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-auto-probe-judged",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": " and run.options.platform != \"auto\"\n",
+    "new": "\n",
     "tests": [
       "tests.test_run"
     ]
