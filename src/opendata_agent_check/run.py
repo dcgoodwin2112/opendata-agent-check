@@ -51,6 +51,7 @@ class Run:
         self.target = target
         self.options = options or Options()
         self.adapter = None
+        self.probe_untested = None  # the reason, when a platform probe was refused or could not be made
         self.sampled = []
         self.queries = {}  # distribution label -> the adapter's answer to its first query
 
@@ -118,6 +119,7 @@ class Run:
                 break  # nothing more can be asked of this origin
             # Otherwise the next probe is tried: robots.txt may disallow one probe's path and not the other's.
         if self.adapter is None:
+            self.probe_untested = (untested.reason or "refused-earlier") if untested is not None else None
             # A probe that could not be made leaves the question open: that is not "no platform".
             item = checks.from_got("platform", untested or got)
             item = checks.Item(item.key, item.status, item.detail, item.reason, seqs)  # every probe that was made

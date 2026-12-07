@@ -42,6 +42,13 @@ class CrawlDelay(unittest.TestCase):
         self.assertEqual((rules.group, rules.allowed("/api/x"), rules.allowed("/")), ("star", False, True))
         self.assertEqual(parse(b"User-agent: gptbot\nDisallow: /\n", token=None).group, "none")
 
+    def test_crawl_delay_with_any_number_of_decimals_is_read(self):
+        parse = robots.parse
+        for value, expected in (("5.0000", 5.0), ("10.0000001", 10.0000001), ("3.", 3.0), ("0.5", 0.5)):
+            self.assertEqual(parse(f"User-agent: *\nCrawl-delay: {value}\n".encode()).crawl_delay, expected, value)
+        for value in ("\u0667", "5s", "+5", "1e1", "."):
+            self.assertIsNone(parse(f"User-agent: *\nCrawl-delay: {value}\n".encode()).crawl_delay, value)
+
     def test_absent_or_malformed_crawl_delay_is_none(self):
         from opendata_agent_check.robots import parse
         for line in (b"", b"Crawl-delay: soon", b"Crawl-delay: -1", b"Crawl-delay: 1e9", b"Crawl-delay: 99999", b"Crawl-delay:"):

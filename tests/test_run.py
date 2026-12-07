@@ -637,11 +637,84 @@ class Checks(Case):
                                   saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
         self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (robots-unreachable)")
 
+    def test_an_api_hop_whose_robots_was_refused_leaves_the_question_open(self):
+        files = Portal(routes={"/robots.txt": (403, {}, b"")})
+        self.addCleanup(files.close)
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        portal.routes["/robots.txt"] = (404, {}, b"")
+        dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
+        portal.routes[dictionary] = (302, {"Location": "https://files.test/dict/a.json"}, b"")
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: files.port})
+        document, _ = self.run_on(portal, wiring, allow_origins=["https://files.test"],
+                                  saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["not_judged"]), ("not-tested (robots-unreachable)", 1))
+
+    def test_an_api_hop_to_an_origin_the_run_may_not_request_leaves_the_question_open(self):
+        air = BY_NAME["air-quality"]
+        portal = self.portal("dkan", datasets=[air])
+        dictionary = f"/api/1/metastore/schemas/data-dictionary/items/dict-{air['resources'][0]['id']}"
+        portal.routes[dictionary] = (302, {"Location": "https://elsewhere.test/dict/a.json"}, b"")
+        document, _ = self.run_on(portal, saved_sample=[{"key": air["id"], "distributions": [air["resources"][0]["id"]]}])
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (off-origin)")
+
+    def test_a_request_robots_disallows_counts_even_when_the_origin_had_already_stopped(self):
+        air = BY_NAME["air-quality"]
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(f"User-agent: *\nDisallow: /api/3/action/package_show?id={air['name']}\n".encode(),
+                                            content_type="text/plain")
+        body = json.dumps({"success": True, "result": [d["name"] for d in DATASETS]}).encode()
+        portal.routes["/api/3/action/package_list"] = (200, {"Content-Type": "application/json", "Retry-After": "120"}, body)
+        document, fetcher = self.run_on(portal, saved_sample=[{"key": air["name"], "distributions": []}])
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"]), ("fail", 1))
+        self.assertEqual([e["outcome"] for e in fetcher.log.entries if e["purpose"] == "metadata"], ["refused-earlier"])
+
+    def test_a_refused_platform_probe_is_not_no_platform(self):
+        portal = self.portal("ckan")
+        portal.routes["/api/1"] = (429, {"Content-Type": "text/plain"}, b"slow down")
+        document, _ = self.run_on(portal)
+        findings = self.by_id(document)
+        self.assertEqual((label(findings["api.platform"]), label(findings["access.robots-api"])),
+                         ("refused", "not-tested (refused-earlier)"))
+
+    def test_the_other_platforms_probe_being_disallowed_does_not_count(self):
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/1\n", content_type="text/plain")
+        document, _ = self.run_on(portal)
+        findings = self.by_id(document)
+        self.assertEqual((label(findings["api.platform"]), label(findings["access.robots-api"])), ("pass", "pass"))
+
+    def test_the_wait_reported_for_a_crawl_delay_is_the_one_in_force(self):
+        portal = self.portal("ckan")
+        portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /$\nCrawl-delay: 5\n", content_type="text/plain")
+        document, _ = self.run_on(portal)
+        self.assertIn("asks for 5 s between requests; this run waited 5 s", self.by_id(document)["access.robots"]["summary"])
+
+    def test_robots_api_does_not_say_requests_were_made_that_the_budget_stopped(self):
+        portal = self.portal("ckan")
+        document, _ = self.run_on(portal, limits=Limits(hop_timeout=5, io_timeout=3, max_requests=12), sample_size=7)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual(label(finding), "pass")
+        self.assertGreater(finding["evidence"]["api_requests_judged"], 12)
+        self.assertIn("set out to make", finding["summary"])
+        self.assertNotIn("requests this run made", finding["summary"])
+
+    def test_robots_api_with_no_api_request_at_all_is_not_a_pass(self):
+        from opendata_agent_check.checks import access
+        fetcher = make_fetcher(self.portal("ckan"))
+        results = Results(fetcher, target=BASE + "/")
+        run = Run(fetcher, results, BASE + "/", Options())
+        access.home_and_robots(run)
+        access.robots_api(run)
+        self.assertEqual(label(self.by_id(results.document())["access.robots-api"]), "not-tested (error)")
+
     def test_robots_api_untested_when_the_run_never_reached_the_api(self):
         portal = self.portal("ckan")
         portal.routes["/"] = (403, {}, b"")
         document, _ = self.run_on(portal)
-        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (error)")
+        self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (refused-earlier)")
 
     def test_a_plain_http_download_link_is_a_failure_even_when_plain_http_is_allowed(self):
         air = BY_NAME["air-quality"]

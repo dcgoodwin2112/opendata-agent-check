@@ -186,3 +186,24 @@ Owner's decisions of 6 December 2026: a finding for a `robots.txt` that disallow
 
 The round 3 fixes (an API hop whose `robots.txt` could not be read leaves the finding untested; reaching the judging cap without a denial is untested, not a pass; one match per path for all unnamed agents) were checked by tests and mutations only. The new finding drew findings in all four rounds; it has had no cold read or adversarial pass of its own.
 
+
+## Release review of `access.robots-api` (7 December 2026)
+
+Run on `main` at `17aec62`, on `git archive` copies, before `v0.1.0` was recreated.
+
+| Role | Reviewer | Received | Reproduced | Dropped |
+|---|---|---|---|---|
+| cold-read | Opus 5.5 | 8 | 7 | 1 |
+| final-adversarial | Opus 5.5 | 4 (+3 unreproduced) | 4 | 3 |
+
+Fixed, each with a test and a mutation:
+
+- A request to an origin that had already stopped was never judged, so a `robots.txt` denial could read as `pass`. The fetcher now records what `robots.txt` says before the stop is applied.
+- A redirect to an allowed origin whose `robots.txt` answered 403, or whose address was blocked, read as `pass`; so did a redirect to an origin the run may not request. Both are `not-tested`.
+- On a detected platform, the other platform's probe being disallowed failed the finding. It no longer counts.
+- A refused platform probe read as `not-applicable`. It is `not-tested`.
+- Summaries said requests were "made" that the budget had stopped. They say "set out to make".
+- `Crawl-delay` values with more than three decimals were ignored, and Unicode digits were accepted.
+- `access.robots` reported the wait of the `robots.txt` request, not the one in force after it.
+
+Dropped: a redirect hop counts as a request of its own (it is one; status unaffected); the 2000-decision cap (not reachable with a sample of 20); `*bot` read as `*` and `Crawl-delay` before a further `User-agent` line (defensible readings of RFC 9309). No confirmation round has been run on these fixes.

@@ -75,7 +75,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
 | | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
 | | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
-| | `access.robots-api` | `robots.txt` allowed every API request the run set out to make, and would allow the same requests to each of the AI agent tokens. Judged last, from the run's own requests; no request is made for it |
+| | `access.robots-api` | `robots.txt` allowed every API request the run set out to make, and would allow the same requests to each of the AI agent tokens. Judged last, from the run's own requests (including ones a stopped origin never received); no request is made for it. `not-tested` when a request led to an origin whose `robots.txt` was not read, or a platform probe was refused |
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
 | | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
 | 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |

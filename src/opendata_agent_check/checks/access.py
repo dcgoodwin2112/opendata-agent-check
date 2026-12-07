@@ -115,15 +115,23 @@ def robots_api(run) -> None:
                                 "API is unknown.", reason=reason)
         return
     # Every origin the API requests reached: a redirect may have led to another one the operator allowed.
-    decisions = {}
+    # Once a platform is detected, the probe for the other one is not a request to this portal's API.
+    purposes = API_PURPOSES - ({"detect-dkan", "detect-ckan"} - {f"detect-{run.adapter.platform}"} if run.adapter else set())
+    decisions, unread = {}, set()
     for origin, purpose, target, allowed in fetcher.robots_decisions():
-        if purpose in API_PURPOSES:
+        if purpose not in purposes:
+            continue
+        if allowed is None:
+            unread.add((origin, target))
+        else:
             decisions.setdefault((origin, target), (purpose, allowed))
     stopped = [purpose for purpose, allowed in decisions.values() if not allowed]
-    evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped), "tokens_checked": len(AI_TOKENS)}
-    if not decisions:
-        run.results.add_finding("access.robots-api", 1, "not-tested", "No API request was reached in this run, so robots.txt "
-                                "was not consulted about the API.", reason="error", evidence=evidence)
+    off_origin = [entry for entry in fetcher.log.entries if entry["purpose"] in purposes and entry["outcome"] == "off-origin"]
+    evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped),
+                "not_judged": len(unread) + len(off_origin), "tokens_checked": len(AI_TOKENS)}
+    if not decisions and not unread and not off_origin:
+        run.results.add_finding("access.robots-api", 1, "not-tested", "The run did not get as far as an API request, so "
+                                "robots.txt was not consulted about the API.", reason="error", evidence=evidence)
         return
     if stopped:
         # Named by what they were for, not by their paths: a path can be the portal's own text.
@@ -133,14 +141,21 @@ def robots_api(run) -> None:
             f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
             "were not run. The requests are in requests.jsonl.", evidence=evidence)
         return
-    # An API request stopped because a robots.txt could not be read (on an origin a redirect led to,
-    # say) was never judged: without a confirmed denial, that leaves the question open.
-    unread = [entry for entry in fetcher.log.entries
-              if entry["purpose"] in API_PURPOSES and entry["outcome"] == "robots-unreachable"]
+    # An API request to an origin whose robots.txt was not read (one a redirect led to, say), or to one
+    # the run may not request, was never judged: without a confirmed denial, that leaves the question open.
     if unread:
-        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unread)} API request(s) were stopped because a "
-                                "robots.txt could not be read, so what it says about them is unknown.",
+        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unread)} API request(s) went to an origin whose "
+                                "robots.txt was not read, so what it says about them is unknown.",
                                 reason="robots-unreachable", evidence=evidence)
+        return
+    if off_origin:
+        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(off_origin)} API request(s) led to an origin this "
+                                "run may not request, so its robots.txt was not read.", reason="off-origin", evidence=evidence)
+        return
+    if run.adapter is None and run.probe_untested:
+        run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt allows the platform probes, but one was "
+                                "refused or was not made, so the platform and its API requests are unknown.",
+                                reason=run.probe_untested, evidence=evidence)
         return
     if run.adapter is None:
         # The probes were allowed and made; nothing answered as a supported platform.
@@ -155,17 +170,17 @@ def robots_api(run) -> None:
     evidence.update(ai_tokens_disallowed=len(shut_out), requests_judged_for_ai_tokens=len(judged))
     if shut_out:
         run.results.add_finding(
-            "access.robots-api", 1, "fail", f"robots.txt allowed this client every API request it made, but disallows one or "
+            "access.robots-api", 1, "fail", f"robots.txt allowed this client every API request it set out to make, but disallows one or "
             f"more of the same requests to {len(shut_out)} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
     elif len(judged) < len(decisions):
         # No denial among those judged is not "no denial".
         run.results.add_finding(
-            "access.robots-api", 1, "not-tested", f"robots.txt allowed this client all {len(decisions)} API requests it made. "
+            "access.robots-api", 1, "not-tested", f"robots.txt allowed this client all {len(decisions)} API requests it set out to make. "
             f"Only the first {len(judged)} were judged for the AI agent tokens, with no denial among them; the rest were not.",
             reason="budget", evidence=evidence)
     else:
         run.results.add_finding("access.robots-api", 1, "pass", f"robots.txt allowed all {len(decisions)} API requests this run "
-                                "made, to this client and to the AI agent tokens checked.", evidence=evidence)
+                                "set out to make, to this client and to the AI agent tokens checked.", evidence=evidence)
 
 
 def _is_html(response) -> bool:

@@ -331,8 +331,8 @@
   {
     "id": "f-latch-not-consulted",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            # A robots.txt request",
-    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            # A robots.txt request",
+    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if judge:",
+    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if judge:",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1104,8 +1104,8 @@
   {
     "id": "f-discovery-skips-other-origins-robots",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if origin != discovery_for:",
-    "new": "            if discovery_for is None:",
+    "old": "            judge = origin != discovery_for\n",
+    "new": "            judge = discovery_for is None\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -3230,8 +3230,8 @@
   {
     "id": "robots-api-bare-paths",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                    st.judged.append((str(purpose), target, allowed))",
-    "new": "                    st.judged.append((str(purpose), target.split(\"?\")[0], st.rules is not None and st.rules.allowed(target.split(\"?\")[0])))",
+    "old": "            st.judged.append((str(purpose), target, allowed))\n        return allowed",
+    "new": "            st.judged.append((str(purpose), target.split(\"?\")[0], allowed))\n        return allowed",
     "tests": [
       "tests.test_run"
     ]
@@ -3248,8 +3248,8 @@
   {
     "id": "f-robots-not-applied",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                allowed = st.rules is not None and st.rules.allowed(target)\n",
-    "new": "                allowed = True\n",
+    "old": "            allowed = self._judge(st, purpose, target) if judge else True\n",
+    "new": "            allowed = True\n",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -3266,8 +3266,8 @@
   {
     "id": "robots-api-all-purposes",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "        if purpose in API_PURPOSES:\n",
-    "new": "        if True:\n",
+    "old": "        if purpose not in purposes:\n            continue\n",
+    "new": "",
     "tests": [
       "tests.test_run"
     ]
@@ -3275,7 +3275,7 @@
   {
     "id": "robots-api-unreached-passes",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if not decisions:\n",
+    "old": "    if not decisions and not unread and not off_origin:\n",
     "new": "    if False:\n",
     "tests": [
       "tests.test_run"
@@ -3358,6 +3358,87 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "                answers[token] = (unnamed, False)",
     "new": "                answers[token] = (True, False)",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-stopped-origin-not-judged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            allowed = self._judge(st, purpose, target) if judge else True\n",
+    "new": "            allowed = self._judge(st, purpose, target) if judge and not st.stopped else True\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-unread-counts-as-allowed",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if allowed is None:\n            unread.add((origin, target))\n        else:\n            decisions",
+    "new": "        if allowed is None:\n            pass\n        else:\n            decisions",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-off-origin-ignored",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if off_origin:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-other-probe-counts",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    purposes = API_PURPOSES - (",
+    "new": "    purposes = API_PURPOSES or (",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-refused-probe-not-applicable",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if run.adapter is None and run.probe_untested:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "robots-api-says-made",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"set out to make, to this client",
+    "new": "\"made, to this client",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "crawl-delay-three-decimals",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "(\\.[0-9]{0,12})?\\Z",
+    "new": "(\\.[0-9]{0,3})?\\Z",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "crawl-delay-unicode-digits",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "r\"[0-9]{1,4}(\\.[0-9]{0,12})?\\Z\"",
+    "new": "r\"\\d{1,4}(\\.\\d{0,12})?\\Z\"",
+    "tests": [
+      "tests.test_robots"
+    ]
+  },
+  {
+    "id": "crawl-delay-interval-not-reported",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                st.interval = max(st.interval, min(st.rules.crawl_delay, CRAWL_DELAY_CAP))\n",
+    "new": "                pass\n",
     "tests": [
       "tests.test_run"
     ]
