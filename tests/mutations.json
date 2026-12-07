@@ -3161,7 +3161,7 @@
     "old": "        st = self._states.get(origin)\n        if st is None or st.rules is None:\n            return None\n        return st.rules.allowed(path)",
     "new": "        st = self._states.get(origin)\n        if st is None or st.rules is None:\n            return True\n        return st.rules.allowed(path)",
     "tests": [
-      "tests.test_run"
+      "tests.test_fetcher"
     ]
   },
   {

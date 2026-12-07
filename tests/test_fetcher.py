@@ -1178,6 +1178,14 @@ class RobotsAndRewrittenPaths(Case):
 
 
 class RobotsForOtherAgents(Case):
+    def test_a_robots_txt_that_was_not_read_gives_no_answer(self):
+        portal = self.portal({"/robots.txt": (503, {}, b""), "/": page()})
+        fetcher = make_fetcher(portal)
+        self.assertIsNone(fetcher.robots_allows(fetcher.origin, "/"))  # nothing requested yet
+        fetcher.fetch("https://portal.test/", purpose="home")
+        self.assertIsNone(fetcher.robots_allows(fetcher.origin, "/"))
+        self.assertEqual(fetcher.robots_decisions(), [(fetcher.origin, "home", "/", None)])
+
     def test_agents_the_file_does_not_name_share_one_parse(self):
         robots = b"User-agent: GPTBot\nDisallow: /a\n\nUser-agent: *\n" + b"Disallow: /x%d\n" * 2000 % tuple(range(2000))
         portal = self.portal({"/robots.txt": page(robots, content_type="text/plain"), "/": page()})
