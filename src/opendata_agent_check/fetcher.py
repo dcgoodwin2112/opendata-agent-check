@@ -524,7 +524,8 @@ class Fetcher:
             return None
         profile = grant.profile
         return {"name": profile.name, "version": profile.version, "sha256": profile.sha256, "tools": len(profile.tools),
-                "decisions": grant.decisions(), "calls": grant.calls, "unapproved_listed": grant.unapproved_listed}
+                "decisions": grant.decisions(), "calls": grant.calls, "unapproved_listed": grant.unapproved_listed,
+                "called": dict(grant.called)}
 
     def mcp_identity(self):
         """How results name the endpoint: its origin, its path unless hidden, and

@@ -87,6 +87,8 @@ def _steps(run):
     def probe(finding, key, capability, sample_key, extra):
         missing = _probe_for(sample_key, known) if sample_key is not None else None
         name = "dataset" if capability == "get_dataset" else "resource"
+        # The key says which kind of identifier was asked for: another kind is another question.
+        key += ", uuid" if missing == NIL_UUID else ", plain key" if missing is not None else ""
         return Step(finding, key, capability, dict({name: missing}, **extra), frozenset({name, *extra}), "probe",
                     page=capability in ("query_rows", "sample_rows"),
                     unmade=no_sample if sample_key is None else no_probe if missing is None else None)

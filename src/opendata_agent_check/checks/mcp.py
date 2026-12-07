@@ -225,14 +225,26 @@ def _tools(run, client, listed, seqs) -> dict:
              "expected shape (an object schema; its keywords are not validated further).")
     per_tool("mcp.annotations", _annotations, lambda items: f"{share(items)} listed tools carry a behaviour annotation. "
              "Annotations are the server's claim; this tool grants nothing on them.")
+    # What this run itself called, by the paired profile: a tool flagged here may be among them.
+    called = (fetcher.mcp_grant_summary() or {}).get("called", {})
+
+    def writes(tool):
+        ok, detail = _reads_only(tool)
+        times = called.get(tool.get("name")) if type(tool.get("name")) is str else None
+        return ok, detail + (f"; this run called it {times} time(s), as the paired profile permits" if times else "")  # kept only for a tool that is flagged
+
     def writers(items):
         odd = sum(1 for item in items if item.detail == _NOT_A_TOOL)
-        return (f"{sum(1 for item in items if item.status == 'fail') - odd} of {len(items)} tools listed through this endpoint, "
-                "to a client that sent no Authorization header, look like they write. None was called: whether a call would "
-                "succeed is not known." + (f" {odd} more {'entry is' if odd == 1 else 'entries are'} not a tool and "
-                                           f"{'was' if odd == 1 else 'were'} not judged." if odd else ""))
+        flagged = sum(1 for item in items if item.status == "fail") - odd
+        hit = sum(1 for item in items if "this run called it" in item.detail)
+        said = ("None was called: whether a call would succeed is not known." if not hit else
+                f"**This run called {hit} of them**, because the paired profile approves them; what a call did on the server "
+                "is not observed.")
+        return (f"{flagged} of {len(items)} tools listed through this endpoint, to a client that sent no Authorization header, "
+                f"look like they write. {said}" + (f" {odd} more {'entry is' if odd == 1 else 'entries are'} not a tool and "
+                                                   f"{'was' if odd == 1 else 'were'} not judged." if odd else ""))
 
-    per_tool("mcp.write-tools", _reads_only, writers)
+    per_tool("mcp.write-tools", writes, writers)
     return summary
 
 

@@ -287,7 +287,11 @@ class McpClient:
             return None
         if "error" in document:
             error = document["error"]
-            code = error.get("code") if isinstance(error, dict) else None
+            if not isinstance(error, dict) or type(error.get("code")) is not int:
+                # Not a JSON-RPC error at all (null, say): it answers nothing and proves nothing.
+                self._fail("protocol-error")
+                return None
+            code = error["code"]
             # Only a code in the range JSON-RPC reserves: any other number is the server's to choose.
             code = code if type(code) is int and -32768 <= code <= -32000 else None
             if method == _CALL:

@@ -84,6 +84,8 @@ What is written of an answer: counts, booleans, latencies, sizes. No row, title,
 
 Codex, security profile: 4 received, 4 reproduced by failing test, 4 fixed: rows nested too deep to compare raised in the paging judgment (now not judged, and the run goes on); the wrong-column row is keyed by the resource it asks about, so the same sample in another order is not read as a change; a tool's error in plain words under a `text` rule is still an error; `mcp.walk` is optional in schema 0.3, so a results file from before the walk still loads.
 
+Confirmation 1: 3 received, 3 reproduced by failing test, 3 fixed: `mcp.write-tools` says when this run's walk called a tool it flags (a server can keep an approved name and schema and mark the tool destructive); a JSON-RPC `error` that is not an error object (`null`, a missing or non-integer `code`) is a protocol error, not an error answer; a probe row's key says which kind of identifier was asked for, so a reordered sample of mixed key shapes is not read as a change.
+
 ## Compare
 
 The walk's findings are over the sample, not over the tool list: `compare` treats them as it treats the layer 2 to 4 sample findings (another sample is coverage), and keeps the tool-list rules for the static findings. Probe rows have fixed keys, so each is matched across runs.

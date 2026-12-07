@@ -384,6 +384,7 @@ class Grant:
         self._lapsed = None
         self._pending = None
         self.calls = 0  # tickets issued
+        self.called = {}  # profile tool -> tickets the gate accepted for it
         self.unapproved_listed = 0  # tools the server lists that the profile does not approve
 
     def listed(self, tools) -> None:
@@ -469,4 +470,7 @@ class Grant:
         """Whether `params` is the pending ticket, member for member. The
         ticket is spent either way."""
         pending, self._pending = self._pending, None
-        return pending is not None and same(params, pending)  # a lapse has already taken the ticket
+        if pending is None or not same(params, pending):  # a lapse has already taken the ticket
+            return False
+        self.called[pending["name"]] = self.called.get(pending["name"], 0) + 1
+        return True

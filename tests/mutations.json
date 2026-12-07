@@ -6190,8 +6190,8 @@
   {
     "id": "s2-write-count-includes-non-tools",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "sum(1 for item in items if item.status == 'fail') - odd} of",
-    "new": "sum(1 for item in items if item.status == 'fail')} of",
+    "old": "flagged = sum(1 for item in items if item.status == \"fail\") - odd",
+    "new": "flagged = sum(1 for item in items if item.status == \"fail\")",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6284,8 +6284,8 @@
   {
     "id": "s3-redeem-any",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        return pending is not None and same(params, pending)",
-    "new": "        return pending is not None",
+    "old": "        if pending is None or not same(params, pending):  # a lapse has already taken the ticket",
+    "new": "        if pending is None:  # a lapse has already taken the ticket",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -6293,8 +6293,8 @@
   {
     "id": "s3-redeem-no-ticket",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        return pending is not None and same(params, pending)",
-    "new": "        return pending is None or same(params, pending)",
+    "old": "        if pending is None or not same(params, pending):  # a lapse has already taken the ticket",
+    "new": "        if pending is not None and not same(params, pending):  # a lapse has already taken the ticket",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -6302,8 +6302,8 @@
   {
     "id": "s3-redeem-reusable",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        pending, self._pending = self._pending, None\n        return pending",
-    "new": "        pending = self._pending\n        return pending",
+    "old": "        pending, self._pending = self._pending, None\n        if pending is None or",
+    "new": "        pending = self._pending\n        if pending is None or",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -8154,6 +8154,62 @@
     "file": "src/opendata_agent_check/mcpbroker.py",
     "old": "        return Reading(\"error\" if failed else \"unreadable\")\n\n\n@dataclass(frozen=True)\nclass Profile",
     "new": "        return Reading(\"unreadable\")\n\n\n@dataclass(frozen=True)\nclass Profile",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-called-not-recorded",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        self.called[pending[\"name\"]] = self.called.get(pending[\"name\"], 0) + 1\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-write-called-unsaid",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "said = (\"None was called: whether a call would succeed is not known.\" if not hit else",
+    "new": "said = (\"None was called: whether a call would succeed is not known.\" if True else",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-write-called-detail-dropped",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if times else \"\")  # kept only for a tool that is flagged",
+    "new": "if False else \"\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-malformed-rpc-error-accepted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not isinstance(error, dict) or type(error.get(\"code\")) is not int:\n                # Not a JSON-RPC error at all (null, say): it answers nothing and proves nothing.\n                self._fail(\"protocol-error\")\n                return None\n            code = error[\"code\"]",
+    "new": "            code = error.get(\"code\") if isinstance(error, dict) else None",
+    "tests": [
+      "tests.test_mcp_walk",
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "s4-rpc-error-bool-code",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "type(error.get(\"code\")) is not int:",
+    "new": "not isinstance(error.get(\"code\"), int):",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s4-probe-key-shape-unsaid",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        key += \", uuid\" if missing == NIL_UUID else \", plain key\" if missing is not None else \"\"\n",
+    "new": "",
     "tests": [
       "tests.test_mcp_walk"
     ]
