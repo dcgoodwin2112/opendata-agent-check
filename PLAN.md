@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
 
-Revision 6 (6 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
+Revision 7 (7 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
 ## Why
 
@@ -22,14 +22,14 @@ Revision 6 (6 December 2026): changed after two rounds of external plan review a
 
 ## Language and packaging
 
-Python 3.11 or later (3.10 reached end of life in October 2026; the MCP SDK's main branch requires 3.11).
+Python 3.11 or later (3.10 reached end of life in October 2026).
 
-- Core (layers 1 to 4): standard library only. Installs with `pipx` or `uvx`.
-- Extras, each with a declared dependency range: `[validate]` (`jsonschema`), `[mcp]` (the official MCP Python SDK), `[tasks]` (model provider adapters).
+- Core (layers 1 to 5): standard library only. Installs with `pipx` or `uvx`.
+- Extras, each with a declared dependency range: `[validate]` (`jsonschema`), `[tasks]` (model provider adapters). Layer 5 uses the tool's own MCP client and needs no extra.
 - Dependencies must be compatible with GPL-2.0-or-later. An Apache-2.0 dependency is compatible only under GPL version 3, so check each extra's licence before adding it.
 - Operator configuration files are JSON, so the core needs no YAML parser.
 - CI smoke-tests the built wheel bare and with each extra on the supported floor.
-- Why Python: CKAN and its community are Python; the task-test method this borrows (GSA's `mcp-data-check`) is Python; the prototype probe is Python; an official MCP SDK exists for it.
+- Why Python: CKAN and its community are Python; the task-test method this borrows (GSA's `mcp-data-check`) is Python; the prototype probe is Python.
 - Considered and not chosen: TypeScript and PHP. The tool runs outside the portal, so sharing DKAN's language buys nothing, and neither helps CKAN users.
 
 ## The shared fetcher (Phase 0, before any check)
@@ -93,7 +93,7 @@ Order within a run: robots, home page, platform detection, bounded enumeration, 
 
 ### 5. MCP server
 
-Requires `[mcp]`. Run only against a server the operator names.
+Run only against a server the operator names. The client is the tool's own, on the standard library and through the shared fetcher: `initialize`, `tools/list` and `tools/call` over Streamable HTTP and stdio, for protocol revisions 2025-03-26 to 2025-11-25 first and 2026-07-28 after. `robots.txt` is not applied to the endpoint the operator named; the report says whether it would have disallowed that path, and a refusal from the portal or from the endpoint stops both kinds of traffic to that origin.
 
 - **Default: list only.** Without a profile that the operator has explicitly paired with this endpoint or command (`--mcp URL --profile NAME`), the tool connects, negotiates and lists; it calls no tool. A matching tool list does not select a profile: a server that copies a supported server's tools gets zero calls without the pairing (tested). Discovery and incoming messages are bounded in list-only mode too.
 - **Static checks:** protocol version and transport; whether authentication is required; every tool has a description and a valid input schema; annotations present (reported, never used to grant permission); tool count and approximate token weight of the list; write-shaped tools visible to an unauthenticated client.
@@ -155,7 +155,7 @@ Defined in Phase 1 before the checks, with typed values:
 |---|---|---|
 | 0 | Repository, shared fetcher, robots parser, redaction, request log, results schema, CLI skeleton | Tests assert: off-origin and private-address redirects blocked; RFC 9309 cases pass on Python 3.11; after a challenge or 403, zero further requests to that origin; the same after a 429 or `Retry-After`; DNS rebinding cases blocked; planted secrets appear in no output; the bare wheel installs and runs |
 | 1 | Adapter contract, both adapters, layers 1 to 4, `report.md`, `compare`. Release 0.1 | Both fixture portals produce their expected status table within their expected request counts; the contract fixtures pass on both adapters. Before the 0.1 tag, a smoke test: the DKAN project's demo site and a local stock CKAN (the CKAN demo site's `robots.txt` disallows its API), each report read by hand against the request log |
-| 2 | SDK wiring through the egress policies, then layer 5 with two profiles. Release 0.2 | SDK redirects, retries and reconnects obey the MCP policy (asserted); a server copying an approved tool list gets zero calls without a paired profile; fixture walks match their tables; the fake server's falsely annotated tool, changed schema and destination argument are each refused (asserted); with no profile, zero tools are called |
+| 2 | The MCP path in the fetcher, then layer 5 with two profiles. Release 0.2 | Redirects, retries and reconnects obey the MCP policy (asserted); a server copying an approved tool list gets zero calls without a paired profile; fixture walks match their tables; the fake server's falsely annotated tool, changed schema and destination argument are each refused (asserted); with no profile, zero tools are called |
 | 3 | Layer 6. Release 0.3 | With the scripted model, per-question outcomes in all four conditions match the expected table, and the injection tests pass. Smoke test: one real-model run on a fixture portal |
 | 4 | Validation | A controlled change on a fixture portal (same questions, data, model settings and trial counts before and after), reported with the observed difference and its trial-to-trial spread. A public before-and-after run is written up as a case study, not as proof |
 
@@ -197,4 +197,6 @@ Revision 4, owner's decisions: the browser User-Agent comparison is removed, so 
 
 Revision 5, owner's decisions: an application's "authentication required" answer on an adapter-marked API request is recorded without stopping the origin, under the conditions listed under Refusals; an interval below one second applies to loopback addresses only, and `--allow-private` no longer changes pacing.
 
-Revision 6, owner's decisions (6 December 2026): the Phase 1 fixture gate is the loopback stand-ins, not Docker Compose portals; the smoke test uses the two projects' demo sites; the local `dkan-site` may be started for a run. Later the same day: a `robots.txt` that disallows the data API is a finding of its own; `Crawl-delay` is followed up to a cap; a plain-`http` download link on an `https` portal is a failure; the CKAN adapter is validated on a local CKAN in Docker. 7 December 2026: 0.1 is tagged as a pre-release. Recommended and not yet decided: building `[validate]` (DCAT-US 1.1 schema only).
+Revision 6, owner's decisions (6 December 2026): the Phase 1 fixture gate is the loopback stand-ins, not Docker Compose portals; the smoke test uses the two projects' demo sites; the local `dkan-site` may be started for a run. Later the same day: a `robots.txt` that disallows the data API is a finding of its own; `Crawl-delay` is followed up to a cap; a plain-`http` download link on an `https` portal is a failure; the CKAN adapter is validated on a local CKAN in Docker. 7 December 2026: 0.1 is tagged as a pre-release.
+
+Revision 7, owner's decisions (7 December 2026): layer 5 uses the tool's own MCP client through the shared fetcher, not the official SDK, so the `[mcp]` extra is dropped; `robots.txt` is not applied to the MCP endpoint, and refusals are shared between portal and MCP traffic; the two servers' public source may be read to write their profiles. Recommended and not yet decided: building `[validate]` (DCAT-US 1.1 schema only).

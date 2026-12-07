@@ -69,6 +69,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
 
+Settled by the owner on 2026-12-07 (`PLAN.md`, revision 7): layer 5 uses the tool's own MCP client through the fetcher, not the official SDK; `robots.txt` is not applied to the MCP endpoint and refusals are shared; the two MCP servers' public source may be read. Reverse the first: restore the `[mcp]` extra and make Phase 2 stage 1 an SDK confinement gate.
+
 Settled by the owner on 2026-12-07: `v0.1.0` is a pre-release, repository still private. The owner created it on the commit before the smoke-test follow-up; with the owner's yes it is recreated on the commit that sets `__version__` to 0.1.0.
 
 Settled by the owner on 2026-12-06 (`PLAN.md`, revision 6): loopback fixtures are the Phase 1 gate; the demo-site smoke test; a finding for a `robots.txt` that disallows the API; `Crawl-delay` followed up to a cap; plain-`http` download links fail; CKAN validated on a local install.

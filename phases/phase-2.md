@@ -1,0 +1,129 @@
+# Phase 2: MCP egress policy, layer 5, two profiles
+
+Tier: Full throughout (anything MCP). Driver: claude-fable-5-2 (`REVIEWERS.md` default for this phase). Branch: `phase-2`. Source: `PLAN.md` revision 7, "Safety rules" (three egress policies, redaction), "Layers" 5, "Testing", and the Phase 2 row.
+
+Status: **started.** Plan review: codex `review_plan`, 10 received (1 blocker, 8 major, 1 minor), all accepted and folded in below.
+
+## Goal and scope fence
+
+`check URL --mcp ENDPOINT [--profile NAME]` connects to one MCP server the operator named, lists its tools and reports static findings. With a profile the operator paired with that endpoint, it walks the approved tools and compares their answers with the portal API's. Results schema 0.3 adds an `mcp` section and layer 5 findings.
+
+Out of scope: layer 6 and any model call; OAuth discovery; registry presence; whether the portal advertises the server; write operations; free-form SQL through MCP; profiles beyond the two named in the plan.
+
+## Decided by the owner (7 December 2026)
+
+1. The MCP client is the tool's own, on the standard library, through `Fetcher`. No SDK and no `[mcp]` extra. `Fetcher` gains one path: a POST to the single paired endpoint with a JSON body and a bounded, streamed read (JSON or SSE), charged to an MCP budget, on the vetted address, logged in structured form.
+2. `robots.txt` is not applied to the MCP endpoint; whether it would disallow the path is reported as evidence. Refusals are shared across portal and MCP traffic.
+3. The two servers' public source may be read to write the profiles.
+
+Still the owner's, when reached: a local smoke run against each real server (after the fixture gate); the 0.2 tag.
+
+## Protocol facts the client rests on
+
+Read from modelcontextprotocol.io on 7 December 2026 (specification pages for 2026-07-28 and 2025-11-25: transports, lifecycle, tools, pagination). Nothing below has been run. Not read yet: the 2025-11-25 client pages (sampling, elicitation, roots) and the verbatim annotation defaults.
+
+**There are two generations of the protocol and the client must speak both.** Revisions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25, 2026-07-28. Both real servers speak the older generation; DKAN's also speaks 2026-07-28 (see "The two servers").
+
+| | 2025-11-25 and earlier | 2026-07-28 |
+|---|---|---|
+| Start | `initialize` request, then `notifications/initialized` | None. Every request carries its version and client capabilities in `_meta`; `server/discover` is optional for the client |
+| Session | Optional `MCP-Session-Id` from the server, sent back on every request; 404 means start again; `DELETE` to end | None |
+| HTTP | POST; server may also offer a GET stream; SSE may be resumed with `Last-Event-ID` | POST only; GET and DELETE answer 405; streams are not resumable |
+| Required headers | `Accept: application/json, text/event-stream`; `MCP-Protocol-Version` after `initialize` | The same `Accept`; `MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` for `tools/call`, on every POST |
+| Wrong version | The server answers `initialize` with a version it supports; the client disconnects if it cannot speak it | 400 with error -32022 listing `supported` |
+| Server-to-client requests | Sampling, elicitation, roots, as requests on the stream | Only inside an `InputRequiredResult` to `tools/call`, and only for capabilities the client declared |
+
+Common to both:
+
+- A request is answered as `application/json` or as `text/event-stream`; the client must accept both. A notification is answered 202 with no body.
+- stdio: one JSON-RPC message per line, no embedded newlines; the server's stderr is free-form logging and is not evidence of an error.
+- `tools/list`: `cursor` in, `tools` and optional `nextCursor` out. Cursors are opaque; an empty string is a valid cursor; no `nextCursor` ends the list.
+- Tool: `name`, optional `title` and `description`, `inputSchema` (required, a JSON Schema object), optional `outputSchema` and `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). The specification itself says annotations are untrusted.
+- `tools/call`: `name` and `arguments` in; `content` (text, image, audio, resource link, embedded resource), optional `structuredContent`, `isError` out. A protocol error is a JSON-RPC error; a tool's own failure is a normal result with `isError: true`.
+- The HTTP+SSE transport of 2024-11-05 is deprecated. It is detected (a POST answered 400, 404 or 405, then a GET whose first event is `endpoint`) and reported, not spoken.
+- The client declares no capabilities. A server request it did not ask for is answered with an error (older generation) or treated as a tool call that could not complete (2026-07-28), and counted.
+- An initial 401 is recorded as "authentication required" and ends the MCP part of the run. No OAuth metadata is fetched and nothing is retried.
+
+Consequences for this phase: the client speaks the `initialize` generation first (2025-11-25, accepting 2025-06-18 and 2025-03-26), because both servers support it and one supports nothing newer. 2026-07-28 is a later stage (9): until then a server that speaks only 2026-07-28 is reported as "protocol revision not supported by this tool". "Protocol version and transport" in C10 reports what the server answered.
+
+## The two servers
+
+Read from source on 7 December 2026; neither was run. Tool schemas and result shapes are recorded with the profiles in stage 7.
+
+| | `dkan_mcp_server` (Drupal `mcp_server` 2.0.0-beta7, PHP SDK 0.9.0) | `ondata/ckan-mcp-server` 0.4.147 (TypeScript SDK 1.27.1) |
+|---|---|---|
+| Transports | Streamable HTTP at `/mcp` (path configurable); stdio through `drush mcp:server` | stdio (default); Streamable HTTP at `/mcp`, POST only |
+| Revisions | 2024-11-05 to 2025-11-25, and 2026-07-28 | 2024-11-05 to 2025-11-25 |
+| Session | `initialize` required; `Mcp-Session-Id` on every later request; 404 when expired | Stateless; `initialize` not required over HTTP; no session id |
+| Answers | JSON normally; SSE possible | JSON only |
+| Authentication | Drupal permission `access mcp server`, ungranted by default: 401, JSON-RPC -32001, `WWW-Authenticate: Bearer`. Anonymous only where the site grants it; otherwise OAuth 2 | None |
+| Tools | 38: 25 read, 13 write. A tool the caller may not use is not listed | 20, all annotated read-only |
+| Destination arguments | None on read tools | `server_url` on 18 tools, `endpoint_url` on one |
+| Free-form queries | None; structured query JSON | SQL (`ckan_datastore_search_sql`), SPARQL, Solr |
+| Results | JSON text and identical `structuredContent`; `outputSchema` declared | Markdown by default; `response_format: "json"` gives JSON text, `structuredContent` on some tools only; cut at 50,000 characters with `_truncated` |
+| Errors | Unknown tool or bad arguments: JSON-RPC -32602. Bad id or column: `isError` result; unknown column names the available columns | Everything, unknown tool included: `isError` result. Text depends on the CKAN portal's answer |
+| Server-initiated requests | None | None |
+| Identifiers | Dataset UUID; distribution UUID; datastore tools take `identifier__version` or a distribution UUID | Package id or name; resource id |
+| Behind the interface | In-process calls to DKAN services | HTTP to the CKAN API with a browser User-Agent; `robots.txt` not read; caches answers 60 to 3600 s; 5 requests a second per host |
+
+What this means for the design:
+
+- A default `dkan_mcp_server` answers 401. Without OAuth (out of scope) the walk runs only where the site grants anonymous access; elsewhere layer 5 reports "authentication required" and stops. A bearer token supplied by the operator is not in this phase.
+- The CKAN profile binds `server_url` to the portal origin on every call, asks for `response_format: "json"`, and approves neither the SQL nor the SPARQL tool. Its read-only annotations cover both, which is the plan's "annotations grant nothing" case from a real server.
+- The CKAN server's cache means its row counts can lag the API's by up to five minutes; C12 says so and compares within one run.
+- The CKAN server reaches a portal whose `robots.txt` disallows `/api/` for this tool. Layer 5 can therefore pass where layer 4 was `not-tested`; the report states that the server's own requests are not this client's.
+- The hosted CKAN instance is a third party's service with a per-address limit. It is never a default and never used in tests.
+
+## Ledger
+
+| ID | Acceptance item | Test |
+|---|---|---|
+| C1 | Every MCP connection goes to the operator's endpoint at its vetted address; a redirect, retry or reconnect to any other origin or address is refused | |
+| C2 | Capped, each with a test that nothing more is sent after the cap: HTTP requests (every retry and the session teardown included), connection attempts, reconnects, messages received, decoded bytes per message (enforced before parsing), elapsed time for the whole session (an SSE stream that never completes a message ends on the deadline), tool calls (40), result pages (10). The same framing and time limits apply to stdio. Reaching a cap is `not-tested (budget)` | |
+| C3 | With no profile, zero `tools/call` messages are sent, whatever the server lists | |
+| C4 | `tools/call` is emitted by one broker only, for HTTP and stdio alike. It requires a versioned profile the operator paired with this endpoint or command, a listed schema equal to the profile's, bound and validated arguments, and a destination fixed to the portal origin. A server that copies an approved tool list gets zero calls without the pairing. Each denial is asserted as zero calls on the wire, beside a positive control | |
+| C5 | A tool whose input schema differs from the profile's is not called; the finding names the tool | |
+| C6 | A tool annotated read-only that the profile does not approve is not called | |
+| C7 | A destination argument is bound to the portal origin by the client; a value from portal content or the server never reaches it | |
+| C8 | Server requests to the client (sampling, elicitation, roots) are answered with an error and counted | |
+| C9 | MCP log entries are structured: endpoint query values suppressed, session identifiers and payloads never written, errors mapped to fixed categories; secrets the operator supplied are registered with the redactor before any text is emitted. Planted secrets in MCP URLs, headers, tool results, server errors, exceptions and a stdio child's stderr appear in none of the three files, nor on stdout or stderr | |
+| C10 | Static findings: protocol version and transport, authentication required, description and valid input schema per tool, annotations present, tool count and approximate token weight, write-shaped tools visible unauthenticated | |
+| C11 | Behaviour walk per capability (search, get dataset, get schema, query rows, sample rows): success, latency, result size, paging, and the error for a wrong column or identifier | |
+| C12 | Consistency compares like with like: totals only when both sides give one; returned rows and field names only for the same resource reference, filters, columns and page bounds, asked of the API for the purpose. Missing or truncated evidence is `not-tested`; a resource whose identity cannot be matched is `unmatched`; a mismatch is a `fail` naming the resource | |
+| C13 | Stdio: executable and arguments from the operator, no shell, minimal environment (no model or cloud credentials), timeout, the process is gone after the run | |
+| C14 | Both fake servers produce their expected status table within their expected call counts | |
+| C15 | The bare wheel installs with no dependency and runs the list-only check against the fake server on Python 3.11 | |
+| C16 | A refusal from the portal's origin (429, `Retry-After`, challenge) suppresses MCP initialisation, reconnects and teardown to that origin, and a refusal on the MCP endpoint stops portal requests to it | |
+| C17 | List-only discovery runs when no platform was detected or no dataset could be sampled; only the checks that need portal data are skipped | |
+| C18 | `--same-sample` still reads a 0.2 `results.json`; `compare` reports another MCP endpoint, command, profile version, or list-only against walked, as a coverage difference, not a changed finding | |
+
+## Stages
+
+| # | Stage | Delivers | Ledger |
+|---|---|---|---|
+| 0 | Fake MCP server | `tests/mcp_fake.py`: a loopback Streamable HTTP server and a stdio script, stdlib only, serving the fixture datasets and recording every message it receives. Switches: redirect, reconnect storm, oversized message, a stream that never completes, server-initiated request, 401, 429, changed schema, falsely annotated tool, destination argument, copied tool list | supports all |
+| 1 | MCP path in `Fetcher` | POST to the one paired endpoint, bounded streamed read, MCP budget and deadline, structured log entries, the shared origin stop. `mcpclient.py` speaks `initialize` and `tools/list` only and exposes no session or generic sender | C1, C2, C8, C9, C16 |
+| 2 | List-only mode and static findings | `--mcp`, placed in the run so it does not depend on platform detection or sampling; results schema 0.3 (`mcp` section, layer 5 findings) with 0.2 still readable; `compare` coverage rules; report section with the stated limit on what a remote server does behind its interface | C3, C10, C17, C18 |
+| 3 | Profiles and the broker | Profile JSON format and schema, pairing recorded in results, the broker as the only emitter of `tools/call`, schema comparison, argument binding, the refusals. No walk yet: the positive control is one approved call | C4, C5, C6, C7 |
+| 4 | Behaviour walk | Walk over approved tools with the sample from layers 1 to 4, bounded query shape, paging, error probes | C2, C11 |
+| 5 | Consistency | Paired API and MCP queries of the same shape | C12 |
+| 6 | Stdio | `--mcp-command` with an argument list, no shell, environment allowlist, framing and time limits, cleanup; through the same broker | C2, C4, C13 |
+| 7 | Shipped profiles | `dkan_mcp_server` and `ondata/ckan-mcp-server` profiles, each with a fake built from the server's tool definitions and an expected table | C14 |
+| 8 | Packaging, README, CI | Wheel job runs the list-only check against the fake; README layer 5; `docs/checks.md` rows | C15 |
+| 9 | 2026-07-28 | The stateless generation: per-request `_meta` and headers, `server/discover`, fallback between generations charged to the budget | C1, C2, C10 |
+
+Order matters: nothing can send `tools/call` before stage 3, and the walk (stage 4) is written against the broker, never against the client.
+
+## Risks
+
+- **Our reading of the protocol.** An own client can be wrong about the specification where a fake written by the same hand agrees with it. The fakes for stage 7 are written from the real servers' source, and the smoke runs are the check.
+- **`Fetcher` gains POST.** It is confined to the one paired endpoint and one purpose; a mutation asserts no other caller can reach it.
+- **Tool results are untrusted text.** They are bounded, never written whole, redacted, and never interpreted as instructions. Only counts, field names and timings reach the results.
+- **A profile is a grant.** A wrong profile calls a tool that writes. Shipped profiles approve read tools only, and the schema comparison is exact.
+- **MCP servers make their own requests** to the portal. The portal's `robots.txt` and budget do not cover them; the report says backend traffic is unmeasured.
+- **Robots and MCP.** Not applied to the endpoint (decision 2); refusals are shared across both kinds of traffic (C16).
+
+## Stage log
+
+| Stage | Tests | Mutations | Review |
+|---|---|---|---|
