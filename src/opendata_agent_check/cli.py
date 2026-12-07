@@ -10,6 +10,7 @@ from . import __version__
 from . import compare as compare_runs
 from . import jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
+from .mcpbroker import MAX_PROFILE_BYTES, Profile, ProfileError
 from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
@@ -55,11 +56,26 @@ def build_parser():
                        help="an MCP server's Streamable HTTP endpoint: its tools are listed, none is called")
     check.add_argument("--mcp-hide-path", action="store_true",
                        help="keep the MCP endpoint's path out of the results (for an endpoint whose path is a credential)")
+    check.add_argument("--profile", default=None, metavar="FILE",
+                       help="a profile (JSON) paired with the --mcp endpoint: which of its tools may be called, and how")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
     compare.add_argument("run_b", help="the later run")
     return parser
+
+
+def _profile(path):
+    """The profile the operator paired with the endpoint. Nothing of the file is echoed."""
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_PROFILE_BYTES + 1)
+    except OSError:
+        raise UrlError("--profile: the file could not be read") from None
+    try:
+        return Profile.load(data)
+    except ProfileError as exc:
+        raise UrlError(f"--profile: {exc}") from None
 
 
 SAMPLE_SCHEMAS = ("0.2", "0.3")  # results a sample can be reused from
@@ -124,6 +140,9 @@ def main(argv=None) -> int:
             raise UrlError("--seed must be 1 to 100 characters")
         if args.mcp_hide_path and args.mcp is None:
             raise UrlError("--mcp-hide-path needs --mcp")
+        if args.profile is not None and args.mcp is None:
+            raise UrlError("--profile needs --mcp: a profile is paired with one endpoint")
+        profile = _profile(args.profile) if args.profile is not None else None
         saved = _saved_sample(args.same_sample) if args.same_sample else None
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
@@ -131,7 +150,7 @@ def main(argv=None) -> int:
             fetcher = Fetcher(
                 args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
-                redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path,
+                redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None

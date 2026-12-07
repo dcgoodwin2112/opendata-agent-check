@@ -1,16 +1,17 @@
-"""The MCP client: `initialize` and `tools/list` over the fetcher's channel.
+"""The MCP client: `initialize`, `tools/list`, and a tool call for a capability
+of the profile the operator paired, over the fetcher's channel.
 
 It speaks the `initialize` generation (2025-11-25, and the two revisions before
-it). It cannot call a tool: the channel does not send that method. Everything a
+it). It names no tool and builds no argument: the channel sends a call only as
+the grant built it (`mcpbroker.py`), and without a profile sends none. Everything a
 server answers is untrusted; `status` and the counters are the only things here
 that may be written anywhere, and each is a fixed word or a number.
 """
 
-import json
 import re
 from dataclasses import dataclass, field
 
-from . import __version__
+from . import __version__, mcpbroker
 from .redact import MARK, MAX_INPUT
 
 PROTOCOL = "2025-11-25"
@@ -20,6 +21,7 @@ MAX_TOOLS = 500
 MAX_CURSOR = 1024
 MAX_ANSWERED = 3  # replies to server requests attempted in one session
 MAX_ID = 128  # the longest request id that is echoed
+_CALL = "tools/call"
 _SESSION = re.compile(r"[!-~]{1,256}\Z")
 # Revisions this client knows of and does not speak. Any other answer is reported as "other".
 KNOWN = ("2024-11-05", "2026-07-28")
@@ -66,6 +68,9 @@ class McpClient:
         self.server_requests_answered = 0
         self.notifications = 0
         self.unexpected = 0
+        self.calls = 0  # tool calls sent
+        self.denied = None  # why the last call was not sent: the grant's fixed word
+        self.call_error = None  # the reserved-range code of a JSON-RPC error that answered the last call
 
     # -- public -------------------------------------------------------------
 
@@ -128,6 +133,7 @@ class McpClient:
             cursor = result.get("nextCursor")
             if cursor is None:
                 listed.complete = True
+                self._channel.listed(listed.tools)  # the paired profile, if any, is judged against this list
                 return listed
             if not isinstance(cursor, str) or len(cursor) > MAX_CURSOR:
                 listed.reason = "invalid-cursor"
@@ -138,6 +144,23 @@ class McpClient:
             seen.add(cursor)
         listed.reason = "page-limit"
         return listed
+
+    def call(self, capability, **inputs):
+        """One tool call for a capability of the paired profile: the result object
+        (untrusted, never written) or None. Nothing here names a tool or builds an
+        argument: the grant does both, and the channel sends only what it built.
+        `denied` holds the grant's word when nothing was sent."""
+        self.denied, self.call_error = None, None
+        if not self._ready:
+            self.denied = "not-ready"
+            return None
+        try:
+            params = self._channel.authorise(capability, inputs)
+        except mcpbroker.Denied as refusal:
+            self.denied = refusal.reason
+            return None
+        self.calls += 1
+        return self._request(_CALL, params)
 
     def close(self):
         """End the session the server opened, once. The outcome, or None when
@@ -205,6 +228,8 @@ class McpClient:
                 if "id" in document:
                     return self._server_request(document)
                 self.notifications += 1
+                if document["method"] == "notifications/tools/list_changed":
+                    self._channel.lapse("list-changed")  # what was approved is no longer what is offered
                 return False
             if _same_id(document.get("id"), ident):
                 box["document"] = document
@@ -241,7 +266,12 @@ class McpClient:
             error = document["error"]
             code = error.get("code") if isinstance(error, dict) else None
             # Only a code in the range JSON-RPC reserves: any other number is the server's to choose.
-            self.error_code = code if type(code) is int and -32768 <= code <= -32000 else None
+            code = code if type(code) is int and -32768 <= code <= -32000 else None
+            if method == _CALL:
+                # A tool's refusal of one call (bad arguments, say) does not end the session.
+                self.call_error = code if code is not None else 0
+                return None
+            self.error_code = code
             self._fail("rpc-error")
             return None
         if not isinstance(document["result"], dict):
@@ -303,30 +333,11 @@ def _envelope(data):
     """A JSON-RPC 2.0 object from strict UTF-8 JSON, or None. `NaN` and its
     kind are not JSON, and a repeated key is read differently by different parsers."""
     try:
-        document = json.loads(bytes(data).decode("utf-8"), parse_constant=_refuse, parse_float=_finite,
-                              object_pairs_hook=_unique)
+        document = mcpbroker.loads(data)
     except (ValueError, RecursionError):
         return None
     if not isinstance(document, dict) or document.get("jsonrpc") != "2.0":
         return None
-    return document
-
-
-def _refuse(token):
-    raise ValueError("not JSON")
-
-
-def _finite(text) -> float:
-    value = float(text)
-    if value in (float("inf"), float("-inf")):
-        raise ValueError("a number no JSON writer can repeat")
-    return value
-
-
-def _unique(pairs) -> dict:
-    document = dict(pairs)
-    if len(document) != len(pairs):
-        raise ValueError("a repeated key")
     return document
 
 

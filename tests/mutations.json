@@ -3479,15 +3479,6 @@
     ]
   },
   {
-    "id": "mcp-gate-tools-call-listed",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "MCP_METHODS = frozenset({\"initialize\", \"notifications/initialized\", \"tools/list\"})",
-    "new": "MCP_METHODS = frozenset({\"initialize\", \"notifications/initialized\", \"tools/list\", \"tools/call\"})",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
     "id": "mcp-gate-response-shape",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "elif \"id\" in message and (\"result\" in message) != (\"error\" in message):",
@@ -4192,8 +4183,8 @@
   {
     "id": "mcpc-list-without-ready",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if not self._ready:",
-    "new": "        if False:",
+    "old": "        if not self._ready:\n            listed.reason = \"not-ready\"",
+    "new": "        if False:\n            listed.reason = \"not-ready\"",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4872,24 +4863,6 @@
     ]
   },
   {
-    "id": "mcpc-nan-accepted",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "parse_constant=_refuse, ",
-    "new": "",
-    "tests": [
-      "tests.test_mcp_adversarial"
-    ]
-  },
-  {
-    "id": "mcpc-repeated-key-accepted",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "parse_float=_finite,\n                              object_pairs_hook=_unique)",
-    "new": "parse_float=_finite)",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
     "id": "sse-bom-kept",
     "file": "src/opendata_agent_check/sse.py",
     "old": "self._start[3:] if self._start.startswith(_BOM) else self._start",
@@ -5119,8 +5092,8 @@
   {
     "id": "s2-robots-skipped-when-not-ready",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "        tools_summary = _tools(run, client, listed, list_seqs)\n    _robots(run)",
-    "new": "        tools_summary = _tools(run, client, listed, list_seqs)\n        _robots(run)",
+    "old": "    profile = _profile(run, client, listed)\n    _robots(run)",
+    "new": "    profile = _profile(run, client, listed)\n    if listed is not None:\n        _robots(run)",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5615,15 +5588,6 @@
     "new": "self.offered_version = version",
     "tests": [
       "tests.test_mcp_static",
-      "tests.test_mcp_client"
-    ]
-  },
-  {
-    "id": "s2-huge-number-accepted",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "parse_constant=_refuse, parse_float=_finite,",
-    "new": "parse_constant=_refuse,",
-    "tests": [
       "tests.test_mcp_client"
     ]
   },
@@ -6239,6 +6203,924 @@
     "new": "not judged.\" if False else \"\"))",
     "tests": [
       "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s3-gate-call-without-grant",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if (grant is None or set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}\n                        or not grant.redeem(message[\"params\"])):",
+    "new": "                if (grant is None or set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}):",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "s3-gate-call-always",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if type(method) is str and method == MCP_CALL:",
+    "new": "            if type(method) is str and method == MCP_CALL and False:",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_mcp_client",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "s3-gate-extra-member",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}",
+    "new": "False",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-grant-without-endpoint",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if mcp_profile is not None and mcp_endpoint is None:\n            raise ValueError(\"a profile is paired with an MCP endpoint\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-grant-wrong-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "mcpbroker.Grant(mcp_profile, str(self.origin))",
+    "new": "mcpbroker.Grant(mcp_profile, str(origin))",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-channel-no-profile-word",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            raise mcpbroker.Denied(\"no-profile\")",
+    "new": "            raise mcpbroker.Denied(\"no-listing\")",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-channel-listed-dropped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._fetcher._mcp_grant.listed(tools)",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-channel-lapse-dropped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._fetcher._mcp_grant.lapse(reason)",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-redeem-any",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        return pending is not None and same(params, pending)",
+    "new": "        return pending is not None",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-redeem-no-ticket",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        return pending is not None and same(params, pending)",
+    "new": "        return pending is None or same(params, pending)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-redeem-reusable",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        pending, self._pending = self._pending, None\n        return pending",
+    "new": "        pending = self._pending\n        return pending",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-ticket-kept-across-authorise",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        self._pending = None\n        if self._lapsed:\n            raise Denied(self._lapsed)",
+    "new": "        if self._lapsed:\n            raise Denied(self._lapsed)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-lapse-keeps-ticket",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        self._lapsed = self._lapsed or reason\n        self._pending = None",
+    "new": "        self._lapsed = self._lapsed or reason",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-lapse-ignored",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        self._lapsed = self._lapsed or reason\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-no-listing",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if self._decisions is None:\n            raise Denied(\"no-listing\")",
+    "new": "        if self._decisions is None:\n            self._decisions = {name: \"approved\" for name in self.profile.tools}",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-unapproved",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if self._decisions[tool] != \"approved\":\n            raise Denied(self._decisions[tool])\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-unused-input",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "not isinstance(inputs, dict) or set(inputs) - used or not all(",
+    "new": "not isinstance(inputs, dict) or not all(",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-unvalidated-input",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "set(inputs) - used or not all(_input(name, value) for name, value in inputs.items()):",
+    "new": "set(inputs) - used:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-missing-required",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if set(schema.get(\"required\", [])) - set(arguments):\n            raise Denied(\"input\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-schema-unenforced",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if not all(_satisfies(value, schema[\"properties\"][argument]) for argument, value in arguments.items()):\n            raise Denied(\"arguments\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-no-budget",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if self.calls >= self._max_calls:\n            raise Denied(\"call-budget\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-budget-off-by-one",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if self.calls >= self._max_calls:",
+    "new": "        if self.calls > self._max_calls:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-auth-not-counted",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        self.calls += 1\n        self._pending",
+    "new": "        self._pending",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-max-calls",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "MAX_CALLS = 40",
+    "new": "MAX_CALLS = 41",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-second-listing-kept",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if self._decisions is not None:\n            self.lapse(\"list-changed\")\n            return",
+    "new": "        if self._decisions is not None:\n            return",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-schema-not-compared",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"approved\" if same(matches[0].get(\"inputSchema\"), spec.input_schema) else \"schema-differs\")",
+    "new": "\"approved\")",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-twice-approved",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"not-listed\" if not matches else \"listed-twice\" if len(matches) > 1 else",
+    "new": "\"not-listed\" if not matches else",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-unapproved-count",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "self.unapproved_listed = sum(1 for tool in tools if not (isinstance(tool, dict) and tool.get(\"name\") in approved))",
+    "new": "self.unapproved_listed = 0",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-same-type-loose",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if type(a) is not type(b):\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-same-keys-subset",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "return a.keys() == b.keys() and all(same(a[key], b[key]) for key in a)",
+    "new": "return all(key in b and same(a[key], b[key]) for key in a)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-same-list-prefix",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))",
+    "new": "return all(same(x, y) for x, y in zip(a, b))",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-same-decimal-by-value",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if isinstance(a, Exact):\n        return a.text == b.text\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-exact-infinite",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if value in (float(\"inf\"), float(\"-inf\")):\n            raise ValueError(\"a number no JSON writer can repeat\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "s3-loads-repeated-key",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "parse_float=Exact, object_pairs_hook=_unique)",
+    "new": "parse_float=Exact)",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "s3-loads-nan",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "parse_constant=_refuse, parse_float=Exact",
+    "new": "parse_float=Exact",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_mcp_adversarial"
+    ]
+  },
+  {
+    "id": "s3-keyword-address",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "0 < len(value) <= 200 and \"://\" not in value",
+    "new": "0 < len(value) <= 200",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-keyword-length",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "0 < len(value) <= 200 and",
+    "new": "0 < len(value) <= 201 and",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-keyword-empty",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "isinstance(value, str) and 0 < len(value) <= 200",
+    "new": "isinstance(value, str) and len(value) <= 200",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-key-unvalidated",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        return valid_key(value)",
+    "new": "        return isinstance(value, str)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-columns-count",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "0 < len(value) <= 50",
+    "new": "0 < len(value) <= 51",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-columns-empty",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "isinstance(value, list) and 0 < len(value) <= 50",
+    "new": "isinstance(value, list) and len(value) <= 50",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-column-length",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "0 < len(column) <= 128",
+    "new": "0 < len(column) <= 129",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-limit-range",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "type(value) is int and 1 <= value <= 100",
+    "new": "type(value) is int and 0 <= value <= 101",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-limit-bool",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "type(value) is int and 1 <= value <= 100",
+    "new": "isinstance(value, int) and 1 <= value <= 100",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-offset-range",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "type(value) is int and 0 <= value <= 1_000_000",
+    "new": "type(value) is int and -1 <= value <= 1_000_001",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-string-bounds",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if len(value) < schema.get(\"minLength\", 0) or len(value) > schema.get(\"maxLength\", MAX_STRING):\n            return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-number-bounds",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if \"minimum\" in schema and value < schema[\"minimum\"] or \"maximum\" in schema and value > schema[\"maximum\"]:\n            return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-bool-as-int",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if isinstance(value, bool) or not isinstance(value, (int, float) if kind == \"number\" else int):",
+    "new": "if not isinstance(value, (int, float) if kind == \"number\" else int):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-float-as-integer",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "(int, float) if kind == \"number\" else int):",
+    "new": "(int, float)):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-array-items",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if \"items\" in schema and not all(_satisfies(item, schema[\"items\"]) for item in value):\n            return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-array-size",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not isinstance(value, list) or len(value) < schema.get(\"minItems\", 0) or len(value) > schema.get(\"maxItems\", 1000):",
+    "new": "if not isinstance(value, list):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-enum",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if \"enum\" in schema and not any(same(value, option) for option in schema[\"enum\"]):\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-const",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return \"const\" not in schema or same(value, schema[\"const\"])",
+    "new": "    return True",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-null",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if value is not None:\n            return False",
+    "new": "        if value is not None:\n            return True",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sat-boolean",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if not isinstance(value, bool):\n            return False",
+    "new": "        if not isinstance(value, bool):\n            return True",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sup-any-keyword",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not isinstance(schema, dict) or depth > 4 or set(schema) - _CHECKED - _ANNOTATIONS:",
+    "new": "if not isinstance(schema, dict) or depth > 4:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sup-any-type",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if schema.get(\"type\") not in _JSON_TYPES:\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sup-items-unchecked",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if \"items\" in schema and not _supported(schema[\"items\"], depth + 1):\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-sup-length-type",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if bound in schema and (type(schema[bound]) is not int or schema[bound] < 0):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-size",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if len(data) > MAX_PROFILE_BYTES:\n            raise ProfileError(\"the profile is larger than 256 KiB\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-format",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not isinstance(document, dict) or document.get(\"format\") != FORMAT:",
+    "new": "if not isinstance(document, dict):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-unknown-member",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "        if set(document) - {\"format\", \"name\", \"version\", \"tools\", \"notes\"}:\n            raise ProfileError(\"the profile has a member this version does not know\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-name-shape",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not (isinstance(name, str) and _NAME.match(name) and isinstance(version, str) and _NAME.match(version)):",
+    "new": "if not (isinstance(name, str) and isinstance(version, str) and _NAME.match(version)):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-version-shape",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not (isinstance(name, str) and _NAME.match(name) and isinstance(version, str) and _NAME.match(version)):",
+    "new": "if not (isinstance(name, str) and _NAME.match(name) and isinstance(version, str)):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-no-tools",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if not isinstance(tools, dict) or not tools or len(tools) > MAX_TOOLS:",
+    "new": "if not isinstance(tools, dict) or len(tools) > MAX_TOOLS:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-tool-name",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "            if not _NAME.match(tool):\n                raise ProfileError(f\"{where}: its name must be 1 to 64 letters, digits, '_', '.' or '-'\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-unknown-capability",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if capability not in CAPABILITIES:\n                    raise ProfileError(f\"{where}: an unknown capability\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-capability-twice",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if capability in provides:\n                    raise ProfileError(f\"{where}: a capability another tool already provides\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-argument-not-property",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                    if argument not in properties:\n                        raise ProfileError(f\"{where}: an argument that is not a property of its input schema\")\n",
+    "new": "                    if argument not in properties:\n                        continue\n",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-unsupported-schema",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                    if not _supported(properties[argument]):\n                        raise ProfileError(f\"{where}: a bound argument whose schema uses a keyword this tool cannot enforce\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-const-address",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                        if isinstance(value, str) and \"://\" in value:\n                            raise ProfileError(f\"{where}: a constant that holds an address\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-const-unchecked",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                        if not _satisfies(value, properties[argument]):\n                            raise ProfileError(f\"{where}: a constant its own schema does not allow\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-any-bind",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "elif kind == \"bind\" and value == \"portal-origin\":",
+    "new": "elif kind == \"bind\":",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-any-input",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "elif kind == \"from\" and value in INPUTS:",
+    "new": "elif kind == \"from\":",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-required-unbound",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if set(schema.get(\"required\", [])) - set(bindings):\n                    raise ProfileError(f\"{where}: a required property with no source\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-load-destination-unbound",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if any(bindings.get(prop) != (\"origin\",) for prop in destinations):\n                    raise ProfileError(f\"{where}: a destination property that is not bound to the portal origin\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-destination-by-name-only",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "return bool(words & _DESTINATION_WORDS) or (isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS)",
+    "new": "return bool(words & _DESTINATION_WORDS)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-destination-by-format-only",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "return bool(words & _DESTINATION_WORDS) or (isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS)",
+    "new": "return isinstance(schema, dict) and schema.get(\"format\") in _DESTINATION_FORMATS",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-destination-case",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "words = {token.lower() for token in _TOKENS.split(str(name)[:256])}",
+    "new": "words = set(_TOKENS.split(str(name)[:256]))",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-call-unready",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not self._ready:\n            self.denied = \"not-ready\"\n            return None\n        try:",
+    "new": "        try:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-list-not-given",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                self._channel.listed(listed.tools)  # the paired profile, if any, is judged against this list\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-list-change-ignored",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                if document[\"method\"] == \"notifications/tools/list_changed\":\n                    self._channel.lapse(\"list-changed\")  # what was approved is no longer what is offered\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-any-notification-lapses",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                if document[\"method\"] == \"notifications/tools/list_changed\":",
+    "new": "                if True:",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-call-error-ends-session",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if method == _CALL:\n                # A tool's refusal of one call (bad arguments, say) does not end the session.\n                self.call_error = code if code is not None else 0\n                return None\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-call-error-code-raw",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "self.call_error = code if code is not None else 0",
+    "new": "self.call_error = code",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-client-calls-uncounted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self.calls += 1\n        return self._request(_CALL, params)",
+    "new": "        return self._request(_CALL, params)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-no-profile-untested",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "results.add_finding(\"mcp.profile\", LAYER, \"not-applicable\", \"No profile was paired",
+    "new": "results.add_finding(\"mcp.profile\", LAYER, \"not-tested\", \"No profile was paired",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-finding-differs-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"schema-differs\": (\"fail\",",
+    "new": "\"schema-differs\": (\"pass\",",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-not-listed-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"not-listed\": (\"fail\",",
+    "new": "\"not-listed\": (\"pass\",",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-name-shown-anyway",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "items.append(Item(name if _shown(run, client, name) else",
+    "new": "items.append(Item(name if True else",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-profile-name-shown-anyway",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "record = {\"name\": summary[\"name\"] if _shown(run, client, summary[\"name\"]) else \"other\",",
+    "new": "record = {\"name\": summary[\"name\"] if True else \"other\",",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-version-shown-anyway",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"version\": summary[\"version\"] if _shown(run, client, summary[\"version\"]) else \"other\",",
+    "new": "\"version\": summary[\"version\"] if True else \"other\",",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-shown-ignores-session",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "return _NAME.match(text) is not None and client.text(text, 80) == text and not run.fetcher.mcp_hides(text)",
+    "new": "return _NAME.match(text) is not None and not run.fetcher.mcp_hides(text)",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-shown-ignores-address",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "return _NAME.match(text) is not None and client.text(text, 80) == text and not run.fetcher.mcp_hides(text)",
+    "new": "return _NAME.match(text) is not None and client.text(text, 80) == text",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-not-ready-reason",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "status, reason, why = \"not-tested\", \"mcp-not-ready\", \"the MCP handshake did not complete\"",
+    "new": "status, reason, why = \"not-tested\", \"error\", \"the MCP handshake did not complete\"",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-no-list-not-fail",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "status, reason, why = \"fail\", None, \"the server offers no tool list to judge the profile against\"",
+    "new": "status, reason, why = \"pass\", None, \"the server offers no tool list to judge the profile against\"",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-record-dropped",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile)",
+    "new": "tools=tools_summary, limits=asdict(fetcher.mcp_limits))",
+    "tests": [
+      "tests.test_mcp_broker",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-report-profile-unsaid",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            if mcp[\"profile\"]:\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-cli-profile-without-mcp",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.profile is not None and args.mcp is None:\n            raise UrlError(\"--profile needs --mcp: a profile is paired with one endpoint\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-cli-profile-not-passed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,",
+    "new": "mcp_hide_path=args.mcp_hide_path,",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s3-cli-profile-error-echoed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        raise UrlError(f\"--profile: {exc}\") from None",
+    "new": "        raise UrlError(f\"--profile: {exc} {data[:60]}\") from None",
+    "tests": [
+      "tests.test_cli"
     ]
   }
 ]

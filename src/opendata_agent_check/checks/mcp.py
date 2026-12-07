@@ -8,6 +8,7 @@ import json
 import re
 from dataclasses import asdict
 
+from ..mcpbroker import FORMAT
 from ..mcpclient import McpClient
 from . import Item, add, share
 
@@ -82,9 +83,10 @@ def static(run) -> None:
                                 reason="mcp-not-ready")
     else:
         tools_summary = _tools(run, client, listed, list_seqs)
+    profile = _profile(run, client, listed)
     _robots(run)
     results.set_mcp(endpoint=fetcher.mcp_identity(), client=connect, transport=fetcher.mcp_summary(), teardown=teardown,
-                    tools=tools_summary, limits=asdict(fetcher.mcp_limits))
+                    tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile)
 
 
 def _rest(reason):
@@ -100,6 +102,59 @@ def _rest(reason):
     if reason == "refused":
         return Item(_REST, "refused", "the endpoint refused this client")
     return Item(_REST, "not-tested", f"the list could not be read ({reason})", "error")
+
+
+_DECISIONS = {
+    "approved": ("pass", "listed with the schema the profile expects"),
+    "schema-differs": ("fail", "listed with another input schema than the profile expects: it will not be called"),
+    "not-listed": ("fail", "not listed by the server"),
+    "listed-twice": ("fail", "listed more than once: it will not be called"),
+}
+
+
+def _shown(run, client, text) -> bool:
+    """Whether a name from the operator's profile may be written: the rule for a
+    listed tool's name (it is not the session id, a secret, or a piece of the
+    endpoint's address)."""
+    return _NAME.match(text) is not None and client.text(text, 80) == text and not run.fetcher.mcp_hides(text)
+
+
+def _profile(run, client, listed):
+    """The pairing: which of the profile's tools the server lists as the profile
+    expects. No tool is called here. Returns the profile's record for results."""
+    results, summary = run.results, run.fetcher.mcp_grant_summary()
+    if summary is None:
+        # Not applicable, not untested: a list-only run is a whole run of what the operator asked for.
+        results.add_finding("mcp.profile", LAYER, "not-applicable", "No profile was paired with this endpoint (--profile): "
+                            "no tool may be called.")
+        return None
+    record = {"name": summary["name"] if _shown(run, client, summary["name"]) else "other",
+              "version": summary["version"] if _shown(run, client, summary["version"]) else "other",
+              "format": FORMAT, "sha256": summary["sha256"], "tools": summary["tools"]}
+    evidence = {"profile": record["name"], "profile_version": record["version"], "profile_tools": summary["tools"],
+                "calls": summary["calls"]}
+    decisions = summary["decisions"]
+    if decisions is None:
+        rest = _rest(listed.reason) if listed is not None and listed.reason not in ("", "no-tools-capability") else None
+        if listed is None:
+            status, reason, why = "not-tested", "mcp-not-ready", "the MCP handshake did not complete"
+        elif rest is None:
+            status, reason, why = "fail", None, "the server offers no tool list to judge the profile against"
+        else:
+            status, reason, why = rest.status, rest.reason, f"the tool list is incomplete ({rest.detail})"
+        results.add_finding("mcp.profile", LAYER, status, f"The profile was not judged: {why}. No tool may be called.",
+                            reason=reason, evidence=dict(evidence, list_state=(listed.reason or None) if listed is not None else None))
+        return record
+    items = []
+    for number, (name, decision) in enumerate(decisions.items(), 1):
+        status, detail = _DECISIONS[decision]
+        items.append(Item(name if _shown(run, client, name) else f"profile tool#{number} (unmatched)", status,
+                          "" if status == "pass" else detail))
+    add(run, "mcp.profile", LAYER, items, f"{share(items)} tools of the paired profile are listed with the schema it expects. "
+        f"The server lists {summary['unapproved_listed']} more that the profile does not approve; none may be called. "
+        "This version calls no tool.", evidence=dict(evidence, approved=sum(1 for item in items if item.status == "pass"),
+                                                    listed_not_approved=summary["unapproved_listed"]))
+    return record
 
 
 def _tools(run, client, listed, seqs) -> dict:

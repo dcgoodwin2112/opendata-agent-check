@@ -1160,7 +1160,8 @@ class Protocol(Adversarial):
     def test_public_attributes_take_no_method_name(self):
         client = self.raw()
         for name in dir(client):
-            if name.startswith("_") or name == "text" or not callable(getattr(client, name)):  # text() sends nothing
+            # text() sends nothing; call() takes a capability and sends only what the grant built (stage 3's tests).
+            if name.startswith("_") or name in ("text", "call") or not callable(getattr(client, name)):
                 continue
             with self.subTest(name=name):
                 with self.assertRaises(TypeError):

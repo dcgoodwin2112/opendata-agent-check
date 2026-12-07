@@ -18,7 +18,7 @@ from html.parser import HTMLParser
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from . import USER_AGENT, netpolicy, robots, sse
+from . import USER_AGENT, mcpbroker, netpolicy, robots, sse
 from .netpolicy import AddressBlocked, Origin, UrlError
 from .redact import Redactor
 from .requestlog import RequestLog
@@ -42,6 +42,7 @@ MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
+MCP_CALL = "tools/call"  # sent only as a ticket the grant issued
 MCP_ENDPOINT_LABEL = "mcp-endpoint"
 MCP_ACCEPT = "application/json, text/event-stream"
 # Response headers an MCP log entry may show: none that carries a URL or free text.
@@ -166,6 +167,24 @@ class McpChannel:
 
     def end(self, session, protocol_version=None) -> McpHop:
         return self._fetcher._mcp_exchange("DELETE", None, protocol_version, session, None)
+
+    # -- the grant: what a paired profile lets this channel call ---------------
+
+    def listed(self, tools) -> None:
+        """Give the complete tool list to the grant, if a profile was paired."""
+        if self._fetcher._mcp_grant is not None:
+            self._fetcher._mcp_grant.listed(tools)
+
+    def lapse(self, reason) -> None:
+        if self._fetcher._mcp_grant is not None:
+            self._fetcher._mcp_grant.lapse(reason)
+
+    def authorise(self, capability, inputs) -> dict:
+        """The `params` of the one `tools/call` the grant now permits, or
+        `mcpbroker.Denied`. `post` sends that request and no other call."""
+        if self._fetcher._mcp_grant is None:
+            raise mcpbroker.Denied("no-profile")
+        return self._fetcher._mcp_grant.authorise(capability, inputs)
 
 
 @dataclass
@@ -384,7 +403,7 @@ class _PinnedConnection(http.client.HTTPConnection):
 class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
-                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False):
+                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -403,6 +422,9 @@ class Fetcher:
         self._address_last: dict = {}  # address -> when the last request to it ended
         self.mcp_limits = mcp_limits or McpLimits()
         self._mcp = None
+        self._mcp_grant = None
+        if mcp_profile is not None and mcp_endpoint is None:
+            raise ValueError("a profile is paired with an MCP endpoint")
         if mcp_endpoint is not None:
             origin, target = netpolicy.parse_url(mcp_endpoint)
             if origin.scheme != "https" and not self.allow_private:
@@ -423,6 +445,9 @@ class Fetcher:
             # Logged as its origin and a fixed label: an endpoint's path or query can be a credential.
             self._mcp = _McpState(origin, target, f"{origin}/{MCP_ENDPOINT_LABEL}")
             self._mcp_hidden = bool(mcp_hide_path)
+            if mcp_profile is not None:
+                # Made here, for this endpoint and this portal origin, and never handed in or replaced.
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin))
             # What of the address must not come back as a tool's name, however short: the query's values,
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
@@ -482,6 +507,17 @@ class Fetcher:
             return None
         return {"endpoint": self.redactor.url(m.logged_url), "requests": m.used, "connects": m.connects,
                 "messages": m.messages, "closed": m.closed, "address": m.pinned}
+
+    def mcp_grant_summary(self):
+        """What the paired profile came to: its identity, the grant's decision
+        for each of its tools (None before a complete list), and counts. None
+        when no profile was paired."""
+        grant = self._mcp_grant
+        if grant is None:
+            return None
+        profile = grant.profile
+        return {"name": profile.name, "version": profile.version, "sha256": profile.sha256, "tools": len(profile.tools),
+                "decisions": grant.decisions(), "calls": grant.calls, "unapproved_listed": grant.unapproved_listed}
 
     def mcp_identity(self):
         """How results name the endpoint: its origin, its path unless hidden, and
@@ -922,17 +958,23 @@ class Fetcher:
 
     # -- MCP --------------------------------------------------------------
 
-    @staticmethod
-    def _mcp_gate(http_method, message):
+    def _mcp_gate(self, http_method, message):
         """The log purpose and the bytes to send, or ValueError: nothing but the
-        listed methods and a response to a server's request leaves by this path."""
+        listed methods, a response to a server's request, and the one call the
+        grant has just issued a ticket for leaves by this path."""
         if http_method == "DELETE":
             return "mcp:session-end", None
         if not isinstance(message, dict):
             raise ValueError("an MCP message is a JSON object")
         if "method" in message:
             method = message["method"]
-            if type(method) is not str or method not in MCP_METHODS:  # a subclass could compare as it likes
+            if type(method) is str and method == MCP_CALL:
+                # Only the exact request the grant built from the profile's bindings, once.
+                grant = self._mcp_grant
+                if (grant is None or set(message) != {"jsonrpc", "id", "method", "params"}
+                        or not grant.redeem(message["params"])):
+                    raise ValueError("this tool call was not authorised")
+            elif type(method) is not str or method not in MCP_METHODS:  # a subclass could compare as it likes
                 raise ValueError("this MCP method is not sent")
             purpose = f"mcp:{method}"
         elif "id" in message and ("result" in message) != ("error" in message):

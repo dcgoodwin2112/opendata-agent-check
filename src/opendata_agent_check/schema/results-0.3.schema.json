@@ -474,7 +474,37 @@
           ]
         },
         "profile": {
-          "type": "null"
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version",
+            "format",
+            "sha256",
+            "tools"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "format": {
+              "enum": [
+                "opendata-agent-check/mcp-profile/1"
+              ]
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "tools": {
+              "type": "integer"
+            }
+          }
         },
         "client": {
           "type": "object",

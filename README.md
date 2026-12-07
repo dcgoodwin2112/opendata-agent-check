@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch, `--mcp` adds a list-only check of an MCP server (layer 5, unreleased): its tools are listed and judged, none is called. Calling tools through a profile and the task test (layer 6) are not built.
+**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch, `--mcp` adds a list-only check of an MCP server (layer 5, unreleased): its tools are listed and judged, none is called. `--profile` pairs a profile with the endpoint and reports which of its tools the server lists as expected; the walk that calls them, and the task test (layer 6), are not built.
 
 **Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
 
@@ -100,6 +100,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `mcp.input-schemas` | every listed tool has an input schema of the expected shape (an object schema; `properties` and `required` well formed). Not full JSON Schema validation |
 | | `mcp.annotations` | every listed tool carries a behaviour annotation. Annotations are the server's claim and grant nothing |
 | | `mcp.write-tools` | no listed tool looks like it writes (annotated not read-only or destructive, or a write verb in its name). Tools are listed to a client that sent no `Authorization` header; none is called, so whether a call would succeed is not known |
+| | `mcp.profile` | with `--profile`: every tool the profile approves is listed by the server, once, with exactly the input schema the profile expects. Without a profile: `not-applicable`, and no tool may be called. No tool is called in this version either way |
 | | `mcp.robots` | the portal's `robots.txt`, where it was read, does not disallow the endpoint. The tool does not apply `robots.txt` to the endpoint; a disallow means an agent that follows it would not use the server |
 
 Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
@@ -119,6 +120,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so. A longer `Crawl-delay` in `robots.txt` is followed, up to 10 seconds |
 | `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
 | `--mcp ENDPOINT` | An MCP server's Streamable HTTP endpoint (`https`, or `http` with `--allow-private`). The tool runs the handshake and lists the tools; it calls none. Up to 80 more requests, to that endpoint only; a redirect is not followed. The endpoint's query string is sent and never written |
+| `--profile FILE` | A profile (JSON) paired with the `--mcp` endpoint: the tools that may be called, the exact input schema each must be listed with, and where each argument comes from. Format: `phases/phase-2-stage-3.md`. A profile that cannot be used is a usage error. This version judges the pairing and calls nothing |
 | `--mcp-hide-path` | Keep the endpoint's path out of every output, for an endpoint whose path is a credential. Results then identify the endpoint by its origin alone, and `compare` treats two such runs as possibly of different endpoints. Path segments that read as tokens are also removed wherever else they turn up; a code shorter than six characters is not caught outside tool names |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
 

@@ -648,7 +648,7 @@ class Compared(Base):
         result = compare.compare(without, with_mcp)
         self.assertEqual(result["notes"][0], "only one run checked an MCP server")
         self.assertEqual(result["changed"], [])
-        self.assertEqual({entry["id"] for entry in result["coverage"]}, set(ALL))
+        self.assertEqual({entry["id"] for entry in result["coverage"]}, set(ALL) | {"mcp.profile"})
 
     def test_rows_named_by_position_are_not_matched_across_runs(self):
         first = [tool("bad name", description=None), tool("b")]

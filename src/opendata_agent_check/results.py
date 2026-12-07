@@ -157,7 +157,7 @@ class Results:
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 
-    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits) -> None:
+    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None) -> None:
         """The MCP section. Every value is a number, a boolean or a fixed word of
         this tool's, but for the endpoint's origin and path, which the operator gave."""
         # Not passed through the redactor: these are this tool's own words and the schema lists them, so a
@@ -165,7 +165,8 @@ class Results:
         plain = lambda mapping: {str(name): value if value is None or isinstance(value, (bool, int, float)) or (
             isinstance(value, str) and _WORD.match(value)) else None for name, value in mapping.items()}
         self._mcp = {"endpoint": dict(endpoint, origin=self._clean(endpoint["origin"], 200), path=self._clean(endpoint["path"], 200)),
-                     "mode": "list-only", "profile": None, "client": plain(client), "transport": plain(transport),
+                     "mode": "list-only", "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
+                     "client": plain(client), "transport": plain(transport),
                      "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}
         self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
 
@@ -243,6 +244,10 @@ class Results:
                 "caching, and what a tool does when called. Tool descriptions and annotations are the server's claims, "
                 "reported as given and trusted for nothing.",
             ]
+            if mcp["profile"]:
+                lines.append(f"- Profile paired with the endpoint: {_cell(mcp['profile']['name'])}, version "
+                             f"{_cell(mcp['profile']['version'])} ({mcp['profile']['tools']} tools). `mcp.profile` says which of "
+                             "them the server lists as the profile expects. This version calls none of them.")
         platform, sample = document["platform"], document["sample"]
         if platform:
             lines.append(f"- Platform: {_cell(platform['name'])}, version {_cell(platform['version'] or 'not exposed')} "

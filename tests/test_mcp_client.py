@@ -419,7 +419,8 @@ class OneEndpoint(Base):
                     self.channel.post(message)
         self.assertEqual(self.portal.hits, [])
         self.assertEqual(self.log(), [])
-        self.assertNotIn("tools/call", Path(mcpclient.__file__).read_text(encoding="utf-8"))
+        # The client names the method once, as the constant its `call` sends; no tool name appears in it.
+        self.assertEqual(Path(mcpclient.__file__).read_text(encoding="utf-8").count('"tools/call"'), 1)
         # The positive control: a listed method does leave.
         self.assertEqual(self.channel.post({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).outcome, "answered")
 
