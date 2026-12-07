@@ -7015,15 +7015,6 @@
     ]
   },
   {
-    "id": "s3-finding-name-shown-anyway",
-    "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "items.append(Item(name if _shown(run, client, name) else",
-    "new": "items.append(Item(name if True else",
-    "tests": [
-      "tests.test_mcp_broker"
-    ]
-  },
-  {
     "id": "s3-finding-profile-name-shown-anyway",
     "file": "src/opendata_agent_check/checks/mcp.py",
     "old": "record = {\"name\": summary[\"name\"] if _shown(run, client, summary[\"name\"]) else \"other\",",
@@ -7294,6 +7285,51 @@
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "                if later[\"method\"] == \"notifications/tools/list_changed\":\n                    self._channel.lapse(\"list-changed\")\n        if self._expired(hop, carried):",
     "new": "        if self._expired(hop, carried):",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-name-shown-anyway",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "named = f\"{name}: \" if _shown(run, client, name) else \"\"",
+    "new": "named = f\"{name}: \"",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-finding-row-keyed-by-name",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "items.append(Item(f\"profile tool {number}\", status, named + detail))",
+    "new": "items.append(Item(name, status, named + detail))",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-trailing-cut-unflagged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                            hop.trailing_cut = True  # something was not kept: the client cannot know what",
+    "new": "                            pass",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-trailing-cut-ignored",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.trailing_cut:\n            self._channel.lapse(\"list-changed\")",
+    "new": "        if False:\n            self._channel.lapse(\"list-changed\")",
+    "tests": [
+      "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s3-fail-keeps-grant",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self._channel.lapse(\"not-ready\")\n",
+    "new": "",
     "tests": [
       "tests.test_mcp_broker"
     ]

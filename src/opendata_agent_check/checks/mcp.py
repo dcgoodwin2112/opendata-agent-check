@@ -148,8 +148,10 @@ def _profile(run, client, listed):
     items = []
     for number, (name, decision) in enumerate(decisions.items(), 1):
         status, detail = _DECISIONS[decision]
-        items.append(Item(name if _shown(run, client, name) else f"profile tool#{number} (unmatched)", status,
-                          "" if status == "pass" else detail))
+        # Keyed by its place in the profile, which two runs with the same profile share whatever a server
+        # does to make a name unwritable; the name, when it may be written, leads the detail.
+        named = f"{name}: " if _shown(run, client, name) else ""
+        items.append(Item(f"profile tool {number}", status, named + detail))
     add(run, "mcp.profile", LAYER, items, f"{share(items)} tools of the paired profile are listed with the schema it expects. "
         f"The server lists {summary['unapproved_listed']} more that the profile does not approve; none may be called. "
         "This version calls no tool.", evidence=dict(evidence, approved=sum(1 for item in items if item.status == "pass"),

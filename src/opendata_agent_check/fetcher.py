@@ -137,6 +137,7 @@ class McpHop:
     size: int = 0
     headers: dict = field(default_factory=dict)
     trailing: list = field(default_factory=list)  # events the same read held after the answer: untrusted
+    trailing_cut: bool = False  # more of them came than are kept
 
 
 @dataclass
@@ -1300,6 +1301,8 @@ class Fetcher:
                     for later in parser_events:
                         if later and len(hop.trailing) < MCP_TRAILING_MAX:  # its own small bound; the answer stands
                             hop.trailing.append(later)
+                        elif later:
+                            hop.trailing_cut = True  # something was not kept: the client cannot know what
                     return
                 if done is not False:
                     hop.outcome, hop.detail = "budget", "client-stopped"

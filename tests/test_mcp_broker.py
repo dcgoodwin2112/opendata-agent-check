@@ -432,6 +432,39 @@ class StageReview(Base):
                     with self.assertRaises(ProfileError):
                         Profile.load(data)
 
+    def test_an_expired_session_ends_the_approval_for_any_client_of_the_channel(self):
+        expired = {"now": False}
+
+        def answer(message):
+            method = message.get("method")
+            if method == "initialize":
+                return 200, {"Mcp-Session-Id": "session-abcdef"}, ok(message, INIT)
+            if method == "tools/list":
+                return (404, {}, None) if expired["now"] else (200, {}, ok(message, {"tools": listing()}))
+            return (202, {}, None) if method == "notifications/initialized" else (200, {}, ok(message, {"content": []}))
+
+        client = self.ready(profile=document(), route=scripted(answer))
+        self.assertEqual(self.channel.authorise("search", {"keyword": "air"})["name"], "search_datasets")
+        expired["now"] = True
+        client.list_tools()
+        self.assertEqual(client.status, "session-expired")
+        # A second client given the same channel starts a new session; the old listing approves nothing in it.
+        again = McpClient(self.channel, self.fetcher.redactor)
+        expired["now"] = False
+        self.assertTrue(again.initialize())
+        self.assertIsNone(again.call("search", keyword="air"))
+        self.assertIn(again.denied, ("list-changed", "not-ready"))
+        with self.assertRaises(Denied):
+            self.channel.authorise("search", {"keyword": "air"})
+
+    def test_a_failed_request_ends_the_approval(self):
+        client = self.ready(profile=document(), route=serving(lambda m: (500, {}, None)))
+        self.assertIsNone(client.call("search", keyword="air"))
+        self.assertEqual(client.status, "http-status")
+        with self.assertRaises(Denied) as refusal:
+            self.channel.authorise("search", {"keyword": "air"})
+        self.assertEqual(refusal.exception.reason, "not-ready")
+
     def test_a_decimal_constant_is_not_loaded(self):
         base = {"type": "object", "properties": {"q": {"type": "number"}}}
         for text, loads in ((b"0.10000000000000001", False), (b"0.5", False), (b"1e2", False), (b"2", True), (b"true", False), (b'"x"', False)):
@@ -483,6 +516,13 @@ class ListChanges(Base):
         # Events after the answer are bounded and never parsed as an answer.
         many = [{"jsonrpc": "2.0", "method": "notifications/progress"}] * 40 + [changed]
         route = server(list=lambda m: self.stream(ok(m, {"tools": listing()}), *many))
+        client = self.ready(profile=document(), route=route)
+        self.assertEqual(client.notifications, 16)
+        # More came than are kept: one of them may have been the notice, so the approval ends.
+        self.assertIsNone(client.call("search", keyword="air"))
+        self.assertEqual((client.denied, len(self.posts())), ("list-changed", 3))
+        # Exactly as many as are kept, none of them the notice: the approval stands.
+        route = server(list=lambda m: self.stream(ok(m, {"tools": listing()}), *many[:16]))
         client = self.ready(profile=document(), route=route)
         self.assertEqual((client.notifications, self.channel.authorise("search", {"keyword": "air"})["name"]), (16, "search_datasets"))
 
@@ -684,7 +724,8 @@ class Finding(Base):
     def test_a_matching_profile_passes_and_nothing_is_called(self):
         finding = self.run_check(profile=document())
         self.assertEqual((finding["status"], finding["reason"], [item["status"] for item in finding["items"]]), ("pass", None, ["pass"] * 4))
-        self.assertEqual([item["key"] for item in finding["items"]], ["search_datasets", "get_dataset", "query_rows", "sample_rows"])
+        self.assertEqual([item["key"] for item in finding["items"]], [f"profile tool {n}" for n in (1, 2, 3, 4)])
+        self.assertEqual(finding["items"][0]["detail"], "search_datasets: listed with the schema the profile expects")
         self.assertIn("4 of 4 tools of the paired profile", finding["summary"])
         self.assertIn("lists 3 more that the profile does not approve", finding["summary"])
         self.assertEqual((finding["evidence"]["approved"], finding["evidence"]["listed_not_approved"], finding["evidence"]["calls"]), (4, 3, 0))
@@ -703,10 +744,10 @@ class Finding(Base):
         finding = self.run_check(profile=document(), tools=tools[1:])
         rows = {item["key"]: (item["status"], item["detail"]) for item in finding["items"]}
         self.assertEqual(finding["status"], "fail")
-        self.assertEqual(rows["query_rows"], ("fail", "listed with another input schema than the profile expects: it will not be called"))
-        self.assertEqual(rows["search_datasets"], ("fail", "not listed by the server"))
-        self.assertEqual(rows["get_dataset"][0], "pass")
-        self.assertIn("| `query_rows` | fail |", self.results.report(self.document))
+        self.assertEqual(rows["profile tool 3"], ("fail", "query_rows: listed with another input schema than the profile expects: it will not be called"))
+        self.assertEqual(rows["profile tool 1"], ("fail", "search_datasets: not listed by the server"))
+        self.assertEqual(rows["profile tool 2"][0], "pass")
+        self.assertIn("| `profile tool 3` | fail | `query_rows: listed with another input schema", self.results.report(self.document))
 
     def test_no_profile_is_not_applicable_and_the_run_can_be_complete(self):
         finding = self.run_check()
@@ -751,6 +792,24 @@ class Finding(Base):
         self.assertIn("the runs used different MCP profiles", result["notes"])
         self.assertEqual(result["changed"], [])
 
+    def test_a_row_is_matched_across_runs_though_its_name_could_not_be_written(self):
+        from opendata_agent_check import compare
+        broken = copy.deepcopy(listing())
+        broken[1]["inputSchema"]["properties"]["id"] = {"type": "string", "maxLength": 9}  # get_dataset fails in both runs
+        self.run_check(profile=document(), route=serving(None, tools=broken))
+        before = self.document
+        worse = copy.deepcopy(broken)
+        worse[0]["inputSchema"]["properties"]["keyword"] = {"type": "string", "maxLength": 9}
+        # search_datasets now fails too, and the server takes its name as the session id so that it cannot be written.
+        route = server(initialize=lambda m: (200, {"Mcp-Session-Id": "search_datasets"}, ok(m, INIT)),
+                       list=lambda m: (200, {}, ok(m, {"tools": worse})))
+        finding = self.run_check(profile=document(), route=route)
+        self.assertEqual((finding["status"], finding["items"][0]["detail"]),
+                         ("fail", "listed with another input schema than the profile expects: it will not be called"))
+        result = compare.compare(before, self.document)
+        changed = {entry["id"]: entry for entry in result["changed"]}
+        self.assertEqual(changed["mcp.profile"]["items"], [{"key": "profile tool 1", "before": "pass", "after": "fail"}])
+
     def test_profile_text_that_must_not_be_written(self):
         doc = document()
         doc["name"], doc["version"] = "k7", "sess-id-123456"
@@ -768,7 +827,8 @@ class Finding(Base):
         finding = next(f for f in document_["findings"] if f["id"] == "mcp.profile")
         self.assertEqual((document_["mcp"]["profile"]["name"], document_["mcp"]["profile"]["version"]), ("other", "other"))
         self.assertEqual((finding["evidence"]["profile"], finding["evidence"]["profile_version"]), ("other", "other"))
-        self.assertEqual(finding["items"][-1]["key"], "profile tool#4 (unmatched)")
+        self.assertEqual((finding["items"][-1]["key"], finding["items"][-1]["detail"]), ("profile tool 4", "not listed by the server"))
+        self.assertEqual(finding["items"][0]["detail"], "get_dataset: listed with the schema the profile expects")
         written = json.dumps(document_) + self.results.report(document_)
         self.assertNotIn("sess-id", written)
         self.assertNotIn('"k7"', written)

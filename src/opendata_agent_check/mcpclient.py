@@ -205,6 +205,9 @@ class McpClient:
     def _fail(self, state) -> bool:
         self.status = state
         self._ready = False
+        # An approval was for the session that listed the tools. It does not outlive that session's
+        # failure or expiry, even for another client given the same channel.
+        self._channel.lapse("not-ready")
         return False
 
     def _note(self, hop) -> None:
@@ -248,6 +251,8 @@ class McpClient:
 
         hop = self._channel.post(message, protocol_version=self._version, session=carried, sink=sink)
         self._note(hop)
+        if hop.trailing_cut:
+            self._channel.lapse("list-changed")  # an unread notice may have been that one
         for data in hop.trailing:
             # After the answer: looked through for one thing only. Nothing here is answered or acted on.
             later = _envelope(data)
