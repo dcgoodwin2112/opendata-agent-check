@@ -127,3 +127,4 @@ Order matters: nothing can send `tools/call` before stage 3, and the walk (stage
 
 | Stage | Tests | Mutations | Review |
 |---|---|---|---|
+| 0 Fake MCP server | `tests/test_mcp_fake.py` (12) | n/a: test-only | Small tier; phase-end pass |

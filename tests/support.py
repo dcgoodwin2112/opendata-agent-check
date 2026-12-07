@@ -58,6 +58,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     do_GET = _serve
     do_HEAD = _serve
     do_POST = _serve
+    do_DELETE = _serve
 
     def log_message(self, *args):
         pass
