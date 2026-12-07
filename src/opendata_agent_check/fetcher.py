@@ -5,6 +5,7 @@ request budget, pacing, the address policy, connection to a vetted address, a
 whole-hop deadline and a size cap. Nothing is retried.
 """
 
+import hashlib
 import http.client
 import json
 import re
@@ -15,7 +16,7 @@ import time
 import zlib
 from html.parser import HTMLParser
 from dataclasses import dataclass, field
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 from . import USER_AGENT, netpolicy, robots, sse
 from .netpolicy import AddressBlocked, Origin, UrlError
@@ -382,7 +383,7 @@ class _PinnedConnection(http.client.HTTPConnection):
 class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
-                 mcp_endpoint=None, mcp_limits=None):
+                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -405,11 +406,20 @@ class Fetcher:
             origin, target = netpolicy.parse_url(mcp_endpoint)
             if origin.scheme != "https" and not self.allow_private:
                 raise UrlError("a plain http MCP endpoint is only requested with --allow-private")
+            if (origin, target.split("?", 1)[0]) == (self.origin, netpolicy.parse_url(target_url)[1].split("?", 1)[0]):
+                # The portal's page is written with its path; the endpoint's may be a credential.
+                raise UrlError("the portal URL and the MCP endpoint are the same address")
             parts = urlsplit(mcp_endpoint)
-            for secret in [value for _, value in parse_qsl(parts.query, keep_blank_values=True)] + [parts.password]:
+            secrets = [value for _, value in parse_qsl(parts.query, keep_blank_values=True)] + [parts.password]
+            path = target.split("?", 1)[0]
+            if mcp_hide_path:
+                # Wherever else the path turns up (a link, a redirect), it is not written.
+                secrets += [path, path.strip("/")] + path.split("/") + [unquote(piece) for piece in path.split("/")]
+            for secret in secrets:
                 self.redactor.register_secret(secret)
             # Logged as its origin and a fixed label: an endpoint's path or query can be a credential.
             self._mcp = _McpState(origin, target, f"{origin}/{MCP_ENDPOINT_LABEL}")
+            self._mcp_hidden = bool(mcp_hide_path)
 
     # -- public -----------------------------------------------------------
 
@@ -459,6 +469,28 @@ class Fetcher:
             return None
         return {"endpoint": self.redactor.url(m.logged_url), "requests": m.used, "connects": m.connects,
                 "messages": m.messages, "closed": m.closed, "address": m.pinned}
+
+    def mcp_identity(self):
+        """How results name the endpoint: its origin, its path unless hidden, and
+        an id over the whole address by which two runs are matched. Never the query."""
+        m = self._mcp
+        if m is None:
+            return None
+        path, _, query = m.target.partition("?")
+        digest = lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+        return {"origin": str(m.origin), "id": digest(f"{m.origin}{m.target}"), "query": bool(query),
+                "path": None if self._mcp_hidden else self.redactor.url(f"{m.origin}{path}")[len(str(m.origin)):],
+                "path_hidden": self._mcp_hidden}
+
+    def mcp_robots(self):
+        """Whether the robots.txt already read for the endpoint's origin lets this
+        client request the endpoint. None when none was read; none is fetched for this."""
+        return None if self._mcp is None else self.robots_allows(self._mcp.origin, self._mcp.target)
+
+    def mcp_refused(self) -> bool:
+        """Whether the endpoint's origin has been stopped by a refusal."""
+        st = self._states.get(self._mcp.origin) if self._mcp else None
+        return st is not None and _refused(st)
 
     def robots_allows(self, origin, path):
         """Whether this client may request `path` under the origin's robots.txt.

@@ -21,7 +21,8 @@ MAX_CURSOR = 1024
 MAX_ANSWERED = 3  # replies to server requests attempted in one session
 MAX_ID = 128  # the longest request id that is echoed
 _SESSION = re.compile(r"[!-~]{1,256}\Z")
-_REVISION = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+# Revisions this client knows of and does not speak. Any other answer is reported as "other".
+KNOWN = ("2024-11-05", "2026-07-28")
 
 # What a channel outcome means to the client. `answered` and `accepted` are
 # judged by the caller.
@@ -78,8 +79,8 @@ class McpClient:
             return False
         version = result.get("protocolVersion")
         if not isinstance(version, str) or version not in ACCEPTED:
-            if isinstance(version, str) and _REVISION.match(version):
-                self.offered_version = version
+            # A fixed word: the answer is the server's text and could repeat anything.
+            self.offered_version = version if isinstance(version, str) and version in KNOWN else "other"
             return self._fail("unsupported-version")
         capabilities = result.get("capabilities")
         if not isinstance(capabilities, dict):
@@ -302,7 +303,8 @@ def _envelope(data):
     """A JSON-RPC 2.0 object from strict UTF-8 JSON, or None. `NaN` and its
     kind are not JSON, and a repeated key is read differently by different parsers."""
     try:
-        document = json.loads(bytes(data).decode("utf-8"), parse_constant=_refuse, object_pairs_hook=_unique)
+        document = json.loads(bytes(data).decode("utf-8"), parse_constant=_refuse, parse_float=_finite,
+                              object_pairs_hook=_unique)
     except (ValueError, RecursionError):
         return None
     if not isinstance(document, dict) or document.get("jsonrpc") != "2.0":
@@ -312,6 +314,13 @@ def _envelope(data):
 
 def _refuse(token):
     raise ValueError("not JSON")
+
+
+def _finite(text) -> float:
+    value = float(text)
+    if value in (float("inf"), float("-inf")):
+        raise ValueError("a number no JSON writer can repeat")
+    return value
 
 
 def _unique(pairs) -> dict:

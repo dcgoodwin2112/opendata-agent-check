@@ -177,7 +177,7 @@ class Protocol(Base):
         self.assertEqual(len(self.sent()), 1)
         client = self.start(version="2026-07-28 and more")
         self.assertFalse(client.initialize())
-        self.assertEqual((client.status, client.offered_version), ("unsupported-version", None))
+        self.assertEqual((client.status, client.offered_version), ("unsupported-version", "other"))
 
     def test_envelopes_that_are_not_the_answer(self):
         bad = {
@@ -1043,6 +1043,8 @@ class LaterReview(Base):
             "repeated id": b'{"jsonrpc":"2.0","id":"x","id":1,"result":%s}' % json.dumps(INIT).encode(),
             "repeated key inside": b'{"jsonrpc":"2.0","id":1,"result":{"a":1,"a":2}}',
             "method": b'{"jsonrpc":"2.0","id":1,"method":"ping","result":%s}' % json.dumps(INIT).encode(),
+            "a number too large to repeat": b'{"jsonrpc":"2.0","id":1,"result":%s}' % json.dumps(dict(INIT, n="@")).encode().replace(b'"@"', b"1e999"),
+            "and its negative": b'{"jsonrpc":"2.0","id":1,"result":%s}' % json.dumps(dict(INIT, n="@")).encode().replace(b'"@"', b"-1e999"),
         }
         for name, body in bodies.items():
             with self.subTest(name=name):

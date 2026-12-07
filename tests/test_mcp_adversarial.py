@@ -435,7 +435,7 @@ class Envelopes(Adversarial):
                     client = self.raw(on("initialize", lambda m: response), wiring=Wiring(names={"second.test": [SECOND_IP]}))
                     client.initialize()
                     self.assertIn(client.status, FIXED - {"ready"})
-                    self.assertIsNone(client.offered_version)
+                    self.assertIn(client.offered_version, (None, "other"))
                     self.assertIsNone(client.protocol_version)
                     self.assertLessEqual(len(self.sent()), 2)  # the request, and at most one reply to a server request
                     self.assertNotIn("FUZZSECRET", self.written())

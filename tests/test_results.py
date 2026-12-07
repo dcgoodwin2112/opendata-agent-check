@@ -47,7 +47,7 @@ class Validator(unittest.TestCase):
 
     def test_packaged_schema_loads(self):
         schema = load_schema()
-        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.2"])
+        self.assertEqual(schema["properties"]["schema_version"]["enum"], ["0.3"])
         self.assertEqual(load_schema("0.1")["properties"]["schema_version"]["enum"], ["0.1"])
         with self.assertRaises(ValueError):
             load_schema("9.9")

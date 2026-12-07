@@ -13,7 +13,7 @@ from .fetcher import PACING_FLOOR, Fetcher, Limits
 from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
-from .results import OUTPUT_FILES, SCHEMA_VERSION, Results, load_schema, validate
+from .results import OUTPUT_FILES, Results, load_schema, validate
 from .run import Options, Run
 from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, MAX_SAMPLE
 
@@ -51,11 +51,18 @@ def build_parser():
     check.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes which datasets are sampled")
     check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
                        help="look at the datasets an earlier run sampled (its results.json)")
+    check.add_argument("--mcp", default=None, metavar="ENDPOINT",
+                       help="an MCP server's Streamable HTTP endpoint: its tools are listed, none is called")
+    check.add_argument("--mcp-hide-path", action="store_true",
+                       help="keep the MCP endpoint's path out of the results (for an endpoint whose path is a credential)")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
     compare.add_argument("run_b", help="the later run")
     return parser
+
+
+SAMPLE_SCHEMAS = ("0.2", "0.3")  # results a sample can be reused from
 
 
 def _saved_sample(path) -> list:
@@ -65,9 +72,9 @@ def _saved_sample(path) -> list:
             document = jsonio.loads(handle.read(MAX_RESULTS_BYTES + 1), limit=MAX_RESULTS_BYTES)
     except OSError:
         raise UrlError("--same-sample: the file could not be read") from None
-    if document is jsonio.INVALID or not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION \
-            or validate(document, load_schema()):
-        raise UrlError(f"--same-sample: not a results.json of schema version {SCHEMA_VERSION}")
+    version = document.get("schema_version") if isinstance(document, dict) else None
+    if not isinstance(version, str) or version not in SAMPLE_SCHEMAS or validate(document, load_schema(version)):
+        raise UrlError("--same-sample: not a results.json of schema version " + " or ".join(SAMPLE_SCHEMAS))
     sample = document["sample"]
     if not sample or not sample["datasets"]:
         raise UrlError("--same-sample: that run sampled no dataset")
@@ -115,6 +122,8 @@ def main(argv=None) -> int:
             raise UrlError(f"--sample must be between 1 and {MAX_SAMPLE}")
         if not 0 < len(args.seed) <= 100:
             raise UrlError("--seed must be 1 to 100 characters")
+        if args.mcp_hide_path and args.mcp is None:
+            raise UrlError("--mcp-hide-path needs --mcp")
         saved = _saved_sample(args.same_sample) if args.same_sample else None
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
@@ -122,7 +131,7 @@ def main(argv=None) -> int:
             fetcher = Fetcher(
                 args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
-                redactor=redactor, ca_file=args.ca_file,
+                redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path,
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None
@@ -135,6 +144,8 @@ def main(argv=None) -> int:
             raise UrlError("--out is not a writable directory")
         results = Results(fetcher, target=args.url, vantage=args.vantage)
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
+        if args.mcp is not None:
+            origins += f", and to the MCP endpoint on {fetcher.mcp_identity()['origin']}"
         pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")

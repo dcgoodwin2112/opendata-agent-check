@@ -7,11 +7,11 @@ from importlib import resources
 
 from . import USER_AGENT, __version__
 
-SCHEMA_VERSION = "0.2"
+SCHEMA_VERSION = "0.3"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 MAX_ITEMS = 60  # rows kept under one finding
-LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API"}
+LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API", 5: "MCP server"}
 
 # How a fetch outcome that produced no usable response maps to a finding.
 OUTCOME_TO_FINDING = {
@@ -34,7 +34,7 @@ _TYPES = {
 }
 
 
-SUPPORTED_SCHEMAS = ("0.1", "0.2")
+SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3")
 
 
 def load_schema(version: str = SCHEMA_VERSION) -> dict:
@@ -101,6 +101,7 @@ class Results:
         self._findings = []
         self._platform = None
         self._sample = None
+        self._mcp = None
 
     def _clean(self, value, limit=200):
         """Everything stored passes through here: text is redacted and bounded,
@@ -119,8 +120,11 @@ class Results:
         cleaned = {}
         for name, value in list((evidence or {}).items())[:20]:
             cleaned[str(name)[:40]] = self._clean(value)
-        rows = []
-        for item in list(items)[:MAX_ITEMS]:
+        rows, items = [], list(items)
+        if len(items) > MAX_ITEMS:
+            # What did not pass is kept first: the rows are there to say what to fix.
+            items = [item for item in items if item["status"] != "pass"] + [item for item in items if item["status"] == "pass"]
+        for item in items[:MAX_ITEMS]:
             if item["status"] not in STATUSES:
                 raise ValueError("unknown status")
             rows.append({"key": self._clean(str(item["key"]), 140), "status": item["status"],
@@ -146,6 +150,15 @@ class Results:
                           "distributions_recorded": bool(d["distributions_recorded"]),
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
+
+    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits) -> None:
+        """The MCP section. Every value is a number, a boolean or a fixed word of
+        this tool's, but for the endpoint's origin and path, which the operator gave."""
+        clean = lambda mapping: {str(name): self._clean(value, 80) for name, value in mapping.items()}
+        self._mcp = {"endpoint": clean(endpoint), "mode": "list-only", "profile": None, "client": clean(client),
+                     "transport": clean(transport), "teardown": self._clean(teardown, 40), "tools": clean(tools),
+                     "limits": clean(limits)}
+        self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
 
     def add_fetch_failure(self, finding_id, layer, result, what) -> None:
         """Record a finding for a fetch that gave no usable response."""
@@ -184,6 +197,7 @@ class Results:
             },
             "platform": self._platform,
             "sample": self._sample,
+            "mcp": self._mcp,
             "origins": origins,
             "findings": self._findings,
         }
@@ -202,8 +216,21 @@ class Results:
             f"- Requests sent: {run['requests_sent']} of at most {run['limits']['request_upper_bound']} "
             f"({run['limits']['max_requests_per_origin']} per origin, one every {run['limits']['min_interval_seconds']:g} s requested; "
             "the interval used is in Origins below).",
-            "- The checks cover access, the catalogue, dataset pages and the data API (layers 1 to 4). There is no score.",
+            "- The checks cover access, the catalogue, dataset pages and the data API (layers 1 to 4)"
+            + (", and what an MCP server lists (layer 5)" if document["mcp"] else "") + ". There is no score.",
         ]
+        mcp = document["mcp"]
+        if mcp:
+            where = _cell(mcp["endpoint"]["origin"] + (mcp["endpoint"]["path"] or ""))
+            hidden = " (path not shown, as asked)" if mcp["endpoint"]["path_hidden"] else ""
+            query = " A query string was sent with it and is not shown." if mcp["endpoint"]["query"] else ""
+            lines += [
+                f"- MCP endpoint: {where}{hidden}.{query} List-only: the tool list was read and **no tool was called**. "
+                f"{mcp['transport']['requests']} MCP requests of at most {mcp['limits']['max_requests']}; no credential was sent.",
+                "- **What the MCP server does behind its interface was not observed:** its own requests to the portal, its "
+                "caching, and what a tool does when called. Tool descriptions and annotations are the server's claims, "
+                "reported as given and trusted for nothing.",
+            ]
         platform, sample = document["platform"], document["sample"]
         if platform:
             lines.append(f"- Platform: {_cell(platform['name'])}, version {_cell(platform['version'] or 'not exposed')} "
@@ -246,7 +273,7 @@ class Results:
                 status = finding["status"] + (f" ({finding['reason']})" if finding["reason"] else "")
                 lines.append(f"| {_cell(finding['id'])} | {status} | {_cell(finding['summary'])} |")
                 shown = [item for item in finding["items"] if item["status"] != "pass"]
-                if len(finding["items"]) > 1 and shown:
+                if shown and (len(finding["items"]) > 1 or finding["layer"] == 5):
                     details += ["", f"{_cell(finding['id'])}:", "", "| Item | Status | Detail |", "|---|---|---|"]
                     for item in shown:
                         status = item["status"] + (f" ({item['reason']})" if item["reason"] else "")

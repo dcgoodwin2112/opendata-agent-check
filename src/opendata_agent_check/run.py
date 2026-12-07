@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from . import checks
 from .adapters import ADAPTERS, DETECT_ORDER
-from .checks import access, api, catalogue, pages
+from .checks import access, api, catalogue, mcp, pages
 from .model import valid_key
 from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, choose
 
@@ -60,6 +60,8 @@ class Run:
     def run(self) -> None:
         """robots.txt and the home page, platform detection, bounded enumeration, then everything else."""
         self._checks()
+        # Whatever the portal checks found: listing an MCP server needs no platform and no sample.
+        mcp.static(self)
         # Last, because it is judged on the API requests the checks above made. It makes none itself.
         access.robots_api(self)
 

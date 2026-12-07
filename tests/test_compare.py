@@ -185,7 +185,7 @@ class Compare(unittest.TestCase):
         new = self.document(datasets=DATASETS[:3])
         code, out, err = cli(["compare", self.save(old, "old"), self.save(new, "new")])
         self.assertEqual((code, err), (0, ""))
-        self.assertIn("different schema versions (0.1 and 0.2)", out)
+        self.assertIn("different schema versions (0.1 and 0.3)", out)
         self.assertIn("Findings that changed: 0", out)
         self.assertIn("access.home: fail -> pass [the runs are not of the same portal, platform or results version]", out)
         self.assertIn("api.sql: not run -> fail [only one run made this check]", out)

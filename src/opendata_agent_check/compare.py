@@ -74,10 +74,30 @@ def _coverage(a, b) -> list:
         notes.append("the runs detected different platforms")
     if _sample(a) != _sample(b):
         notes.append("the runs sampled different datasets or distributions")
+    mcp = _mcp_difference(a, b)
+    if mcp:
+        notes.append(mcp)
     for name, run in (("first", a), ("second", b)):
         if not run["run"]["complete"]:
             notes.append(f"the {name} run is incomplete")
     return notes
+
+
+def _mcp_difference(a, b):
+    """How the two runs' MCP checks differ in what they covered, or None. A run
+    of an earlier schema has no MCP section."""
+    first, second = a.get("mcp"), b.get("mcp")
+    if not first and not second:
+        return None
+    if not first or not second:
+        return "only one run checked an MCP server"
+    if first["endpoint"]["id"] != second["endpoint"]["id"]:
+        return "the runs checked different MCP endpoints"
+    if first["mode"] != second["mode"]:
+        return "the runs checked the MCP server in different modes"
+    if first["profile"] != second["profile"]:
+        return "the runs used different MCP profiles"
+    return None
 
 
 def compare(a: dict, b: dict) -> dict:
@@ -85,6 +105,7 @@ def compare(a: dict, b: dict) -> dict:
     same_sample = _sample(a) == _sample(b)
     same_ground = (a["schema_version"] == b["schema_version"] and a["run"]["origin"] == b["run"]["origin"]
                    and (a.get("platform") or {}).get("name") == (b.get("platform") or {}).get("name"))
+    mcp_differs = _mcp_difference(a, b)
     first = {finding["id"]: finding for finding in a["findings"]}
     second = {finding["id"]: finding for finding in b["findings"]}
     changed, coverage, unchanged = [], [], 0
@@ -112,6 +133,8 @@ def compare(a: dict, b: dict) -> dict:
                     or any(items[move["key"]]["status"] in _UNTESTED for move in moved for items in (items_before, items_after)))
         if not same_ground:
             coverage.append(dict(entry, why="the runs are not of the same portal, platform or results version"))
+        elif finding_id.startswith("mcp.") and mcp_differs:
+            coverage.append(dict(entry, why=mcp_differs))
         elif untested:
             coverage.append(dict(entry, why="one run could not test this"))
         elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:

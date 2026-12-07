@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. The MCP server checks (layer 5) and the task test (layer 6) are not built.
+**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch, `--mcp` adds a list-only check of an MCP server (layer 5, unreleased): its tools are listed and judged, none is called. Calling tools through a profile and the task test (layer 6) are not built.
 
 **Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
 
@@ -40,7 +40,7 @@ It first prints a ceiling on the requests the run can make (not a prediction). A
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.2.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
+| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.3.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
@@ -61,6 +61,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There 
 | `blocked` | the address is not allowed (see `--allow-private`), or the URL is one the tool will not request (a path with `.`, `..`, `//` or an encoded `/`) |
 | `no-platform` | the portal did not answer as DKAN or CKAN |
 | `no-sample` | no dataset could be sampled |
+| `mcp-not-ready` | the MCP handshake did not complete, so the server's tools were not listed |
 | `missing` | a dataset or distribution that the earlier run read (`--same-sample`) now answers "not found" |
 | `error` | the request failed, or something the check needs was not read |
 
@@ -93,6 +94,13 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
 | | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal fails without a request |
+| 5 MCP server (`--mcp`) | `mcp.connect` | the server completes the MCP handshake (`initialize`, protocol revision 2025-11-25, 2025-06-18 or 2025-03-26, over Streamable HTTP). A server that asks for authentication is `refused (auth-required)`; no credential is sent |
+| | `mcp.tools` | the server lists at least one tool, the list is complete, and every tool is an object with a unique name of 1 to 64 letters, digits, `_`, `.` or `-`. Evidence: the count and the approximate token weight of the definitions |
+| | `mcp.descriptions` | every listed tool has a description |
+| | `mcp.input-schemas` | every listed tool has an input schema of the expected shape (an object schema; `properties` and `required` well formed). Not full JSON Schema validation |
+| | `mcp.annotations` | every listed tool carries a behaviour annotation. Annotations are the server's claim and grant nothing |
+| | `mcp.write-tools` | no listed tool looks like it writes (annotated not read-only or destructive, or a write verb in its name). Tools are listed to a client that sent no `Authorization` header; none is called, so whether a call would succeed is not known |
+| | `mcp.robots` | the portal's `robots.txt`, where it was read, does not disallow the endpoint. The tool does not apply `robots.txt` to the endpoint; a disallow means an agent that follows it would not use the server |
 
 Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
 
@@ -104,12 +112,14 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
 | `--sample N` | Datasets to look at (default 5; 1 to 20). A larger sample may need a larger `--max-requests` |
 | `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
-| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
+| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 or 0.3). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
 | `--interval S` | Seconds between requests to one origin (default 1). Below 1 applies only to a loopback address; for any other address the run uses 1 and says so. A longer `Crawl-delay` in `robots.txt` is followed, up to 10 seconds |
 | `--vantage LABEL` | A label for where the run was made from (default `unspecified`). The tool does not record the machine's name or address |
+| `--mcp ENDPOINT` | An MCP server's Streamable HTTP endpoint (`https`, or `http` with `--allow-private`). The tool runs the handshake and lists the tools; it calls none. Up to 80 more requests, to that endpoint only; a redirect is not followed. The endpoint's query string is sent and never written |
+| `--mcp-hide-path` | Keep the endpoint's path out of every output, for an endpoint whose path is a credential. Results then identify the endpoint by its origin and a short hash |
 | `--ca-file PEM` | Authorities to trust in addition to the system's |
 
 ## Compare two runs
@@ -132,12 +142,15 @@ To compare like with like, make the second run with `--same-sample` pointing at 
 - **No refusal is retried or worked around.** A 401, 403, 429, any `Retry-After`, or a recognised challenge page ends all requests to that origin for the run. To compare, load the same page in your own browser.
 - **One narrow exception: "this resource needs a login".** On a request for dataset metadata, a datastore query, the SQL endpoint or a data dictionary, an answer that is plainly the application's own (a 401 with `WWW-Authenticate` and an empty or JSON body, or CKAN's JSON authorisation error at 403) is recorded as `refused (auth-required)` and the run carries on. That URL is not requested again and no credential is ever sent. The third such answer from an origin stops it. A DKAN site that answers with Drupal's HTML login page is treated as a refusal.
 - **It stays on the portal's origin.** A link or redirect to another origin is not followed unless that origin was named with `--allow-origin`. Loopback, private and link-local addresses are refused unless `--allow-private` is given; the connection goes to the address that was checked.
-- **GET only.** No cookies, no credentials, no proxy from the environment. Identifiers from the portal are checked before they are put in a URL; the SQL check sends one fixed query. A URL whose path holds `.`, `..` or an empty segment is not requested, because a server would serve another path than the one `robots.txt` was checked against.
+- **GET only to the portal.** (The MCP endpoint, when one is named, is the one place a POST goes.) No cookies, no credentials, no proxy from the environment. Identifiers from the portal are checked before they are put in a URL; the SQL check sends one fixed query. A URL whose path holds `.`, `..` or an empty segment is not requested, because a server would serve another path than the one `robots.txt` was checked against.
 - **Paced as the site asks.** One request a second by default; a `Crawl-delay` in `robots.txt` for this client is followed up to 10 seconds, so a run of a stock CKAN can take ten minutes.
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
+- **MCP, list-only.** With `--mcp` the tool POSTs `initialize`, `notifications/initialized` and `tools/list` to the one endpoint named, answers a server's own requests with an error, and ends the session. It cannot send `tools/call`. A refusal on the portal stops MCP requests to the same origin, and the reverse. Of what a server sends, only counts, fixed words and plainly shaped tool names are written.
 
 Limits worth knowing:
+
+- What an MCP server does behind its interface is not observed: its own requests to the portal, its caching, and what a tool does when called.
 
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
 - Results over a sample say nothing certain about the rest of the catalogue.

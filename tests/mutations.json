@@ -2303,8 +2303,8 @@
   {
     "id": "cli-same-sample-unvalidated",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "            or validate(document, load_schema()):",
-    "new": "            or False:",
+    "old": "version not in SAMPLE_SCHEMAS or validate(document, load_schema(version)):",
+    "new": "version not in SAMPLE_SCHEMAS:",
     "tests": [
       "tests.test_cli"
     ]
@@ -4200,15 +4200,6 @@
     ]
   },
   {
-    "id": "mcpc-offered-version-raw",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            if isinstance(version, str) and _REVISION.match(version):",
-    "new": "            if isinstance(version, str):",
-    "tests": [
-      "tests.test_mcp_client"
-    ]
-  },
-  {
     "id": "mcpc-capabilities-unchecked",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "        if not isinstance(capabilities, dict):\n            return self._fail(\"protocol-error\")",
@@ -4920,8 +4911,8 @@
   {
     "id": "mcpc-repeated-key-accepted",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": ", object_pairs_hook=_unique)",
-    "new": ")",
+    "old": "parse_float=_finite,\n                              object_pairs_hook=_unique)",
+    "new": "parse_float=_finite)",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -5043,6 +5034,799 @@
     "new": "                elif 300 <= status < 400:",
     "tests": [
       "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "s2-run-mcp-skipped",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "        mcp.static(self)\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-no-endpoint-still-runs",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if fetcher.mcp_summary() is None:\n        return\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-connect-snapshot-late",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    connect = client.summary()\n    connect_seqs",
+    "new": "    connect_seqs",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-list-when-not-ready",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if connect[\"status\"] == \"ready\":",
+    "new": "if True:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-no-teardown",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    teardown = client.close()",
+    "new": "    teardown = None",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-refused-earlier-not-told-apart",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if connect[\"status\"] == \"refused\" and refused_before:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-refused-earlier-always",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if connect[\"status\"] == \"refused\" and refused_before:",
+    "new": "if connect[\"status\"] == \"refused\":",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-auth-is-plain-refusal",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"auth-required\": (\"refused\", \"auth-required\",",
+    "new": "\"auth-required\": (\"refused\", None,",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-unsupported-version-untested",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"unsupported-version\": (\"fail\", None,",
+    "new": "\"unsupported-version\": (\"not-tested\", \"error\",",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-blocked-reason",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"blocked-address\": (\"not-tested\", \"blocked\",",
+    "new": "\"blocked-address\": (\"not-tested\", \"error\",",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-connect-requests-dropped",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "reason=reason, requests=connect_seqs, evidence={",
+    "new": "reason=reason, evidence={",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-not-ready-reason",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "reason=\"mcp-not-ready\")",
+    "new": "reason=\"error\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-robots-skipped-when-not-ready",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "        tools_summary = _tools(run, client, listed, list_seqs)\n    _robots(run)",
+    "new": "        tools_summary = _tools(run, client, listed, list_seqs)\n        _robots(run)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-mcp-section-missing",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    results.set_mcp(endpoint=",
+    "new": "    (lambda **k: None)(endpoint=",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-server-fault-untested",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if reason in _SERVER_FAULTS:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-cap-is-error",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if reason in _CAPS:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-list-refusal-is-error",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if reason == \"refused\":\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-no-capability-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if listed.reason == \"no-tools-capability\":",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-name-any-shape",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "plain = isinstance(name, str) and _NAME.match(name) is not None",
+    "new": "plain = isinstance(name, str)",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "s2-name-long",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "{1,64}\\Z\")",
+    "new": "{1,6400}\\Z\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-name-through-client-text",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "label = client.text(name, 80) if plain else None",
+    "new": "label = name if plain else None",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-repeated-name-kept",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"repeats the name of an earlier tool\" if name in seen else \"\"",
+    "new": "\"\"",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-redacted-name-kept",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "label if not problem and label == name else",
+    "new": "label if not problem else",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-malformed-tool-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "Item(key, \"fail\" if problem else \"pass\", problem)",
+    "new": "Item(key, \"pass\", problem)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-empty-list-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    elif not listed.tools:\n        status, reason, text = \"fail\", None, \"The server lists no tool.\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-incomplete-list-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    elif rest:\n        status, reason = rest.status, rest.reason",
+    "new": "    elif False:\n        status, reason = rest.status, rest.reason",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-broken-list-not-fail",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if bad or (rest and rest.status == \"fail\"):",
+    "new": "if bad:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-tools-requests-dropped",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "evidence=evidence, requests=seqs[:200], items=rows)",
+    "new": "evidence=evidence, items=rows)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-empty-not-applicable-missing",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if not listed.tools and not rest:\n        _not_applicable(results, \"the server lists no tool\")\n        return summary\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-rest-dropped-from-per-tool",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "add(run, finding_id, LAYER, judged + tail, text(judged))",
+    "new": "add(run, finding_id, LAYER, judged, text(judged))",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-non-object-tool-judged",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "ok, detail = judge(tool) if isinstance(tool, dict) else (False, \"the tool is not a JSON object\")",
+    "new": "ok, detail = judge(tool) if isinstance(tool, dict) else (True, \"\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-weight-not-quartered",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": ".encode(\"utf-8\", \"replace\")) // 4",
+    "new": ".encode(\"utf-8\", \"replace\"))",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-weight-raises",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    except (ValueError, TypeError, RecursionError):\n        return None",
+    "new": "    except KeyError:\n        return None",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-output-schema-count",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "isinstance(tool.get(\"outputSchema\"), dict))",
+    "new": "False)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-description-blank-ok",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "isinstance(value, str) and bool(value.strip())",
+    "new": "isinstance(value, str)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-description-any-type",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "isinstance(value, str) and bool(value.strip())",
+    "new": "bool(value)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-any-type",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if schema.get(\"type\") != \"object\":\n        return False, \"inputSchema is not an object schema\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-missing-ok",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if not isinstance(schema, dict):\n        return False, \"no inputSchema object\"",
+    "new": "    if schema is None:\n        return True, \"\"\n    if not isinstance(schema, dict):\n        return False, \"no inputSchema object\"",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-properties-unchecked",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if properties is not None and not (isinstance(properties, dict) and all(",
+    "new": "if False and not (isinstance(properties, dict) and all(",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-property-values-unchecked",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "all(isinstance(v, (dict, bool)) for v in properties.values())",
+    "new": "True",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-bool-property-refused",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "isinstance(v, (dict, bool))",
+    "new": "isinstance(v, dict)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-required-unchecked",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if required is not None and not (isinstance(required, list) and all(",
+    "new": "if False and not (isinstance(required, list) and all(",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-schema-required-names-unchecked",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "all(isinstance(name, str) for name in required)",
+    "new": "True",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-annotation-any-object",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "isinstance(notes, dict) and any(isinstance(notes.get(hint), bool) for hint in _HINTS)",
+    "new": "isinstance(notes, dict)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-annotation-any-value",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "any(isinstance(notes.get(hint), bool) for hint in _HINTS)",
+    "new": "any(notes.get(hint) is not None for hint in _HINTS)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-readonly-false-ignored",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if notes.get(\"readOnlyHint\") is False:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-destructive-ignored",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if notes.get(\"destructiveHint\") is True:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-destructive-false-counts",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if notes.get(\"destructiveHint\") is True:",
+    "new": "    if notes.get(\"destructiveHint\") is not None:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-name-ignored",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "if isinstance(name, str) and _WRITE_VERBS &",
+    "new": "if False and _WRITE_VERBS &",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-name-case",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "{token.lower() for token in _TOKENS.split(name[:256])}",
+    "new": "{token for token in _TOKENS.split(name[:256])}",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-name-no-camel",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "_TOKENS = re.compile(r\"[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])\")",
+    "new": "_TOKENS = re.compile(r\"[^A-Za-z0-9]+\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-name-substring",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "_WRITE_VERBS & {token.lower() for token in _TOKENS.split(name[:256])}",
+    "new": "any(verb in name.lower() for verb in _WRITE_VERBS)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-write-annotation-clears-name",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    notes = tool.get(\"annotations\") if isinstance(tool.get(\"annotations\"), dict) else {}\n    name = tool.get(\"name\")",
+    "new": "    notes = tool.get(\"annotations\") if isinstance(tool.get(\"annotations\"), dict) else {}\n    name = None if notes.get(\"readOnlyHint\") is True else tool.get(\"name\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-robots-off-origin-reason",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "reason = (\"off-origin\" if origin not in {str(allowed) for allowed in fetcher.allowed} else",
+    "new": "reason = (\"error\" if origin not in {str(allowed) for allowed in fetcher.allowed} else",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-robots-unreachable-reason",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"robots-unreachable\" if state.get(\"robots\") in (\"unreachable\", \"refused\") else \"error\")",
+    "new": "\"error\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-robots-disallow-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    elif allowed:\n",
+    "new": "    elif allowed or True:\n",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-robots-unread-passes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if allowed is None:\n        origin = fetcher.mcp_identity()[\"origin\"]",
+    "new": "    if False:\n        origin = fetcher.mcp_identity()[\"origin\"]",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-robots-path-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self.robots_allows(self._mcp.origin, self._mcp.target)",
+    "new": "self.robots_allows(self._mcp.origin, self._mcp.target.split(\"?\")[0])",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-same-address-allowed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                raise UrlError(\"the portal URL and the MCP endpoint are the same address\")",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-hidden-path-unregistered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if mcp_hide_path:\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli",
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "s2-hidden-path-shown",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"path\": None if self._mcp_hidden else",
+    "new": "\"path\": None if False else",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-path-always-hidden",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"path\": None if self._mcp_hidden else",
+    "new": "\"path\": None if True else",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-id-ignores-query",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"id\": digest(f\"{m.origin}{m.target}\")",
+    "new": "\"id\": digest(f\"{m.origin}{path}\")",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-id-ignores-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"id\": digest(f\"{m.origin}{m.target}\")",
+    "new": "\"id\": digest(m.target)",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-query-flag",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"query\": bool(query),",
+    "new": "\"query\": False,",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-mcp-refused-any-stop",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return st is not None and _refused(st)",
+    "new": "        return st is not None and st.stopped is not None",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-mcp-refused-never",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return st is not None and _refused(st)",
+    "new": "        return False",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-offered-version-verbatim",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "self.offered_version = version if isinstance(version, str) and version in KNOWN else \"other\"",
+    "new": "self.offered_version = version",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "s2-huge-number-accepted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "parse_constant=_refuse, parse_float=_finite,",
+    "new": "parse_constant=_refuse,",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "s2-layer-name",
+    "file": "src/opendata_agent_check/results.py",
+    "old": ", 5: \"MCP server\"}",
+    "new": "}",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-failures-not-first",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            items = [item for item in items if item[\"status\"] != \"pass\"] + [item for item in items if item[\"status\"] == \"pass\"]",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-single-failure-hidden",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if shown and (len(finding[\"items\"]) > 1 or finding[\"layer\"] == 5):",
+    "new": "if shown and len(finding[\"items\"]) > 1:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-transport-label-kept",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        self._mcp[\"transport\"].pop(\"endpoint\", None)",
+    "new": "        pass",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-document-without-mcp",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            \"mcp\": self._mcp,\n",
+    "new": "            \"mcp\": None,\n",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-report-limit-missing",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "                \"- **What the MCP server does behind its interface was not observed:** its own requests to the portal, its \"",
+    "new": "                \"- its own requests to the portal, its \"",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-report-hidden-shown",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "hidden = \" (path not shown, as asked)\" if mcp[\"endpoint\"][\"path_hidden\"] else \"\"",
+    "new": "hidden = \"\"",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-report-query-unsaid",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if mcp[\"endpoint\"][\"query\"] else \"\"",
+    "new": "if False else \"\"",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-cli-hide-without-mcp",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.mcp_hide_path and args.mcp is None:\n            raise UrlError(\"--mcp-hide-path needs --mcp\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-cli-endpoint-not-passed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path,",
+    "new": "mcp_endpoint=None, mcp_hide_path=args.mcp_hide_path,",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-cli-hide-not-passed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path,",
+    "new": "mcp_endpoint=args.mcp,",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-cli-origin-unsaid",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.mcp is not None:\n            origins +=",
+    "new": "        if False:\n            origins +=",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-cli-old-schema-refused",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\")",
+    "new": "SAMPLE_SCHEMAS = (\"0.3\",)",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-compare-one-sided-unsaid",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if not first or not second:\n        return \"only one run checked an MCP server\"",
+    "new": "    if not first or not second:\n        return None",
+    "tests": [
+      "tests.test_mcp_static",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "s2-compare-endpoint-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if first[\"endpoint\"][\"id\"] != second[\"endpoint\"][\"id\"]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-endpoint-by-path",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if first[\"endpoint\"][\"id\"] != second[\"endpoint\"][\"id\"]:",
+    "new": "    if first[\"endpoint\"][\"path\"] != second[\"endpoint\"][\"path\"]:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-mcp-change-not-coverage",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id.startswith(\"mcp.\") and mcp_differs:",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "s2-compare-all-coverage",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id.startswith(\"mcp.\") and mcp_differs:",
+    "new": "        elif finding_id.startswith(\"mcp.\"):",
+    "tests": [
+      "tests.test_mcp_static"
     ]
   }
 ]
