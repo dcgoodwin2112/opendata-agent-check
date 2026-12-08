@@ -75,8 +75,8 @@ def _rows_differ(mine, theirs, internal):
     """(how many row pairs differ, how many of those only in type) over the columns both pages hold."""
     ours, others = _keys(mine, set()), _keys(theirs, set())
     shared = ours & others
-    if not (shared - internal) and ((ours | others) - internal):
-        return None  # no column of the table in common: a platform row number alone compares nothing
+    if mine and not (shared - internal):
+        return None  # no column of the table in common: a platform row number alone, or nothing at all, compares nothing
     differ = typed = 0
     for a, b in zip(mine, theirs):
         # A column both pages hold must be in both rows of a pair, or in neither.
@@ -174,6 +174,8 @@ def findings(run, walked, summary, channel) -> None:
         if total is None or api.total is None:
             item = Item(key, "not-tested", "the MCP server gave no total to compare" if total is None else "the API gave no total",
                         "error", seqs)
+        elif api.total_estimated:
+            item = Item(key, "not-tested", "the API's total is an estimate", "error", seqs)
         elif total == api.total:
             item = Item(key, "pass", f"both give {api.total}", seqs=seqs)
         else:
@@ -186,7 +188,8 @@ def findings(run, walked, summary, channel) -> None:
         parts = []
         if names is not None and api.fields_whole:
             parts.append(("described", set(names) - internal, set(api.fields) - internal))
-        if page is not None and whole and not short:
+        # Row keys are set against row keys only over pages of one length: a column may be in one row alone.
+        if page is not None and whole and len(page) == len(api.rows):
             parts.append(("in the rows", _keys(page, internal), _keys(api.rows, internal)))
         faults = [f"{len(theirs - mine)} name(s) {where} only from the API, {len(mine - theirs)} only from the MCP server"
                   for where, mine, theirs in parts if mine != theirs]

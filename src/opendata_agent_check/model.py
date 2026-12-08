@@ -82,6 +82,7 @@ class Rows:
     limit_applied: int = None
     dictionary_fields: int = None  # fields that carry dictionary information, where the answer shows it
     returned: int = 0  # rows the portal sent, which may be more than were asked for and kept
+    total_estimated: bool = False  # the portal says its total is an estimate, not a count
     fields_whole: bool = False  # the answer described its fields and `fields` is all of them (none, for a table with none)
 
 

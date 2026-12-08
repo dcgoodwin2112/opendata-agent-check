@@ -652,6 +652,49 @@ class Confirmation(Base):
         self.assertEqual(self.rows(FIELDS), {R1: UNTESTED, R2: ("pass", None)})
 
 
+class LastRound(Base):
+    """Findings of the third confirmation round."""
+
+    def test_a_total_the_api_says_it_estimated_is_not_compared(self):
+        table = AIR["resources"][0]["table"]
+
+        def estimated(handler):
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": c} for c in table["fields"]], "records": table["rows"][:5],
+                                                       "total": 9, "total_was_estimated": True}))
+        statuses = self.go(hook=nth(R1, 2, estimated))
+        self.assertEqual(self.rows(TOTAL), {R1: UNTESTED, R2: ("pass", None)})
+        self.assertEqual(self.detail(TOTAL), "the API's total is an estimate")
+        self.assertEqual((self.rows(ROWS)[R1], self.rows(FIELDS)[R1]), (("pass", None), ("pass", None)))
+
+    def test_row_columns_are_compared_only_over_pages_of_one_length(self):
+        def noted(table):
+            table["rows"][4]["note"] = "only the fifth row holds this"
+
+        def fewer(document):
+            document["results"].pop()
+        self.go(datasets=api_datasets(noted), tools=altered("query_rows", payload(fewer)))
+        self.assertEqual((self.rows(ROWS)[R1], self.rows(FIELDS)[R1]), (("fail", None), ("pass", None)))
+
+    def test_pages_with_no_column_of_the_table_do_not_pass(self):
+        def numbers(handler):
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": "_id"}], "records": [{"_id": n} for n in range(1, 6)],
+                                                       "total": 5}))
+
+        def hollow(document):
+            document["results"], document["total_rows"] = [{} for _ in range(5)], 5
+        self.go(hook=nth(R1, 2, numbers), tools=altered("query_rows", payload(hollow)))
+        self.assertEqual(self.rows(ROWS)[R1], ("fail", None))
+        self.assertEqual(self.detail(ROWS), "the two sides' rows have no column in common")
+        # Two empty pages hold nothing that differs.
+        def none(handler):
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": "_id"}], "records": [], "total": 0}))
+
+        def emptied(document):
+            document["results"], document["total_rows"] = [], 0
+        self.go(hook=nth(R1, 2, none), tools=altered("query_rows", payload(emptied)))
+        self.assertEqual((self.rows(ROWS)[R1], self.detail(ROWS)), (("pass", None), "0 row(s) are the same"))
+
+
 class Quiet(Base):
     def test_nothing_of_an_answer_reaches_the_api_or_the_files(self):
         def planted(document):

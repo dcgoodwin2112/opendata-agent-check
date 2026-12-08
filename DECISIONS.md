@@ -102,6 +102,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-07. Result rules may point to a truncation marker** (`"truncated": path`); anything there but `false` makes the rows partial evidence. Added for the CKAN server's `_truncated`.
 - **2026-12-07. An API answer that took more than one request, or was not a 200, is not compared.** Covers redirects and DKAN's "contains no data" error.
 - **2026-12-07. Stage 5 smoke.** Local `dkan_mcp_server`: totals, rows and row columns equal for both sampled resources; 2 API queries added, no tool call.
+- **2026-12-07. Stage 6 plan: stdio caps keep HTTP's mapping to findings** (`budget`, `deadline`, `too-large` as stages 1 and 2 settled), not every cap as `not-tested (budget)` as a plan reviewer asked. One rule for both transports. Reverse: `_CONNECT` in `checks/mcp.py`.
 
 ## Parked for the owner
 

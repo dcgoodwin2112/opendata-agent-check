@@ -174,6 +174,7 @@ class CkanAdapter(Adapter):
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(
             fields=names, rows=rows, total=total, fields_whole=whole,
+            total_estimated=result.get("total_was_estimated") is True,
             # `_links.next` is always present, so the total decides whether there is more.
             next_offset=after if rows and total is not None and after < total else None,
             limit_applied=as_int(result.get("limit")),

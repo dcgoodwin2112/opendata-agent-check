@@ -8445,7 +8445,7 @@
   {
     "id": "s5-no-shared-column",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "    if not (shared - internal) and ((ours | others) - internal):",
+    "old": "    if mine and not (shared - internal):",
     "new": "    if False:",
     "tests": [
       "tests.test_mcp_consistency"
@@ -8858,19 +8858,10 @@
     ]
   },
   {
-    "id": "s5r-short-columns",
-    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "        if page is not None and whole and not short:",
-    "new": "        if page is not None and whole:",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
     "id": "s5r-shared-internal-only",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "    if not (shared - internal) and ((ours | others) - internal):",
-    "new": "    if not shared and ((ours | others) - internal):",
+    "old": "    if mine and not (shared - internal):",
+    "new": "    if mine and not shared:",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8961,6 +8952,42 @@
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
     "old": "{'larger' if total > api.total else 'smaller'}",
     "new": "{'larger' if total < api.total else 'smaller'}",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5l-estimate-flag",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "total_estimated=result.get(\"total_was_estimated\") is True,",
+    "new": "total_estimated=False,",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5l-estimate-not-compared",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        elif api.total_estimated:",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5l-columns-one-length",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if page is not None and whole and len(page) == len(api.rows):",
+    "new": "        if page is not None and whole:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5l-empty-pages-pass",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "    if mine and not (shared - internal):",
+    "new": "    if not (shared - internal):",
     "tests": [
       "tests.test_mcp_consistency"
     ]

@@ -22,8 +22,8 @@ One row per resource, keyed by its key. The finding's `requests` list holds the 
 
 | ID | Compared | pass | fail | not judged (`not-tested`) |
 |---|---|---|---|---|
-| `mcp.consistent-total` | `total` of the `mcp.rows` answer and the API's | equal | differ (the API's total and which is larger; the MCP server's number is not written) | either side gives none |
-| `mcp.consistent-fields` | two parts, each when it can be read: the names `mcp.schema` describes against the names the API describes; the columns of the two first pages (union of row keys) | every part read is equal | a part differs (counts on each side only, no names) | no part can be read whole |
+| `mcp.consistent-total` | `total` of the `mcp.rows` answer and the API's | equal | differ (the API's total and which is larger; the MCP server's number is not written) | either side gives none, or the API says its total is an estimate (CKAN `total_was_estimated`) |
+| `mcp.consistent-fields` | two parts, each when it can be read: the names `mcp.schema` describes against the names the API describes; the columns of the two first pages (union of row keys), when the pages have the same number of rows | every part read is equal | a part differs (counts on each side only, no names) | no part can be read whole |
 | `mcp.consistent-rows` | the rows of the `mcp.rows` answer and the API's rows, in the order returned | same number of rows, each pair equal | another number of rows; a pair differs; no column in common | evidence missing or partial |
 
 Rules:
@@ -51,13 +51,25 @@ Evidence: API queries made, resources compared. Written of an answer: counts and
 
 Codex `review_plan`: 10 received (8 major, 2 minor), 10 accepted: the call's shape must be established, not assumed (offset 0 said, `comparable`); a column missing from one row of a pair is a difference, and schema parity is its own part; one field policy for both sides (`internal_columns`, no schema from a first row); a truncation marker is read; decimals keep their text on the API side too; an error read as an empty table is not evidence; a redirected query is not judged; no API query without a comparable member; the unmatched, missing and empty selections are told apart; requests are cited per finding, not per row.
 
+## Stage review
+
+Codex, security profile: 6 received, 6 reproduced by failing test, 6 fixed: decimals keep their text only for the comparison query, whose answer is bounded to 1 MiB (kept for all portal traffic it cost about four times the memory); a tool argument left to the server's default made the call's shape unknown; an offset of 0 a tool's schema refuses is left out, so the first page is still asked for; only an absent marker or `false` says an answer is whole (`null` and 0 do not); an API page shorter than what the API says exists is not compared; a platform row number alone is not a shared column.
+
+Confirmation 1: 3 received, 3 reproduced by failing test, 3 fixed: the automatic shape rule could not be made sound (a bound input the call does not pass still falls to a default), so comparison now needs the profile's `comparable`; an empty schema answer is compared, not skipped; a difference "in type only" is between a text and the number or boolean it writes, compared exactly.
+
+Confirmation 2: 3 received, 3 reproduced (2 by failing test, 1 by read), 3 fixed: the MCP server's total is not written (a server chooses it); an API schema is compared when whole, an empty one included, and skipped when a name was dropped; README, this file and `DECISIONS.md` state that `comparable` is required.
+
+Confirmation 3 (the cap): 3 received, 3 reproduced by failing test, 3 fixed, verified by tests and mutations only: a total CKAN says it estimated is not compared; row columns are compared only over pages of one length; non-empty pages with no column of the table in common fail, two empty pages pass.
+
+No round came back clean. Each found a way to pass or fail on unlike evidence: the phase-end audit should read `checks/mcpconsistency.py` whole with that question.
+
 ## Smoke
 
-Local `dkan_mcp_server`, draft profile with `comparable` stated on both capabilities: 16 calls and 2 API queries; totals equal, five rows each equal, described names and row columns equal. Without the statement: nothing compared, no API query.
+Local `dkan_mcp_server`, draft profile with `comparable` stated on both capabilities: 16 calls and 2 API queries; totals equal, five rows each equal, described names and row columns equal. Without the statement: nothing compared, no API query. Repeated on the final code with the same result.
 
 ## Tests
 
-`tests/test_mcp_consistency.py` (27): `Agreement`, `Totals`, `Fields`, `Rows`, `Evidence`, `Unmatched`, `Shape`, `Quiet`, `Compared`.
+`tests/test_mcp_consistency.py` (41): `Agreement`, `Totals`, `Fields`, `Rows`, `Evidence`, `Unmatched`, `Shape`, `StageReview`, `Confirmation`, `LastRound`, `Quiet`, `Compared`.
 
 ## Not in this stage
 
