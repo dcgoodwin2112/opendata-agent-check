@@ -7688,10 +7688,11 @@
   {
     "id": "s4-no-total-passes",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"\n",
+    "old": "        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"  # owed whether or not the rows are all there\n",
     "new": "",
     "tests": [
-      "tests.test_mcp_walk"
+      "tests.test_mcp_walk",
+      "tests.test_mcp_profiles"
     ]
   },
   {
@@ -9697,8 +9698,8 @@
   {
     "id": "s7r-portal-stopped",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "and not (state is not None and state.stopped is not None)",
-    "new": "and True",
+    "old": "state is not None and (state.stopped is not None or state.address_refused))",
+    "new": "state is not None and state.address_refused)",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -9715,11 +9716,50 @@
   {
     "id": "s7r-over-limit-first",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "        if \"rows\" in members and (reading.rows == \"too-many\" or (isinstance(reading.rows, list) and len(reading.rows) > asked)):",
+    "old": "        if \"rows\" in members and (reading.rows == \"too-many\" or (reading.count is not None and reading.count > asked)):",
     "new": "        if False:",
     "tests": [
       "tests.test_mcp_profiles",
       "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7c-address-refused",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(state.stopped is not None or state.address_refused))",
+    "new": "(state.stopped is not None))",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7c-address-noted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                st.address_refused = True\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7c-count-of-entries",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "(reading.count is not None and reading.count > asked)",
+    "new": "(isinstance(reading.rows, list) and len(reading.rows) > asked)",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7c-total-before-partial",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"  # owed whether or not the rows are all there\n        if reading.truncated:\n            # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.\n            return \"not-tested\", \"the answer says it is partial\"\n",
+    "new": "        if reading.truncated:\n            # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.\n            return \"not-tested\", \"the answer says it is partial\"\n        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"  # owed whether or not the rows are all there\n",
+    "tests": [
+      "tests.test_mcp_profiles"
     ]
   }
 ]

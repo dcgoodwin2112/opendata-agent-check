@@ -237,6 +237,7 @@ class _OriginState:
     judged: list = field(default_factory=list)  # (purpose, request target, allowed) for each robots decision
     interval: float = None  # the pacing interval last applied, once an address was checked
     floored: bool = False  # an address that is not loopback was seen: the floor holds for the run
+    address_refused: bool = False  # the origin's name has resolved to an address this tool does not connect to
     auth_answers: int = 0
     auth_denied: dict = field(default_factory=dict)  # request target -> status that asked for authentication
 
@@ -533,9 +534,11 @@ class Fetcher:
 
     def _portal_requested(self) -> bool:
         """Whether this tool would request the portal's origin now: its scheme is one it sends to, and nothing
-        (a refusal, robots.txt out of reach, a blocked address) has stopped requests to it."""
+        (a refusal, robots.txt out of reach) has stopped requests to it, and its name has not been seen to resolve
+        to an address this tool refuses. The server resolves the name for itself: that much cannot be held to here."""
         state = self._states.get(self.origin)
-        return (self.origin.scheme == "https" or self.allow_private) and not (state is not None and state.stopped is not None)
+        return (self.origin.scheme == "https" or self.allow_private) and not (
+            state is not None and (state.stopped is not None or state.address_refused))
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""
@@ -727,6 +730,7 @@ class Fetcher:
                 addresses = self._vetted_addresses(origin, deadline)
             except AddressBlocked as exc:
                 st.floored = True  # an address that is not loopback was seen, even though it was refused
+                st.address_refused = True
                 return blocked("blocked-address", str(exc), origin)
             except (OSError, _Deadline) as exc:
                 return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)

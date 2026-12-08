@@ -114,6 +114,9 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-08. A destination bound to the portal origin may be declared `format: uri` or `url`.** The CKAN server lists `server_url` so; the broker otherwise refuses a bound argument whose schema has a keyword it does not enforce. No other format, and no other binding. Reverse: `_ORIGIN_FORMATS` in `mcpbroker.py`.
 - **2026-12-08. The shipped CKAN profile has no `sample_rows`:** the server has no such tool apart from a query, and a capability is not approximated.
 - **2026-12-08. Stage 7 smoke, with the owner's go-ahead:** `ckan-mcp-server` 0.4.147 (installed by the owner from npm, no install scripts) over stdio against the local CKAN: 13 calls, findings equal to the fake's table.
+- **2026-12-08. A call hands the portal's origin to an MCP server only while this tool would itself request the portal:** its scheme allowed, its origin not stopped, its name not seen at a refused address. Reverse: `Fetcher._portal_requested`.
+- **2026-12-08. Declined (stage 7, confirmation 1): holding delegated calls to the portal's `robots.txt`.** The phase file and the owner's 7 December decision put the MCP server's own requests outside this client's robots rules; the report says they are not observed. A stock CKAN that disallows `/api/` can therefore be `not-tested` in layer 4 and answered through the server in layer 5. To reverse: check `robots_allows` for the API paths in `Fetcher._portal_requested`.
+- **2026-12-08. Stated limit: the MCP server resolves the portal's name for itself.** This tool cannot pin the server's connection to an address it vetted.
 
 ## Parked for the owner
 

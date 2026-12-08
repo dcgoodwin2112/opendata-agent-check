@@ -83,6 +83,12 @@ Outputs stay out of the repository.
 
 Codex, security profile: 3 received, 3 reproduced by failing test, 3 fixed: a call that hands the portal's origin to a server (the CKAN profile's `server_url`) is refused (`portal-not-requested`) while this tool would not itself request the portal: a plain-http portal without `--allow-private`, or an origin that a refusal or anything else has stopped; more rows than were asked for is a failure before the server's own word that its answer is partial is heard; the README says what is sent to the MCP server (sampled identifiers, the search word and, for CKAN, the portal's origin) in place of "no text from the portal".
 
+Confirmation 1: 3 received; 2 fixed, 1 declined.
+
+- Fixed (in part, and the rest stated): the portal's origin is not handed over once its name has been seen to resolve to an address this tool refuses. What cannot be done here: the MCP server resolves the name for itself, so this tool cannot hold the server's connection to an address it vetted. That is a limit of any tool that hands a destination to a server, said in the README; the CKAN server has its own guard against private addresses.
+- Fixed: a partial answer still owes its total, and more entries than were asked for is a failure even when one of them is not a row (the reader keeps the list's length).
+- **Declined: applying the portal's `robots.txt` to delegated calls.** `phase-2.md` settles it ("The CKAN server reaches a portal whose `robots.txt` disallows `/api/` for this tool. Layer 5 can therefore pass where layer 4 was `not-tested`; the report states that the server's own requests are not this client's"), and the owner's decision of 7 December is that `robots.txt` is not applied to MCP traffic. The server is another client with its own user agent; what it may fetch is its operator's to answer for. Logged in `DECISIONS.md`.
+
 ## Not in this stage
 
 Profiles for other servers or versions. Checking a server's version before pairing (the schema comparison is the check). A bearer token for a DKAN site that does not grant anonymous access. Packaging and CI (stage 8).

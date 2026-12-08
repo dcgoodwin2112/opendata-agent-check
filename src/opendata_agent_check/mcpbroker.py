@@ -220,6 +220,7 @@ class Reading:
     fields: tuple = None
     error_columns: tuple = None
     truncated: bool = False
+    count: int = None  # how many entries the rows list held, whatever they were
 
 
 _ABSENT = object()
@@ -273,6 +274,7 @@ def read_result(result, rule) -> Reading:
         if not isinstance(document, dict):
             return Reading("error" if failed else "unreadable")
         rows = _follow(document, paths["rows"]) if "rows" in paths else None
+        count = len(rows) if isinstance(rows, list) else None  # kept though an entry that is no object voids the list
         if isinstance(rows, list):
             rows = "too-many" if len(rows) > MAX_ROWS else rows if all(isinstance(row, dict) for row in rows) else None
         else:
@@ -282,7 +284,7 @@ def read_result(result, rule) -> Reading:
         return Reading("error" if failed else "ok", rows, total,
                        _names(_follow(document, paths["fields"])) if "fields" in paths else None,
                        _names(_follow(document, paths["error_columns"])) if "error_columns" in paths else None,
-                       "truncated" in paths and _marked(_follow(document, paths["truncated"], _ABSENT)))
+                       "truncated" in paths and _marked(_follow(document, paths["truncated"], _ABSENT)), count)
     except (ValueError, RecursionError, UnicodeError):
         return Reading("error" if failed else "unreadable")
 

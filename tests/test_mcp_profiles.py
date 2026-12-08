@@ -369,6 +369,51 @@ class StageReview(Base):
         self.assertEqual(rows, {R1: ("fail", None), R2: ("pass", None)})
 
 
+class Confirmation(Base):
+    """Findings of the first confirmation round."""
+
+    def test_a_portal_name_seen_at_an_address_this_tool_refuses_is_not_handed_over(self):
+        portal = Portal(routes=fixtures.ckan_routes(BASE))
+        self.addCleanup(portal.close)
+        fetcher = make_fetcher(portal, mcp_endpoint="https://mcp.test/mcp", mcp_profile=Profile.load(shipped("ckan-mcp-server")))
+        channel = fetcher.mcp_channel()
+        channel.listed([{"name": tool["name"], "inputSchema": tool["inputSchema"]} for tool in listing("ckan-mcp-server")])
+        self.assertEqual(fetcher.fetch(BASE + "/", purpose="home").outcome, "fetched")
+        channel.authorise("search", {"keyword": "data"})
+        # The name now answers with a private address: this tool refuses it, and does not ask a server to go there.
+        fetcher.wiring.names["portal.test"] = ["10.0.0.5"]
+        self.assertEqual(fetcher.fetch(BASE + "/api/3/action/status_show", purpose="probe").outcome, "blocked-address")
+        with self.assertRaises(mcpbroker.Denied) as refusal:
+            channel.authorise("search", {"keyword": "data"})
+        self.assertEqual(refusal.exception.reason, "portal-not-requested")
+
+    def judged(self, change, **members):
+        from .test_mcp_consistency import Base as Walked, altered, payload, profile, rule
+        case = Walked("go")
+        doc = rule(profile(), "query_rows", "query_rows", truncated="_truncated", **members)
+        try:
+            case.go(doc=doc, tools=altered("query_rows", payload(change)))
+            return {item["key"]: (item["status"], item["detail"]) for item in case.findings["mcp.rows"]["items"]}
+        finally:
+            case.doCleanups()
+
+    def test_a_partial_answer_still_owes_its_total(self):
+        def cut(document):
+            del document["total_rows"]
+            document["_truncated"] = True
+        self.assertEqual(self.judged(cut, rows="results", total="total_rows")[R1], ("fail", "the answer gives no total"))
+
+    def test_too_many_entries_fail_even_when_one_is_not_a_row(self):
+        def padded(document):
+            document["results"] = document["results"] + ["not a row"]  # six entries; the reader voids the list
+            document["_truncated"] = True
+        self.assertEqual(self.judged(padded, rows="results", total="total_rows")[R1],
+                         ("fail", "more rows came back than the 5 asked for"))
+        reading = mcpbroker.read_result({"structuredContent": {"r": [{}, 1, {}]}}, ("structured", {"rows": ("r",)}))
+        self.assertEqual((reading.rows, reading.count), (None, 3))
+        self.assertIsNone(mcpbroker.read_result({"structuredContent": {"r": "x"}}, ("structured", {"rows": ("r",)})).count)
+
+
 class OriginFormat(unittest.TestCase):
     """A destination bound to the portal origin may be declared `format: uri`: the one use of `format` the broker takes."""
 
