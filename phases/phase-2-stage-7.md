@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-2.md` (ledger C14). No new transport, call or comparison: this stage ships two profiles, a way to name them, and for each a fake built from the real server's tool definitions with the table of findings a run against it gives.
 
-Status: **DKAN half built; CKAN half waits for the server's `tools/list`** (its packages must be installed by the owner: an install hook stops an agent doing it). Plan review: codex `review_plan`, 9 received (5 major, 4 minor), 9 accepted, folded in below.
+Status: **built.** Plan review: codex `review_plan`, 9 received (5 major, 4 minor), 9 accepted, folded in below.
 
 ## What ships
 
@@ -31,7 +31,23 @@ All structured (`structuredContent`). Identifiers: the dataset UUID and the dist
 
 ### `ckan-mcp-server`
 
-**Its capability table (tool, read-only operation and destination from the pinned source, bindings, result paths, `comparable` or not, and the expected call count) is written here before the profile is approved, and each chosen tool's unmodified input schema must load through `Profile.load`.** A tool whose schema needs a keyword the broker cannot enforce, or a second destination, is left out. Order: capture the listing and representative answers (authorised local run) → table → fake and expected findings → final smoke against the same local data, with any difference explained by version, transport or permission. Fixed by `phase-2.md`: `server_url` bound to the portal origin on every call (the destination rule already demands it); `response_format` fixed to `json`; the SQL, SPARQL and Solr tools are not approved; result rules read the JSON text (`source: text`) with the `_truncated` marker under `truncated`. `comparable` is stated for a capability only after its defaults are read in the source; otherwise it is left out and the consistency findings say so. A capability the server has no plain tool for is left out of the profile (`not-applicable`), not approximated.
+From `tools/list` of the published package `@aborruso/ckan-mcp-server` 0.4.147, installed by the owner and started over stdio on 8 December 2026. Three of its 20 tools, four capabilities. Every approved call binds `server_url` to the portal origin (the broker's destination rule demands it) and fixes `response_format` to `json`.
+
+| Capability | Tool | What it does (source) | Arguments | Result rule (JSON text) | `comparable` |
+|---|---|---|---|---|---|
+| `search` | `ckan_package_search` | `package_search` on the portal | `q` from the run; all else left to defaults (10 rows) | `results`, `count`, `_truncated` | |
+| `get_dataset` | `ckan_package_show` | `package_show` | `id` from the dataset | `_truncated` only | |
+| `get_schema` | `ckan_datastore_search` | `datastore_search` | `resource_id`; `limit` fixed 0 (the tool's documented way to read columns) | `fields[].id`, `_truncated` | yes: the fields are the table's, less the platform's `_id`, whatever the limit |
+| `query_rows` | `ckan_datastore_search` | `datastore_search` | `resource_id`, `limit`, `offset`; `fields` from the columns | `records`, `total`, `_truncated` | yes: with no `q`, `filters`, `sort` or `fields` and `distinct` at its default `false`, it passes resource, limit and offset to `datastore_search` and nothing else |
+| `sample_rows` | none | | | | The server has no tool for a sample apart from a query: left out (`not-applicable`), not approximated |
+
+Not approved: `ckan_datastore_search_sql` (free SQL), `sparql_query` (another destination, `endpoint_url`), `ckan_find_portals` (no portal argument; a third party's registry), and the 13 other tools the walk has no use for. All 20 are annotated read-only by the server, which grants nothing.
+
+Expected calls: 13 (the DKAN 16 less the three `sample_rows` steps), 6 of them pages.
+
+**One broker change was needed, as the plan review foresaw:** `server_url` is listed with `"format": "uri"`, a keyword the broker does not enforce and so refused on a bound argument. It is now accepted on one kind of binding only, `{"bind": "portal-origin"}`, and only as `uri` or `url`, because the value is this tool's own and an origin is a URI by construction; `hostname` and every other format, and `format` on any other binding, are still refused.
+
+The server keeps `_id` out of its fields and records itself, matching the adapter's `internal_columns`. Its errors are an `isError` result whose text is `{"error", "_error"}`: there is no list of columns to read, so `mcp.error-names-columns` is `not-tested` for this server.
 
 ## Fakes and expected tables (C14)
 
@@ -57,7 +73,11 @@ With the owner's go-ahead, 8 December 2026, `--profile dkan_mcp_server` against 
 
 Both equal the fake's expected table. The failure is the server's: its unknown-column error names the column and does not list the table's, though its output schema has `available_columns` for that. The stdio run was the first against a real stdio server; the program exited on its input closing and nothing was left running. `drush mcp:server` needs an account argument; without one it exits, which the tool reports as `mcp.connect: fail` (stream ended).
 
-CKAN: pending. Outputs stay out of the repository.
+`--profile ckan-mcp-server` against the local CKAN 2.11 container, the server started over stdio by the tool (`node .../dist/index.js`, with `CKAN_PRIVATE_HOSTS=localhost` and `NODE_EXTRA_CA_CERTS` passed by name: the server refuses loopback portals unless told otherwise): 13 calls; every finding `pass` but `mcp.sample: not-applicable`, `mcp.error-names-columns: not-tested` and `mcp.robots: not-applicable` (stdio). Equal to the fake's expected table. All three consistency findings passed for both sampled resources. The program exited on its input closing.
+
+Order kept: listing and answer shapes captured first (keys and types only), then the table above, the fake and its expected findings, then this run.
+
+Outputs stay out of the repository.
 
 ## Not in this stage
 

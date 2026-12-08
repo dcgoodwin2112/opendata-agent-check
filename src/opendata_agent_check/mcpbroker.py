@@ -106,6 +106,9 @@ def _same_schema(listed, expected) -> bool:
         return False  # nested too deep to compare: equality is not established
 
 
+_ORIGIN_FORMATS = ("uri", "url")  # formats an origin satisfies; "hostname" is not one
+
+
 def is_destination(name, schema) -> bool:
     words = {token.lower() for token in _TOKENS.split(str(name)[:256])}
     return bool(words & _DESTINATION_WORDS) or (
@@ -284,7 +287,7 @@ def read_result(result, rule) -> Reading:
         return Reading("error" if failed else "unreadable")
 
 
-SHIPPED = ("dkan_mcp_server",)  # the profiles in this package, by name: a fixed list, never a path built from input
+SHIPPED = ("dkan_mcp_server", "ckan-mcp-server")  # the profiles in this package, by name: a fixed list, never a path built from input
 
 
 def shipped(name) -> bytes:
@@ -356,7 +359,12 @@ class Profile:
                 for argument, source in detail["arguments"].items():
                     if argument not in properties:
                         raise ProfileError(f"{where}: an argument that is not a property of its input schema")
-                    if not _supported(properties[argument]):
+                    checked = properties[argument]
+                    if source == {"bind": "portal-origin"} and isinstance(checked, dict) and checked.get("format") in _ORIGIN_FORMATS:
+                        # The one place `format` is enforced, because the value is this tool's own: an origin
+                        # (scheme, host, port) is a URI by construction. Every other keyword is checked as usual.
+                        checked = {keyword: value for keyword, value in checked.items() if keyword != "format"}
+                    if not _supported(checked):
                         raise ProfileError(f"{where}: a bound argument whose schema uses a keyword this tool cannot enforce")
                     joined = None
                     if isinstance(source, dict) and set(source) == {"from", "join"} and source["from"] == "columns":

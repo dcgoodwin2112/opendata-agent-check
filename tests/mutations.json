@@ -6836,7 +6836,7 @@
   {
     "id": "s3-load-unsupported-schema",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "                    if not _supported(properties[argument]):\n                        raise ProfileError(f\"{where}: a bound argument whose schema uses a keyword this tool cannot enforce\")\n",
+    "old": "                    if not _supported(checked):\n                        raise ProfileError(f\"{where}: a bound argument whose schema uses a keyword this tool cannot enforce\")\n",
     "new": "",
     "tests": [
       "tests.test_mcp_broker"
@@ -9654,6 +9654,33 @@
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "\n                          and not o.reading.truncated), None)",
     "new": "), None)",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7-format-hostname",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "_ORIGIN_FORMATS = (\"uri\", \"url\")",
+    "new": "_ORIGIN_FORMATS = (\"uri\", \"url\", \"hostname\")",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7-format-refused",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "checked.get(\"format\") in _ORIGIN_FORMATS:",
+    "new": "False:",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7-shipped-ckan",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "SHIPPED = (\"dkan_mcp_server\", \"ckan-mcp-server\")",
+    "new": "SHIPPED = (\"dkan_mcp_server\",)",
     "tests": [
       "tests.test_mcp_profiles"
     ]

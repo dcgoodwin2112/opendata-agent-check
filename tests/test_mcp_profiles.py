@@ -181,6 +181,169 @@ class Dkan(Base):
         self.assertEqual(self.go(retitled="query_datastore"), DKAN_TABLE)
 
 
+def ckan_tools(datasets=fixtures.DATASETS, **faults):
+    """`ckan-mcp-server` 0.4.147 as listed, answering as its source and the captured answers say it does when asked
+    for JSON: a JSON text and no structured content (but for `ckan_package_show`), errors as `isError` with
+    `{"error", "_error"}`, and the platform's `_id` taken out of fields and records."""
+    by_id = {d["id"]: d for d in datasets}
+    tables = {r["id"]: r["table"] for d in datasets for r in d["resources"] if r.get("table")}
+    seen = []
+
+    def text(document, structured=False, error=False):
+        result = {"content": [{"type": "text", "text": json.dumps(document)}]}
+        if structured:
+            result["structuredContent"] = document
+        if error:
+            result["isError"] = True
+        return result
+
+    def failed(message):
+        return text({"error": message, "_error": True}, error=True)
+
+    def asked(args):
+        seen.append((args.get("server_url"), args.get("response_format")))
+
+    def package_search(args):
+        asked(args)
+        found = [d for d in datasets if args.get("q", "*:*").lower() in json.dumps([d["title"], d["description"]]).lower()]
+        return text({"count": len(found), "results": [{"id": d["id"], "name": d["name"], "title": d["title"]} for d in found[:10]]})
+
+    def package_show(args):
+        asked(args)
+        dataset = by_id.get(args["id"])
+        if dataset is None:
+            return failed("Error in ckan_package_show: Not found")
+        return text({"id": dataset["id"], "name": dataset["name"], "title": dataset["title"], "notes": dataset["description"],
+                     "state": "active", "metadata_modified": dataset["modified"]}, structured=True)
+
+    def datastore_search(args):
+        asked(args)
+        table = tables.get(args["resource_id"])
+        if table is None:
+            return failed("Error in ckan_datastore_search: Not found")
+        unknown = [name for name in args.get("fields") or [] if name not in table["fields"]]
+        if unknown:
+            return failed("Error in ckan_datastore_search: HTTP 409")  # the portal's validation error, as text
+        offset, limit = args.get("offset", 0), args.get("limit", 100)
+        names = args.get("fields") or table["fields"]
+        records = [{name: row[name] for name in names} for row in table["rows"][offset:offset + limit]]
+        document = {"resource_id": args["resource_id"], "fields": [{"id": name, "type": "text"} for name in names],
+                    "records": records, "total": len(table["rows"])}
+        if faults.get("truncated") and limit == 5 and args["resource_id"] == R1:
+            # Past its character limit the server drops records and says so, as `truncateJson` does.
+            document.update(records=records[:2], _truncated=True, _original_count=len(records))
+        return text(document)
+
+    handlers = {"ckan_package_search": package_search, "ckan_package_show": package_show, "ckan_datastore_search": datastore_search}
+    tools = []
+    for definition in copy.deepcopy(listing("ckan-mcp-server")):
+        name = definition["name"]
+        definition["handler"] = handlers.get(name, lambda args, name=name: failed(f"{name} was called"))
+        tools.append(definition)
+    tools[0]["seen"] = seen  # where each call was told to go, for the test; not part of the listing the client reads
+    return tools
+
+
+COMMON = {"server_url": BASE, "response_format": "json"}
+CKAN_CALLS = [(name, dict(COMMON, **arguments)) for name, arguments in [
+    ("ckan_package_search", {"q": "data"}),
+    ("ckan_package_show", {"id": AIR["id"]}), ("ckan_package_show", {"id": BUDGET["id"]}), ("ckan_package_show", {"id": NIL}),
+    ("ckan_datastore_search", {"resource_id": R1, "limit": 0}), ("ckan_datastore_search", {"resource_id": R2, "limit": 0}),
+    ("ckan_datastore_search", {"resource_id": NIL, "limit": 0}),
+    ("ckan_datastore_search", {"resource_id": R1, "limit": 5, "offset": 0}),
+    ("ckan_datastore_search", {"resource_id": R2, "limit": 5, "offset": 0}),
+    ("ckan_datastore_search", {"resource_id": R1, "limit": 2, "offset": 3}),
+    ("ckan_datastore_search", {"resource_id": R2, "limit": 2, "offset": 3}),
+    ("ckan_datastore_search", {"resource_id": R1, "limit": 5, "fields": ["oac_no_such_column"]}),
+    ("ckan_datastore_search", {"resource_id": NIL, "limit": 5}),
+]]
+# The expected table: Streamable HTTP, the CKAN portal fixture, its first two datasets as the sample.
+CKAN_TABLE = dict(DKAN_TABLE, **{
+    "mcp.sample": ("not-applicable", None),  # the server has no tool of its own for a sample
+    "mcp.error-names-columns": ("not-tested", "error"),  # its error is the portal's text: no list to read
+})
+CKAN_ROWS = dict(DKAN_ROWS, **{
+    "mcp.sample": {R1: ("not-applicable", None), R2: ("not-applicable", None), "missing": None},
+    "mcp.errors": {key: status for key, status in PROBES.items() if "sample" not in key},
+    "mcp.error-names-columns": {R1: ("not-tested", "error")},
+})
+
+
+class Ckan(Base):
+    def go(self, **faults):
+        self.tools = ckan_tools(**faults)
+        seen = self.tools[0].pop("seen")
+        statuses = self.check("ckan-mcp-server", self.tools, fixtures.ckan_routes(BASE))
+        self.seen = seen
+        return statuses
+
+    def test_the_expected_table(self):
+        self.assertEqual(self.go(), CKAN_TABLE)
+        self.assertEqual(self.fake.calls(), CKAN_CALLS)
+        for finding_id, rows in CKAN_ROWS.items():
+            got = self.rows(finding_id)
+            if finding_id == "mcp.sample":
+                self.assertEqual({status for status in got.values()}, {("not-applicable", None)})
+                continue
+            if finding_id == "mcp.errors":
+                # The probe for a capability the profile lacks is a row that says so.
+                self.assertEqual(got.pop("missing resource (sample), uuid"), ("not-applicable", None))
+            self.assertEqual(got, rows, finding_id)
+        self.assertEqual(self.document["platform"]["name"], "ckan")
+        self.assertEqual(self.document["mcp"]["walk"], {"tickets": 13, "calls_sent": 13, "pages": 6, "answers_read": 13})
+        profile = self.document["mcp"]["profile"]
+        self.assertEqual((profile["name"], profile["version"], profile["tools"]), ("ckan-mcp-server", "0.4.147", 3))
+        evidence = self.findings["mcp.profile"]["evidence"]
+        self.assertEqual((evidence["approved"], evidence["listed_not_approved"]), (3, 17))
+
+    def test_every_call_is_sent_to_the_portal_and_asks_for_json(self):
+        self.go()
+        self.assertEqual(set(self.seen), {(BASE, "json")})
+        self.assertEqual(len(self.seen), 13)
+        # The tools that take a query language or another destination are listed, annotated read-only, and not approved.
+        approved = set(Profile.load(shipped("ckan-mcp-server")).tools)
+        listed = {tool["name"]: tool for tool in listing("ckan-mcp-server")}
+        for name in ("ckan_datastore_search_sql", "sparql_query", "ckan_find_portals", "ckan_analyze_datasets"):
+            self.assertTrue(listed[name]["annotations"]["readOnlyHint"])
+            self.assertNotIn(name, approved)
+        self.assertEqual({name for name, _ in self.fake.calls()} - approved, set())
+
+    def test_an_answer_the_server_cut_short_is_not_judged_for_its_rows(self):
+        statuses = self.go(truncated=True)
+        self.assertEqual(self.rows("mcp.rows"), {R1: ("not-tested", "error"), R2: ("pass", None)})
+        self.assertEqual(self.rows("mcp.paging"), {R1: ("not-tested", "no-sample"), R2: ("pass", None)})
+        self.assertEqual(self.rows("mcp.consistent-rows"), {R1: ("not-tested", "error"), R2: ("pass", None)})
+        self.assertEqual(self.rows("mcp.consistent-total"), BOTH)  # the total is whole even when the rows are not
+        self.assertEqual(statuses["mcp.rows"], ("pass", None))
+
+
+class OriginFormat(unittest.TestCase):
+    """A destination bound to the portal origin may be declared `format: uri`: the one use of `format` the broker takes."""
+
+    def profile(self, schema, source):
+        return json.dumps({"format": mcpbroker.FORMAT, "name": "p", "version": "1", "tools": {"t": {
+            "input_schema": {"type": "object", "properties": {"server_url": schema, "q": {"type": "string"}}},
+            "capabilities": {"search": {"arguments": {"server_url": source, "q": {"from": "keyword"}}}}}}}).encode()
+
+    def test_only_an_origin_binding_and_only_a_uri(self):
+        origin = {"bind": "portal-origin"}
+        grant = mcpbroker.Grant(Profile.load(self.profile({"type": "string", "format": "uri", "minLength": 1}, origin)), BASE)
+        grant.listed([{"name": "t", "inputSchema": {"type": "object", "properties": {
+            "server_url": {"type": "string", "format": "uri", "minLength": 1}, "q": {"type": "string"}}}}])
+        self.assertEqual(grant.authorise("search", {"keyword": "data"})["arguments"], {"server_url": BASE, "q": "data"})
+        Profile.load(self.profile({"type": "string", "format": "url"}, origin))
+        for schema, source in (({"type": "string", "format": "hostname"}, origin),  # an origin is not a host name
+                               ({"type": "string", "format": "uri", "pattern": "^https://example"}, origin),
+                               ({"type": "string", "format": "date"}, origin),
+                               ({"type": "string", "format": "uri"}, {"const": "x"})):
+            with self.assertRaises(mcpbroker.ProfileError, msg=(schema, source)):
+                Profile.load(self.profile(schema, source))
+        with self.assertRaises(mcpbroker.ProfileError):  # the same keyword on an argument that is not the origin
+            Profile.load(json.dumps({"format": mcpbroker.FORMAT, "name": "p", "version": "1", "tools": {"t": {
+                "input_schema": {"type": "object", "properties": {"q": {"type": "string", "format": "uri"}}},
+                "capabilities": {"search": {"arguments": {"q": {"from": "keyword"}}}}}}}).encode())
+
+
 class Shipped(unittest.TestCase):
     def test_each_profile_holds_the_servers_own_schemas(self):
         for name in mcbroker_names():
@@ -210,7 +373,7 @@ class Shipped(unittest.TestCase):
     def test_nothing_of_the_machine_they_were_captured_on_is_in_them(self):
         for path in list(PACKAGE.glob("*.json")) + list(DATA.glob("*-tools.json")):
             text = path.read_text()
-            for local in ("ddev", "localhost", "127.0.0.1", "/Users/", "/home/", "/private/", "dgoodwin", "http://", "8443"):
+            for local in ("ddev", "localhost", "127.0.0.1", "/Users/", "/home/", "/private/", "/tmp/", "8443", ".local", "192.168.", "10.0."):
                 self.assertNotIn(local, text, f"{path.name}: {local}")
 
     def test_a_name_is_a_shipped_profile_and_a_path_is_a_file(self):

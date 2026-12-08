@@ -111,6 +111,9 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-08. `--profile` takes the name of a shipped profile or a file.** A value is a shipped name only when it equals one in a fixed list (`mcpbroker.SHIPPED`); a file of the same name is reached as `./NAME`. Reverse: `cli._profile`.
 - **2026-12-08. The walk does not judge the rows of an answer marked partial** (`truncated` in the result rule): `not-tested`, as in the consistency findings.
 - **2026-12-08. The CKAN MCP server's packages are installed by the owner, not the agent:** a dependency-install hook on the owner's machine stops agent-initiated installs, and it was not bypassed.
+- **2026-12-08. A destination bound to the portal origin may be declared `format: uri` or `url`.** The CKAN server lists `server_url` so; the broker otherwise refuses a bound argument whose schema has a keyword it does not enforce. No other format, and no other binding. Reverse: `_ORIGIN_FORMATS` in `mcpbroker.py`.
+- **2026-12-08. The shipped CKAN profile has no `sample_rows`:** the server has no such tool apart from a query, and a capability is not approximated.
+- **2026-12-08. Stage 7 smoke, with the owner's go-ahead:** `ckan-mcp-server` 0.4.147 (installed by the owner from npm, no install scripts) over stdio against the local CKAN: 13 calls, findings equal to the fake's table.
 
 ## Parked for the owner
 
