@@ -1,0 +1,88 @@
+"""Reading one table whole through the adapter, or saying why that could not be established.
+
+A question's answer is only as good as the claim that every row was read, so
+that claim is checked here and nowhere assumed.
+"""
+
+from dataclasses import dataclass
+
+from ..model import Query
+
+PAGE = 100
+MAX_ROWS = 2000
+MAX_PAGES = 21  # the rows' pages and the one request past the end
+
+REASONS = ("no-table", "no-total", "estimated-total", "too-large", "bad-page", "truncated", "total-changed",
+           "paging-unproven", "error", "refused", "budget", "not-requested")
+
+
+@dataclass(frozen=True)
+class Whole:
+    rows: tuple  # every row, the platform's own row keys removed
+    fields: tuple
+    fields_whole: bool  # the portal described the table's columns and `fields` is all of them
+
+
+@dataclass(frozen=True)
+class Unread:
+    reason: str
+
+
+def failed(got) -> str:
+    """Why an adapter's answer gave nothing to read."""
+    if got.outcome == "unsupported":
+        return "no-table"
+    if got.outcome == "refused":
+        return "refused"
+    if got.outcome == "not-tested":
+        return "budget" if got.reason == "budget" else "not-requested"
+    return "error"
+
+
+def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGES):
+    """Every row of one table, as a Whole, or an Unread with the reason.
+
+    Established by: a total that is a count, the same on every page; as many rows
+    as it says; nothing at the offset past the last row; and pages that moved.
+    """
+    internal = set(adapter.internal_columns)
+    rows, previous, total, first, offset, pages = [], None, None, None, 0, 0
+    while True:
+        if pages >= max_pages:
+            return Unread("too-large")
+        pages += 1
+        got = adapter.query(Query(ref, limit=page, offset=offset, exact=True))
+        if not got.ok:
+            return Unread(failed(got))
+        answer = got.value
+        if answer.total is None:
+            return Unread("no-total")
+        if answer.total_estimated:
+            return Unread("estimated-total")
+        if total is None:
+            total, first = answer.total, answer
+            if total > max_rows:
+                return Unread("too-large")
+        elif answer.total != total:
+            return Unread("total-changed")
+        if answer.returned != len(answer.rows):
+            return Unread("bad-page")  # more than was asked for, or entries that are not rows
+        if offset >= total:
+            if answer.rows:
+                return Unread("paging-unproven")  # rows where the total says there are none
+            break
+        if not answer.rows:
+            return Unread("truncated")
+        if previous is not None and list(answer.rows) == previous:
+            return Unread("paging-unproven")  # the same page twice: the offset did nothing
+        previous = list(answer.rows)
+        rows.extend(answer.rows)
+        if len(rows) > total:
+            return Unread("paging-unproven")
+        offset += len(answer.rows)
+    for name in internal:
+        marks = [row[name] for row in rows if name in row]
+        if marks and (len(marks) != len(rows) or len({repr(mark) for mark in marks}) != len(marks)):
+            return Unread("paging-unproven")  # a row number seen twice: pages overlapped
+    return Whole(rows=tuple({key: value for key, value in row.items() if key not in internal} for row in rows),
+                 fields=tuple(name for name in first.fields if name not in internal), fields_whole=first.fields_whole)

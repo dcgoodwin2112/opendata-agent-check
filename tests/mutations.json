@@ -10620,5 +10620,545 @@
     "tests": [
       "tests.test_mcp_phase_end"
     ]
+  },
+  {
+    "id": "rd-no-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if answer.total is None:\n            return Unread(\"no-total\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-estimated",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if answer.total_estimated:\n            return Unread(\"estimated-total\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-too-large",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if total > max_rows:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-too-large-edge",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if total > max_rows:",
+    "new": "            if total >= max_rows:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-total-changed",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        elif answer.total != total:\n            return Unread(\"total-changed\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-bad-page",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if answer.returned != len(answer.rows):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-past-end",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if answer.rows:\n                return Unread(\"paging-unproven\")  # rows where",
+    "new": "            if False:\n                return Unread(\"paging-unproven\")  # rows where",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-truncated",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if not answer.rows:\n            return Unread(\"truncated\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-same-page",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if previous is not None and list(answer.rows) == previous:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-over-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if len(rows) > total:\n            return Unread(\"paging-unproven\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-row-numbers",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "len({repr(mark) for mark in marks}) != len(marks)",
+    "new": "False",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-pages-cap",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if pages >= max_pages:",
+    "new": "        if pages > max_pages:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-strip-internal",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "if key not in internal} for row in rows)",
+    "new": "} for row in rows)",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-exact",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "Query(ref, limit=page, offset=offset, exact=True)",
+    "new": "Query(ref, limit=page, offset=offset)",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-budget",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "return \"budget\" if got.reason == \"budget\" else \"not-requested\"",
+    "new": "return \"not-requested\"",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-refused",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if got.outcome == \"refused\":\n        return \"refused\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-no-table",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if got.outcome == \"unsupported\":\n        return \"no-table\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-slot-bound",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if len(value) > SLOT or not value.isprintable() or value != value.strip():",
+    "new": "if not value.isprintable() or value != value.strip():",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-slot-printable",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if len(value) > SLOT or not value.isprintable() or value != value.strip():",
+    "new": "if len(value) > SLOT or value != value.strip():",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-slot-strip",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if len(value) > SLOT or not value.isprintable() or value != value.strip():",
+    "new": "if len(value) > SLOT or not value.isprintable():",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-slot-redacted",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "return value if redactor.text(value, limit=4 * SLOT) == value else None",
+    "new": "return value",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-finite",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if not number.is_finite():\n        return None\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-zero",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "return \"number\", \"0\" if number == 0 else format(number.normalize(), \"f\")",
+    "new": "return \"number\", format(number.normalize(), \"f\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-written",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        written = value.text",
+    "new": "        written = repr(float(value))",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-fingerprint-answer",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "f\"{question_id_}\\n{key.kind}\\n{key.canonical}\"",
+    "new": "f\"{question_id_}\\n{key.kind}\"",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-id-inputs",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "json.dumps([template, inputs], sort_keys=True",
+    "new": "json.dumps([template], sort_keys=True",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-skipped",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            if dataset.skipped_distributions:\n                return None, None, \"unread-table\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-reason",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "                if reason is not None:\n                    return None, None, reason\n",
+    "new": "                if reason is not None:\n                    continue\n",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-unique",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if len(holders) != 1:",
+    "new": "        if len(holders) < 1:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-columns-whole",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if not got.value.fields_whole:\n            return None, \"no-fields\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-duplicate-key",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if len(matches) != 1:",
+    "new": "    if len(matches) < 1:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-empty-values",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if None in cells:\n            return Ungradable(\"empty-values\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-no-column",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if not all(column in row for row in whole.rows):\n        return Ungradable(\"no-column\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-empty-table",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if not whole.rows:\n        return Ungradable(\"empty-table\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-cache-whole",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if resource not in self._whole:\n",
+    "new": "        if True:\n",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-remember",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        source.remember(dataset.ref.key, entry.got)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-per-template",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            if admitted >= per_template:\n                break\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-title-slot",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            if None in titles:\n                skip(\"table\", key, \"slot\")\n                continue\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-column-slot",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "columns = [name for name in whole.fields if slot(name, redactor) is not None]",
+    "new": "columns = list(whole.fields)",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-origin",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if portal.get(\"origin\") != origin or portal.get(\"platform\") != platform:",
+    "new": "if portal.get(\"platform\") != platform:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-platform",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if portal.get(\"origin\") != origin or portal.get(\"platform\") != platform:",
+    "new": "if portal.get(\"origin\") != origin:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-id",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "entry.get(\"id\") != question.id or entry.get(\"text\")",
+    "new": "entry.get(\"text\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-text",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "or entry.get(\"text\") != question.text or entry.get(\"kind\")",
+    "new": "or entry.get(\"kind\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-kind",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "or entry.get(\"kind\") != question.kind\n",
+    "new": "or False\n",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-tolerance",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "                or entry.get(\"tolerance\") is not None\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-hex",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "and all(c in \"0123456789abcdef\" for c in mark)",
+    "new": "and True",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-unique",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if len({question.id for question in questions}) != len(questions):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-inputs",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if template not in TEMPLATES or not _valid_inputs(template, entry.get(\"inputs\"), redactor):",
+    "new": "if template not in TEMPLATES:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-inputs-keys",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if not isinstance(inputs, dict) or tuple(sorted(inputs)) != tuple(sorted(_INPUTS[template])):",
+    "new": "if not isinstance(inputs, dict) or not set(_INPUTS[template]) <= set(inputs):",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-inputs-ids",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if not (valid_key(inputs[\"dataset\"]) and valid_key(inputs[\"resource\"])):\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-inputs-listed-unique",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            and len({entry[\"key\"] for entry in listed}) == len(listed))",
+    "new": "            )",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-integer",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "or (kind == \"integer\" and not cell[1].lstrip(\"-\").isdigit())",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-tolerance-kind",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if tolerance is not None and not (kind == \"number\" and isinstance",
+    "new": "if tolerance is not None and not (isinstance",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-id-answer",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "{\"text\": text, \"kind\": kind, \"answer\": written, \"tolerance\": tolerance}",
+    "new": "{\"text\": text, \"kind\": kind, \"tolerance\": tolerance}",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-listed-order",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "                     for entry in datasets), key=lambda entry: entry[\"key\"])",
+    "new": "                     for entry in datasets), key=lambda entry: entry[\"title\"] or \"\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qc-per-template",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not 1 <= args.per_template <= 20:",
+    "new": "    if not 0 <= args.per_template <= 21:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qc-existing",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if any(os.path.lexists(os.path.join(args.out, name)) for name in files):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qc-exit",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    return 0 if made else 1",
+    "new": "    return 0",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qc-budget",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "limits=Limits(max_requests=args.max_requests, min_interval=args.interval))",
+    "new": "limits=Limits(min_interval=args.interval))",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qr-prepare-sample",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "        if self.adapter is not None:\n            self._sample(self.adapter.enumerate())\n\n    def _checks",
+    "new": "        if self.adapter is not None:\n            pass\n\n    def _checks",
+    "tests": [
+      "tests.test_task_questions"
+    ]
   }
 ]

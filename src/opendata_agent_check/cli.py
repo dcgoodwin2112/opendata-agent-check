@@ -18,11 +18,13 @@ from .redact import Redactor
 from .results import OUTPUT_FILES, Results, load_schema, validate
 from .run import Options, Run
 from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, MAX_SAMPLE
+from .tasks import commands as task_commands
+from .tasks import questions as task_questions
 
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
-USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], or "
-               "opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
+USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], "
+               "opendata-agent-check questions URL [options], or opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -75,6 +77,19 @@ def build_parser():
                             "and how. The name of a shipped profile (" + ", ".join(SHIPPED) + "), or a JSON file; a file "
                             "with a shipped profile's name is given as ./NAME")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
+    asked = commands.add_parser("questions", help="write questions about one portal, from its own data")
+    asked.add_argument("url", help="the home page URL of the portal to ask about")
+    asked.add_argument("--out", default="oac-questions", help="directory for questions.json and requests.jsonl")
+    asked.add_argument("--allow-private", action="store_true", help="as for check")
+    asked.add_argument("--max-requests", type=int, default=task_commands.QUESTIONS_BUDGET,
+                       help=f"request budget (default {task_commands.QUESTIONS_BUDGET}): every table is read whole")
+    asked.add_argument("--interval", type=float, default=1.0, help="as for check")
+    asked.add_argument("--platform", choices=("auto", "dkan", "ckan"), default="auto", help="as for check")
+    asked.add_argument("--sample", type=int, default=DEFAULT_SIZE, metavar="N", help="datasets to draw questions from")
+    asked.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes the datasets and the questions chosen")
+    asked.add_argument("--per-template", type=int, default=task_questions.PER_TEMPLATE, metavar="N",
+                       help=f"questions of each kind (default {task_questions.PER_TEMPLATE}; 1 to 20)")
+    asked.add_argument("--ca-file", default=None, help="as for check")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
     compare.add_argument("run_b", help="the later run")
@@ -150,10 +165,12 @@ def main(argv=None) -> int:
         for line in compare_runs.render(result, clean=lambda value: redactor.text(value, limit=140)):
             print(line.encode("utf-8", "replace").decode("utf-8"))
         return 0
-    if args.command != "check":
+    if args.command not in ("check", "questions"):
         print(USAGE_ERROR, file=sys.stderr)
         return 2
     try:
+        if args.command == "questions":
+            return task_commands.questions(args, say, redactor)
         if not 1 <= args.max_requests <= 1000:
             raise UrlError("--max-requests must be between 1 and 1000")
         if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:

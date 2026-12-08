@@ -26,9 +26,30 @@ def _table(columns, count):
 # datastore), "locked" (the datastore asks for authentication), "offsite" (the
 # download is on another origin).
 def _resource(n, title, kind="table", columns=("station", "reading", "taken"), rows=7, dictionary=False,
-              media="text/csv", fmt="csv"):
+              media="text/csv", fmt="csv", quirk=None, table=None):
     return {"id": _uuid(n), "title": title, "kind": kind, "dictionary": dictionary, "media": media, "format": fmt,
-            "table": _table(columns, 0 if kind == "empty" else rows) if kind in ("table", "empty", "locked") else None}
+            "quirk": quirk,
+            "table": table or (_table(columns, 0 if kind == "empty" else rows) if kind in ("table", "empty", "locked")
+                               else None)}
+
+
+def _quirk(resource, rows, offset, limit):
+    """(page, total) as this resource's datastore answers: honestly, unless the resource has a `quirk`."""
+    quirk, total = resource.get("quirk"), len(rows)
+    if quirk == "ignores-offset":
+        offset = 0
+    elif quirk == "overlaps":
+        offset = max(0, offset - 1)
+    elif quirk == "total-drifts":
+        total += offset
+    elif quirk == "no-total":
+        total = None
+    elif quirk == "stutter" and 0 < offset < total:
+        # Every later page opens with the table's first row again: the counts still add up.
+        return [rows[0], *rows[offset + 1:offset + limit]], total
+    elif quirk == "cut":
+        rows = rows[:max(1, len(rows) // 2)]  # the total still counts them all
+    return rows[offset:offset + limit], total
 
 
 DATASETS = [
@@ -158,8 +179,9 @@ def _dkan_query(resource):
                 rows = [row for row in rows if row[values[0]] == wanted]
         if asked_columns := [v for name, values in query.items() if name.startswith("properties[") for v in values]:
             rows = [{c: row[c] for c in asked_columns} for row in rows]
+        shown, total = _quirk(resource, rows, offset, limit)
         return 200, {
-            "results": rows[offset:offset + limit], "count": len(rows),
+            "results": shown, **({} if total is None else {"count": total}),
             "schema": {resource["id"]: {"fields": {c: {"type": "text", "mysql_type": "text"} for c in table["fields"]}}},
             "query": {"limit": limit, "offset": offset, "count": True, "results": True, "schema": True, "keys": True,
                       "resources": [{"id": resource["id"], "alias": "t"}]}}
@@ -315,9 +337,11 @@ def ckan_routes(base, datasets=DATASETS, sql=False, structured_data=True):
             if resource["dictionary"]:
                 field["info"] = {"label": column.title(), "notes": f"The {column}."}
             described.append(field)
-        return _ckan_ok({"resource_id": resource["id"], "fields": described, "records": rows[offset:offset + limit],
-                         "limit": limit, "offset": offset, "include_total": True, "total": len(rows),
-                         "total_was_estimated": False, "records_format": "objects",
+        shown, total = _quirk(resource, rows, offset, limit)
+        return _ckan_ok({"resource_id": resource["id"], "fields": described, "records": shown,
+                         "limit": limit, "offset": offset, "include_total": True,
+                         **({} if total is None else {"total": total}),
+                         "total_was_estimated": resource.get("quirk") == "estimated", "records_format": "objects",
                          "_links": {"start": "/api/3/action/datastore_search", "next": "/api/3/action/datastore_search?offset=5"}})
 
     routes[f"{action}/datastore_search"] = route(datastore_search)

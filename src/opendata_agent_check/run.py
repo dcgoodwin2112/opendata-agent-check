@@ -66,6 +66,13 @@ class Run:
         # Last, because it is judged on the API requests the checks above made. It makes none itself.
         access.robots_api(self)
 
+    def prepare(self) -> None:
+        """What a task run needs of the portal and no more: robots.txt and the home page, the platform, a sample."""
+        access.home_and_robots(self)
+        self._detect()
+        if self.adapter is not None:
+            self._sample(self.adapter.enumerate())
+
     def _checks(self) -> None:
         access.home_and_robots(self)
         detected = self._detect()
