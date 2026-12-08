@@ -10,7 +10,7 @@ from dataclasses import asdict
 
 from ..mcpbroker import FORMAT
 from ..mcpclient import McpClient
-from . import Item, add, mcpconsistency, mcpwalk, share
+from . import Item, access, add, mcpconsistency, mcpwalk, share
 
 LAYER = 5
 PER_TOOL = ("mcp.descriptions", "mcp.input-schemas", "mcp.annotations", "mcp.write-tools")
@@ -22,6 +22,8 @@ _WRITE_VERBS = frozenset({
     "edit", "patch", "insert", "purge", "revise", "archive", "add", "upsert", "set", "save", "put", "run", "store",
     "register", "deregister", "truncate", "reset", "post", "send", "execute", "exec"})
 _READ_VERBS = frozenset({"get", "list", "search", "find", "show", "describe", "read", "count", "query", "fetch", "check"})
+# Words that say a name is about reading, wherever they stand: `data_store_search`, `harvest_run_status`.
+_READ_WORDS = _READ_VERBS | {"status", "info", "stats", "result", "results", "schema", "metadata"}
 _REST = "the rest of the list"
 _NOT_A_TOOL = "the tool is not a JSON object"
 
@@ -71,6 +73,9 @@ def static(run) -> None:
             first = len(fetcher.log.entries)
             listed = client.list_tools()
             list_seqs = [entry["seq"] for entry in fetcher.log.entries[first:]]
+        # Where robots.txt kept this tool from the portal's API, the portal's origin is not handed to a server
+        # either: what this tool may not fetch it does not have fetched for it.
+        fetcher.portal_api_disallowed = access.api_disallowed(run)
         # The calls a paired profile permits, made before the session is closed and judged further down.
         if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()["decisions"] is not None:
             walked = mcpwalk.make_calls(run, client, channel)
@@ -84,10 +89,12 @@ def static(run) -> None:
     status, reason, summary = _CONNECT.get(connect["status"], ("fail", None, "The handshake did not complete."))
     if connect["status"] == "ready" and connect["generation"] == "stateless":
         summary = "The server answered discovery in the 2026-07-28 revision, which has no handshake."
-    elif connect["status"] not in ("ready", "not-stateless") and connect["generation"] is None and connect["asked_generation"] == "auto":
+    elif (connect["status"] not in ("ready", "not-stateless") and connect["generation"] is None
+          and connect["asked_generation"] in ("auto", "stateless")):
         # The session ended on the first request, which is discovery: no handshake was sent, whatever the words above say.
         summary = (summary.replace("the handshake", "the discovery request sent first").replace("The handshake", "Discovery")
-                   + " No handshake was tried; `--mcp-generation handshake` skips discovery.")
+                   + (" No handshake was tried; `--mcp-generation handshake` skips discovery." if connect["asked_generation"] == "auto"
+                      else " No handshake was tried: this run was told to speak the stateless generation only."))
     if connect["status"] == "refused" and refused_before:
         status, reason, summary = "not-tested", "refused-earlier", "Not run: the endpoint's origin had already refused this client."
     results.add_finding("mcp.connect", LAYER, status, summary, reason=reason, requests=connect_seqs, evidence={
@@ -320,7 +327,10 @@ def _reads_only(tool):
     # A name that opens with a read verb names what it reads: `get_import_status` reads the status of an import.
     # ... unless it goes on to say it also does something else: `get_or_create`, `find_and_delete`.
     also = any(word in ("or", "and") and following in _WRITE_VERBS for word, following in zip(tokens, tokens[1:]))
-    if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):
+    # Several of the write verbs are also nouns ("data store", "data set", "blog post", "harvest run"): one that
+    # does not open the name counts only where nothing in the name says it reads.
+    opens = bool(tokens) and tokens[0] in _WRITE_VERBS
+    if _WRITE_VERBS & set(tokens) and (opens or also or not _READ_WORDS & set(tokens)):
         signs.append("its name holds a write verb")
     return not signs, "; ".join(signs)
 

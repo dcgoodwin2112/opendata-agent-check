@@ -48,7 +48,7 @@ MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
-_QUERY_WORD = re.compile(r"[A-Za-z0-9_.~+/\-]+")  # a run of characters a code is written in
+_QUERY_WORD = re.compile(r"[A-Za-z0-9_.~/\-]+")  # a run of characters a code is written in ("+" is a space, "=" a divider)
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
 MCP_TRAILING_MAX = 16  # events after an answer that are kept
 MCP_DRAIN_MAX = 64 * 1024  # bytes read after an answer for the stream to end; each read waits at most the I/O timeout
@@ -118,6 +118,16 @@ class Limits:
     max_bytes: int = 5 * 1024 * 1024
     hop_timeout: float = 30.0  # resolution, connect, TLS, headers and body together
     io_timeout: float = 10.0  # longest wait for any single socket operation
+
+
+def _codelike(word) -> bool:
+    """Whether a word from a query value reads as a code and not as an ordinary word: digits beside letters,
+    a capital, or great length; all digits only when long."""
+    if len(word) < 4:
+        return False
+    if word.isdigit():
+        return len(word) >= 8
+    return len(word) >= 16 or any(c.isdigit() for c in word) or any(c.isupper() for c in word)
 
 
 @dataclass(frozen=True)
@@ -445,6 +455,7 @@ class Fetcher:
         self._mcp = None
         self._mcp_grant = None
         self._mcp_command, self._mcp_stdio = mcp_command, None
+        self.portal_api_disallowed = False  # set by the run once robots.txt has stopped one of its own API requests
         self.mcp_generation = MCP_GENERATION if mcp_generation is None else mcp_generation
         if self.mcp_generation not in MCP_GENERATIONS:
             raise ValueError("the MCP generation is auto, handshake or stateless")
@@ -492,10 +503,11 @@ class Fetcher:
             values = {value for _, value in parse_qsl(parts.query, keep_blank_values=True)}
             # ... and every run of token characters inside a value, read with ";" as a separator too and with
             # escapes undone: "v=1;key=CODE" and "key=CODE%3Bx" both hold CODE, which a server can repeat alone.
-            # Values only: a parameter's name ("format", "token") is an ordinary word a tool may be named with.
-            words = {word for value in values | bare for part in re.split(r"[;&]", unquote(value))
-                     for word in _QUERY_WORD.findall(part.split("=", 1)[-1]) if len(word) >= 4}
-            for token in bare | words:
+            # Only what reads as a code: "open data portal" and "datasets,search" are ordinary words, which a
+            # tool may be named with and a report must be free to print. "=" divides too, so the body of a
+            # padded code ("c2Vj...NA==") is one of the words.
+            words = {word for value in values | bare for word in _QUERY_WORD.findall(unquote(value)) if _codelike(word)}
+            for token in bare | {word for word in words if len(word) >= 6}:
                 self.redactor.register_secret(token)
             values |= words
             if parts.query:
@@ -551,14 +563,21 @@ class Fetcher:
         self._mcp.taken = True
         return McpChannel(self)
 
-    def _portal_requested(self) -> bool:
-        """Whether this tool would request the portal's origin now: its scheme is one it sends to, and nothing
-        (a refusal, robots.txt out of reach) has stopped requests to it, and its name has not been seen to resolve
-        to an address this tool refuses. The server resolves the name for itself: that much cannot be held to here."""
+    def _portal_requested(self):
+        """Why this tool would not request the portal's origin now, as a fixed word, or None when it would: its
+        scheme is one it sends to, nothing (a refusal, robots.txt out of reach) has stopped requests to it, its
+        name has not been seen to resolve to an address this tool refuses, and its request budget is not spent.
+        The server resolves the name for itself: that much cannot be held to here."""
         state = self._states.get(self.origin)
-        return (self.origin.scheme == "https" or self.allow_private) and not (
-            state is not None and (state.stopped is not None or state.address_refused
-                                   or state.used >= self.limits.max_requests))  # ... nor once its request budget is spent
+        if self.portal_api_disallowed:
+            return "portal-robots"  # robots.txt keeps this tool from the portal's API: no server is asked to go there for it
+        if not (self.origin.scheme == "https" or self.allow_private):
+            return "portal-not-requested"
+        if state is not None and (state.stopped is not None or state.address_refused):
+            return "portal-not-requested"
+        if state is not None and state.used >= self.limits.max_requests:
+            return "portal-budget"  # a cap, and said as one
+        return None
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""

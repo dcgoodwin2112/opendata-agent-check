@@ -435,7 +435,7 @@ class Grant:
     def __init__(self, profile: Profile, portal_origin: str, max_calls: int = MAX_CALLS, portal_requested=None):
         self.profile = profile
         self._origin = portal_origin
-        # Says whether this tool would itself request the portal now. A call that hands the origin to a server
+        # Says why this tool would not itself request the portal now (a fixed word), or nothing. A call that hands the origin to a server
         # asks the server to fetch it: not where this tool would not.
         self._portal_requested = portal_requested
         self._max_calls = max_calls
@@ -508,8 +508,9 @@ class Grant:
             if source[0] == "const":
                 arguments[argument] = copy.deepcopy(source[1])
             elif source[0] == "origin":
-                if self._portal_requested is not None and not self._portal_requested():
-                    raise Denied("portal-not-requested")
+                withheld = self._portal_requested() if self._portal_requested is not None else None
+                if withheld:
+                    raise Denied(withheld)
                 arguments[argument] = self._origin
             elif source[1] in inputs and len(source) == 3:
                 if any(source[2].strip() in column for column in inputs[source[1]]):

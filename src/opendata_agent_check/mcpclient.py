@@ -416,10 +416,16 @@ class McpClient:
         if self.stateless and not self._unsessioned(hop):
             self._fail("protocol-error")
             return None
-        if hop.session is not None and _SESSION.match(hop.session):
+        if hop.session is not None and _SESSION.match(hop.session) and not self._remember(hop.session):
             # Whatever id an answer carries, beside the session's own, is kept out of what is written: a server
-            # may give another on a later answer and repeat it as a tool's name.
-            self._remember(hop.session)
+            # may give another on a later answer and repeat it as a tool's name. More ids than are kept is a
+            # server this client does not go on with, in either generation.
+            self._fail("protocol-error")
+            return None
+        if hop.outcome == "http-status" and "www-authenticate" in (hop.headers or {}):
+            # A challenge on a status other than 401 is still a demand for a credential (as on the probe).
+            self._fail("auth-required")
+            return None
         self._after(hop)
         if self._expired(hop, carried):
             return None

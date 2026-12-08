@@ -25,7 +25,11 @@ FINDINGS = ("mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.sample",
             "mcp.error-names-columns")
 # The grant's word for a call it did not permit -> (status, reason, whether the walk goes on).
 # (A lapsed approval is seen before a call is asked for, in the capability's state.)
-_DENIED = {"call-budget": ("not-tested", "budget", False)}
+_DENIED = {"call-budget": ("not-tested", "budget", False),
+           # The portal's own request budget is spent, so its origin is not handed to a server: a cap, not an error.
+           "portal-budget": ("not-tested", "budget", True),
+           # robots.txt keeps this tool from the portal's API, so no server is asked to fetch it on its behalf.
+           "portal-robots": ("not-tested", "robots-disallowed", True)}
 # The client's state after a call that got no answer -> (status, reason).
 _FAILED = {"refused": ("refused", None), "auth-required": ("refused", "auth-required"), "budget": ("not-tested", "budget")}
 
@@ -220,8 +224,9 @@ def _judge(outcome, walked):
             return "fail", "an identifier that does not exist was answered as a success"
         # An error for a missing item shows something only beside a success for a real one: a tool that
         # answers everything with an error (it cannot reach the portal, say) has shown nothing.
+        # (Answered, readably or not: a tool whose answers this profile cannot read still tells a real id from a missing one.)
         worked = any(o.step.capability == step.capability and o.step.kind in ("plain", "paging") and o.reading is not None
-                     and o.reading.kind == "ok" for o in walked.outcomes)
+                     and o.reading.kind != "error" for o in walked.outcomes)
         return ("pass", "") if worked else ("not-tested", "the tool answered no real identifier, so its error for a missing one shows nothing")
     if step.kind == "column":
         known = _columns(walked.outcomes, step.target)
@@ -262,7 +267,9 @@ def _judge(outcome, walked):
             # The server says this is not all it was asked for. Its word excuses only what a whole answer would
             # be needed for. What it did send is still judged: above for its number and shape, and here, for a
             # page asked for by offset, against the rows the first page showed at that place.
-            if step.finding == "mcp.paging" and isinstance(reading.rows, list) and reading.rows:
+            from_zero = any(o.step.finding == "mcp.rows" and o.step.target == step.target and "offset" in (o.inputs or {})
+                            for o in walked.outcomes)
+            if step.finding == "mcp.paging" and from_zero and isinstance(reading.rows, list) and reading.rows:
                 first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
                               and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)
                               and not o.reading.truncated and len(o.reading.rows) >= 5), None)

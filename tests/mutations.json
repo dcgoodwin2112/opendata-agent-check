@@ -3364,8 +3364,8 @@
   {
     "id": "robots-api-other-probe-counts",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    purposes = API_PURPOSES - (",
-    "new": "    purposes = API_PURPOSES or (",
+    "old": "    return API_PURPOSES - ({\"detect-dkan\", \"detect-ckan\"} - {f\"detect-{run.adapter.platform}\"} if run.adapter else set())",
+    "new": "    return API_PURPOSES",
     "tests": [
       "tests.test_run"
     ]
@@ -4060,7 +4060,8 @@
     "old": "            for secret in secrets:\n                self.redactor.register_secret(secret)",
     "new": "            for secret in secrets:\n                pass",
     "tests": [
-      "tests.test_mcp_client"
+      "tests.test_mcp_client",
+      "tests.test_mcp_phase_end"
     ]
   },
   {
@@ -5417,7 +5418,7 @@
   {
     "id": "s2-write-name-ignored",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
+    "old": "if _WRITE_VERBS & set(tokens) and (opens or also or not _READ_WORDS & set(tokens)):",
     "new": "if False:",
     "tests": [
       "tests.test_mcp_static"
@@ -5444,7 +5445,7 @@
   {
     "id": "s2-write-name-substring",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
+    "old": "if _WRITE_VERBS & set(tokens) and (opens or also or not _READ_WORDS & set(tokens)):",
     "new": "if any(verb in name.lower() for verb in _WRITE_VERBS) if isinstance(name, str) else False:",
     "tests": [
       "tests.test_mcp_static"
@@ -6046,7 +6047,7 @@
   {
     "id": "s2-bare-token-unregistered",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            for token in bare | words:\n                self.redactor.register_secret(token)\n",
+    "old": "            for token in bare | {word for word in words if len(word) >= 6}:\n                self.redactor.register_secret(token)\n",
     "new": "            for token in ():\n                self.redactor.register_secret(token)\n",
     "tests": [
       "tests.test_mcp_static"
@@ -7337,16 +7338,17 @@
   {
     "id": "s2-write-read-verb-anywhere",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
-    "new": "if _WRITE_VERBS & set(tokens) and (not _READ_VERBS & set(tokens) or also):",
+    "old": "if _WRITE_VERBS & set(tokens) and (opens or also or not _READ_WORDS & set(tokens)):",
+    "new": "if _WRITE_VERBS & set(tokens) and (also or not _READ_WORDS & set(tokens)):",
     "tests": [
-      "tests.test_mcp_static"
+      "tests.test_mcp_static",
+      "tests.test_mcp_phase_end"
     ]
   },
   {
     "id": "s2-write-read-verb-ignored",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
+    "old": "if _WRITE_VERBS & set(tokens) and (opens or also or not _READ_WORDS & set(tokens)):",
     "new": "if _WRITE_VERBS & set(tokens):",
     "tests": [
       "tests.test_mcp_static"
@@ -7517,8 +7519,8 @@
   {
     "id": "s4-call-budget-goes-on",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", False)}",
-    "new": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", True)}",
+    "old": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", False),",
+    "new": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", True),",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -7526,8 +7528,8 @@
   {
     "id": "s4-call-budget-reason",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", False)}",
-    "new": "_DENIED = {\"call-budget\": (\"not-tested\", \"error\", False)}",
+    "old": "_DENIED = {\"call-budget\": (\"not-tested\", \"budget\", False),",
+    "new": "_DENIED = {\"call-budget\": (\"not-tested\", \"error\", False),",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -9671,8 +9673,8 @@
   {
     "id": "s7r-portal-not-requested",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "                if self._portal_requested is not None and not self._portal_requested():",
-    "new": "                if False:",
+    "old": "                if withheld:\n                    raise Denied(withheld)",
+    "new": "                if False:\n                    raise Denied(withheld)",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -9680,8 +9682,8 @@
   {
     "id": "s7r-portal-scheme",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        return (self.origin.scheme == \"https\" or self.allow_private) and not (",
-    "new": "        return True and not (",
+    "old": "        if not (self.origin.scheme == \"https\" or self.allow_private):\n            return \"portal-not-requested\"",
+    "new": "        if False:\n            return \"portal-not-requested\"",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -9689,8 +9691,8 @@
   {
     "id": "s7r-portal-stopped",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "state is not None and (state.stopped is not None or state.address_refused\n",
-    "new": "state is not None and (state.address_refused\n",
+    "old": "        if state is not None and (state.stopped is not None or state.address_refused):",
+    "new": "        if state is not None and (state.address_refused):",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -9717,8 +9719,8 @@
   {
     "id": "s7c-address-refused",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "(state.stopped is not None or state.address_refused\n",
-    "new": "(state.stopped is not None\n",
+    "old": "        if state is not None and (state.stopped is not None or state.address_refused):",
+    "new": "        if state is not None and (state.stopped is not None):",
     "tests": [
       "tests.test_mcp_profiles",
       "tests.test_mcp_walk"
@@ -10327,8 +10329,8 @@
   {
     "id": "pe-later-session-id",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if hop.session is not None and _SESSION.match(hop.session):\n            # Whatever id an answer carries",
-    "new": "        if False:\n            # Whatever id an answer carries",
+    "old": "        if hop.session is not None and _SESSION.match(hop.session) and not self._remember(hop.session):",
+    "new": "        if False:",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -10354,7 +10356,7 @@
   {
     "id": "pe-query-words-registered",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            for token in bare | words:",
+    "old": "            for token in bare | {word for word in words if len(word) >= 6}:",
     "new": "            for token in bare:",
     "tests": [
       "tests.test_mcp_phase_end"
@@ -10363,8 +10365,8 @@
   {
     "id": "pe-query-values-only",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "_QUERY_WORD.findall(part.split(\"=\", 1)[-1])",
-    "new": "_QUERY_WORD.findall(part)",
+    "old": "if _codelike(word)}",
+    "new": "if len(word) >= 4}",
     "tests": [
       "tests.test_mcp_phase_end"
     ]
@@ -10408,8 +10410,8 @@
   {
     "id": "pe-portal-budget",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                                   or state.used >= self.limits.max_requests))",
-    "new": "                                   ))",
+    "old": "        if state is not None and state.used >= self.limits.max_requests:\n            return \"portal-budget\"",
+    "new": "        if False:\n            return \"portal-budget\"",
     "tests": [
       "tests.test_mcp_phase_end"
     ]
@@ -10436,8 +10438,8 @@
   {
     "id": "pe-probe-wording",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "    elif connect[\"status\"] not in (\"ready\", \"not-stateless\") and connect[\"generation\"] is None and connect[\"asked_generation\"] == \"auto\":",
-    "new": "    elif False:",
+    "old": "    elif (connect[\"status\"] not in (\"ready\", \"not-stateless\") and connect[\"generation\"] is None\n",
+    "new": "    elif (False and connect[\"generation\"] is None\n",
     "tests": [
       "tests.test_mcp_phase_end",
       "tests.test_mcp_walk"
@@ -10446,8 +10448,8 @@
   {
     "id": "pe-also-writes",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "(tokens[0] not in _READ_VERBS or also):",
-    "new": "(tokens[0] not in _READ_VERBS):",
+    "old": "(opens or also or not _READ_WORDS & set(tokens)):",
+    "new": "(opens or not _READ_WORDS & set(tokens)):",
     "tests": [
       "tests.test_mcp_phase_end",
       "tests.test_mcp_walk"
@@ -10491,6 +10493,132 @@
     "tests": [
       "tests.test_mcp_phase_end",
       "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "a2-codelike-digits",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return len(word) >= 8",
+    "new": "        return True",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-codelike-ordinary",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "    return len(word) >= 16 or any(c.isdigit() for c in word) or any(c.isupper() for c in word)",
+    "new": "    return True",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-ninth-session-id",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "and not self._remember(hop.session):\n            # Whatever id an answer carries",
+    "new": "and not self._remember(hop.session) and False:\n            # Whatever id an answer carries",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-challenge-in-the-handshake",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.outcome == \"http-status\" and \"www-authenticate\" in (hop.headers or {}):\n            # A challenge on a status other than 401 is still a demand for a credential (as on the probe).",
+    "new": "        if False:\n            # A challenge on a status other than 401 is still a demand for a credential (as on the probe).",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-partial-paging-from-zero",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if step.finding == \"mcp.paging\" and from_zero and isinstance(reading.rows, list) and reading.rows:",
+    "new": "if step.finding == \"mcp.paging\" and isinstance(reading.rows, list) and reading.rows:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-worked-unreadable",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "                     and o.reading.kind != \"error\" for o in walked.outcomes)",
+    "new": "                     and o.reading.kind == \"ok\" for o in walked.outcomes)",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-portal-budget-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "           \"portal-budget\": (\"not-tested\", \"budget\", True),",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-opens-with-a-write-verb",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "(opens or also or not _READ_WORDS & set(tokens)):",
+    "new": "(also or not _READ_WORDS & set(tokens)):",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-read-words",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "_READ_WORDS = _READ_VERBS | {\"status\", \"info\", \"stats\", \"result\", \"results\", \"schema\", \"metadata\"}",
+    "new": "_READ_WORDS = _READ_VERBS",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "a2-stateless-wording",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "          and connect[\"asked_generation\"] in (\"auto\", \"stateless\")):",
+    "new": "          and connect[\"asked_generation\"] in (\"auto\",)):",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "rb-origin-withheld",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self.portal_api_disallowed:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "rb-run-tells-the-fetcher",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "        fetcher.portal_api_disallowed = access.api_disallowed(run)",
+    "new": "        pass",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "rb-only-api-purposes",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "allowed is False and purpose in purposes and str(origin)",
+    "new": "allowed is False and str(origin)",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "rb-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "           \"portal-robots\": (\"not-tested\", \"robots-disallowed\", True)}",
+    "new": "           }",
+    "tests": [
+      "tests.test_mcp_phase_end"
     ]
   }
 ]

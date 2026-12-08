@@ -25,6 +25,24 @@ class QuerySecrets(unittest.TestCase):
                 self.assertTrue(fetcher.mcp_hides("Zq7Kp2Lm"))
                 self.assertTrue(fetcher.mcp_hides("get_Zq7Kp2Lm_now"))
                 self.assertNotIn("Zq7Kp2Lm", fetcher.redactor.text("the tool Zq7Kp2Lm was listed"))
+        # A code that holds "=" (padded base64, or two halves): its body is hidden too.
+        for query, body in (("key=c2VjcmV0MTIzNA==", "c2VjcmV0MTIzNA"), ("token=abc123XY=def456ZW", "abc123XY"),
+                            ("token=abc123XY=def456ZW", "def456ZW")):
+            fetcher = Fetcher(BASE + "/", mcp_endpoint=f"{BASE}/mcp?{query}")
+            self.assertTrue(fetcher.mcp_hides(body), query)
+            self.assertNotIn(body, fetcher.redactor.text(f"the tool {body} was listed"))
+        # Ordinary words in a value are not codes: the report stays free to print them, and tools to be named with them.
+        for query in ("tenant=open+data+portal", "toolsets=datasets,search", "mode=readonly;lang=english", "year=2026"):
+            fetcher = Fetcher(BASE + "/", mcp_endpoint=f"{BASE}/mcp?{query}")
+            for name in ("search_datasets", "get_dataset", "open_data_portal_info"):
+                self.assertFalse(fetcher.mcp_hides(name), (query, name))
+            text = "The portal is CKAN 2.11.3; 2 of 2 sampled datasets have a description; mcp.search in 2026."
+            self.assertEqual(fetcher.redactor.text(text), text, query)
+        # A whole value is kept out of the outputs whatever it looks like; a year is not a code, a long number is.
+        fetcher = Fetcher(BASE + "/", mcp_endpoint=f"{BASE}/mcp?key=correcthorse&v=7;year=2026;pin=12345678")
+        self.assertNotIn("correcthorse", fetcher.redactor.text("the key correcthorse was sent"))
+        self.assertFalse(fetcher.mcp_hides("report_2026x"))
+        self.assertTrue(fetcher.mcp_hides("get_12345678"))
         # A parameter's name, and an ordinary short value, are still words a tool may be named with.
         fetcher = Fetcher(BASE + "/", mcp_endpoint=f"{BASE}/mcp?format=1;token=Zq7Kp2Lm")
         self.assertFalse(fetcher.mcp_hides("get_format"))
@@ -123,7 +141,21 @@ class PortalBudget(unittest.TestCase):
         self.assertEqual(fetcher.fetch(BASE + "/api/3/action/status_show", purpose="probe").outcome, "budget")
         with self.assertRaises(mcpbroker.Denied) as refusal:
             channel.authorise("search", {"keyword": "data"})
-        self.assertEqual(refusal.exception.reason, "portal-not-requested")
+        self.assertEqual(refusal.exception.reason, "portal-budget")  # a cap, and said as one
+
+    def test_a_spent_portal_budget_is_reported_as_a_budget(self):
+        from unittest import mock
+        from .test_mcp_profiles import Base as Shipped, ckan_tools
+        tools = ckan_tools()
+        tools[0].pop("seen")
+        case = Shipped("check")
+        self.addCleanup(case.doCleanups)
+        with mock.patch.object(Fetcher, "_portal_requested", lambda self: "portal-budget"):
+            statuses = case.check("ckan-mcp-server", tools, fixtures.ckan_routes(BASE))
+        self.assertEqual(case.fake.calls(), [])
+        self.assertEqual(statuses["mcp.tools"], ("pass", None))
+        for finding in ("mcp.search", "mcp.dataset", "mcp.rows"):
+            self.assertEqual(statuses[finding], ("not-tested", "budget"), finding)
 
 
 class Compared(unittest.TestCase):
@@ -206,6 +238,148 @@ class ColdRead(unittest.TestCase):
         connect = next(f for f in results.document()["findings"] if f["id"] == "mcp.connect")
         self.assertEqual((connect["status"], connect["reason"]), ("not-tested", "error"))
         self.assertIn("told to speak that generation only", connect["summary"])
+
+
+class SecondAudit(unittest.TestCase):
+    """Findings of the second audit: what the phase-end fixes left or introduced."""
+
+    def client(self, answer, generation="handshake"):
+        portal = Portal(routes={"/mcp": scripted(answer)})
+        self.addCleanup(portal.close)
+        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_generation=generation, limits=Limits(hop_timeout=5.0, io_timeout=3.0))
+        return McpClient(fetcher.mcp_channel(), fetcher.redactor)
+
+    def test_more_session_ids_than_are_kept_ends_the_session_in_the_handshake_generation_too(self):
+        count = iter(range(100))
+
+        def answer(message):
+            headers = {"Mcp-Session-Id": "SESSION-0000-0123456789"} if message.get("method") == "initialize" else \
+                {"Mcp-Session-Id": f"ROTATING-{next(count):04d}-0123456789"}
+            if message.get("method") == "initialize":
+                return 200, headers, ok(message, INIT)
+            if message.get("method") == "tools/list":
+                return 200, headers, ok(message, {"tools": []})
+            return 202, {}, None
+        client = self.client(answer)
+        client.initialize()
+        for _ in range(12):
+            client._listings = 0
+            client.list_tools()
+        self.assertEqual(client.status, "protocol-error")
+        self.assertNotIn("ROTATING", client.text(" ".join(f"ROTATING-{n:04d}-0123456789" for n in range(1, 8))))
+
+    def test_a_challenge_is_a_demand_for_a_credential_in_either_generation(self):
+        challenge = {"WWW-Authenticate": 'Bearer error="invalid_request"'}
+        for generation in ("handshake", "auto"):
+            client = self.client(lambda m: (400, challenge, {"jsonrpc": "2.0", "id": m.get("id"), "error": {"code": -32600, "message": "no"}}),
+                                 generation)
+            client.initialize()
+            self.assertEqual(client.status, "auth-required", generation)
+
+    def test_names_that_hold_a_noun_that_is_also_a_write_verb(self):
+        from opendata_agent_check.checks.mcp import _reads_only
+        for name in ("data_store_search", "ckan_data_set_list", "data_set_show", "blog_post_search", "harvest_run_status",
+                     "get_import_status", "ckan_datastore_search", "harvest_run_result_info"):
+            self.assertTrue(_reads_only({"name": name})[0], name)
+        for name in ("ckan_datastore_upsert", "harvest_run", "set_dataset_title", "store_search_result", "post_search", "dataset_purge",
+                     "get_or_create_dataset", "list_and_delete"):
+            self.assertFalse(_reads_only({"name": name})[0], name)
+
+    def test_a_partial_page_by_offset_is_not_placed_for_a_tool_that_does_not_take_zero(self):
+        from .test_mcp_walk import Base as Walk, profile as walk_profile, walk_tools
+        from_one = {"type": "integer", "minimum": 1}
+        tools = walk_tools()
+        tools[3]["inputSchema"]["properties"]["offset"] = dict(from_one)
+        inner = tools[3]["handler"]
+
+        def one_based(args):
+            result = inner(dict(args, offset=args["offset"] - 1) if "offset" in args else args)
+            if args.get("offset") == 3:
+                document = dict(result["structuredContent"], _truncated=True)
+                return dict(result, structuredContent=document, content=[{"type": "text", "text": json.dumps(document)}])
+            return result
+        tools[3]["handler"] = one_based
+        doc = rule(walk_profile(), "query_rows", "query_rows", rows="results", total="total_rows", truncated="_truncated")
+        doc["tools"]["query_rows"]["input_schema"]["properties"]["offset"] = dict(from_one)
+        case = Walk("walk")
+        self.addCleanup(case.doCleanups)
+        statuses = case.walk(doc=doc, tools=tools)
+        self.assertEqual(statuses["mcp.paging"], ("not-tested", "error"))
+        self.assertEqual({detail for detail in case.details("mcp.paging").values()}, {"the answer says it is partial"})
+
+    def test_a_tool_whose_answers_cannot_be_read_still_tells_a_real_id_from_a_missing_one(self):
+        from .test_mcp_walk import Base as Walk, walk_tools
+        tools = walk_tools()
+        inner = tools[1]["handler"]
+
+        def text_only(args):
+            result = inner(args)
+            return result if result.get("isError") else {"content": result["content"]}  # no structured content
+        tools[1]["handler"] = text_only
+        case = Walk("walk")
+        self.addCleanup(case.doCleanups)
+        statuses = case.walk(tools=tools)
+        self.assertEqual(statuses["mcp.dataset"], ("fail", None))
+        self.assertEqual(case.rows("mcp.errors")["missing dataset, uuid"], ("pass", None))
+
+    def test_a_failed_discovery_is_not_called_a_handshake_when_only_the_stateless_generation_was_asked_for(self):
+        from opendata_agent_check.results import Results
+        from opendata_agent_check.run import Options, Run
+        portal = Portal(routes={"/mcp": scripted(lambda m: (500, {}, None)), "/robots.txt": (404, {}, b"")})
+        self.addCleanup(portal.close)
+        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_generation="stateless")
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(sample_size=2)).run()
+        connect = next(f for f in results.document()["findings"] if f["id"] == "mcp.connect")
+        self.assertEqual(connect["summary"], "The endpoint answered the discovery request sent first with an HTTP error status. "
+                                             "No handshake was tried: this run was told to speak the stateless generation only.")
+
+
+class Robots(unittest.TestCase):
+    """The owner's decision of 8 December 2026: what robots.txt keeps this tool from, no MCP server fetches for it."""
+
+    def check(self, name, tools, routes, robots=None):
+        from .test_mcp_profiles import Base as Shipped
+        case = Shipped("check")
+        self.addCleanup(case.doCleanups)
+        if robots is not None:
+            routes["/robots.txt"] = (200, {"Content-Type": "text/plain"}, robots)
+        statuses = case.check(name, tools, routes)
+        return case, statuses
+
+    def ckan(self):
+        from .test_mcp_profiles import ckan_tools
+        tools = ckan_tools()
+        tools[0].pop("seen")
+        return tools
+
+    def test_a_stock_ckan_is_not_asked_about_through_the_server(self):
+        case, statuses = self.check("ckan-mcp-server", self.ckan(), fixtures.ckan_routes(BASE), b"User-agent: *\nDisallow: /api/\n")
+        self.assertEqual(case.fake.calls(), [])
+        self.assertEqual(case.findings["access.robots-api"]["status"], "fail")
+        self.assertEqual((statuses["mcp.connect"], statuses["mcp.tools"], statuses["mcp.profile"]),
+                         (("pass", None), ("pass", None), ("pass", None)))  # the server itself is still listed
+        self.assertEqual(statuses["mcp.search"], ("not-tested", "robots-disallowed"))
+        self.assertEqual(case.document["mcp"]["mode"], "list-only")
+
+    def test_only_a_disallowed_api_request_withholds_the_origin(self):
+        from .test_mcp_profiles import CKAN_CALLS, CKAN_TABLE
+        # Pages disallowed, the API open: the walk is made.
+        case, statuses = self.check("ckan-mcp-server", self.ckan(), fixtures.ckan_routes(BASE), b"User-agent: *\nDisallow: /dataset/\n")
+        self.assertEqual(case.fake.calls(), CKAN_CALLS)
+        self.assertEqual(statuses["mcp.search"], ("pass", None))
+        # A group for this tool that opens the API, as an operator would write it.
+        robots = b"User-agent: *\nDisallow: /api/\n\nUser-agent: opendata-agent-check\nAllow: /\n"
+        case, statuses = self.check("ckan-mcp-server", self.ckan(), fixtures.ckan_routes(BASE), robots)
+        self.assertEqual(case.fake.calls(), CKAN_CALLS)
+
+    def test_a_profile_that_hands_no_origin_over_is_walked_as_before(self):
+        from .test_mcp_profiles import DKAN_CALLS, dkan_tools
+        # The DKAN server is told only identifiers; what it reads is its own installation.
+        case, statuses = self.check("dkan_mcp_server", dkan_tools(), fixtures.dkan_routes(BASE),
+                                    b"User-agent: *\nDisallow: /api/1/datastore/\n")
+        self.assertEqual([name for name, _ in case.fake.calls()][:1], ["search_datasets"])
+        self.assertEqual(statuses["mcp.search"], ("pass", None))
 
 
 class DefaultGeneration(unittest.TestCase):
