@@ -1,18 +1,12 @@
 name: ci
 
+# Started by hand only (Actions tab, or `gh workflow run ci`): the account's Actions allowance is short.
+# The mutation run is local: `python tools/mutation_check.py`.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
-
-# A newer push to a pull request makes the run for the older one pointless.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -27,17 +21,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -t .
-
-  mutation:
-    # About 45 minutes: not on a draft. It runs when the pull request is marked ready, and on main.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: python tools/mutation_check.py
 
   wheel:
     runs-on: ubuntu-latest
