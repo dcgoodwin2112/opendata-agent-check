@@ -12303,5 +12303,23 @@
     "tests": [
       "tests.test_model_egress"
     ]
+  },
+  {
+    "id": "pv-key-echo-call-id",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            strings += [call.id, call.name]  # sent back as history too",
+    "new": "            strings += [call.name]  # sent back as history too",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-arguments-finite",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "    elif isinstance(value, float) and not math.isfinite(value):\n        return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
   }
 ]

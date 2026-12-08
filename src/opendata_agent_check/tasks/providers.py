@@ -3,6 +3,7 @@ provider's request and reads its reply; every request goes through the fetcher's
 model channel, which owns the destination, the key, the timing and the budget."""
 
 import json
+import math
 import re
 from dataclasses import replace
 
@@ -87,9 +88,12 @@ def _again(hop) -> bool:
 
 
 def _strings(value, found, depth=MAX_DEPTH) -> bool:
-    """Every string in a decoded value, keys included, added to `found`. False when it nests too deep to walk."""
+    """Every string in a decoded value, keys included, added to `found`. False when it nests too deep
+    to walk or holds a number JSON cannot carry (NaN, an infinity): it could not be sent back as history."""
     if isinstance(value, str):
         found.append(value)
+    elif isinstance(value, float) and not math.isfinite(value):
+        return False
     elif isinstance(value, (dict, list)):
         if depth <= 0:
             return False
@@ -143,6 +147,7 @@ class _Http(Model):
         # What will be used is looked at as it will be used: the text as joined, the arguments as decoded.
         strings = [text]
         for call in calls:
+            strings += [call.id, call.name]  # sent back as history too
             if not _strings(call.arguments, strings):
                 raise ProviderError("malformed", attempts)
         for value in strings:

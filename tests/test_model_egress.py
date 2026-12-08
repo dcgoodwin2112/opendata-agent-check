@@ -594,6 +594,10 @@ class Adapters(Base):
         self.assertNotIn(KEY, named)
         self.malformed(named.encode())  # as the name of an argument, escaped
         self.malformed(anthropic_reply("", [("t1", "fetch", {"a": [{"b": [KEY[:9] + KEY[9:]]}]})]))
+        for provider, make in (("anthropic", anthropic_reply), ("openai", openai_reply)):
+            as_id = json.dumps(make("x", [("IDENT", "fetch", {})])).replace("IDENT", escaped)
+            self.assertNotIn(KEY, as_id)
+            self.malformed(as_id.encode(), provider=provider)  # as a call's id, which goes back in the history
         self.assertTrue(self.channel.holds_key(f"x{KEY}x") and self.channel.holds_key(KEY.encode()))
         self.assertFalse(self.channel.holds_key("sk-test") or self.channel.holds_key(None) or self.channel.holds_key(7))
         self.start([anthropic_reply(f"no key was sent, so {KEY} is only a word")], key=None)
@@ -603,6 +607,10 @@ class Adapters(Base):
         lone = json.dumps(anthropic_reply("K")).replace('"K"', '"half \\ud800 of a pair"').encode()
         self.malformed(lone)
         self.malformed(json.dumps(anthropic_reply("", [("t1", "fetch", {"a": "K"})])).replace('"K"', '"\\udfff"').encode())
+        for literal in ("NaN", "Infinity", "-Infinity", "1e999"):
+            body = json.dumps(anthropic_reply("", [("t1", "fetch", {"a": [0.5, "N"]})])).replace('"N"', literal)
+            self.malformed(body.encode())
+            self.malformed(openai_reply(None, [("t1", "fetch", '{"a": %s}' % literal)]), provider="openai")
         deep = "x"
         for _ in range(17):
             deep = [deep]
