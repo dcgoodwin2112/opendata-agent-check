@@ -3,7 +3,7 @@
 import re
 
 from ..model import Query
-from . import Item, add, from_fetch, from_got, share, unread_distributions
+from . import Item, add, from_fetch, from_got, noted, share, unread_distributions
 
 BOGUS_COLUMN = "oac_no_such_column"
 DOWNLOAD_BYTES = 1024
@@ -36,7 +36,7 @@ def datastore(run) -> None:
                 # The portal's own metadata says it is not in the datastore: no request.
                 items.append(Item(label, "fail", "the portal's metadata says this resource is not in the datastore"))
                 continue
-            got = run.adapter.query(Query(distribution.ref, limit=5))
+            got = noted(run, distribution.ref, run.adapter.query(Query(distribution.ref, limit=5)))
             run.queries[label] = got
             ok = f"{len(got.value.rows)} row(s) read" + (f" of {got.value.total}" if got.value.total is not None else "") if got.ok else ""
             items.append(from_got(label, got, ok=ok))
@@ -77,7 +77,7 @@ def pagination(run) -> None:
         _no_table(run, "api.pagination", "No sampled table has two rows to page through.", evidence=evidence,
                   requests=limit.seqs)
         return
-    got = run.adapter.query(Query(distribution.ref, limit=1, offset=1))
+    got = noted(run, distribution.ref, run.adapter.query(Query(distribution.ref, limit=1, offset=1)))
     label = distribution.ref.label
     if not got.ok:
         item = from_got(label, got)
@@ -108,7 +108,7 @@ def error_names_columns(run) -> None:
                   "nothing to ask for a wrong column from.")
         return
     label = distribution.ref.label
-    got = run.adapter.query(Query(distribution.ref, columns=(BOGUS_COLUMN,), limit=1))
+    got = noted(run, distribution.ref, run.adapter.query(Query(distribution.ref, columns=(BOGUS_COLUMN,), limit=1)))
     if got.outcome == "error":
         # Judged on the portal's own words, before they are cut for the report.
         named = [name for name in first.fields
@@ -130,7 +130,7 @@ def sql(run) -> None:
     if distribution is None:
         _no_table(run, "api.sql", "No sampled table with a row could be queried, so the SQL endpoint was not tried.")
         return
-    got = run.adapter.sql_probe(distribution.ref)
+    got = noted(run, distribution.ref, run.adapter.sql_probe(distribution.ref))
     item = from_got(distribution.ref.label, got, ok="one row read through SQL")
     if got.ok and got.value["rows"] != 1:
         item = Item(item.key, "fail", f"the SQL endpoint answered with {got.value['rows']} rows where one was asked for",
@@ -156,7 +156,7 @@ def dictionary(run) -> None:
             where = distribution.dictionary_url or label
             if where not in seen:  # one request per dictionary, however many distributions share it
                 seen[where] = run.adapter.data_dictionary(distribution, earlier.value if earlier is not None and earlier.ok else None)
-            got = seen[where]
+            got = noted(run, distribution.ref, seen[where])
             items.append(from_got(label, got, ok=f"{got.value['fields']} field(s) described" if got.ok else ""))
     add(run, "api.dictionary", 4, items, f"A data dictionary was retrieved for {share(items)} sampled distributions.",
         empty="no distribution was sampled")

@@ -1,0 +1,228 @@
+{
+  "format": "opendata-agent-check/mcp-profile/1",
+  "name": "dkan_mcp_server",
+  "version": "git-471f767",
+  "notes": "For the Drupal module dkan_mcp_server (drupal.org project), commit 471f767: tool definitions as listed by a local install on 2026-12-07. Approves five read tools. A server that lists another input schema for one of them is not called through it.",
+  "tools": {
+    "search_datasets": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Result page (1-based).",
+            "default": 1,
+            "minimum": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Results per page (1-50).",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "keyword"
+        ]
+      },
+      "capabilities": {
+        "search": {
+          "arguments": {
+            "keyword": {
+              "from": "keyword"
+            }
+          },
+          "result": {
+            "source": "structured",
+            "rows": "results",
+            "total": "total"
+          }
+        }
+      }
+    },
+    "get_dataset": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "description": "Dataset UUID."
+          }
+        },
+        "required": [
+          "identifier"
+        ]
+      },
+      "capabilities": {
+        "get_dataset": {
+          "arguments": {
+            "identifier": {
+              "from": "dataset"
+            }
+          },
+          "result": {
+            "source": "structured"
+          }
+        }
+      }
+    },
+    "get_datastore_schema": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "Resource ID in identifier__version format (from list_distributions)."
+          },
+          "includeDictionary": {
+            "type": "boolean",
+            "description": "Enrich columns with linked data-dictionary metadata.",
+            "default": true
+          }
+        },
+        "required": [
+          "resourceId"
+        ]
+      },
+      "capabilities": {
+        "get_schema": {
+          "arguments": {
+            "resourceId": {
+              "from": "resource"
+            },
+            "includeDictionary": {
+              "const": false
+            }
+          },
+          "result": {
+            "source": "structured",
+            "fields": "columns[].name"
+          },
+          "comparable": true
+        }
+      }
+    },
+    "query_datastore": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "Resource ID in identifier__version format (from list_distributions)."
+          },
+          "columns": {
+            "type": "string",
+            "description": "Comma-separated column names to return (omit for all)."
+          },
+          "conditions": {
+            "type": "string",
+            "description": "JSON array of condition objects: [{\"property\":\"col\",\"value\":\"val\",\"operator\":\"=\"}]. Operators: =, <>, <, <=, >, >=, like, contains, starts with, in, not in, between. Supports conditionGroup for OR logic: [{\"groupOperator\":\"or\",\"conditions\":[...]}]"
+          },
+          "sortField": {
+            "type": "string",
+            "description": "Column name to sort by."
+          },
+          "sortDirection": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "default": "asc"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows to return (1-500).",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 500
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Number of rows to skip.",
+            "default": 0,
+            "minimum": 0
+          },
+          "expressions": {
+            "type": "string",
+            "description": "JSON array of expressions: [{\"operator\":\"sum\",\"operands\":[\"column\"],\"alias\":\"total\"}]. Aggregate operators: sum, count, avg, max, min (1 operand, use with groupings). Arithmetic operators: +, -, *, /, % (2 operands, row-level computed columns). Cannot mix aggregate and arithmetic in one query."
+          },
+          "groupings": {
+            "type": "string",
+            "description": "Comma-separated column names to GROUP BY. Required when using aggregate expressions. All non-aggregated columns must be listed here."
+          }
+        },
+        "required": [
+          "resourceId"
+        ]
+      },
+      "capabilities": {
+        "query_rows": {
+          "arguments": {
+            "resourceId": {
+              "from": "resource"
+            },
+            "columns": {
+              "from": "columns",
+              "join": ","
+            },
+            "limit": {
+              "from": "limit"
+            },
+            "offset": {
+              "from": "offset"
+            }
+          },
+          "result": {
+            "source": "structured",
+            "rows": "results",
+            "total": "total_rows",
+            "error_columns": "available_columns"
+          },
+          "comparable": true
+        }
+      }
+    },
+    "sample_rows": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "Resource ID in identifier__version format (from list_distributions)."
+          },
+          "n": {
+            "type": "integer",
+            "description": "Number of rows to return (1-50).",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "resourceId"
+        ]
+      },
+      "capabilities": {
+        "sample_rows": {
+          "arguments": {
+            "resourceId": {
+              "from": "resource"
+            },
+            "n": {
+              "from": "limit"
+            }
+          },
+          "result": {
+            "source": "structured",
+            "rows": "rows"
+          }
+        }
+      }
+    }
+  }
+}

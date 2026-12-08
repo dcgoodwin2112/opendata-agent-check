@@ -29,6 +29,15 @@ def from_got(key, got, *, ok="", unsupported=None) -> Item:
     return Item(key, got.outcome, got.detail, got.reason, got.seqs)
 
 
+def noted(run, ref, got):
+    """Pass an adapter's answer about a resource through, remembering a refusal: an authorisation error for
+    that resource, or a request not made because the portal had already refused this client. The MCP walk
+    asks no server for a resource the portal's own API would not give this client."""
+    if got.outcome == "refused" or (got.outcome == "not-tested" and got.reason == "refused-earlier"):
+        run.refused.add(ref.key)
+    return got
+
+
 def from_fetch(key, result) -> Item:
     """An item for a fetch that gave no usable response."""
     status, reason = OUTCOME_TO_FINDING[result.outcome]

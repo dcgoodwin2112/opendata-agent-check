@@ -104,6 +104,19 @@ _PURPOSE_WORDS = {"detect-dkan": "the DKAN platform probe", "detect-ckan": "the 
                   "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries"}
 
 
+def _api_purposes(run):
+    """The purposes of requests to this portal's API. Once a platform is detected, the probe for the other one is not one."""
+    return API_PURPOSES - ({"detect-dkan", "detect-ckan"} - {f"detect-{run.adapter.platform}"} if run.adapter else set())
+
+
+def api_disallowed(run) -> bool:
+    """Whether robots.txt stopped any API request this run set out to make to the portal's own origin."""
+    fetcher = run.fetcher
+    purposes = _api_purposes(run)
+    return any(allowed is False and purpose in purposes and str(origin) == str(fetcher.origin)
+               for origin, purpose, target, allowed in fetcher.robots_decisions())
+
+
 def robots_api(run) -> None:
     """Whether robots.txt lets an agent use the data API. Judged on the API
     requests this run made or was stopped from making, exactly as they were
@@ -117,7 +130,7 @@ def robots_api(run) -> None:
         return
     # Every origin the API requests reached: a redirect may have led to another one the operator allowed.
     # Once a platform is detected, the probe for the other one is not a request to this portal's API.
-    purposes = API_PURPOSES - ({"detect-dkan", "detect-ckan"} - {f"detect-{run.adapter.platform}"} if run.adapter else set())
+    purposes = _api_purposes(run)
     decisions, unread = {}, set()
     for origin, purpose, target, allowed in fetcher.robots_decisions():
         if purpose not in purposes:

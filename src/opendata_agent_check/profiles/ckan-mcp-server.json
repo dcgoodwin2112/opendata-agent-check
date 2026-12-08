@@ -1,0 +1,319 @@
+{
+  "format": "opendata-agent-check/mcp-profile/1",
+  "name": "ckan-mcp-server",
+  "version": "0.4.147",
+  "notes": "For ondata/ckan-mcp-server 0.4.147 (npm @aborruso/ckan-mcp-server): tool definitions as listed by a local install on 2026-12-08. Approves three read tools for four capabilities; every call is sent to the portal's own origin and asks for JSON. The SQL, SPARQL and Solr-syntax tools are not approved. A server that lists another input schema for an approved tool is not called through it.",
+  "tools": {
+    "ckan_package_search": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "server_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Base URL of the CKAN server"
+          },
+          "q": {
+            "type": "string",
+            "default": "*:*",
+            "description": "Search query in Solr syntax"
+          },
+          "fq": {
+            "type": "string",
+            "description": "Filter query in Solr syntax; applied after scoring, does not affect relevance. CKAN extras fields use prefix 'extras_' (e.g. extras_hvd_category). For OR on same field use field:(val1 OR val2), never field:val1 OR field:val2 (silently breaks). Examples: 'organization:comune-palermo', 'res_format:CSV', 'extras_hvd_category:(\"uri1\" OR \"uri2\")'."
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000,
+            "default": 10,
+            "description": "Number of results to return"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Offset for pagination"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Sort field and direction (e.g., 'metadata_modified desc')"
+          },
+          "facet_field": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields to facet on"
+          },
+          "facet_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 50,
+            "description": "Maximum facet values per field"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page number (1-based); alias for start. Overrides start if provided."
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 10,
+            "description": "Results per page when using page (default: 10)"
+          },
+          "include_drafts": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include draft datasets"
+          },
+          "content_recent": {
+            "type": "boolean",
+            "default": false,
+            "description": "Use issued date with fallback to metadata_created for recent content"
+          },
+          "content_recent_days": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 30,
+            "description": "Day window for content_recent (default 30)"
+          },
+          "query_parser": {
+            "type": "string",
+            "enum": [
+              "default",
+              "text"
+            ],
+            "description": "Override search parser ('text' forces text:(...) on non-fielded queries)"
+          },
+          "response_format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "json"
+            ],
+            "default": "markdown",
+            "description": "Output format: 'markdown' for human-readable or 'json' for machine-readable"
+          }
+        },
+        "required": [
+          "server_url"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "capabilities": {
+        "search": {
+          "arguments": {
+            "server_url": {
+              "bind": "portal-origin"
+            },
+            "response_format": {
+              "const": "json"
+            },
+            "q": {
+              "from": "keyword"
+            }
+          },
+          "result": {
+            "source": "text",
+            "rows": "results",
+            "total": "count",
+            "truncated": "_truncated"
+          }
+        }
+      }
+    },
+    "ckan_package_show": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "server_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Base URL of the CKAN server (e.g., https://dati.gov.it/opendata)"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Dataset ID (UUID) or machine-readable name slug (e.g., 'raccolta-differenziata-comuni')"
+          },
+          "include_tracking": {
+            "type": "boolean",
+            "default": false,
+            "description": "Include tracking statistics"
+          },
+          "response_format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "json"
+            ],
+            "default": "markdown",
+            "description": "Output format: 'markdown' for human-readable or 'json' for machine-readable"
+          }
+        },
+        "required": [
+          "server_url",
+          "id"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "capabilities": {
+        "get_dataset": {
+          "arguments": {
+            "server_url": {
+              "bind": "portal-origin"
+            },
+            "response_format": {
+              "const": "json"
+            },
+            "id": {
+              "from": "dataset"
+            }
+          },
+          "result": {
+            "source": "text",
+            "truncated": "_truncated"
+          }
+        }
+      }
+    },
+    "ckan_datastore_search": {
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "server_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Base URL of the CKAN server (e.g., https://dati.gov.it/opendata)"
+          },
+          "resource_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "UUID of the DataStore resource (from ckan_package_show resource.id where datastore_active is true)"
+          },
+          "q": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Full-text search: a string searches all fields; an object { \"column\": \"word\" } searches only that column (accepted by some portals that refuse full-text search on large tables)"
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": {},
+            "description": "Key-value filters for exact matches (e.g., { \"regione\": \"Sicilia\", \"anno\": 2023 })"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 32000,
+            "default": 100,
+            "description": "Max rows to return (default 100, max 32000); use 0 to get only column names without data"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Pagination offset"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Specific field names to return; omit to return all fields"
+          },
+          "sort": {
+            "type": "string",
+            "description": "Sort expression (e.g., 'anno desc', 'nome asc')"
+          },
+          "distinct": {
+            "type": "boolean",
+            "default": false,
+            "description": "Return only distinct rows"
+          },
+          "response_format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "json"
+            ],
+            "default": "markdown",
+            "description": "Output format: 'markdown' for human-readable or 'json' for machine-readable"
+          }
+        },
+        "required": [
+          "server_url",
+          "resource_id"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "capabilities": {
+        "get_schema": {
+          "arguments": {
+            "server_url": {
+              "bind": "portal-origin"
+            },
+            "response_format": {
+              "const": "json"
+            },
+            "resource_id": {
+              "from": "resource"
+            },
+            "limit": {
+              "const": 0
+            }
+          },
+          "comparable": true,
+          "result": {
+            "source": "text",
+            "fields": "fields[].id",
+            "truncated": "_truncated"
+          }
+        },
+        "query_rows": {
+          "arguments": {
+            "server_url": {
+              "bind": "portal-origin"
+            },
+            "response_format": {
+              "const": "json"
+            },
+            "resource_id": {
+              "from": "resource"
+            },
+            "limit": {
+              "from": "limit"
+            },
+            "offset": {
+              "from": "offset"
+            },
+            "fields": {
+              "from": "columns"
+            }
+          },
+          "comparable": true,
+          "result": {
+            "source": "text",
+            "rows": "records",
+            "total": "total",
+            "truncated": "_truncated"
+          }
+        }
+      }
+    }
+  }
+}

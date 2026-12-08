@@ -264,9 +264,6 @@ class Cli(unittest.TestCase):
         self.assertTrue(done.stdout.startswith("opendata-agent-check "))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CheckOptions(unittest.TestCase):
     """The options added with layers 1 to 4."""
@@ -419,3 +416,154 @@ class CheckOptions(unittest.TestCase):
             self.assertIn("--same-sample", stderr)
         self.assertEqual(self.portal.count(), hits)
 
+
+class McpOptions(Cli):
+    """`--mcp` and `--mcp-hide-path`."""
+
+    def served(self, path="/mcp", **switches):
+        from .mcp_fake import McpFake
+        self.fake = McpFake(**switches)
+        return self.portal({"/": page(), path: self.fake.route})
+
+    def test_list_only_run(self):
+        portal, base = self.served(session=True)
+        code, stdout, stderr = self.check(base, "--mcp", base + "/mcp")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertTrue(stdout.startswith(f"Up to 140 requests to {base}, and to the MCP endpoint on {base}, at most one every "), stdout)
+        for line in ("mcp.connect: pass", "mcp.tools: pass", "mcp.robots: pass"):
+            self.assertIn(line, stdout.splitlines())
+        self.assertIn("mcp.write-tools: fail: 1 of 7 tools listed", stdout)
+        document = self.load()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual((document["schema_version"], document["mcp"]["endpoint"]["path"], document["mcp"]["teardown"]),
+                         ("0.3", "/mcp", "ended"))
+        self.assertEqual(document["run"]["limits"]["request_upper_bound"], 140)
+        self.assertEqual(self.fake.calls(), [])
+        self.assertNotIn("/mcp", stdout.replace("/mcp-", ""))
+        log = [json.loads(line) for line in (Path(self.out) / "requests.jsonl").read_text().splitlines()]
+        self.assertEqual([entry["purpose"] for entry in log if entry["purpose"].startswith("mcp:")],
+                         ["mcp:initialize", "mcp:notifications/initialized", "mcp:tools/list", "mcp:session-end"])
+        self.assertEqual({entry["url"] for entry in log if entry["purpose"].startswith("mcp:")}, {base + "/mcp-endpoint"})
+        self.assertIn("### 5. MCP server", (Path(self.out) / "report.md").read_text())
+
+    def test_a_hidden_path_is_not_printed(self):
+        portal, base = self.served(path="/hooks/PathToken-Zq81/mcp")
+        code, stdout, stderr = self.check(base, "--mcp", base + "/hooks/PathToken-Zq81/mcp", "--mcp-hide-path")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn("mcp.connect: pass", stdout)
+        everything = stdout + "".join((Path(self.out) / name).read_text() for name in ("results.json", "requests.jsonl", "report.md"))
+        self.assertNotIn("PathToken", everything)
+        self.assertEqual(self.load()["mcp"]["endpoint"]["path"], None)
+
+    def test_options_that_cannot_be_used_send_nothing(self):
+        portal, base = self.served()
+        cases = {
+            "--mcp-hide-path needs --mcp": ["--mcp-hide-path"],
+            "same address": ["--mcp", base + "/"],
+            "only http and https": ["--mcp", "ftp://127.0.0.1/mcp"],
+            "no host": ["--mcp", "http:///mcp"],
+        }
+        for message, extra in cases.items():
+            with self.subTest(message=message):
+                code, stdout, stderr = self.check(base, *extra)
+                self.assertEqual((code, stdout), (2, ""))
+                self.assertIn(message, stderr)
+        # Plain http is only for a private test target.
+        code, stdout, stderr = run(["check", "https://example.com/", "--out", self.out, "--mcp", "http://example.com/mcp"])
+        self.assertEqual((code, stdout), (2, ""))
+        self.assertIn("plain http MCP endpoint", stderr)
+        self.assertEqual((portal.hits, Path(self.out).exists()), ([], False))
+
+    def test_a_sample_is_reused_from_a_file_of_the_earlier_schema(self):
+        from . import fixtures
+        portal, base = self.served()
+        portal.routes.update(fixtures.ckan_routes(base))
+        portal.routes["/mcp"] = self.fake.route
+        self.assertEqual(self.check(base, "--mcp", base + "/mcp", "--sample", "2")[0], 0)
+        current = self.load()
+        earlier = {key: value for key, value in current.items() if key != "mcp"}
+        earlier["schema_version"] = "0.2"
+        earlier["findings"] = [finding for finding in earlier["findings"] if not finding["id"].startswith("mcp.")]
+        self.assertEqual(validate(earlier, load_schema("0.2")), [])
+        old = Path(self.tmp.name) / "old"
+        old.mkdir()
+        (old / "results.json").write_text(json.dumps(earlier))
+        for name, source in (("from-old", old / "results.json"), ("from-new", Path(self.out) / "results.json")):
+            with self.subTest(name=name):
+                out = str(Path(self.tmp.name) / name)
+                code, _, stderr = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", out,
+                                       "--same-sample", str(source), "--mcp", base + "/mcp"])
+                self.assertEqual((code, stderr), (0, ""))
+                again = json.loads((Path(out) / "results.json").read_text())
+                self.assertEqual((again["sample"]["reused"], [d["key"] for d in again["sample"]["datasets"]]),
+                                 (True, [d["key"] for d in current["sample"]["datasets"]]))
+        # compare: the earlier file has no MCP check, which is coverage and not a change.
+        code, stdout, stderr = run(["compare", str(old), str(Path(self.tmp.name) / "from-old")])
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn("only one run checked an MCP server", stdout)
+        self.assertIn("different schema versions (0.2 and 0.3)", stdout)
+        self.assertIn("mcp.connect: not run -> pass [only one run made this check]", stdout)
+        self.assertIn("Findings that changed: 0", stdout)
+
+    def profile_file(self, name="profile.json", **changes):
+        from .test_mcp_broker import document
+        path = Path(self.tmp.name) / name
+        path.write_text(json.dumps(document(**changes)))
+        return str(path)
+
+    def test_a_paired_profile_is_judged_and_only_its_tools_are_called(self):
+        portal, base = self.served()
+        code, stdout, stderr = self.check(base, "--mcp", base + "/mcp", "--profile", self.profile_file(notes="PROFILESECRET-1"))
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn("mcp.profile: pass", stdout.splitlines())
+        # The plain test portal has no datasets to ask about: the walk comes to one search, with the fixed word.
+        self.assertEqual(self.fake.calls(), [("search_datasets", {"keyword": "data"})])
+        self.assertIn("mcp.search: pass", stdout.splitlines())
+        document = self.load()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual((document["mcp"]["profile"]["name"], document["mcp"]["profile"]["version"], document["mcp"]["profile"]["tools"]),
+                         ("demo", "1", 4))
+        everything = stdout + "".join((Path(self.out) / name).read_text() for name in ("results.json", "requests.jsonl", "report.md"))
+        for text in ("PROFILESECRET", "profile.json"):
+            self.assertNotIn(text, everything)
+        # Without a profile the finding does not apply, and says that nothing may be called.
+        out = str(Path(self.tmp.name) / "plain")
+        code, stdout, _ = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", out, "--mcp", base + "/mcp"])
+        self.assertIn("mcp.profile: not-applicable: No profile was paired", stdout)
+
+    def test_another_profile_is_a_difference_in_coverage(self):
+        portal, base = self.served()
+        outs = []
+        for version in ("1", "2"):
+            out = str(Path(self.tmp.name) / f"v{version}")
+            code, _, stderr = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", out, "--mcp", base + "/mcp",
+                                   "--profile", self.profile_file(f"p{version}.json", version=version)])
+            self.assertEqual((code, stderr), (0, ""))
+            outs.append(out)
+        code, stdout, _ = run(["compare", *outs])
+        self.assertEqual(code, 0)
+        self.assertIn("the runs used different MCP profiles", stdout)
+        self.assertIn("Findings that changed: 0", stdout)
+
+    def test_a_profile_that_cannot_be_used_sends_nothing(self):
+        portal, base = self.served()
+        bad = Path(self.tmp.name) / "bad.json"
+        cases = {"--profile needs --mcp": (self.profile_file(), False)}
+        for words, content in (("could not be read", None), ("strict JSON", "{SECRET-CONTENT"), ("format", '{"format": "SECRET-CONTENT"}'),
+                               ("between 1 and 100", json.dumps({"format": "opendata-agent-check/mcp-profile/1", "name": "n",
+                                                                 "version": "1", "tools": {}}))):
+            path = Path(self.tmp.name) / f"bad-{len(cases)}.json"
+            if content is not None:
+                path.write_text(content)
+            cases[words] = (str(path), True)
+        for words, (path, with_mcp) in cases.items():
+            with self.subTest(words=words):
+                code, stdout, stderr = self.check(base, *(["--mcp", base + "/mcp"] if with_mcp else []), "--profile", path)
+                self.assertEqual((code, stdout), (2, ""))
+                self.assertIn(words, stderr)
+                self.assertNotIn("SECRET-CONTENT", stderr)
+        self.assertEqual((portal.hits, Path(self.out).exists(), bad.exists()), ([], False, False))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -11,6 +11,10 @@ _UNTESTED = ("refused", "not-tested")
 _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
 # Checks of the page the run was pointed at, not of the portal as a whole.
 _OF_TARGET = frozenset({"access.home", "access.markdown"})
+# The walk's findings are over the run's sample, like those of layers 2 to 4.
+_MCP_WALK = frozenset({"mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.sample", "mcp.paging", "mcp.errors",
+                       "mcp.error-names-columns", "mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows"})
+_MCP_WHOLE = frozenset({"mcp.connect", "mcp.robots"}) | _MCP_WALK  # MCP findings that do not turn on the tool list
 _UNMATCHED = "(unmatched)"  # how a results row names a resource that has no identifier
 
 
@@ -40,6 +44,10 @@ def _load(path) -> dict:
         raise CompareError("a file is not a results.json of a schema version this tool reads (" + ", ".join(SUPPORTED_SCHEMAS) + ")")
     if validate(document, load_schema(version)):
         raise CompareError(f"a file does not match the results schema, version {version}")
+    section = document.get("mcp")
+    if section and (section.get("endpoint") is None) == (section.get("command") is None):
+        # The schema lets either be null; a run names its MCP server in exactly one of the two ways.
+        raise CompareError("a file names its MCP server neither by an endpoint nor by a command, or by both")
     return document
 
 
@@ -74,10 +82,66 @@ def _coverage(a, b) -> list:
         notes.append("the runs detected different platforms")
     if _sample(a) != _sample(b):
         notes.append("the runs sampled different datasets or distributions")
+    mcp = _mcp_difference(a, b)
+    if mcp:
+        notes.append(mcp)
+    elif _modes_differ(a, b):
+        notes.append("one run only listed the MCP server's tools and the other called them")
     for name, run in (("first", a), ("second", b)):
         if not run["run"]["complete"]:
             notes.append(f"the {name} run is incomplete")
     return notes
+
+
+def _profile_identity(section):
+    profile = section.get("profile")
+    return (profile["format"], profile["sha256"]) if profile else None
+
+
+def _modes_differ(a, b) -> bool:
+    return bool(a.get("mcp") and b.get("mcp")) and a["mcp"]["mode"] != b["mcp"]["mode"]  # a file from before the walk is list-only
+
+
+def _mcp_difference(a, b):
+    """How the two runs' MCP checks differ in what they covered, or None. A run
+    of an earlier schema has no MCP section."""
+    first, second = a.get("mcp"), b.get("mcp")
+    if not first and not second:
+        return None
+    if not first or not second:
+        return "only one run checked an MCP server"
+    programs = (first.get("command"), second.get("command"))
+    if any(programs):
+        if not all(programs):
+            return "one run reached its MCP server by an endpoint and the other started a program"
+        if programs[0]["id"] and programs[1]["id"] and programs[0]["id"] != programs[1]["id"]:
+            return "the runs started different MCP programs"
+        named = any(program["passed"] for program in programs)  # counted: a name may not have been written
+        if not programs[0]["id"] or not programs[1]["id"] or programs[0]["args"] or programs[1]["args"] or named:
+            # The id is over the program's path and how many arguments it had: not what they were, nor the
+            # value of a variable passed to it by name, either of which can select another server.
+            return ("an MCP program was given arguments or environment variables that results do not record: the programs "
+                    "are not known to be the same")
+    elif first["endpoint"]["origin"] != second["endpoint"]["origin"] or (
+            first["endpoint"]["id"] and second["endpoint"]["id"] and first["endpoint"]["id"] != second["endpoint"]["id"]):
+        return "the runs checked different MCP endpoints"
+    elif not first["endpoint"]["id"] or not second["endpoint"]["id"]:
+        return "an MCP endpoint's path was kept out of the results: the endpoints are not known to be the same"
+    elif first["endpoint"]["query"] or second["endpoint"]["query"]:
+        return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
+    # A results file from before generations were recorded says which by its revision: only one has no handshake.
+    spoken = lambda client: client.get("generation") or (
+        None if not client.get("protocol_version") else "stateless" if client["protocol_version"] == "2026-07-28" else "handshake")
+    generations = [spoken(run.get("client") or {}) for run in (first, second)]
+    asked = [(run.get("client") or {}).get("asked_generation") for run in (first, second)]
+    if all(asked) and asked[0] != asked[1]:
+        return "the runs were told to speak different generations of the MCP protocol"
+    if all(generations) and generations[0] != generations[1]:
+        return "the runs spoke different generations of the MCP protocol to the server"
+    # A profile is its file: the name and version in results are for display and may have been withheld.
+    if _profile_identity(first) != _profile_identity(second):
+        return "the runs used different MCP profiles"
+    return None
 
 
 def compare(a: dict, b: dict) -> dict:
@@ -85,6 +149,7 @@ def compare(a: dict, b: dict) -> dict:
     same_sample = _sample(a) == _sample(b)
     same_ground = (a["schema_version"] == b["schema_version"] and a["run"]["origin"] == b["run"]["origin"]
                    and (a.get("platform") or {}).get("name") == (b.get("platform") or {}).get("name"))
+    mcp_differs = _mcp_difference(a, b)
     first = {finding["id"]: finding for finding in a["findings"]}
     second = {finding["id"]: finding for finding in b["findings"]}
     changed, coverage, unchanged = [], [], 0
@@ -102,8 +167,10 @@ def compare(a: dict, b: dict) -> dict:
         moved = [{"key": key, "before": _label(items_before[key]), "after": _label(items_after[key])}
                  for key in sorted(set(items_before) & set(items_after))
                  if not key.endswith(_UNMATCHED) and _label(items_before[key]) != _label(items_after[key])]
-        other_items = ({k for k in items_before if not k.endswith(_UNMATCHED)}
-                       != {k for k in items_after if not k.endswith(_UNMATCHED)})
+        # An MCP finding's rows are the server's tools: another set of them is a change in what it lists
+        # (and with more tools than rows are kept, which rows are there says nothing).
+        other_items = (finding_id in _MCP_WALK or not finding_id.startswith("mcp.")) and ({k for k in items_before if not k.endswith(_UNMATCHED)}
+                                      != {k for k in items_after if not k.endswith(_UNMATCHED)})
         if _label(before) == _label(after) and not moved and not anonymous and not other_items:
             unchanged += 1
             continue
@@ -112,11 +179,22 @@ def compare(a: dict, b: dict) -> dict:
                     or any(items[move["key"]]["status"] in _UNTESTED for move in moved for items in (items_before, items_after)))
         if not same_ground:
             coverage.append(dict(entry, why="the runs are not of the same portal, platform or results version"))
+        elif finding_id.startswith("mcp.") and mcp_differs:
+            coverage.append(dict(entry, why=mcp_differs))
+        elif finding_id in _MCP_WALK and _modes_differ(a, b):
+            # The pairing and the static findings are the same question either way; the walk's are not.
+            coverage.append(dict(entry, why="one run only listed the MCP server's tools and the other called them"))
+        elif finding_id.startswith("mcp.") and not (a.get("mcp") and b.get("mcp")):
+            coverage.append(dict(entry, why="a results file has MCP findings and no MCP section"))
+        elif finding_id.startswith("mcp.") and finding_id not in _MCP_WHOLE and not (
+                a["mcp"]["tools"]["complete"] and b["mcp"]["tools"]["complete"]):
+            # A finding over the tools received: with part of a list unread, a pass is not known to be one.
+            coverage.append(dict(entry, why="an MCP tool list was not read to its end"))
         elif untested:
             coverage.append(dict(entry, why="one run could not test this"))
         elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:
             coverage.append(dict(entry, why="the runs requested different target pages"))
-        elif finding_id in _SAMPLED and not same_sample:
+        elif (finding_id in _SAMPLED or finding_id in _MCP_WALK) and not same_sample:
             coverage.append(dict(entry, why="the runs sampled different datasets"))
         elif other_items:
             coverage.append(dict(entry, why="the runs checked different datasets or distributions"))

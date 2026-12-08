@@ -35,7 +35,7 @@ Work the current phase file in `phases/` (`phase-N.md`): do the next item whose 
 
 1. Implement the change.
 2. Write or extend the test.
-3. **Reverse-mutate:** the test fails with the change reverted and passes with it. Mutations are listed in `tests/mutations.json` and run by `tools/mutation_check.py`; a surviving mutation is a test gap to close before the commit.
+3. **Reverse-mutate:** the test fails with the change reverted and passes with it. Mutations are listed in `tests/mutations.json` and run by `tools/mutation_check.py`; a surviving mutation is a test gap to close before the commit. While a stage is in progress run `tools/mutation_check.py --changed [REF]` (the mutations a change since `REF` can have affected); run the full set before the stage's last commit.
 4. Run the suite: `python -m unittest discover -s tests -t .`
 5. Medium and Full: the `stage-review` role on the stage diff. Reproduce or drop each finding.
 6. Commit; add the stage row to the phase file (tests, mutations, review tally).
@@ -46,7 +46,7 @@ A phase merges when all of these hold:
 
 - every acceptance item in the phase file has a passing test named beside it;
 - `tools/mutation_check.py` reports no survivor;
-- CI is green on the pull request head (CI is the ground truth for "tests pass");
+- CI is green on the pull request head, with the pull request marked ready (CI is the ground truth for "tests pass"; its mutation job does not run on a draft);
 - the phase-end roles in `REVIEWERS.md` have run, and every reproduced finding is fixed or logged in `DECISIONS.md` with the reason it stays;
 - `README.md` matches what the tool does.
 
@@ -66,5 +66,6 @@ A reviewer finding is acted on only with: evidence (a command and its output, a 
 
 ```bash
 python -m unittest discover -s tests -t .
-python tools/mutation_check.py
+python tools/mutation_check.py            # every mutation
+python tools/mutation_check.py --changed  # those a change since HEAD can have affected
 ```

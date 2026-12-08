@@ -5,8 +5,11 @@ request budget, pacing, the address policy, connection to a vetted address, a
 whole-hop deadline and a size cap. Nothing is retried.
 """
 
+import hashlib
 import http.client
 import json
+import os
+import re
 import socket
 import ssl
 import threading
@@ -14,9 +17,9 @@ import time
 import zlib
 from html.parser import HTMLParser
 from dataclasses import dataclass, field
-from urllib.parse import urljoin
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from . import USER_AGENT, netpolicy, robots
+from . import USER_AGENT, __version__, mcpbroker, mcpstdio, netpolicy, robots, sse
 from .netpolicy import AddressBlocked, Origin, UrlError
 from .redact import Redactor
 from .requestlog import RequestLog
@@ -32,6 +35,30 @@ CRAWL_DELAY_CAP = 10.0  # the longest robots.txt crawl-delay that is followed in
 MAX_AUTH_ANSWERS = 3
 AUTH_STATUSES = frozenset({401, 403})
 AUTH_BODY_MAX = 64 * 1024
+
+# The JSON-RPC methods the MCP path sends. `tools/call` is not among them.
+# Which generation of the protocol to speak: `auto` asks the server (one discovery request, then the
+# handshake if the server is of the older kind); the others speak one generation and never the other.
+MCP_GENERATIONS = ("auto", "handshake", "stateless")
+MCP_GENERATION = "auto"
+MCP_METHODS = frozenset({"initialize", "notifications/initialized", "tools/list", mcpbroker.DISCOVER})
+# The methods a request of the stateless generation may be: its `_meta` rides on these and on nothing else.
+MCP_STATELESS_METHODS = frozenset({mcpbroker.DISCOVER, "tools/list", "tools/call"})
+MCP_BODY_MAX = 64 * 1024  # a message this client sends
+MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
+MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
+MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
+_QUERY_WORD = re.compile(r"[A-Za-z0-9_.~/\-]+")  # a run of characters a code is written in ("+" is a space, "=" a divider)
+_TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
+MCP_TRAILING_MAX = 16  # events after an answer that are kept
+MCP_DRAIN_MAX = 64 * 1024  # bytes read after an answer for the stream to end; each read waits at most the I/O timeout
+MCP_CALL = "tools/call"  # sent only as a ticket the grant issued
+MCP_ENDPOINT_LABEL = "mcp-endpoint"
+MCP_ACCEPT = "application/json, text/event-stream"
+# Response headers an MCP log entry may show: none that carries a URL or free text.
+MCP_LOG_HEADERS = ("content-type", "content-length", "retry-after", "cf-mitigated", "x-amzn-waf-action")
+MCP_LOG_MEDIA = ("application/json", "text/event-stream", "text/html", "text/plain")
+_MCP_HEADER_VALUE = re.compile(r"[!-~]{1,256}\Z")
 
 
 def www_authenticate_only(status, document) -> bool:
@@ -93,6 +120,102 @@ class Limits:
     io_timeout: float = 10.0  # longest wait for any single socket operation
 
 
+def _codelike(word) -> bool:
+    """Whether a word from a query value reads as a code and not as an ordinary word: digits beside letters,
+    a capital, or great length; all digits only when long."""
+    if len(word) < 4:
+        return False
+    if word.isdigit():
+        return len(word) >= 8
+    return len(word) >= 16 or any(c.isdigit() for c in word) or any(c.isupper() for c in word)
+
+
+@dataclass(frozen=True)
+class McpLimits:
+    max_requests: int = 80  # every POST and DELETE: nested replies and the teardown included
+    max_connects: int = 100  # dial attempts
+    max_messages: int = 200  # JSON bodies and events with data, received
+    max_message_bytes: int = 1024 * 1024
+    max_stream_bytes: int = 4 * 1024 * 1024  # one response, beneath HTTP framing
+    session_seconds: float = 300.0  # from the first request, for everything
+
+
+@dataclass
+class McpHop:
+    """Outcome is one of: answered, accepted, ended, http-status, auth-required,
+    refused, refused-earlier, redirect-refused, stream-ended, too-large, budget,
+    deadline, blocked-address, closed, error. `detail` is one of a fixed list."""
+
+    outcome: str
+    status: int = None
+    body: bytes = None  # a JSON body, whole and unparsed
+    session: str = None  # the Mcp-Session-Id header as it came: a secret, not validated
+    detail: str = ""
+    seq: int = None
+    address: str = None
+    size: int = 0
+    headers: dict = field(default_factory=dict)
+    trailing: list = field(default_factory=list)  # events the stream held after the answer: untrusted
+    trailing_cut: bool = False  # the stream was not read to a clean end, or held more events than are kept
+    sent: bool = False  # the request was written to the connection
+    unread: bool = False  # an error page was longer than the part that was looked at
+
+
+@dataclass
+class _McpState:
+    origin: Origin
+    target: str
+    logged_url: str
+    taken: bool = False
+    closed: str = None  # why the channel sends nothing more
+    used: int = 0
+    connects: int = 0
+    messages: int = 0
+    started: float = None
+    pinned: str = None  # the address the session is held with
+    outer: list = field(default_factory=list)  # deadlines of the hops a nested request runs inside
+
+
+class McpChannel:
+    """The one way to the MCP endpoint. It takes no URL and sends only the
+    methods in MCP_METHODS, a response to a server's request, and a DELETE."""
+
+    def __init__(self, fetcher):
+        self._fetcher = fetcher
+        self.generation = fetcher.mcp_generation
+
+    def post(self, message, *, protocol_version=None, session=None, sink=None, probe=False) -> McpHop:
+        """Send one JSON-RPC message. `sink(data, hop)` gets each message of an
+        event-stream answer: True ends the read as answered, False reads on, and
+        anything else ends it as stopped by the client."""
+        return self._fetcher._mcp_exchange("POST", message, protocol_version, session, sink)
+
+    def end(self, session, protocol_version=None) -> McpHop:
+        return self._fetcher._mcp_exchange("DELETE", None, protocol_version, session, None)
+
+    # -- the grant: what a paired profile lets this channel call ---------------
+
+    def listed(self, tools) -> None:
+        """Give the complete tool list to the grant, if a profile was paired."""
+        if self._fetcher._mcp_grant is not None:
+            self._fetcher._mcp_grant.listed(tools)
+
+    def lapse(self, reason) -> None:
+        if self._fetcher._mcp_grant is not None:
+            self._fetcher._mcp_grant.lapse(reason)
+
+    def capability(self, capability):
+        """The grant's account of a capability (`mcpbroker.Grant.capability`), or None with no profile."""
+        return None if self._fetcher._mcp_grant is None else self._fetcher._mcp_grant.capability(capability)
+
+    def authorise(self, capability, inputs) -> dict:
+        """The `params` of the one `tools/call` the grant now permits, or
+        `mcpbroker.Denied`. `post` sends that request and no other call."""
+        if self._fetcher._mcp_grant is None:
+            raise mcpbroker.Denied("no-profile")
+        return self._fetcher._mcp_grant.authorise(capability, inputs)
+
+
 @dataclass
 class Response:
     url: str
@@ -133,11 +256,20 @@ class _OriginState:
     judged: list = field(default_factory=list)  # (purpose, request target, allowed) for each robots decision
     interval: float = None  # the pacing interval last applied, once an address was checked
     floored: bool = False  # an address that is not loopback was seen: the floor holds for the run
+    address_refused: bool = False  # the origin's name has resolved to an address this tool does not connect to
     auth_answers: int = 0
     auth_denied: dict = field(default_factory=dict)  # request target -> status that asked for authentication
 
 
 class _Deadline(Exception):
+    pass
+
+
+class _OverLimit(OSError):
+    pass
+
+
+class _ConnectBudget(OSError):
     pass
 
 
@@ -153,9 +285,13 @@ class _LimitedReader:
         self._left = limit
         self.line_hit_eof = False  # a readline returned nothing: the stream ended mid-structure
 
+    def reset(self, limit: int) -> None:
+        """Start a new allowance: the headers are read, the body has its own."""
+        self._left = limit
+
     def _allow(self, n):
         if self._left <= 0:
-            raise OSError("the response exceeded the size limit")
+            raise _OverLimit("the response exceeded the size limit")
         return self._left if n is None or n < 0 or n > self._left else n
 
     def _took(self, data):
@@ -296,7 +432,9 @@ class _PinnedConnection(http.client.HTTPConnection):
 
 class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
-                 log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None):
+                 log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
+                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
+                 mcp_generation=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -313,6 +451,69 @@ class Fetcher:
             self._context.load_verify_locations(cafile=ca_file)
         self._states: dict = {}
         self._address_last: dict = {}  # address -> when the last request to it ended
+        self.mcp_limits = mcp_limits or McpLimits()
+        self._mcp = None
+        self._mcp_grant = None
+        self._mcp_command, self._mcp_stdio = mcp_command, None
+        self.portal_api_disallowed = False  # set by the run once robots.txt has stopped one of its own API requests
+        self.mcp_generation = MCP_GENERATION if mcp_generation is None else mcp_generation
+        if self.mcp_generation not in MCP_GENERATIONS:
+            raise ValueError("the MCP generation is auto, handshake or stateless")
+        if mcp_command is not None and mcp_endpoint is not None:
+            raise ValueError("an MCP server is reached by an endpoint or by a command, not both")
+        if mcp_profile is not None and mcp_endpoint is None and mcp_command is None:
+            raise ValueError("a profile is paired with an MCP endpoint or command")
+        if mcp_command is not None:
+            # What the operator supplied is not written: the arguments, and the values of the variables passed by name.
+            supplied = list(mcp_command.argv[1:]) + [mcp_command.env[name] for name in mcp_command.passed]
+            # ... and the value of a flag written `--name=value`, which a program may hand back on its own.
+            supplied += [arg.split("=", 1)[1] for arg in mcp_command.argv[1:] if "=" in arg]
+            for value in supplied:
+                self.redactor.register_secret(value)
+            # ... nor repeated by the program as a tool's name, however short.
+            self._mcp_pieces = frozenset(piece for piece in supplied if piece)
+            if mcp_profile is not None:
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested)
+        if mcp_endpoint is not None:
+            origin, target = netpolicy.parse_url(mcp_endpoint)
+            if origin.scheme != "https" and not self.allow_private:
+                raise UrlError("a plain http MCP endpoint is only requested with --allow-private")
+            if (origin, target.split("?", 1)[0]) == (self.origin, netpolicy.parse_url(target_url)[1].split("?", 1)[0]):
+                # The portal's page is written with its path; the endpoint's may be a credential.
+                raise UrlError("the portal URL and the MCP endpoint are the same address")
+            parts = urlsplit(mcp_endpoint)
+            secrets = [value for _, value in parse_qsl(parts.query, keep_blank_values=True)] + [parts.password]
+            path = target.split("?", 1)[0]
+            pieces = {form for piece in path.split("/") if piece for form in (piece, unquote(piece))}
+            if mcp_hide_path:
+                # Wherever else the path turns up (a link, a redirect), it is not written. Of its segments,
+                # only those that read as a token: an ordinary word ("server", "tools") is this tool's to use.
+                secrets += [path, path.strip("/")] + [piece for piece in pieces if _TOKEN_LIKE.search(piece) or len(piece) >= 16]
+            for secret in secrets:
+                self.redactor.register_secret(secret)
+            # Logged as its origin and a fixed label: an endpoint's path or query can be a credential.
+            self._mcp = _McpState(origin, target, f"{origin}/{MCP_ENDPOINT_LABEL}")
+            self._mcp_hidden = bool(mcp_hide_path)
+            if mcp_profile is not None:
+                # Made here, for this endpoint and this portal origin, and never handed in or replaced.
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested)
+            # What of the address must not come back as a tool's name, however short: the query's values,
+            # a query token with no "=", and the segments of a hidden path.
+            bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
+            values = {value for _, value in parse_qsl(parts.query, keep_blank_values=True)}
+            # ... and every run of token characters inside a value, read with ";" as a separator too and with
+            # escapes undone: "v=1;key=CODE" and "key=CODE%3Bx" both hold CODE, which a server can repeat alone.
+            # Only what reads as a code: "open data portal" and "datasets,search" are ordinary words, which a
+            # tool may be named with and a report must be free to print. "=" divides too, so the body of a
+            # padded code ("c2Vj...NA==") is one of the words.
+            words = {word for value in values | bare for word in _QUERY_WORD.findall(unquote(value)) if _codelike(word)}
+            for token in bare | {word for word in words if len(word) >= 6}:
+                self.redactor.register_secret(token)
+            values |= words
+            if parts.query:
+                # A link or redirect to the endpoint shows none of its query, whatever the parameter is called.
+                self.redactor.close_query(path)
+            self._mcp_pieces = frozenset(piece for piece in (pieces if mcp_hide_path else set()) | bare | values if piece)
 
     # -- public -----------------------------------------------------------
 
@@ -345,7 +546,116 @@ class Fetcher:
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
-        return self.limits.max_requests * len(self.allowed)
+        return self.limits.max_requests * len(self.allowed) + (
+            self.mcp_limits.max_requests if self._mcp or self._mcp_command is not None else 0)
+
+    def mcp_channel(self):
+        """The channel to the MCP endpoint or program, given out once."""
+        if self._mcp_command is not None:
+            if self._mcp_stdio is not None:
+                raise ValueError("the MCP channel was already taken")
+            self._mcp_stdio = mcpstdio.StdioChannel(self, self._mcp_command)
+            return self._mcp_stdio
+        if self._mcp is None:
+            raise ValueError("no MCP endpoint was given")
+        if self._mcp.taken:
+            raise ValueError("the MCP channel was already taken")
+        self._mcp.taken = True
+        return McpChannel(self)
+
+    def _portal_requested(self):
+        """Why this tool would not request the portal's origin now, as a fixed word, or None when it would: its
+        scheme is one it sends to, nothing (a refusal, robots.txt out of reach) has stopped requests to it, its
+        name has not been seen to resolve to an address this tool refuses, and its request budget is not spent.
+        The server resolves the name for itself: that much cannot be held to here."""
+        state = self._states.get(self.origin)
+        if self.portal_api_disallowed:
+            return "portal-robots"  # robots.txt keeps this tool from the portal's API: no server is asked to go there for it
+        if not (self.origin.scheme == "https" or self.allow_private):
+            return "portal-not-requested"
+        if state is not None and (state.stopped is not None or state.address_refused):
+            return "portal-not-requested"
+        if state is not None and state.used >= self.limits.max_requests:
+            return "portal-budget"  # a cap, and said as one
+        return None
+
+    def mcp_stop(self):
+        """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""
+        return None if self._mcp_stdio is None else self._mcp_stdio.stop()
+
+    def mcp_summary(self):
+        m = self._mcp
+        if self._mcp_command is not None:
+            channel = self._mcp_stdio
+            return {"endpoint": mcpstdio.LABEL, "kind": "stdio", "requests": channel.written if channel else 0,
+                    "connects": channel.spawned if channel else 0, "messages": channel.received if channel else 0,
+                    "closed": channel.closed if channel else None, "address": None,
+                    "stderr_bytes": channel.stderr_bytes if channel else 0}
+        if m is None:
+            return None
+        return {"endpoint": self.redactor.url(m.logged_url), "requests": m.used, "connects": m.connects,
+                "messages": m.messages, "closed": m.closed, "address": m.pinned}
+
+    def mcp_grant_summary(self):
+        """What the paired profile came to: its identity, the grant's decision
+        for each of its tools (None before a complete list), and counts. None
+        when no profile was paired."""
+        grant = self._mcp_grant
+        if grant is None:
+            return None
+        profile = grant.profile
+        return {"name": profile.name, "version": profile.version, "sha256": profile.sha256, "tools": len(profile.tools),
+                "decisions": grant.decisions(), "calls": grant.calls, "unapproved_listed": grant.unapproved_listed,
+                "called": dict(grant.called)}
+
+    def mcp_command_identity(self):
+        """How results name a command: the program's base name when it is a plain
+        word that holds nothing the operator supplied, counts, the names of the
+        variables passed, and an id over the path and the number of arguments by
+        which two runs are matched. None with no command."""
+        command = self._mcp_command
+        if command is None:
+            return None
+        name = os.path.basename(command.argv[0])
+        shown = mcpstdio._PLAIN_NAME.match(name) is not None and not self.mcp_hides(name) and self.redactor.text(name) == name
+        # Over the program's path and the number of its arguments, never their text: a digest that took in
+        # an argument could be guessed against by someone who knows the rest.
+        # The directory it is started in is in it too: one program serves another site from another directory.
+        digest = hashlib.sha256(f"{command.argv[0]}\x00{len(command.argv) - 1}\x00{command.cwd}".encode("utf-8", "replace")).hexdigest()[:16]
+        # ... and not over a path that itself holds something supplied (a directory named for a code).
+        path = command.argv[0]
+        open_path = all(not self.mcp_hides(place) and self.redactor.text(place) == place for place in (path, command.cwd or ""))
+        return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env),
+                "passed": len(command.passed), "id": digest if open_path else None}
+
+    def mcp_identity(self):
+        """How results name the endpoint: its origin, its path unless hidden, and
+        an id over the whole address by which two runs are matched. Never the query."""
+        m = self._mcp
+        if m is None:
+            return None
+        path, _, query = m.target.partition("?")
+        digest = lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+        # Over the origin and path. Not the query: a digest of a short code can be guessed against.
+        # None when the path is hidden: a digest of a short path code could be guessed against too.
+        return {"origin": str(m.origin), "id": None if self._mcp_hidden else digest(f"{m.origin}{path}"), "query": bool(query),
+                "path": None if self._mcp_hidden else self.redactor.url(f"{m.origin}{path}")[len(str(m.origin)):],
+                "path_hidden": self._mcp_hidden}
+
+    def mcp_hides(self, name) -> bool:
+        """Whether `name` holds a piece of the endpoint's address that is kept out
+        of the output, however short: a server can repeat one in a tool's name."""
+        return (self._mcp is not None or self._mcp_command is not None) and any(piece in name for piece in self._mcp_pieces)
+
+    def mcp_robots(self):
+        """Whether the robots.txt already read for the endpoint's origin lets this
+        client request the endpoint. None when none was read; none is fetched for this."""
+        return None if self._mcp is None else self.robots_allows(self._mcp.origin, self._mcp.target)
+
+    def mcp_refused(self) -> bool:
+        """Whether the endpoint's origin has been stopped by a refusal."""
+        st = self._states.get(self._mcp.origin) if self._mcp else None
+        return st is not None and _refused(st)
 
     def robots_allows(self, origin, path):
         """Whether this client may request `path` under the origin's robots.txt.
@@ -459,29 +769,15 @@ class Fetcher:
                 addresses = self._vetted_addresses(origin, deadline)
             except AddressBlocked as exc:
                 st.floored = True  # an address that is not loopback was seen, even though it was refused
+                st.address_refused = True
                 return blocked("blocked-address", str(exc), origin)
             except (OSError, _Deadline) as exc:
                 return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)
 
-            # A shorter interval than the floor is for a server on this machine only:
-            # once any checked address of the origin is not loopback, the floor holds.
-            if not all(netpolicy.is_loopback(a) for a in addresses):
-                st.floored = True
-            st.interval = self.limits.min_interval
-            if st.floored and not st.interval >= PACING_FLOOR:
-                st.interval = PACING_FLOOR
-            # What the site's robots.txt asks for, up to a cap that lets a run finish.
-            asked = st.rules.crawl_delay if st.rules is not None else None
-            if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):
-                st.interval = min(asked, CRAWL_DELAY_CAP)
-            # Paced per origin, and per address: two allowed origins on one server share its floor.
-            last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]
-            last = [moment for moment in last if moment is not None]
-            if last:
-                wait = max(last) + st.interval - self._monotonic()
-                if wait > 0:
-                    self._sleep(wait)
-                    deadline += wait
+            wait = self._pacing_wait(st, addresses)
+            if wait > 0:
+                self._sleep(wait)
+                deadline += wait
             st.used += 1
             sent_at = self._monotonic()
 
@@ -534,6 +830,24 @@ class Fetcher:
                 continue
             seqs.append(self.log.record(outcome="response", **entry))
             return FetchResult("fetched", response, "", seqs, origin)
+
+    def _pacing_wait(self, st, addresses) -> float:
+        """Set the origin's interval and say how long to wait before the next request."""
+        # A shorter interval than the floor is for a server on this machine only:
+        # once any checked address of the origin is not loopback, the floor holds.
+        if not all(netpolicy.is_loopback(a) for a in addresses):
+            st.floored = True
+        st.interval = self.limits.min_interval
+        if st.floored and not st.interval >= PACING_FLOOR:
+            st.interval = PACING_FLOOR
+        # What the site's robots.txt asks for, up to a cap that lets a run finish.
+        asked = st.rules.crawl_delay if st.rules is not None else None
+        if asked is not None and not st.interval >= min(asked, CRAWL_DELAY_CAP):
+            st.interval = min(asked, CRAWL_DELAY_CAP)
+        # Paced per origin, and per address: two allowed origins on one server share its floor.
+        last = [st.last_request] + [self._address_last.get(netpolicy.same_server_key(address)) for address in addresses]
+        last = [moment for moment in last if moment is not None]
+        return max(last) + st.interval - self._monotonic() if last else 0.0
 
     # -- robots -----------------------------------------------------------
 
@@ -604,8 +918,11 @@ class Fetcher:
         elif _tokens(headers.get("x-amzn-waf-action", "")) & {"challenge", "captcha"}:
             st.stopped = ("refused-earlier", "challenge page (x-amzn-waf-action header)")
 
-    def _latch_on_body(self, st: _OriginState, status: int, headers: dict, body: bytes, truncated: bool) -> None:
-        if st.stopped or status in REDIRECTS or "html" not in headers.get("content-type", "").lower():
+    def _latch_on_body(self, st: _OriginState, status: int, headers: dict, body: bytes, truncated: bool,
+                       redirects=False) -> None:
+        # A stop for unreadable robots.txt is not a refusal: a challenge page replaces it.
+        # A redirect's page is read only where the redirect is not followed (MCP).
+        if _refused(st) or (status in REDIRECTS and not redirects) or "html" not in headers.get("content-type", "").lower():
             return
         head = body[:CHALLENGE_SCAN].lower()
         if 200 <= status < 300:
@@ -749,6 +1066,417 @@ class Fetcher:
             conn.close()
         return hop
 
+    # -- MCP --------------------------------------------------------------
+
+    def _mcp_gate(self, http_method, message):
+        """The log purpose and the bytes to send, or ValueError: nothing but the
+        listed methods, a response to a server's request, and the one call the
+        grant has just issued a ticket for leaves by this path."""
+        if http_method == "DELETE":
+            return "mcp:session-end", None
+        if not isinstance(message, dict):
+            raise ValueError("an MCP message is a JSON object")
+        if "method" in message:
+            method = message["method"]
+            params = message.get("params")
+            meta = params.get("_meta") if isinstance(params, dict) and "_meta" in params else None
+            carries = isinstance(params, dict) and "_meta" in params
+            # The stateless generation's one fixed `_meta`, on the methods that generation has, and whole:
+            # nothing else rides in it, and it never goes with a handshake or a notification.
+            meta_sent = not carries or (type(method) is str and method in MCP_STATELESS_METHODS and "id" in message
+                                        and mcpbroker.same(meta, mcpbroker.stateless_meta(__version__)))
+            if type(method) is str and method == MCP_CALL:
+                # Only the exact request the grant built from the profile's bindings, once. The stateless
+                # generation's `_meta` is beside the ticket, not part of it. The ticket is spent on the
+                # attempt, whatever else is wrong with the message.
+                grant = self._mcp_grant
+                ticket = {name: value for name, value in params.items() if name != "_meta"} if isinstance(params, dict) else params
+                redeemed = grant is not None and grant.redeem(ticket)
+                if not (redeemed and meta_sent and set(message) == {"jsonrpc", "id", "method", "params"}):
+                    raise ValueError("this tool call was not authorised")
+            elif not meta_sent:
+                raise ValueError("this MCP message carries metadata that is not sent")
+            elif type(method) is str and method == mcpbroker.DISCOVER and (
+                    not carries or set(params) != {"_meta"} or set(message) != {"jsonrpc", "id", "method", "params"}):
+                raise ValueError("discovery is sent in one form only")
+            elif type(method) is not str or method not in MCP_METHODS:  # a subclass could compare as it likes
+                raise ValueError("this MCP method is not sent")
+            purpose = f"mcp:{method}"
+        elif "id" in message and ("result" in message) != ("error" in message):
+            purpose = "mcp:response"
+        else:
+            raise ValueError("neither a listed request nor a response")
+        body = json.dumps(message, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("ascii")
+        if len(body) > MCP_BODY_MAX:
+            raise ValueError("the MCP message is too large to send")
+        return purpose, body
+
+    def _mcp_exchange(self, http_method, message, protocol_version, session, sink) -> McpHop:
+        m = self._mcp
+        purpose, body = self._mcp_gate(http_method, message)
+        extra = {}
+        if isinstance(message, dict) and isinstance(message.get("params"), dict) and "_meta" in message["params"]:
+            # A stateless request: no session, and its headers say what its gated body says, from that body.
+            if session is not None or protocol_version not in (None, mcpbroker.STATELESS):
+                raise ValueError("a stateless request carries no session and one revision")
+            protocol_version = mcpbroker.STATELESS
+            extra["Mcp-Method"] = message["method"]
+            if message["method"] == MCP_CALL:
+                extra["Mcp-Name"] = message["params"]["name"]
+            for value in extra.values():
+                if not (isinstance(value, str) and _MCP_HEADER_VALUE.match(value)):
+                    raise ValueError("invalid MCP header value")
+        for value in (protocol_version, session):
+            if value is not None and not (isinstance(value, str) and _MCP_HEADER_VALUE.match(value)):
+                raise ValueError("invalid MCP header value")
+        if http_method == "DELETE" and session is None:
+            raise ValueError("a session is ended by its id")
+        origin = m.origin
+        st = self._states.setdefault(origin, _OriginState())
+
+        def blocked(outcome, detail):
+            seq = self.log.record(purpose=purpose, method=http_method, url=m.logged_url, origin=origin,
+                                  sent=False, outcome=outcome, detail=detail)
+            return McpHop(outcome, detail=detail, seq=seq)
+
+        if m.closed:
+            return blocked("closed", m.closed)
+        if _refused(st):
+            return blocked("refused-earlier", "origin-stopped")
+        now = self._monotonic()
+        if m.started is None:
+            m.started = now
+        session_deadline = m.started + self.mcp_limits.session_seconds
+        if now >= session_deadline:
+            return blocked("budget", "session-deadline")
+        if m.used >= self.mcp_limits.max_requests:
+            return blocked("budget", "request-budget")
+        if m.messages >= self.mcp_limits.max_messages:
+            return blocked("budget", "message-budget")
+        if m.connects >= self.mcp_limits.max_connects:
+            return blocked("budget", "connect-budget")
+        m.used += 1
+        # One deadline for resolution, pacing, connecting, writing and reading; a
+        # nested request also ends with the hop it runs inside.
+        deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)
+        try:
+            addresses = self._vetted_addresses(origin, deadline)
+        except AddressBlocked:
+            st.floored = True
+            if m.pinned is not None:
+                m.closed = "peer-changed"  # the name no longer answers with the session's peer
+            return blocked("blocked-address", "address-not-allowed")
+        except (OSError, _Deadline):
+            return blocked("error", "name-resolution")
+        if m.pinned is not None:
+            if m.pinned not in addresses:
+                m.closed = "peer-changed"
+                return blocked("blocked-address", "peer-changed")
+            addresses = [m.pinned]
+        wait = self._pacing_wait(st, addresses)
+        if wait > 0:
+            if self._monotonic() + wait >= deadline:
+                return blocked("budget", "deadline-before-send")
+            self._sleep(wait)
+
+        # Held from the moment it is sent: a nested request is paced against this one.
+        st.last_request = sent_at = self._monotonic()
+        # A notification, or a reply to the server's request, is owed no answer: any 2xx acknowledges it.
+        unanswered = http_method == "POST" and not ("method" in message and "id" in message)
+        hop = self._mcp_send(origin, m.target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
+                             unanswered, extra)
+        st.last_request = self._monotonic()
+        if hop.address is not None:
+            self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
+        if purpose == f"mcp:{MCP_CALL}" and hop.sent:
+            self._mcp_grant.sent(message["params"]["name"])  # on the wire, whatever came back
+        hop.seq = self.log.record(
+            purpose=purpose, method=http_method, url=m.logged_url, origin=origin, sent=hop.sent,
+            outcome=hop.outcome, status=hop.status, size=hop.size, elapsed_ms=int((st.last_request - sent_at) * 1000),
+            address=hop.address, detail=hop.detail, headers=_mcp_log_headers(hop.headers, self.redactor.headers, session, hop.session))
+        return hop
+
+    def _mcp_dial(self, address, port, timeout):
+        if self._mcp.connects >= self.mcp_limits.max_connects:
+            raise _ConnectBudget("connection attempts are used up")
+        self._mcp.connects += 1
+        sock = self._dial(address, port, timeout)
+        if self._mcp.pinned is None:
+            # Before a byte is written: every later request goes to this peer or nowhere.
+            self._mcp.pinned = address
+        return sock
+
+    def _mcp_send(self, origin, target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
+                  unanswered=False, extra=None) -> McpHop:
+        m, limits = self._mcp, self.mcp_limits
+        hop = McpHop("error")
+        pending = False  # a 401 whose body will say whether it is the application's answer
+        remaining = deadline - self._monotonic()
+        if remaining <= 0:
+            hop.outcome, hop.detail = "deadline", "deadline"
+            return hop
+        conn = _PinnedConnection(
+            origin.host, origin.port, addresses=addresses, dial=self._mcp_dial,
+            timeout=min(self.limits.io_timeout, remaining),
+            time_left=lambda: deadline - self._monotonic(),
+            read_limit=MCP_HEADERS_MAX,
+            context=self._context if origin.scheme == "https" else None,
+        )
+        watchdog = threading.Timer(remaining, conn.abort)
+        watchdog.daemon = True
+        watchdog.start()
+
+        def read(cap, whole=True):
+            """Up to `cap` bytes of the body, and whether there was more. With
+            `whole` unset a body that ends early is returned as cut: a page is
+            scanned for a challenge however much of it arrived."""
+            parts, size, short = [], 0, False
+            while size <= cap:
+                try:
+                    # A page being scanned is taken a read at a time: what has
+                    # arrived is kept if the next read fails or the deadline passes.
+                    chunk = (raw.read if whole else raw.read1)(min(65536, cap + 1 - size))
+                except (OSError, http.client.HTTPException):
+                    if whole:
+                        raise
+                    chunk, short = b"", True
+                if not chunk:
+                    break
+                parts.append(chunk)
+                size += len(chunk)
+            if conn.aborted and whole:
+                raise _Deadline()
+            if size <= cap and getattr(raw, "length", None):
+                # Fewer bytes than the response declared: not a whole message.
+                if whole:
+                    raise http.client.IncompleteRead(b"", raw.length)
+                short = True
+            hop.size += min(size, cap)
+            # Every byte that arrived within the bound is returned, cut or not.
+            return b"".join(parts)[:cap], size > cap or short
+
+        def message_allowed():
+            if m.messages >= limits.max_messages:
+                hop.outcome, hop.detail = "budget", "message-budget"
+                return False
+            m.messages += 1
+            return True
+
+        try:
+            conn.putrequest(http_method, target, skip_host=True, skip_accept_encoding=True)
+            conn.putheader("Host", origin.authority)
+            conn.putheader("User-Agent", USER_AGENT)
+            conn.putheader("Accept", MCP_ACCEPT)
+            conn.putheader("Accept-Encoding", "identity")
+            conn.putheader("Connection", "close")
+            if protocol_version is not None:
+                conn.putheader("MCP-Protocol-Version", protocol_version)
+            if session is not None:
+                conn.putheader("Mcp-Session-Id", session)
+            for name, value in (extra or {}).items():
+                conn.putheader(name, value)
+            if body is not None:
+                conn.putheader("Content-Type", "application/json")
+                conn.putheader("Content-Length", str(len(body)))
+            conn.endheaders(body)
+            hop.sent = True  # written: a connection alone (its address) is not a request
+            raw = conn.getresponse()
+            raw.fp.reset(limits.max_stream_bytes)  # the body's allowance, beneath chunk framing
+            hop.address = conn.address
+            hop.status = status = raw.status
+            headers = hop.headers
+            for name, value in raw.getheaders():
+                name = name.lower()
+                headers[name] = f"{headers[name]}, {value}" if name in headers else value
+            if any("ultipart" not in type(defect).__name__ and "Boundary" not in type(defect).__name__
+                   for defect in raw.msg.defects):
+                conn.header_failure = (status, "parse")
+                raise http.client.HTTPException("malformed header")
+            hop.session = headers.get("mcp-session-id")
+            media = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            coded = any(coding != "identity" for coding in _tokens_list(headers.get("content-encoding", "")))
+
+            # Refusal signals first, whatever the status. The one exception is the
+            # application's own "authentication required", decided on a complete body.
+            auth = (status == 401 and bool(headers.get("www-authenticate")) and "retry-after" not in headers
+                    and not _tokens(headers.get("cf-mitigated", "")) and not _tokens(headers.get("x-amzn-waf-action", "")))
+            if not auth:
+                self._latch_on_headers(st, status, headers)
+            if _refused(st):
+                hop.outcome, hop.detail = "refused", "refusal-status-or-header"
+            elif auth:
+                pending = True
+                answer, cut = read(AUTH_BODY_MAX)
+                pending = False
+                document = None
+                if answer and not cut and not coded and (media == "application/json" or media.endswith("+json")):
+                    try:
+                        document = json.loads(answer.decode("utf-8"))
+                    except (ValueError, RecursionError):
+                        document = None
+                if (not answer and not coded) or isinstance(document, dict):
+                    hop.outcome, hop.detail = "auth-required", "authentication-required"
+                    m.closed = "auth-required"
+                    st.auth_answers += 1
+                    if st.auth_answers >= MAX_AUTH_ANSWERS:
+                        st.stopped = ("refused-earlier", f"the portal asked for authentication {st.auth_answers} times")
+                else:
+                    self._latch_on_headers(st, status, headers)
+                    hop.outcome, hop.detail = "refused", "refusal-status-or-header"
+            elif "html" in media and not coded:
+                page, cut = read(CHALLENGE_SCAN, whole=False)
+                hop.unread = bool(cut)  # a page longer than was scanned: a refusal further down it cannot be ruled out
+                self._latch_on_body(st, status, headers, page, cut, redirects=True)
+                if _refused(st):
+                    hop.outcome, hop.detail = "refused", "challenge-page"
+                elif conn.aborted or self._monotonic() >= deadline:
+                    raise _Deadline()  # whichever noticed first, the watchdog or the socket
+                elif 300 <= status < 400:
+                    hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
+                elif (status == 202 or unanswered and 200 <= status < 300) and http_method == "POST":
+                    hop.outcome = "accepted"  # an acknowledgement, whatever type its empty body is given
+                elif 200 <= status < 300:
+                    hop.outcome, hop.detail = ("ended", "") if http_method == "DELETE" else ("error", "content-type")
+                else:
+                    hop.outcome = "http-status"
+            elif coded and "html" in media and not 200 <= status < 300:
+                # An error or redirect page this client cannot read: a challenge cannot be ruled out.
+                st.stopped = ("refused-earlier", f"an error page could not be read (status {status})")
+                hop.outcome, hop.detail = "refused", "unreadable-page"
+            elif 300 <= status < 400:
+                hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirect"
+            elif http_method == "DELETE":
+                read(MCP_DROPPED_MAX)
+                hop.outcome = "ended" if 200 <= status < 300 else "http-status"
+            elif status == 202 or unanswered and 200 <= status < 300:
+                # An acknowledgement: what comes with it is dropped unread, so its coding does not matter.
+                read(MCP_DROPPED_MAX)
+                hop.outcome = "accepted"
+            elif coded:
+                hop.detail = "content-coding"
+            elif status == 200 and media == "text/event-stream":
+                self._mcp_stream(raw, conn, hop, st, sink, deadline, message_allowed)
+            elif media == "application/json":
+                answer, cut = read(limits.max_message_bytes)
+                if cut:
+                    # Refused before parsing: nothing of an oversized message is handed on.
+                    hop.outcome, hop.detail = ("too-large", "message-bytes") if status == 200 else ("http-status", "message-bytes")
+                elif message_allowed():
+                    hop.body = answer
+                    hop.outcome = "answered" if status == 200 else "http-status"
+            elif status == 200:
+                # Not a type this client reads. Whether its body was seen to its end is kept: a caller that
+                # would send something more on the strength of this answer needs to know.
+                hop.unread = bool(read(MCP_DROPPED_MAX)[1])
+                hop.detail = "content-type"
+            else:
+                hop.unread = bool(read(MCP_DROPPED_MAX)[1])
+                hop.outcome = "http-status"
+        except (OSError, http.client.HTTPException, sse.EventTooLarge, _Deadline) as exc:
+            hop.address = hop.address or conn.address
+            hop.body = None
+            if isinstance(exc, _ConnectBudget):
+                hop.outcome, hop.detail = "budget", "connect-budget"
+            elif conn.aborted or self._monotonic() >= deadline:
+                hop.outcome, hop.detail = "deadline", "deadline"
+            elif isinstance(exc, (sse.EventTooLarge, _OverLimit)):
+                hop.outcome, hop.detail = "too-large", "message-bytes" if isinstance(exc, sse.EventTooLarge) else "stream-bytes"
+            elif isinstance(exc, TimeoutError):
+                hop.outcome, hop.detail = "deadline", "io-timeout"
+            elif isinstance(exc, http.client.HTTPException):
+                hop.outcome, hop.detail = "error", "invalid-http"
+            elif isinstance(exc, ssl.SSLError):
+                hop.outcome, hop.detail = "error", "tls"
+            else:
+                hop.outcome, hop.detail = "error", "connect-failed" if hop.status is None else "io"
+            failure = conn.header_failure
+            if pending:
+                # The body that would have shown an application's answer did not arrive whole.
+                self._latch_on_headers(st, hop.status, hop.headers)
+                hop.outcome, hop.detail = "refused", "refusal-status-or-header"
+            if failure:
+                # A status line arrived but its headers did not: a refusal cannot be ruled out.
+                hop.status = failure[0]
+                st.stopped = ("refused-earlier", f"the response headers could not be read (status {hop.status}), "
+                                                 "so a refusal cannot be ruled out")
+                hop.outcome, hop.detail = "refused", "headers-unreadable"
+        finally:
+            watchdog.cancel()
+            conn.close()
+        return hop
+
+    def _mcp_stream(self, raw, conn, hop, st, sink, deadline, message_allowed) -> None:
+        """Read an event stream until `sink` has its answer. Never resumed."""
+        m = self._mcp
+        parser = sse.Parser(self.mcp_limits.max_message_bytes)
+        while True:
+            chunk = raw.read1(65536)
+            if conn.aborted:
+                raise _Deadline()
+            if not chunk:
+                hop.outcome, hop.detail = "stream-ended", "stream-ended"
+                return
+            hop.size += len(chunk)
+            parser_events = parser.feed(chunk)
+            for data in parser_events:
+                if not data:
+                    continue  # framing: the priming event carries an id and no data
+                if not message_allowed():
+                    return
+                if sink is None:
+                    hop.body, hop.outcome = data, "answered"
+                    return
+                m.outer.append(deadline)
+                try:
+                    done = sink(data, hop)
+                finally:
+                    m.outer.pop()
+                if _refused(st):
+                    # A reply this stream asked for was refused: the origin is stopped.
+                    hop.outcome, hop.detail = "refused", "nested-refusal"
+                    return
+                if m.closed:
+                    hop.outcome, hop.detail = "closed", m.closed
+                    return
+                if done is True:
+                    hop.outcome = "answered"
+                    self._mcp_drain(raw, parser, parser_events, hop, m)
+                    return
+                if done is not False:
+                    hop.outcome, hop.detail = "budget", "client-stopped"
+                    return
+
+    @staticmethod
+    def _mcp_drain(raw, parser, pending, hop, session) -> None:
+        """After the answer: read what is left of the stream, briefly, and keep its events for the client
+        to look through (a notice that the tool list changed). Nothing here answers anything, and the answer
+        stands whatever happens. If the stream does not end cleanly within the bounds, `trailing_cut` says so:
+        the client cannot then know that no notice was on its way."""
+
+        def keep(events):
+            for later in events:
+                if later:
+                    session.messages += 1  # a message received like any other: charged to the session's budget
+                if later and len(hop.trailing) < MCP_TRAILING_MAX:
+                    hop.trailing.append(later)
+                elif later:
+                    hop.trailing_cut = True
+
+        try:
+            keep(pending)
+            drained = 0
+            while not hop.trailing_cut:
+                chunk = raw.read1(65536)
+                if not chunk:
+                    return  # the server closed the stream: nothing more was coming
+                hop.size += len(chunk)
+                drained += len(chunk)
+                keep(parser.feed(chunk))
+                if drained > MCP_DRAIN_MAX:
+                    hop.trailing_cut = True  # more followed the answer than is read
+        except (OSError, http.client.HTTPException, sse.EventTooLarge):
+            hop.trailing_cut = True
+
     @staticmethod
     def _read_body(raw, cap: int, headers: dict, chunks=None):
         """Read at most `cap` bytes of content; decode gzip or deflate within the same cap.
@@ -797,6 +1525,27 @@ class Fetcher:
         if getattr(raw, "length", None):
             raise http.client.IncompleteRead(b"", raw.length)
         return body, False, False
+
+
+def _mcp_log_headers(headers: dict, written, *sessions) -> dict:
+    """What an MCP log entry shows of the response headers: listed names, a
+    content type only as one of a few fixed words, and no value that repeats a
+    session id the request or the response carried. `written` gives the log's
+    own form of a header, which is what would be read."""
+    kept = {name: headers[name] for name in MCP_LOG_HEADERS if name in headers}
+    for session in sessions:
+        if session:
+            kept = {name: (MCP_ECHO if session in written({name: value}).get(name, "") else value)
+                    for name, value in kept.items()}
+    if "content-type" in kept:
+        media = kept["content-type"].split(";", 1)[0].strip().lower()
+        kept["content-type"] = media if media in MCP_LOG_MEDIA else "other/other"
+    return kept
+
+
+def _refused(st) -> bool:
+    """Whether the origin was stopped by a refusal, which stops MCP traffic too."""
+    return st.stopped is not None and st.stopped[0] == "refused-earlier"
 
 
 @dataclass

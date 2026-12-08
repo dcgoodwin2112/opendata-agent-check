@@ -70,6 +70,7 @@ class Query:
     filters: tuple = ()  # (column, value) pairs, equality only
     limit: int = 5
     offset: int = 0
+    exact: bool = False  # keep decimals as written, for a comparison; the answer must then be small
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,8 @@ class Rows:
     limit_applied: int = None
     dictionary_fields: int = None  # fields that carry dictionary information, where the answer shows it
     returned: int = 0  # rows the portal sent, which may be more than were asked for and kept
+    total_estimated: bool = False  # the portal says its total is an estimate, not a count
+    fields_whole: bool = False  # the answer described its fields and `fields` is all of them (none, for a table with none)
 
 
 @dataclass(frozen=True)

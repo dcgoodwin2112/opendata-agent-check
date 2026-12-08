@@ -10,10 +10,12 @@ from . import __version__
 from . import compare as compare_runs
 from . import jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
+from . import mcpstdio
+from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shipped
 from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
-from .results import OUTPUT_FILES, SCHEMA_VERSION, Results, load_schema, validate
+from .results import OUTPUT_FILES, Results, load_schema, validate
 from .run import Options, Run
 from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, MAX_SAMPLE
 
@@ -51,11 +53,56 @@ def build_parser():
     check.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes which datasets are sampled")
     check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
                        help="look at the datasets an earlier run sampled (its results.json)")
+    check.add_argument("--mcp", default=None, metavar="ENDPOINT",
+                       help="an MCP server's Streamable HTTP endpoint: its tools are listed, none is called")
+    check.add_argument("--mcp-hide-path", action="store_true",
+                       help="keep the MCP endpoint's path out of the results (for an endpoint whose path is a credential)")
+    check.add_argument("--mcp-command", default=None, metavar="PROGRAM",
+                       help="an MCP server to start and speak to over stdio: a program's name or absolute path. This runs "
+                            "local code with your permissions. POSIX only; not with --mcp")
+    check.add_argument("--mcp-arg", action="append", default=[], metavar="ARG",
+                       help="one argument for --mcp-command, passed as given (repeat; write --mcp-arg=--flag for one that "
+                            "starts with a dash). No shell reads it")
+    check.add_argument("--mcp-env", action="append", default=[], metavar="NAME",
+                       help="the name of one environment variable to pass to --mcp-command (repeat). The program otherwise "
+                            "gets PATH, HOME, LANG, LC_ALL, LC_CTYPE, TZ and TMPDIR only")
+    check.add_argument("--mcp-generation", default=None, choices=("auto", "handshake", "stateless"),
+                       help="which generation of the protocol to speak to the MCP server: auto (default) asks the server "
+                            "with one discovery request and falls back to the handshake; handshake (revisions 2025-03-26 "
+                            "to 2025-11-25) and stateless (2026-07-28) speak one and never the other")
+    check.add_argument("--profile", default=None, metavar="FILE",
+                       help="a profile paired with the --mcp endpoint or --mcp-command: which of its tools may be called, "
+                            "and how. The name of a shipped profile (" + ", ".join(SHIPPED) + "), or a JSON file; a file "
+                            "with a shipped profile's name is given as ./NAME")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
     compare.add_argument("run_b", help="the later run")
     return parser
+
+
+def _profile(path):
+    """The profile the operator paired with the endpoint: one shipped with this
+    tool, when the value is exactly its name, else a file. Nothing of it is echoed."""
+    if path in SHIPPED:
+        try:
+            data = shipped(path)
+        except OSError:
+            raise UrlError(f"--profile: the shipped profile {path} could not be read from this installation") from None
+    else:
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read(MAX_PROFILE_BYTES + 1)
+        except OSError:
+            raise UrlError("--profile: the file could not be read, and the value is not the name of a shipped profile ("
+                           + ", ".join(SHIPPED) + ")") from None
+    try:
+        return Profile.load(data)
+    except ProfileError as exc:
+        raise UrlError(f"--profile: {exc}") from None
+
+
+SAMPLE_SCHEMAS = ("0.2", "0.3")  # results a sample can be reused from
 
 
 def _saved_sample(path) -> list:
@@ -65,9 +112,9 @@ def _saved_sample(path) -> list:
             document = jsonio.loads(handle.read(MAX_RESULTS_BYTES + 1), limit=MAX_RESULTS_BYTES)
     except OSError:
         raise UrlError("--same-sample: the file could not be read") from None
-    if document is jsonio.INVALID or not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION \
-            or validate(document, load_schema()):
-        raise UrlError(f"--same-sample: not a results.json of schema version {SCHEMA_VERSION}")
+    version = document.get("schema_version") if isinstance(document, dict) else None
+    if not isinstance(version, str) or version not in SAMPLE_SCHEMAS or validate(document, load_schema(version)):
+        raise UrlError("--same-sample: not a results.json of schema version " + " or ".join(SAMPLE_SCHEMAS))
     sample = document["sample"]
     if not sample or not sample["datasets"]:
         raise UrlError("--same-sample: that run sampled no dataset")
@@ -115,6 +162,21 @@ def main(argv=None) -> int:
             raise UrlError(f"--sample must be between 1 and {MAX_SAMPLE}")
         if not 0 < len(args.seed) <= 100:
             raise UrlError("--seed must be 1 to 100 characters")
+        if args.mcp_hide_path and args.mcp is None:
+            raise UrlError("--mcp-hide-path needs --mcp")
+        if args.mcp is not None and args.mcp_command is not None:
+            raise UrlError("--mcp and --mcp-command exclude each other: one MCP server is checked in a run")
+        if (args.mcp_arg or args.mcp_env) and args.mcp_command is None:
+            raise UrlError("--mcp-arg and --mcp-env need --mcp-command")
+        if args.profile is not None and args.mcp is None and args.mcp_command is None:
+            raise UrlError("--profile needs --mcp or --mcp-command: a profile is paired with one server")
+        command = None
+        if args.mcp_command is not None:
+            try:
+                command = mcpstdio.command(args.mcp_command, args.mcp_arg, args.mcp_env)
+            except mcpstdio.CommandError as error:
+                raise UrlError(str(error)) from None
+        profile = _profile(args.profile) if args.profile is not None else None
         saved = _saved_sample(args.same_sample) if args.same_sample else None
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
@@ -122,7 +184,8 @@ def main(argv=None) -> int:
             fetcher = Fetcher(
                 args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
-                redactor=redactor, ca_file=args.ca_file,
+                redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,
+                mcp_command=command, mcp_generation=args.mcp_generation,
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None
@@ -135,6 +198,10 @@ def main(argv=None) -> int:
             raise UrlError("--out is not a writable directory")
         results = Results(fetcher, target=args.url, vantage=args.vantage)
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
+        if args.mcp is not None:
+            origins += f", and to the MCP endpoint on {fetcher.mcp_identity()['origin']}"
+        if command is not None:
+            origins += ", and one local program started as an MCP server"
         pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")

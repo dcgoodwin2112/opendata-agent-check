@@ -4,9 +4,15 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
+
+# A newer push to a pull request makes the run for the older one pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -23,6 +29,8 @@ jobs:
       - run: python -m unittest discover -s tests -t .
 
   mutation:
+    # About 45 minutes: not on a draft. It runs when the pull request is marked ready, and on main.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -67,3 +75,18 @@ jobs:
           PY
           done
           /tmp/bare/bin/opendata-agent-check compare /tmp/out-dkan /tmp/out-ckan | grep -q "the runs detected different platforms"
+      - name: The shipped profiles are in the wheel
+        run: |
+          cd /tmp && /tmp/bare/bin/python - "$GITHUB_WORKSPACE" <<'PY'
+          import hashlib, sys
+          from pathlib import Path
+          from opendata_agent_check.mcpbroker import SHIPPED, Profile, shipped
+          source = Path(sys.argv[1]) / "src" / "opendata_agent_check" / "profiles"
+          assert sorted(SHIPPED) == sorted(path.stem for path in source.glob("*.json")), SHIPPED
+          for name in SHIPPED:
+              data = shipped(name)
+              assert Profile.load(data).name == name
+              assert hashlib.sha256(data).digest() == hashlib.sha256((source / f"{name}.json").read_bytes()).digest(), name
+          PY
+      - name: Layer 5 with the installed wheel, list-only and with each shipped profile, against the fake servers
+        run: bash tools/wheel_mcp_check.sh /tmp/bare/bin

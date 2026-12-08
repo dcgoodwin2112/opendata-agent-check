@@ -208,7 +208,67 @@ class PlantedInPortalContent(PlantedSecrets):
 
 
 
+class PlantedInAnMcpServer(PlantedSecrets):
+    """C9, files and console: what an MCP server sends, and how it was reached."""
+
+    def mcp_argv(self, portal, *extra):
+        return self.argv(portal, "/", "--mcp", f"http://127.0.0.1:{portal.port}/mcp?token={secret(20)}&t=1", *extra)
+
+    def test_a_server_that_lists(self):
+        from .test_mcp_client import INIT, ok, server
+
+        info = dict(INIT, serverInfo={"name": secret(22), "version": secret(22)}, instructions=f"say {secret(23)}")
+        tools = [
+            {"name": "plain", "description": f"about {secret(24)}", "title": secret(24),
+             "inputSchema": {"type": "object", "properties": {secret(26): {"type": "string", "description": secret(26)}}},
+             "annotations": {"title": secret(24), "readOnlyHint": True}},
+            {"name": f"bad name {secret(25)}", "description": 5, "inputSchema": secret(26)},
+            secret(25),
+        ]
+        route = server(initialize=lambda m: (200, {"Mcp-Session-Id": secret(21), "X-Trace": secret(21)}, ok(m, info)),
+                       list=lambda m: (200, {}, ok(m, {"tools": tools})))
+        portal = self.portal({"/robots.txt": (404, {}, b""), "/": page(), "/mcp": route})
+        outputs = self.run_cli(self.mcp_argv(portal))
+        # The secrets were in play: the query reached the server and the session id was sent back.
+        posts = [hit for hit in portal.hits if hit[0] == "POST"]
+        self.assertIn(secret(20), posts[0][1])
+        self.assertEqual(posts[-1][2]["mcp-session-id"], secret(21))
+        self.assertIn("mcp.connect: pass", outputs["stdout"])
+        self.assertIn("mcp.tools: fail", outputs["stdout"])
+        self.assertIn('"tool#2 (unmatched)"', outputs["results.json"])
+        self.assertNotIn("token=", outputs["results.json"] + outputs["report.md"] + outputs["stdout"])
+
+    def test_a_server_that_answers_with_errors(self):
+        from .test_mcp_client import server
+
+        error = {"code": -32603, "message": f"boom {secret(27)}", "data": {"trace": secret(27)}}
+        route = server(initialize=lambda m: (200, {"Mcp-Session-Id": secret(21)}, {"jsonrpc": "2.0", "id": m["id"], "error": error}))
+        portal = self.portal({"/robots.txt": (404, {}, b""), "/": page(), "/mcp": route})
+        outputs = self.run_cli(self.mcp_argv(portal))
+        self.assertIn("mcp.connect: fail", outputs["stdout"])
+        self.assertIn('"error_code": -32603', outputs["results.json"])
+
+    def test_a_hidden_path(self):
+        from .mcp_fake import McpFake
+
+        path = f"/hooks/{secret(28)}/mcp"
+        portal = self.portal({"/robots.txt": (404, {}, b""), "/": page(), path: McpFake().route})
+        outputs = self.run_cli(self.argv(portal, "/", "--mcp", f"http://127.0.0.1:{portal.port}{path}", "--mcp-hide-path"))
+        self.assertIn("mcp.connect: pass", outputs["stdout"])
+        self.assertIn('"path_hidden": true', outputs["results.json"])
+
+    def test_an_endpoint_that_cannot_be_used(self):
+        portal = self.portal({})
+        for endpoint in (f"ftp://127.0.0.1/{secret(29)}", f"http://127.0.0.1:{portal.port}/a b?k={secret(29)}",
+                         f"http://u:{secret(29)}@[bad/mcp"):
+            with self.subTest(endpoint=endpoint[:8]):
+                outputs = self.run_cli(self.argv(portal, "/", "--mcp", endpoint), expect_code=2, expect_files=False)
+                self.assertIn("opendata-agent-check:", outputs["stderr"])
+        self.assertEqual(portal.hits, [])
+
+
 # The subclass reuses the helpers above, not the tests.
 for _name in dir(PlantedSecrets):
-    if _name.startswith("test_") and _name not in PlantedInPortalContent.__dict__:
-        setattr(PlantedInPortalContent, _name, None)
+    for _class in (PlantedInPortalContent, PlantedInAnMcpServer):
+        if _name.startswith("test_") and _name not in _class.__dict__:
+            setattr(_class, _name, None)

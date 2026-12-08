@@ -44,6 +44,7 @@ def _unknown_action(answer) -> bool:
 
 
 class CkanAdapter(Adapter):
+    internal_columns = frozenset({"_id"})
     platform = "ckan"
     auth_answer = staticmethod(ckan_denied)
 
@@ -51,11 +52,11 @@ class CkanAdapter(Adapter):
         return {"search": True, "datastore": "extension", "sql": "extension", "dictionary": "datastore",
                 "dcat_us": "extension", "api_description": False}
 
-    def action(self, name: str, params=None, *, purpose, marked=False, extra_safe=()):
+    def action(self, name: str, params=None, *, purpose, marked=False, extra_safe=(), exact=False):
         """Call an action. Returns (failure, answer, result): `result` is the
         action's result when the call succeeded, otherwise None."""
         failure, answer = self.get_json(self.url(f"/api/3/action/{name}", params), purpose=purpose, marked=marked,
-                                        extra_safe=extra_safe)
+                                        extra_safe=extra_safe, exact=exact)
         if failure is not None:
             return failure, None, None
         document = answer.document
@@ -150,7 +151,7 @@ class CkanAdapter(Adapter):
         if query.filters:
             params["filters"] = json.dumps(dict(query.filters), sort_keys=True)
         failure, answer, result = self.action("datastore_search", params, purpose="datastore-query", marked=True,
-                                              extra_safe=("resource_id", "include_total"))
+                                              extra_safe=("resource_id", "include_total"), exact=query.exact)
         if failure is not None:
             return failure
         if not isinstance(result, dict):
@@ -161,14 +162,19 @@ class CkanAdapter(Adapter):
             return self._failed(answer, "datastore_search")
         if not isinstance(result.get("records"), list):
             return self.got("error", answer, detail="datastore_search succeeded without a list of records")
-        described = [as_dict(field) for field in as_list(result.get("fields"))]
+        listed = result.get("fields")
+        described = [as_dict(field) for field in as_list(listed)]
         described = [field for field in described if isinstance(field.get("id"), str) and field["id"] != "_id"]
+        names = field_names(field["id"] for field in described)
+        # Described, and every name but the platform's row number kept.
+        whole = isinstance(listed, list) and len(names) == sum(1 for field in listed if as_dict(field).get("id") != "_id")
         # No more rows are kept than were asked for, whatever the portal sends.
         rows = tuple(row for row in result["records"][:max(0, int(query.limit))] if isinstance(row, dict))
         total = as_int(result.get("total"))
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(
-            fields=field_names(field["id"] for field in described), rows=rows, total=total,
+            fields=names, rows=rows, total=total, fields_whole=whole,
+            total_estimated=result.get("total_was_estimated") is True,
             # `_links.next` is always present, so the total decides whether there is more.
             next_offset=after if rows and total is not None and after < total else None,
             limit_applied=as_int(result.get("limit")),
