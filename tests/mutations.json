@@ -6046,8 +6046,8 @@
   {
     "id": "s2-bare-token-unregistered",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            for token in bare:\n                self.redactor.register_secret(token)\n",
-    "new": "",
+    "old": "            for token in bare | words:\n                self.redactor.register_secret(token)\n",
+    "new": "            for token in words:\n                self.redactor.register_secret(token)\n",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -8518,7 +8518,7 @@
   {
     "id": "s5-query-with-nothing-to-compare",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "        if total is None and page is None and names is None:",
+    "old": "        if total is None and page is None and names is None and some_rows is None and some_names is None:",
     "new": "        if False:",
     "tests": [
       "tests.test_mcp_consistency"
@@ -8834,8 +8834,8 @@
   {
     "id": "s5r-short-rows",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "        if page is None or not whole or short:",
-    "new": "        if page is None or not whole:",
+    "old": "        elif page is None or not whole or short:",
+    "new": "        elif page is None or not whole:",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -9689,8 +9689,8 @@
   {
     "id": "s7r-portal-stopped",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "state is not None and (state.stopped is not None or state.address_refused))",
-    "new": "state is not None and state.address_refused)",
+    "old": "state is not None and (state.stopped is not None or state.address_refused\n",
+    "new": "state is not None and (state.address_refused\n",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -9717,8 +9717,8 @@
   {
     "id": "s7c-address-refused",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "(state.stopped is not None or state.address_refused))",
-    "new": "(state.stopped is not None))",
+    "old": "(state.stopped is not None or state.address_refused\n",
+    "new": "(state.stopped is not None\n",
     "tests": [
       "tests.test_mcp_profiles",
       "tests.test_mcp_walk"
@@ -10340,6 +10340,87 @@
     "new": "        if page is not None and whole and len(page) == len(api.rows):",
     "tests": [
       "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "pe-query-words-hidden",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            values |= words\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-query-words-registered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            for token in bare | words:",
+    "new": "            for token in bare:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-query-values-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "_QUERY_WORD.findall(part.split(\"=\", 1)[-1])",
+    "new": "_QUERY_WORD.findall(part)",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-probe-challenge",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        elif hop.outcome == \"http-status\" and \"www-authenticate\" in (hop.headers or {}):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-partial-rows",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if prefix_differs:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-partial-names",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if some_names is not None and api.fields_whole and set(some_names) - set(api.fields) - internal:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-partial-paging",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "                    if first is not None and not same(reading.rows, first.rows[3:3 + len(reading.rows)]):",
+    "new": "                    if False:",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-portal-budget",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                                   or state.used >= self.limits.max_requests))",
+    "new": "                                   ))",
+    "tests": [
+      "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-compare-asked",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if all(asked) and asked[0] != asked[1]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_phase_end"
     ]
   }
 ]

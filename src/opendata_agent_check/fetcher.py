@@ -48,6 +48,7 @@ MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
+_QUERY_WORD = re.compile(r"[A-Za-z0-9_.~+/\-]+")  # a run of characters a code is written in
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
 MCP_TRAILING_MAX = 16  # events after an answer that are kept
 MCP_DRAIN_MAX = 64 * 1024  # bytes read after an answer for the stream to end; each read waits at most the I/O timeout
@@ -489,8 +490,14 @@ class Fetcher:
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
             values = {value for _, value in parse_qsl(parts.query, keep_blank_values=True)}
-            for token in bare:
+            # ... and every run of token characters inside a value, read with ";" as a separator too and with
+            # escapes undone: "v=1;key=CODE" and "key=CODE%3Bx" both hold CODE, which a server can repeat alone.
+            # Values only: a parameter's name ("format", "token") is an ordinary word a tool may be named with.
+            words = {word for value in values | bare for part in re.split(r"[;&]", unquote(value))
+                     for word in _QUERY_WORD.findall(part.split("=", 1)[-1]) if len(word) >= 4}
+            for token in bare | words:
                 self.redactor.register_secret(token)
+            values |= words
             if parts.query:
                 # A link or redirect to the endpoint shows none of its query, whatever the parameter is called.
                 self.redactor.close_query(path)
@@ -550,7 +557,8 @@ class Fetcher:
         to an address this tool refuses. The server resolves the name for itself: that much cannot be held to here."""
         state = self._states.get(self.origin)
         return (self.origin.scheme == "https" or self.allow_private) and not (
-            state is not None and (state.stopped is not None or state.address_refused))
+            state is not None and (state.stopped is not None or state.address_refused
+                                   or state.used >= self.limits.max_requests))  # ... nor once its request budget is spent
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""

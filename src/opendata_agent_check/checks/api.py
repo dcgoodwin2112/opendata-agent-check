@@ -156,7 +156,7 @@ def dictionary(run) -> None:
             where = distribution.dictionary_url or label
             if where not in seen:  # one request per dictionary, however many distributions share it
                 seen[where] = run.adapter.data_dictionary(distribution, earlier.value if earlier is not None and earlier.ok else None)
-            got = seen[where]
+            got = noted(run, distribution.ref, seen[where])
             items.append(from_got(label, got, ok=f"{got.value['fields']} field(s) described" if got.ok else ""))
     add(run, "api.dictionary", 4, items, f"A data dictionary was retrieved for {share(items)} sampled distributions.",
         empty="no distribution was sampled")

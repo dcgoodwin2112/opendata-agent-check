@@ -157,6 +157,11 @@ class McpClient:
         if answered:
             document = box.get("document") if hop.body is None else _envelope(hop.body)
             framing = getattr(hop, "framing", None) or ("sse" if hop.body is None else "json")
+        elif hop.outcome == "http-status" and "www-authenticate" in (hop.headers or {}):
+            # A challenge on a status other than 401 (RFC 6750 uses 400 for a malformed request) is still a
+            # demand for a credential this client does not have, not an older server's "unknown method".
+            self._note(hop)
+            return "stop", self._fail("auth-required")
         elif hop.outcome == "http-status" and older and hop.detail != "message-bytes":
             document = _envelope(hop.body) if hop.body is not None else None
         elif hop.outcome == "unanswered" or (hop.outcome == "error" and hop.sent and hop.detail == "content-type"
@@ -345,7 +350,7 @@ class McpClient:
             "session": self.session_held, "instructions_length": self.instructions_length,
             "server_requests": self.server_requests, "server_requests_answered": self.server_requests_answered,
             "notifications": self.notifications, "unexpected_responses": self.unexpected,
-            "generation": self.generation,
+            "generation": self.generation, "asked_generation": getattr(self._channel, "generation", "auto"),
             "probe": self.probe,
         }
 

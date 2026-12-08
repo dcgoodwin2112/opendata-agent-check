@@ -254,7 +254,17 @@ def _judge(outcome, walked):
             return "fail", "the answer holds no rows where the profile says they would be"  # absent, or not all objects
         if reading.truncated:
             # The server says this is not all it was asked for. Its word excuses only what a whole answer would
-            # be needed for: the place of its rows. What it did send has already been judged above.
+            # be needed for. What it did send is still judged: above for its number and shape, and here, for a
+            # page asked for by offset, against the rows the first page showed at that place.
+            if step.finding == "mcp.paging" and isinstance(reading.rows, list) and reading.rows:
+                first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
+                              and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)
+                              and not o.reading.truncated and len(o.reading.rows) >= 5), None)
+                try:
+                    if first is not None and not same(reading.rows, first.rows[3:3 + len(reading.rows)]):
+                        return "fail", "the rows of a partial answer are not the ones at the offset asked for"
+                except RecursionError:
+                    pass
             return "not-tested", "the answer says it is partial"
         if "rows" not in members:
             # Nothing says where the rows are: beyond a total, only that the call succeeded can be said.

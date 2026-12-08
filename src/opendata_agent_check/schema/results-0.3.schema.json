@@ -605,6 +605,13 @@
                 "unsupported-version",
                 "fell-back"
               ]
+            },
+            "asked_generation": {
+              "enum": [
+                "auto",
+                "handshake",
+                "stateless"
+              ]
             }
           }
         },

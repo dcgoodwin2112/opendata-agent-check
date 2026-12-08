@@ -133,6 +133,9 @@ def _mcp_difference(a, b):
     spoken = lambda client: client.get("generation") or (
         None if not client.get("protocol_version") else "stateless" if client["protocol_version"] == "2026-07-28" else "handshake")
     generations = [spoken(run.get("client") or {}) for run in (first, second)]
+    asked = [(run.get("client") or {}).get("asked_generation") for run in (first, second)]
+    if all(asked) and asked[0] != asked[1]:
+        return "the runs were told to speak different generations of the MCP protocol"
     if all(generations) and generations[0] != generations[1]:
         return "the runs spoke different generations of the MCP protocol to the server"
     # A profile is its file: the name and version in results are for display and may have been withheld.

@@ -138,7 +138,12 @@ def findings(run, walked, summary, channel) -> None:
         page = rows_read.rows if rows_ok and isinstance(rows_read.rows, list) and not rows_read.truncated \
             and len(rows_read.rows) <= LIMIT else None
         names = schema_read.fields if schema_ok and not schema_read.truncated else None  # an empty list is an answer
-        if total is None and page is None and names is None:
+        # A partial answer is not compared as a whole one, but what it did hold must still be the API's: the
+        # first rows of the page, and names the table has. A server's word about its answer excuses nothing else.
+        some_rows = rows_read.rows if rows_ok and page is None and rows_read.truncated and isinstance(rows_read.rows, list) \
+            and 0 < len(rows_read.rows) <= LIMIT else None
+        some_names = schema_read.fields if schema_ok and schema_read.truncated and schema_read.fields else None
+        if total is None and page is None and names is None and some_rows is None and some_names is None:
             shapeless = (rows_read is not None and not rows_ok) or (schema_read is not None and not schema_ok)
             every(key, "not-tested", "the profile does not state that this tool's call is comparable with the API's plain query "
                   "(`comparable`)" if shapeless else
@@ -194,14 +199,25 @@ def findings(run, walked, summary, channel) -> None:
             parts.append(("in the rows", _keys(page, internal), _keys(api.rows, internal)))
         faults = [f"{len(theirs - mine)} name(s) {where} only from the API, {len(mine - theirs)} only from the MCP server"
                   for where, mine, theirs in parts if mine != theirs]
-        if not parts:
+        if some_names is not None and api.fields_whole and set(some_names) - set(api.fields) - internal:
+            item = Item(key, "fail", "a partial answer names a field the API does not describe", seqs=seqs)
+        elif not parts:
             item = Item(key, "not-tested", "neither side's field names could be read whole", "error", seqs)
         else:
             item = Item(key, "fail" if faults else "pass", "; ".join(faults), seqs=seqs)
         items["mcp.consistent-fields"].append(item)
 
         # Rows.
-        if page is None or not whole or short:
+        prefix_differs = False
+        if some_rows is not None and whole and len(api.rows) >= len(some_rows):
+            try:
+                found = _rows_differ(some_rows, api.rows[:len(some_rows)], internal)
+                prefix_differs = found is None or bool(found[0])
+            except (_TooDeep, RecursionError):
+                prefix_differs = False
+        if prefix_differs:
+            item = Item(key, "fail", "the rows of a partial answer are not the API's first rows", seqs=seqs)
+        elif page is None or not whole or short:
             item = Item(key, "not-tested", "the MCP server's rows are missing, partial or more than were asked for" if page is None
                         else "the API sent more rows than were asked for, or rows that are not objects" if not whole
                         else "the API returned fewer rows than it says exist", "error", seqs)
