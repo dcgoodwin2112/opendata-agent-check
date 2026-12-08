@@ -163,3 +163,14 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **`column-holder` lists every sampled dataset and needs every table of each read.** A dataset with a table that cannot be described leaves the whole template out for that run.
 - **`questions` exits 1 when it wrote no question**, and still writes both files. `--max-requests` defaults to 120.
 - **No filters through MCP in this phase** (profiles bind none), so `keyed-value` under the `mcp` condition is answerable only by paging. To be said in the report when stage 5 is built.
+
+## 2026-12-08: Phase 3 stage 2, model egress
+
+- **The hosted key is for the hosted address.** `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are used only with no base URL given; an operator's base URL gets no key unless a variable is named for it. Reason: a key set for one service must not follow a changed URL to another. Reverse: `providers.credential`.
+- **`--model-local` is separate from `--allow-private`**, and plain `http` is for loopback addresses only. A model on a private network must be reached over HTTPS. Reverse: the scheme test in `Fetcher._model_state` and `_model_post`.
+- **No query in a model base URL.** Gateways that need one (an API version parameter) are not supported yet.
+- **Tried again: 429, 503, 529, and a request never written.** Not 500, 502, 504, a timeout, or a request written and unanswered: each can be a request that ran and was billed. Reverse: `_TURNED_AWAY` in `tasks/providers.py`.
+- **`Retry-After` is followed only as plain seconds up to 60.** A date, a longer wait or nonsense ends model calls for the run (`rate-limit`). Reason: one rule that never waits longer than a minute or guesses at a clock.
+- **A reply that holds the key is dropped whole** (`malformed`), percent-escaped forms included.
+- **No sampling setting is sent**, and `max_tokens` is the parameter name for both providers. Both wire formats are unproven until the smoke run.
+- **Model traffic does not share the portal's stops or pacing**, in either direction.
