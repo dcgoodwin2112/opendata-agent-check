@@ -21,6 +21,7 @@ MAX_TOOLS = 500
 MAX_CURSOR = 1024
 MAX_ANSWERED = 3  # replies to server requests attempted in one session
 MAX_ID = 128  # the longest request id that is echoed
+MAX_SESSION_IDS = 8  # session ids one server may show in a session before it is taken as misbehaving
 _CALL = "tools/call"
 _SESSION = re.compile(r"[!-~]{1,256}\Z")
 # Revisions this client knows of and does not speak. Any other answer is reported as "other".
@@ -56,7 +57,7 @@ class McpClient:
         self._channel = channel
         self._redactor = redactor
         self._session = None
-        self._issued = None  # the session id the server gave, kept after the session ends
+        self._issued = []  # a pattern for every session id the server gave, kept after the session ends
         self._version = None
         self._ready = False
         self._last_id = 0
@@ -144,6 +145,11 @@ class McpClient:
         hop = self._channel.post(message, sink=sink, probe=True)
         self.last_seq = hop.seq
         self._after(hop)  # as after any answer: a list change there ends the approval before it starts
+        if hop.trailing_cut:
+            # The stream broke off or ran past a limit after its answer: a receive limit, not an answer an
+            # older server gives. Nothing more is sent.
+            self._note(hop)
+            return "stop", self._fail("stream-ended")
         if not self._unsessioned(hop):
             return "stop", self._fail("protocol-error")
         document, answered, framing = None, hop.outcome == "answered", None
@@ -324,12 +330,12 @@ class McpClient:
         """Text a server sent, made safe to write: its session id removed, then
         the run's redactor. The id is not given to the run's redactor, where a
         server could pick one that blanks the tool's own words."""
-        if self._issued is None:
+        if not self._issued:
             return self._redactor.text(value, limit)
         # Before the redactor, which may rewrite part of the id, and after it,
         # which removes characters that could have been hiding one.
-        value = self._redactor.text(self._issued.sub(MARK, str(value)), MAX_INPUT)
-        value = self._issued.sub(MARK, value)
+        value = self._redactor.text(self._unissued(str(value)), MAX_INPUT)
+        value = self._unissued(value)
         return value if len(value) <= limit else value[: max(limit - 1, 0)] + "…"
 
     def summary(self) -> dict:
@@ -482,6 +488,21 @@ class McpClient:
             return True
         return False
 
+    def _remember(self, session) -> bool:
+        """Keep a session id for redaction, beside any given before: a server that changes its id does not get
+        an earlier one written. False past the few a session may show."""
+        pattern = _written(session)
+        if all(known.pattern != pattern.pattern for known in self._issued):
+            if len(self._issued) >= MAX_SESSION_IDS:
+                return False
+            self._issued.append(pattern)
+        return True
+
+    def _unissued(self, value) -> str:
+        for pattern in self._issued:
+            value = pattern.sub(MARK, value)
+        return value
+
     def _unsessioned(self, hop) -> bool:
         """A session id on an answer in the stateless generation, which has none: never sent back, and kept
         only so that it is not written if the server repeats it (as a tool's name, say). False if it is not
@@ -490,8 +511,7 @@ class McpClient:
             return True
         if not _SESSION.match(hop.session):
             return False
-        self._issued = _written(hop.session)
-        return True
+        return self._remember(hop.session)
 
     def _take_session(self, hop) -> bool:
         """Keep the session id an `initialize` answer carried. False if it is not
@@ -503,7 +523,7 @@ class McpClient:
         if self._session is None:
             self._session, self.session_held = hop.session, True
             # Each character as itself or as a percent escape in either case.
-            self._issued = _written(hop.session)
+            self._remember(hop.session)
         return self._session == hop.session
 
     def _server_request(self, document):

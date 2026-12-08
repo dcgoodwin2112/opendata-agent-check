@@ -4893,8 +4893,8 @@
   {
     "id": "mcpc-session-registered-with-run",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            self._issued = _written(hop.session)",
-    "new": "            self._redactor.register_secret(hop.session)\n            self._issued = _written(hop.session)",
+    "old": "            self._remember(hop.session)\n        return self._session == hop.session",
+    "new": "            self._redactor.register_secret(hop.session)\n            self._remember(hop.session)\n        return self._session == hop.session",
     "tests": [
       "tests.test_mcp_client",
       "tests.test_mcp_adversarial"
@@ -4903,7 +4903,7 @@
   {
     "id": "mcpc-text-not-before",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "self._redactor.text(self._issued.sub(MARK, str(value)), MAX_INPUT)",
+    "old": "self._redactor.text(self._unissued(str(value)), MAX_INPUT)",
     "new": "self._redactor.text(str(value), MAX_INPUT)",
     "tests": [
       "tests.test_mcp_client"
@@ -4912,7 +4912,7 @@
   {
     "id": "mcpc-text-not-after",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        value = self._issued.sub(MARK, value)\n",
+    "old": "        value = self._unissued(value)\n",
     "new": "",
     "tests": [
       "tests.test_mcp_client"
@@ -4921,8 +4921,8 @@
   {
     "id": "mcpc-text-skips-redactor",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "value = self._redactor.text(self._issued.sub(MARK, str(value)), MAX_INPUT)",
-    "new": "value = self._issued.sub(MARK, str(value))",
+    "old": "value = self._redactor.text(self._unissued(str(value)), MAX_INPUT)",
+    "new": "value = self._unissued(str(value))",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -10246,8 +10246,8 @@
   {
     "id": "s9d-session-id-shape",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if not _SESSION.match(hop.session):\n            return False\n        self._issued = _written(hop.session)\n        return True",
-    "new": "        self._issued = _written(hop.session)\n        return True",
+    "old": "        if not _SESSION.match(hop.session):\n            return False\n        return self._remember(hop.session)",
+    "new": "        return self._remember(hop.session)",
     "tests": [
       "tests.test_mcp_stateless"
     ]
@@ -10275,6 +10275,42 @@
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": " or \"method\" in document\n                                     or (\"result\" in document) == (\"error\" in document)):",
     "new": "):",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9e-every-id",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        for pattern in self._issued:\n            value = pattern.sub(MARK, value)",
+    "new": "        for pattern in self._issued[-1:]:\n            value = pattern.sub(MARK, value)",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9e-id-bound",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if len(self._issued) >= MAX_SESSION_IDS:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9e-cut-discovery-stream",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.trailing_cut:\n            # The stream broke off or ran past a limit",
+    "new": "        if False:\n            # The stream broke off or ran past a limit",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9e-connect-summary",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if connect[\"status\"] == \"ready\" and connect[\"generation\"] == \"stateless\":",
+    "new": "    if False:",
     "tests": [
       "tests.test_mcp_stateless"
     ]

@@ -97,7 +97,7 @@ With the owner's go-ahead, 8 December 2026, `auto`:
 | `dkan_mcp_server` | stdio (`ddev drush mcp:server 0`) | stateless, 2026-07-28 | 18 | 16 | as before; the program exited |
 | `ckan-mcp-server` 0.4.147 | stdio | handshake, 2025-11-25: it answered the probe with a JSON-RPC error and the handshake followed on the same program | 17 | 13 | as before |
 
-A first attempt at all three failed for a reason outside the tool: both local sites timed out on TLS at once (the machine was busy). In that run the CKAN profile's search was withheld (`portal-not-requested`), since the portal itself could not be reached: stage 7's rule, seen working.
+All three were repeated on the final code after confirmation 3, with the same results. A first attempt at all three failed for a reason outside the tool: both local sites timed out on TLS at once (the machine was busy). In that run the CKAN profile's search was withheld (`portal-not-requested`), since the portal itself could not be reached: stage 7's rule, seen working.
 
 ## Tests
 
@@ -110,6 +110,18 @@ Codex, security profile: 4 received, 4 reproduced by failing test, 4 fixed: a di
 Confirmation 1: 3 received, 3 reproduced by failing test, 3 fixed: a page that was not read to its end, or a body in a coding this client does not decode, ends the session whatever its status (only a page read whole lets the handshake follow); a list of supported revisions is taken whole (all text) or not at all; what is reported is the generation in fact spoken, so a probe that failed with no handshake sent reports neither.
 
 Confirmation 2: 3 received, 3 reproduced by failing test, 3 fixed: a session id on an answer in the stateless generation is never sent back and is kept for redaction only, so a server that repeats it as a tool's name does not get it written (an id that is not one ends the session); a body of a type this client does not read is read to a bound, and one not seen to its end ends the session whatever its status; a reply is a reply by one test however it came (matching id, no method, exactly one of result and error).
+
+Confirmation 3 (the cap): 3 received, 3 reproduced by failing test, 3 fixed, verified by tests and mutations only: every session id a server shows is kept for redaction (up to 8; more ends the session), so one that changes its id, on a later answer or across the fallback, gets none of them written; a discovery stream that breaks off or runs past a limit after its answer ends the session, whatever the answer was; `mcp.connect` says "answered discovery ... no handshake" for a stateless server.
+
+No round came back clean. The findings were of two kinds: an answer to the probe that should end the check and instead let a second request go out, and something a server sends reaching the outputs. The phase-end audit should read `McpClient._discover` against the table above row by row, and `McpClient.text`.
+
+## Stated limits
+
+- No subscription is opened: a change to the tool list during a stateless session is seen only if the server sends the notice on a response stream.
+- No client capability is declared: a tool that asks for input is a call that did not complete.
+- `x-mcp-header` parameters are not supported; such a tool cannot be approved.
+- A body of a type this client does not read is examined for 4 KiB; a longer one ends the check, though an older server might have sent it.
+- The suites of stages 1 to 8 run on the `handshake` setting; `auto` against an older server is covered by this stage's tests and the CKAN smoke run.
 
 ## Not in this stage
 

@@ -417,6 +417,69 @@ class SecondRound(Probe):
         self.falls_back(lambda m: (200, {}, {"jsonrpc": "2.0", "id": m["id"]}))
 
 
+class LastRound(Probe):
+    """Findings of the third confirmation round."""
+    test_answers_an_older_server_gives = None
+    test_a_server_that_knows_the_newer_form_and_serves_an_older_revision = None
+    test_answers_that_end_the_session = None
+    test_an_error_too_large_to_read_is_not_a_reason_to_shake_hands = None
+    test_the_probe_is_charged_and_a_spent_budget_sends_no_handshake = None
+    test_a_request_from_the_server_during_the_probe_is_not_answered = None
+    test_the_probe_goes_nowhere_but_the_paired_endpoint = None
+
+    def test_a_server_that_changes_its_session_id_gets_none_of_them_written(self):
+        first, second = "FIRSTSESSION-0123456789", "SECONDSESSION-0123456789"
+        tools = [{"name": first, "inputSchema": {"type": "object"}}, {"name": second, "inputSchema": {"type": "object"}}]
+
+        def answer(message):
+            if message["method"] == "server/discover":
+                return 200, {"Mcp-Session-Id": first}, ok(message, DISCOVERED)
+            return 200, {"Mcp-Session-Id": second}, ok(message, {"tools": tools})
+        client = self.start(route=scripted(answer))
+        client.initialize()
+        listed = client.list_tools()
+        for tool in listed.tools:
+            self.assertNotIn("SESSION", client.text(tool["name"]))
+        # Across a fallback too: an id shown on the probe and another given by the handshake.
+        def older(message):
+            if message["method"] == "server/discover":
+                return 200, {"Mcp-Session-Id": first}, error(message, -32601)
+            if message["method"] == "initialize":
+                return 200, {"Mcp-Session-Id": second}, ok(message, INIT)
+            return 202, {}, None
+        client = self.start(route=scripted(older))
+        self.assertTrue(client.initialize())
+        self.assertEqual(client.text(f"{first} and {second}").count("SESSION"), 0)
+        # More ids than a session may show: the server is not gone on with.
+        count = iter(range(100))
+        client = self.start(route=scripted(lambda m: (200, {"Mcp-Session-Id": f"ROTATING-{next(count):04d}-0123456789"},
+                                                      ok(m, DISCOVERED if m["method"] == "server/discover" else {"tools": []}))))
+        client.initialize()
+        for _ in range(12):
+            client._listings = 0
+            client.list_tools()
+        self.assertEqual(client.status, "protocol-error")
+
+    def test_a_discovery_stream_cut_short_after_its_answer_ends_the_session(self):
+        from opendata_agent_check import fetcher
+        stream = {"Content-Type": "text/event-stream"}
+        tail = b": padding\n" * (fetcher.MCP_DRAIN_MAX // 8)
+        self.assertGreater(len(tail), fetcher.MCP_DRAIN_MAX)
+        self.stops(lambda m: (200, stream, events(error(m, -32601)) + tail), "stream-ended")
+        self.falls_back(lambda m: (200, stream, events(error(m, -32601))))  # the same answer on a stream that ends cleanly
+
+    def test_the_connection_summary_does_not_speak_of_a_handshake_that_was_not_made(self):
+        case = Stateless("run_check")
+        try:
+            case.run_check(generation="modern")
+            self.assertEqual(case.findings["mcp.connect"]["summary"],
+                             "The server answered discovery in the 2026-07-28 revision, which has no handshake.")
+            case.run_check()
+            self.assertEqual(case.findings["mcp.connect"]["summary"], "The server completed the MCP handshake.")
+        finally:
+            case.doCleanups()
+
+
 class StdioProbe(unittest.TestCase):
     def open(self, limits=None, mcp_limits=None, **config):
         self.directory = tempfile.TemporaryDirectory()

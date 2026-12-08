@@ -79,6 +79,8 @@ def static(run) -> None:
         teardown = stopped
 
     status, reason, summary = _CONNECT.get(connect["status"], ("fail", None, "The handshake did not complete."))
+    if connect["status"] == "ready" and connect["generation"] == "stateless":
+        summary = "The server answered discovery in the 2026-07-28 revision, which has no handshake."
     if connect["status"] == "refused" and refused_before:
         status, reason, summary = "not-tested", "refused-earlier", "Not run: the endpoint's origin had already refused this client."
     results.add_finding("mcp.connect", LAYER, status, summary, reason=reason, requests=connect_seqs, evidence={
