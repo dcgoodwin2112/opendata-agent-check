@@ -4345,8 +4345,8 @@
   {
     "id": "mcpc-session-unvalidated",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if not _SESSION.match(hop.session):",
-    "new": "        if False:",
+    "old": "        if not _SESSION.match(hop.session):\n            return False\n        if self._session is None:",
+    "new": "        if False:\n            return False\n        if self._session is None:",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4893,8 +4893,8 @@
   {
     "id": "mcpc-session-registered-with-run",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "            self._issued = re.compile(",
-    "new": "            self._redactor.register_secret(hop.session)\n            self._issued = re.compile(",
+    "old": "            self._issued = _written(hop.session)",
+    "new": "            self._redactor.register_secret(hop.session)\n            self._issued = _written(hop.session)",
     "tests": [
       "tests.test_mcp_client",
       "tests.test_mcp_adversarial"
@@ -9985,8 +9985,8 @@
   {
     "id": "s9-probe-id",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        if document is not None and not _same_id(document.get(\"id\"), ident):\n            document = None\n",
-    "new": "",
+    "old": "(not _same_id(document.get(\"id\"), ident) or \"method\" in document",
+    "new": "(\"method\" in document",
     "tests": [
       "tests.test_mcp_stateless"
     ]
@@ -10230,6 +10230,51 @@
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "self.generation, self.probe = \"handshake\", \"fell-back\" if offer == PROTOCOL and not self._offered_by_server else \"unsupported-version\"",
     "new": "self.generation, self.probe = \"handshake\", \"fell-back\"",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9d-session-id-remembered",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not self._unsessioned(hop):\n            return \"stop\", self._fail(\"protocol-error\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9d-session-id-shape",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if not _SESSION.match(hop.session):\n            return False\n        self._issued = _written(hop.session)\n        return True",
+    "new": "        self._issued = _written(hop.session)\n        return True",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9d-unread-body-200",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.unread = bool(read(MCP_DROPPED_MAX)[1])\n                hop.detail = \"content-type\"",
+    "new": "                hop.detail = \"content-type\"",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9d-unread-body-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.unread = bool(read(MCP_DROPPED_MAX)[1])\n                hop.outcome = \"http-status\"",
+    "new": "                hop.outcome = \"http-status\"",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9d-reply-shape",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": " or \"method\" in document\n                                     or (\"result\" in document) == (\"error\" in document)):",
+    "new": "):",
     "tests": [
       "tests.test_mcp_stateless"
     ]

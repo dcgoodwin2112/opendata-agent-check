@@ -1338,8 +1338,12 @@ class Fetcher:
                     hop.body = answer
                     hop.outcome = "answered" if status == 200 else "http-status"
             elif status == 200:
+                # Not a type this client reads. Whether its body was seen to its end is kept: a caller that
+                # would send something more on the strength of this answer needs to know.
+                hop.unread = bool(read(MCP_DROPPED_MAX)[1])
                 hop.detail = "content-type"
             else:
+                hop.unread = bool(read(MCP_DROPPED_MAX)[1])
                 hop.outcome = "http-status"
         except (OSError, http.client.HTTPException, sse.EventTooLarge, _Deadline) as exc:
             hop.address = hop.address or conn.address

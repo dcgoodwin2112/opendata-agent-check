@@ -364,6 +364,59 @@ class StageReview(Probe):
         self.assertNotEqual(compare._mcp_difference(earlier, same), "the runs spoke different generations of the MCP protocol to the server")
 
 
+class SecondRound(Probe):
+    """Findings of the second confirmation round."""
+    test_answers_an_older_server_gives = None
+    test_a_server_that_knows_the_newer_form_and_serves_an_older_revision = None
+    test_answers_that_end_the_session = None
+    test_an_error_too_large_to_read_is_not_a_reason_to_shake_hands = None
+    test_the_probe_is_charged_and_a_spent_budget_sends_no_handshake = None
+    test_a_request_from_the_server_during_the_probe_is_not_answered = None
+    test_the_probe_goes_nowhere_but_the_paired_endpoint = None
+
+    def test_a_session_id_from_a_stateless_server_is_not_sent_back_or_written(self):
+        secret = "SESSIONSECRET-0123456789"
+        tools = [{"name": secret, "inputSchema": {"type": "object", "properties": {}}}, {"name": f"get_{secret}", "inputSchema": {"type": "object"}}]
+        seen = []
+
+        def answer(message):
+            seen.append(message)
+            headers = {"Mcp-Session-Id": secret}
+            if message["method"] == "server/discover":
+                return 200, headers, ok(message, DISCOVERED)
+            return 200, headers, ok(message, {"tools": tools})
+        client = self.start(route=scripted(answer))
+        self.assertTrue(client.initialize())
+        listed = client.list_tools()
+        self.assertTrue(listed.complete)
+        self.assertEqual({hit[0] for hit in self.portal.hits}, {"POST"})
+        self.assertNotIn(secret, client.text(listed.tools[0]["name"]))
+        self.assertNotIn(secret, client.text(listed.tools[1]["name"]))
+        self.assertFalse(client.summary()["session"])
+        self.assertNotIn(secret, self.fetcher.log.dumps())
+        # Something that is not an id at all is not an answer this client goes on from.
+        client = self.start(route=scripted(lambda m: (200, {"Mcp-Session-Id": "bad id \u00e9"}, ok(m, DISCOVERED))))
+        self.assertFalse(client.initialize())
+        self.assertEqual(client.status, "protocol-error")
+
+    def test_a_body_that_was_not_read_is_not_a_reason_to_shake_hands(self):
+        plain = {"Content-Type": "text/plain"}
+        big = b"x" * (1024 * 1024)
+        for status in (200, 400, 404):
+            with self.subTest(status=status):
+                self.stops(lambda m, status=status: (status, plain, big), "transport-error")
+        # Read to its end, the same kind of answer is an older server's.
+        self.falls_back(lambda m: (404, plain, b"not found"))
+        self.falls_back(lambda m: (200, plain, b"hello"))
+
+    def test_a_reply_is_a_reply_however_it_came(self):
+        both = lambda m: dict(ok(m, DISCOVERED), method="tools/list")
+        client = self.falls_back(lambda m: (200, {}, both(m)))  # a method and a result: not a reply
+        self.assertFalse(client.stateless)
+        self.falls_back(lambda m: (200, {}, dict(ok(m, DISCOVERED), error={"code": -32000, "message": "x"})))
+        self.falls_back(lambda m: (200, {}, {"jsonrpc": "2.0", "id": m["id"]}))
+
+
 class StdioProbe(unittest.TestCase):
     def open(self, limits=None, mcp_limits=None, **config):
         self.directory = tempfile.TemporaryDirectory()

@@ -144,6 +144,8 @@ class McpClient:
         hop = self._channel.post(message, sink=sink, probe=True)
         self.last_seq = hop.seq
         self._after(hop)  # as after any answer: a list change there ends the approval before it starts
+        if not self._unsessioned(hop):
+            return "stop", self._fail("protocol-error")
         document, answered, framing = None, hop.outcome == "answered", None
         older = hop.status in _PROBE_STATUSES and not getattr(hop, "unread", False)  # the statuses an older server gives
         if answered:
@@ -163,8 +165,9 @@ class McpClient:
             if hop.outcome == "http-status" and getattr(hop, "unread", False):
                 return "stop", self._fail("transport-error")  # a page not read to its end proves nothing about the server
             return "stop", self._fail(_FAILURES.get(hop.outcome, "protocol-error"))
-        if document is not None and not _same_id(document.get("id"), ident):
-            document = None
+        if document is not None and (not _same_id(document.get("id"), ident) or "method" in document
+                                     or ("result" in document) == ("error" in document)):
+            document = None  # not a reply to this request, however it came: the same test for JSON, a stream and stdio
         error = document.get("error") if document is not None and "result" not in document else None
         if isinstance(error, dict) and type(error.get("code")) is int:
             if error["code"] in _MODERN_ERRORS:
@@ -399,6 +402,9 @@ class McpClient:
         hop = self._channel.post(message, protocol_version=None if self.stateless else self._version, session=carried, sink=sink)
         self.last_seq = hop.seq  # the request log entry of the last request made
         self._note(hop)
+        if self.stateless and not self._unsessioned(hop):
+            self._fail("protocol-error")
+            return None
         self._after(hop)
         if self._expired(hop, carried):
             return None
@@ -476,6 +482,17 @@ class McpClient:
             return True
         return False
 
+    def _unsessioned(self, hop) -> bool:
+        """A session id on an answer in the stateless generation, which has none: never sent back, and kept
+        only so that it is not written if the server repeats it (as a tool's name, say). False if it is not
+        an id at all."""
+        if hop.session is None:
+            return True
+        if not _SESSION.match(hop.session):
+            return False
+        self._issued = _written(hop.session)
+        return True
+
     def _take_session(self, hop) -> bool:
         """Keep the session id an `initialize` answer carried. False if it is not
         one this client will send back."""
@@ -486,7 +503,7 @@ class McpClient:
         if self._session is None:
             self._session, self.session_held = hop.session, True
             # Each character as itself or as a percent escape in either case.
-            self._issued = re.compile("".join(f"(?:{re.escape(c)}|%(?i:{ord(c):02x}))" for c in hop.session))
+            self._issued = _written(hop.session)
         return self._session == hop.session
 
     def _server_request(self, document):
@@ -515,6 +532,12 @@ class McpClient:
             return None
         self.server_requests_answered += 1
         return False
+
+
+def _written(session):
+    """A pattern for a session id however it may be written out: each character as itself or as a percent
+    escape in either case."""
+    return re.compile("".join(f"(?:{re.escape(c)}|%(?i:{ord(c):02x}))" for c in session))
 
 
 def _envelope(data):

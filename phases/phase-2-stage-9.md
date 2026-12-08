@@ -109,6 +109,8 @@ Codex, security profile: 4 received, 4 reproduced by failing test, 4 fixed: a di
 
 Confirmation 1: 3 received, 3 reproduced by failing test, 3 fixed: a page that was not read to its end, or a body in a coding this client does not decode, ends the session whatever its status (only a page read whole lets the handshake follow); a list of supported revisions is taken whole (all text) or not at all; what is reported is the generation in fact spoken, so a probe that failed with no handshake sent reports neither.
 
+Confirmation 2: 3 received, 3 reproduced by failing test, 3 fixed: a session id on an answer in the stateless generation is never sent back and is kept for redaction only, so a server that repeats it as a tool's name does not get it written (an id that is not one ends the session); a body of a type this client does not read is read to a bound, and one not seen to its end ends the session whatever its status; a reply is a reply by one test however it came (matching id, no method, exactly one of result and error).
+
 ## Not in this stage
 
 Subscriptions, tasks, multi-round-trip input, `x-mcp-header`, caching by `ttlMs`, the deprecated HTTP+SSE transport. Offering the newer revision by handshake (it has none).
