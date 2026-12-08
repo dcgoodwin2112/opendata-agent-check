@@ -2,7 +2,7 @@
 
 Tier: Full for everything that calls a model, hands a model a tool, or reads what a model wrote (stages 2 to 8); Medium for questions and reporting (1, 9); Small for test doubles (0). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for the non-injection work, and the session does not switch). Branch: `phase-3`. Source: `PLAN.md` revision 7, "Layers" 6, "Three egress policies", "Testing", and the Phase 3 row.
 
-Status: **stage 1 built; stage 2 waits for the owner.** Plan review: codex `review_plan`, 14 received (13 major, 1 minor), all accepted and folded in below. None was reproduced by a command; each was checked by a read at the `file:line` it cites.
+Status: **stage 1 built; stage 2 in progress.** Plan review: codex `review_plan`, 14 received (13 major, 1 minor), all accepted and folded in below. None was reproduced by a command; each was checked by a read at the `file:line` it cites.
 
 ## Goal and scope fence
 
@@ -14,7 +14,7 @@ Out of scope: a default model; a leaderboard or any cross-portal number; free-fo
 
 ## For the owner
 
-1. **How the tool speaks to a provider. Blocks stage 2 and everything after it.** `PLAN.md` says `[tasks]` carries model provider adapters and that "the model SDK is wired through its policy before any task test is built". Recommended, as for MCP in Phase 2: the tool's own client on the standard library through `Fetcher` (one POST path to the provider's API host, the key sent to that host only). No dependency; the egress policy is enforced by the code that enforces the other two; `[tasks]` becomes unnecessary. The alternative is the vendors' SDKs behind a transport routed through the policy; `openai` is Apache-2.0 (compatible only under GPL version 3). Either answer changes `PLAN.md` or adds a dependency, so it is the owner's. Stages 0 and 1 call no model and do not wait.
+1. ~~**How the tool speaks to a provider.**~~ Settled by the owner on 8 December 2026: the tool's own client (`PLAN.md` revision 8). As put to the owner: `PLAN.md` says `[tasks]` carries model provider adapters and that "the model SDK is wired through its policy before any task test is built". Recommended, as for MCP in Phase 2: the tool's own client on the standard library through `Fetcher` (one POST path to the provider's API host, the key sent to that host only). No dependency; the egress policy is enforced by the code that enforces the other two; `[tasks]` becomes unnecessary. The alternative is the vendors' SDKs behind a transport routed through the policy; `openai` is Apache-2.0 (compatible only under GPL version 3). Either answer changes `PLAN.md` or adds a dependency, so it is the owner's. Stages 0 and 1 call no model and do not wait.
 2. **The real-model smoke run** (spends money; needs a provider, a model and a key in the environment).
 3. The 0.3 tag.
 
@@ -128,7 +128,7 @@ What a model is shown: markers planted in MCP metadata appear in no message; mar
 | T1 | Each template's answer is computed through the API and admitted only when established; the fixtures (truncated result, missing total, duplicate key, ignored offset, overlapping pages, changing total) are each `ungradable` and not asked; repeated rows are admitted | `test_task_questions.ReadWhole` (every reason, on both platforms and on an in-memory adapter); `.Generated.test_answers_are_computed_through_the_api`, `.test_the_admission_cases_are_skipped_with_their_reasons`; `.Established` |
 | T2 | A question's id is stable across runs; its fingerprint changes when, and only when, its answer does; a generated question whose text, kind or tolerance was edited in the file is rejected; another portal's file is rejected | `test_task_questions.Generated.test_ids_are_stable_and_a_fingerprint_follows_the_answer`; `.File.test_an_edited_question_is_refused`, `.test_each_templates_inputs_are_checked`, `.test_another_portals_file_is_refused` |
 | T3 | `column-holder` names its candidates, and is not admitted when a candidate's table is unread or a second candidate has the column | `test_task_questions.Established.test_column_holder_needs_one_holder_among_tables_all_read`, `.test_generation_leaves_column_holder_out_when_a_table_is_unread`, `.test_a_dataset_with_more_tables_than_were_read_is_no_candidate` |
-| T4 | Model traffic goes to the provider's API host only, the key to no other host; redirects, retries and deadlines obey the policy; planted keys appear in no output | pending (stage 2; shape waits for the owner) |
+| T4 | Model traffic goes to the provider's API host only, the key to no other host; redirects, retries and deadlines obey the policy; planted keys appear in no output | pending (stage 2) |
 | T5 | The expected answer reaches no solver message, tool definition, output file or console line | pending (stages 3, 9) |
 | T6 | `fetch` requests only the portal's origin by GET through `Fetcher`, on every hop, under robots, pacing, refusals and the run's budget; each other attempt is refused with zero requests | pending (stage 4) |
 | T7 | Every MCP call of a task run goes through the `Grant`; the model sees client-written tools only; each denial is zero calls on the wire; the portal's stops end the condition on any transport | pending (stage 5) |
@@ -149,7 +149,7 @@ What a model is shown: markers planted in MCP metadata appear in no message; mar
 |---|---|---|---|
 | 0 | Doubles | Fixture tables for the admission cases and a table of numbers; `tests/model_fake.py` (callable and recording models) | supports all |
 | 1 | Questions | Templates, whole-table reading, admission, ids, fingerprints, the questions file and its loader, the `questions` command and its budget | T1, T2, T3 |
-| 2 | Model egress (waits for the owner) | The model traffic path and its policy, a loopback fake provider, the two provider adapters over it | T4 |
+| 2 | Model egress | The model traffic path and its policy, a loopback fake provider, the two provider adapters over it | T4 |
 | 3 | Model interface, solver, scoring | `Model`, `Scripted`, the encoding, the loop for `alone`, exact and numeric scoring, trial limits, token reservation, provider-error handling | T5, T10, T11 |
 | 4 | The fetch tool | The task policy in `Fetcher`, `fetch` and `fetch-guided`, `api_guidance()` | T6 |
 | 5 | The MCP condition | Client-written tools over the `Grant`; model-supplied inputs validated; the caps; the portal-stop rule | T7, T10 |
