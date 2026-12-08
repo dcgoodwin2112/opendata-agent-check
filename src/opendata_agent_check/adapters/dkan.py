@@ -177,20 +177,21 @@ class DkanAdapter(Adapter):
             return self.got("error", answer, detail="the query answered 200 without a list of rows")
         # No more rows are kept than were asked for, whatever the portal sends.
         rows = tuple(row for row in document["results"][:max(0, int(query.limit))] if isinstance(row, dict))
-        fields = ()
+        fields, whole = (), False
         for schema in as_dict(document.get("schema")).values():
-            fields = field_names(as_dict(as_dict(schema).get("fields")))
+            listed = as_dict(schema).get("fields")
+            fields = field_names(as_dict(listed))
+            whole = isinstance(listed, dict) and len(fields) == len(listed)  # described, and no name dropped
             break
-        described = bool(fields)
         if not fields and rows:
-            fields = field_names(rows[0])
+            fields, whole = field_names(rows[0]), False  # one row's keys are not a schema
         total = as_int(document.get("count"))
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(
             fields=fields, rows=rows, total=total,
             next_offset=after if rows and total is not None and after < total else None,
             limit_applied=as_int(as_dict(document.get("query")).get("limit")), returned=len(document["results"]),
-            fields_from_schema=described))
+            fields_whole=whole))
 
     def sql_probe(self, resource) -> Got:
         """One row through the SQL endpoint, by a fixed template."""

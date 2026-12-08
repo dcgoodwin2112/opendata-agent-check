@@ -10,9 +10,11 @@ After the walk and after the MCP session is closed, for each resource the walk a
 
 No API query is made for a resource with nothing comparable on the MCP side, nor for one whose metadata says it is not in the datastore. Nothing an MCP answer holds goes into the API query.
 
-## When a call is known to have the API query's shape
+## When a call is compared
 
-A capability's answer is compared only when every argument of its call comes from the run (for `query_rows`, the offset among them), or the profile states `"comparable": true` on the capability: the operator's statement that the constants it fixes, and the defaults of what it omits, neither filter, project, sort nor move the page. Otherwise the rows and total (`query_rows`) or the described names (`get_schema`) are `not-tested`, and the API is not asked on their account. A `fail` on a capability with fixed arguments says how many it fixes.
+Only when the profile states `"comparable": true` on the capability (`query_rows` for rows and total, `get_schema` for described names): the operator's statement that the call, with the constants the profile fixes and the server's defaults for what it omits, asks what the API's plain query asks: no filter, projection or sort, from the first row. Without it the capability's answers are `not-tested` and the API is not asked on their account.
+
+An automatic rule (every argument bound from the run) was built first and dropped in review: a property bound to a run input the first-page call does not pass (`columns`), or not bound at all, still falls to a server default this tool cannot read. The walk sends `offset: 0` where the bindings take an offset and the tool's schema accepts 0, and leaves it out otherwise.
 
 ## Findings (layer 5)
 
@@ -20,29 +22,29 @@ One row per resource, keyed by its key. The finding's `requests` list holds the 
 
 | ID | Compared | pass | fail | not judged (`not-tested`) |
 |---|---|---|---|---|
-| `mcp.consistent-total` | `total` of the `mcp.rows` answer and the API's | equal | differ (both totals in the detail) | either side gives none |
+| `mcp.consistent-total` | `total` of the `mcp.rows` answer and the API's | equal | differ (the API's total and which is larger; the MCP server's number is not written) | either side gives none |
 | `mcp.consistent-fields` | two parts, each when it can be read: the names `mcp.schema` describes against the names the API describes; the columns of the two first pages (union of row keys) | every part read is equal | a part differs (counts on each side only, no names) | no part can be read whole |
 | `mcp.consistent-rows` | the rows of the `mcp.rows` answer and the API's rows, in the order returned | same number of rows, each pair equal | another number of rows; a pair differs; no column in common | evidence missing or partial |
 
 Rules:
 
-- **Values.** Numbers are compared by exact decimal value, as each side wrote them (`jsonio.loads` now keeps a decimal's text, as the MCP reader does): 1 and 1.0 are equal, 0.1 and 0.10000000000000001 are not, a boolean is not a number. Every other pair must have the same JSON type and be equal. When every differing row would agree with scalars written as text, the detail says the rows differ in type only.
-- **Columns.** Rows are compared on the columns both pages hold; within a pair such a column must be in both rows or in neither. A column one side leaves out of every row is `mcp.consistent-fields`'s matter.
+- **Values.** Numbers are compared by exact decimal value, as each side wrote them (`jsonio.loads(exact=True)` keeps a decimal's text, as the MCP reader does): 1 and 1.0 are equal, 0.1 and 0.10000000000000001 are not, a boolean is not a number. Every other pair must have the same JSON type and be equal. When every differing row would agree were a text taken as the number or boolean it writes, the detail says the rows differ in type only.
+- **Columns.** Rows are compared on the columns both pages hold, at least one of them a column of the table (a platform row number alone compares nothing); within a pair such a column must be in both rows or in neither. A column one side leaves out of every row is `mcp.consistent-fields`'s matter.
 - **Platform columns.** An adapter names the row keys its platform adds (`internal_columns`: CKAN's `_id`). They are left out of the field comparison on both sides and compared as values when both pages hold them.
-- **Described names** are compared only when the API's answer described its fields (DKAN's fallback to the first row's keys is not a schema: `Rows.fields_from_schema`).
-- **Partial evidence:** MCP rows past the reader's cap, more than the 5 asked, or under a `truncated` marker (new optional member of a result rule: a path whose value, when anything but `false`, says the answer is not the whole of what was asked); an API answer that sent more rows than asked or rows that are not objects; rows nested more than 64 deep.
+- **Described names** are compared only when the API's answer described its fields and the adapter kept every name (`Rows.fields_whole`): a described table with no column is compared; DKAN's fallback to the first row's keys, or a list with a name dropped, is not. An empty list from the MCP server is an answer and is compared.
+- **Partial evidence:** MCP rows past the reader's cap, more than the 5 asked, or under a `truncated` marker (new optional member of a result rule: a path whose value, when present and anything but the boolean `false`, says the answer is not the whole of what was asked); an API answer that sent more rows than asked, rows that are not objects, or fewer rows than it says exist (a cap below five); rows nested more than 64 deep; an API answer over 1 MiB (the comparison query alone is parsed with its decimals' text kept, `Query.exact`).
 - **Missing evidence:** the MCP call was not made, got no answer, was an error (whatever it carries) or unreadable; no rule for the member; the API query was refused or not made (with its reason), unsupported, an error, **or not one request answered 200** (a redirect or retry may have answered another question; DKAN's "contains no data" error, which the adapter reads as an empty table, is not evidence of one).
 - **`unmatched`:** a walked dataset whose sampled distributions have no valid key gets one row keyed by the first one's label (ending `(unmatched)`), `not-tested (unmatched)`: reason added to schema 0.3. A saved sample's distribution that is gone: `not-tested (missing)`, keyed by its saved key. A dataset with no distribution: no row.
 - No walk: the walk findings' own `not-applicable` / `not-tested (mcp-not-ready)`. No platform or nothing walked: `not-tested (no-sample)`.
 
-Evidence: API queries made, resources compared, arguments fixed on each capability. Written of an answer: counts and the two totals. No row, value or field name.
+Evidence: API queries made, resources compared. Written of an answer: counts and the API's total. No row, value, field name or number the MCP server chose.
 
 ## Stated limits
 
 - Rows are compared in the order returned and neither side is asked to sort: a server that orders an unsorted query differently fails. The README says so.
 - The answers are moments apart; a changed table or a server-side cache shows as a difference.
 - Only the first page of five rows is compared.
-- `comparable` is the operator's word; this tool cannot check what a constant means.
+- `comparable` is the operator's word; this tool cannot check what a constant or a default means.
 - CKAN's described names were not compared against a real CKAN MCP server; stage 7 does.
 
 ## Plan review
@@ -51,7 +53,7 @@ Codex `review_plan`: 10 received (8 major, 2 minor), 10 accepted: the call's sha
 
 ## Smoke
 
-Local `dkan_mcp_server`, draft profile: 16 calls and 2 API queries; totals 748 and 644 equal, five rows each equal, fields equal by row columns (its `get_schema` fixes `includeDictionary`, so described names wait for `comparable` in the stage 7 profile).
+Local `dkan_mcp_server`, draft profile with `comparable` stated on both capabilities: 16 calls and 2 API queries; totals equal, five rows each equal, described names and row columns equal. Without the statement: nothing compared, no API query.
 
 ## Tests
 

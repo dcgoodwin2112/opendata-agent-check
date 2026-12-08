@@ -8598,8 +8598,8 @@
   {
     "id": "s5-described-needs-a-schema",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "if names is not None and api.fields and api.fields_from_schema:",
-    "new": "if names is not None and api.fields:",
+    "old": "        if names is not None and api.fields_whole:",
+    "new": "        if names is not None:",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8724,8 +8724,8 @@
   {
     "id": "s5-dkan-fields-described",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "fields_from_schema=described))",
-    "new": "fields_from_schema=True))",
+    "old": "fields, whole = field_names(rows[0]), False",
+    "new": "fields, whole = field_names(rows[0]), True",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8925,6 +8925,42 @@
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
     "old": "        return _writes(*((a, b) if isinstance(a, str) else (b, a)))",
     "new": "        return False",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-dkan-whole",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "whole = isinstance(listed, dict) and len(fields) == len(listed)",
+    "new": "whole = False",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-ckan-whole-dropped",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "whole = isinstance(listed, list) and len(names) == sum(1 for field in listed if as_dict(field).get(\"id\") != \"_id\")",
+    "new": "whole = isinstance(listed, list)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-ckan-whole",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "fields=names, rows=rows, total=total, fields_whole=whole,",
+    "new": "fields=names, rows=rows, total=total, fields_whole=bool(names),",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-total-direction",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "{'larger' if total > api.total else 'smaller'}",
+    "new": "{'larger' if total < api.total else 'smaller'}",
     "tests": [
       "tests.test_mcp_consistency"
     ]

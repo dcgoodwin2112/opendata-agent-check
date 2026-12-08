@@ -3,7 +3,7 @@
 No tool is called here. For each resource the walk asked about, one API query
 of the shape of the walk's first-page call is made for the purpose, and totals,
 field names and rows are compared in memory. Nothing of either answer is
-written but counts and the two totals.
+written but counts and the API's total.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -175,14 +175,16 @@ def findings(run, walked, summary, channel) -> None:
             item = Item(key, "not-tested", "the MCP server gave no total to compare" if total is None else "the API gave no total",
                         "error", seqs)
         elif total == api.total:
-            item = Item(key, "pass", f"both give {total}", seqs=seqs)
+            item = Item(key, "pass", f"both give {api.total}", seqs=seqs)
         else:
-            item = Item(key, "fail", f"the MCP server gives a total of {total} and the API {api.total}", seqs=seqs)
+            # The API's number only: what the MCP server calls a total is its to choose, and is not written.
+            item = Item(key, "fail", f"the MCP server's total is {'larger' if total > api.total else 'smaller'} than the API's "
+                        f"{api.total}", seqs=seqs)
         items["mcp.consistent-total"].append(item)
 
         # Field names: the schema's against the API's, and the columns of the two pages.
         parts = []
-        if names is not None and api.fields and api.fields_from_schema:
+        if names is not None and api.fields_whole:
             parts.append(("described", set(names) - internal, set(api.fields) - internal))
         if page is not None and whole and not short:
             parts.append(("in the rows", _keys(page, internal), _keys(api.rows, internal)))

@@ -162,14 +162,18 @@ class CkanAdapter(Adapter):
             return self._failed(answer, "datastore_search")
         if not isinstance(result.get("records"), list):
             return self.got("error", answer, detail="datastore_search succeeded without a list of records")
-        described = [as_dict(field) for field in as_list(result.get("fields"))]
+        listed = result.get("fields")
+        described = [as_dict(field) for field in as_list(listed)]
         described = [field for field in described if isinstance(field.get("id"), str) and field["id"] != "_id"]
+        names = field_names(field["id"] for field in described)
+        # Described, and every name but the platform's row number kept.
+        whole = isinstance(listed, list) and len(names) == sum(1 for field in listed if as_dict(field).get("id") != "_id")
         # No more rows are kept than were asked for, whatever the portal sends.
         rows = tuple(row for row in result["records"][:max(0, int(query.limit))] if isinstance(row, dict))
         total = as_int(result.get("total"))
         after = query.offset + len(rows)
         return self.got("ok", answer, value=Rows(
-            fields=field_names(field["id"] for field in described), rows=rows, total=total,
+            fields=names, rows=rows, total=total, fields_whole=whole,
             # `_links.next` is always present, so the total decides whether there is more.
             next_offset=after if rows and total is not None and after < total else None,
             limit_applied=as_int(result.get("limit")),

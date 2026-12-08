@@ -158,7 +158,7 @@ class Totals(Base):
         statuses = self.go(tools=altered("query_rows", payload(more)))
         self.assertEqual(statuses, {TOTAL: ("fail", None), FIELDS: ("pass", None), ROWS: ("pass", None)})
         self.assertEqual(self.rows(TOTAL), {R1: ("fail", None), R2: ("pass", None)})
-        self.assertEqual(self.detail(TOTAL), "the MCP server gives a total of 8 and the API 7")
+        self.assertEqual(self.detail(TOTAL), "the MCP server's total is larger than the API's 7")
 
     def test_totals_are_compared_only_when_both_sides_give_one(self):
         self.assertEqual(self.go(no_total=True)[TOTAL], UNTESTED)
@@ -599,6 +599,57 @@ class StageReview(Base):
         self.go(tools=altered("query_rows", payload(numbers_only)))
         self.assertEqual(self.rows(ROWS)[R1], ("fail", None))
         self.assertEqual(self.detail(ROWS), "the two sides' rows have no column in common")
+
+
+class Confirmation(Base):
+    """Findings of the confirmation rounds, each reproduced here."""
+
+    def test_the_mcp_servers_total_is_not_written(self):
+        # A server chooses what it calls a total: its own session id, say.
+        def echoed(document):
+            document["total_rows"] = 918273645
+        self.go(tools=altered("query_rows", payload(echoed)))
+        self.assertEqual(self.rows(TOTAL)[R1], ("fail", None))
+        self.assertEqual(self.detail(TOTAL), "the MCP server's total is larger than the API's 7")
+        self.assertNotIn("918273645", self.written())
+
+        def fewer(document):
+            document["total_rows"] = 6
+        self.go(tools=altered("query_rows", payload(fewer)))
+        self.assertEqual(self.detail(TOTAL), "the MCP server's total is smaller than the API's 7")
+        self.go()
+        self.assertEqual(self.detail(TOTAL), "both give 7")
+
+    def test_an_api_schema_that_describes_no_column_is_compared(self):
+        def bare(handler):
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": "_id", "type": "int"}], "records": [], "total": 0}))
+
+        def emptied(document):
+            document["results"], document["total_rows"] = [], 0
+        # The MCP server's schema still names three columns of a table the API says has none.
+        self.go(hook=nth(R1, 2, bare), tools=altered("query_rows", payload(emptied)))
+        self.assertEqual(self.rows(FIELDS)[R1], ("fail", None))
+        self.assertEqual(self.detail(FIELDS), "0 name(s) described only from the API, 3 only from the MCP server")
+
+    def test_dkans_described_names_are_compared(self):
+        def added(document):
+            document["columns"].append({"name": "planted_extra_column"})
+        self.go(routes=fixtures.dkan_routes(BASE), tools=altered("get_schema", payload(added)))
+        self.assertEqual(self.rows(FIELDS), {R1: ("fail", None), R2: ("pass", None)})
+
+    def test_an_api_schema_that_was_not_kept_whole_is_not_compared(self):
+        table = AIR["resources"][0]["table"]
+
+        def overlong(handler):
+            names = table["fields"][:2] + ["n" * 501]  # a name the adapter does not keep
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": name} for name in names], "records": table["rows"][:5],
+                                                       "total": 7}))
+
+        def two(document):
+            document["columns"] = document["columns"][:2]
+        doc = rule(profile(), "query_rows", "query_rows", total="total_rows")  # no rows to fall back on
+        self.go(doc=doc, hook=nth(R1, 2, overlong), tools=altered("get_schema", payload(two)))
+        self.assertEqual(self.rows(FIELDS), {R1: UNTESTED, R2: ("pass", None)})
 
 
 class Quiet(Base):
