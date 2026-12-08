@@ -11551,8 +11551,8 @@
   {
     "id": "me-key-length",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "len(model.key) >= MODEL_KEY_MIN and keyed",
-    "new": "keyed",
+    "old": "len(model.key) >= MODEL_KEY_MIN and not any",
+    "new": "not any",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -11965,8 +11965,8 @@
   {
     "id": "me-log-label",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        return _ModelState(origin, target, f\"{origin}/{MODEL_ENDPOINT_LABEL}\",",
-    "new": "        return _ModelState(origin, target, f\"{origin}{target}\",",
+    "old": "        return _ModelState(origin, target, f\"{origin}/{MODEL_ENDPOINT_LABEL}\",\n",
+    "new": "        return _ModelState(origin, target, f\"{origin}{target}\",\n",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -12055,7 +12055,7 @@
   {
     "id": "pv-again-status",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "        return hop.status in MODEL_RETRYABLE\n",
+    "old": "        return hop.status in _TURNED_AWAY\n",
     "new": "        return True\n",
     "tests": [
       "tests.test_model_egress"
@@ -12253,7 +12253,7 @@
   {
     "id": "me-holds-key",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        return key is not None and isinstance(text, (str, bytes)) and (key if isinstance(text, str) else key.encode()) in text",
+    "old": "        return self._model.key.search(text if isinstance(text, str) else text.decode(\"latin-1\")) is not None",
     "new": "        return False",
     "tests": [
       "tests.test_model_egress"
@@ -12318,6 +12318,42 @@
     "file": "src/opendata_agent_check/tasks/providers.py",
     "old": "    elif isinstance(value, float) and not math.isfinite(value):\n        return False\n",
     "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-space",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and not any(c.isspace() for c in model.key)\n",
+    "new": " \n",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-percent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"(?:\" + re.escape(c) + \"|\" + \"\".join(f\"%(?i:{byte:02x})\" for byte in c.encode(\"utf-8\")) + \")\" for c in model.key))",
+    "new": "re.escape(c) for c in model.key))",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-loopback-port",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if m.origin.port in m.ports and any(netpolicy.is_loopback(address) for address in addresses):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-again-ambiguous",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "_TURNED_AWAY = frozenset({429, 503, 529})",
+    "new": "_TURNED_AWAY = frozenset({429, 500, 502, 503, 504, 529})",
     "tests": [
       "tests.test_model_egress"
     ]

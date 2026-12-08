@@ -22,6 +22,9 @@ MAX_RETRIES = 5
 _NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _ID = re.compile(r"[!-~]{1,128}\Z")
 _OVERLOADED = MODEL_RETRYABLE - {429}
+# Statuses that say the request was turned away before it was run. A 500, 502 or 504 does not: a gateway
+# can send one after the model behind it has answered, and been paid.
+_TURNED_AWAY = frozenset({429, 503, 529})
 _CLOSED = {"authentication": "auth", "rate-limited": "rate-limit", "redirected": "network"}
 _UNSENT = ("connection", "name-resolution")  # failures known to come before the request was written
 
@@ -80,10 +83,10 @@ def _category(hop) -> str:
 
 def _again(hop) -> bool:
     """Whether the same request may be sent once more: the provider said it was
-    not run (a retryable status), or it was never written. Not when it was written
+    not run (429, 503, 529), or it was never written. Not when it was written
     and nothing came back: it may have been run, and billed."""
     if hop.outcome == "http-status":
-        return hop.status in MODEL_RETRYABLE
+        return hop.status in _TURNED_AWAY
     return hop.outcome == "error" and not hop.sent and hop.detail in _UNSENT
 
 

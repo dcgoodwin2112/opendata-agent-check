@@ -196,7 +196,8 @@ class _ModelState:
     logged_url: str
     headers: tuple
     local: bool
-    key: str = None
+    key: object = None  # a pattern that finds the key, plain or percent-escaped
+    ports: frozenset = frozenset()  # of every other origin this run requests
     taken: bool = False
     closed: str = None  # why the channel sends nothing more
     used: int = 0
@@ -630,12 +631,18 @@ class Fetcher:
         if model.key is None:
             if keyed:
                 raise UrlError("a model endpoint's credential header needs its key named beside it")
-        elif not (isinstance(model.key, str) and len(model.key) >= MODEL_KEY_MIN and keyed
+        elif not (isinstance(model.key, str) and len(model.key) >= MODEL_KEY_MIN and not any(c.isspace() for c in model.key)
+                  and keyed
                   and all(model.key in value for value in keyed)):
-            raise UrlError(f"a model key is at least {MODEL_KEY_MIN} characters and is carried in a credential header")
+            raise UrlError(f"a model key is at least {MODEL_KEY_MIN} characters with no space among them, and is carried "
+                           "in a credential header")
         self.redactor.register_secret(model.key)  # alone: "Bearer <key>" is then covered wherever the key turns up
+        # The key as it may come back: as it is, or with any of its characters written as a percent escape.
+        pattern = None if model.key is None else re.compile("".join(
+            "(?:" + re.escape(c) + "|" + "".join(f"%(?i:{byte:02x})" for byte in c.encode("utf-8")) + ")" for c in model.key))
         return _ModelState(origin, target, f"{origin}/{MODEL_ENDPOINT_LABEL}",
-                           tuple((name.lower(), value) for name, value in model.headers), bool(model.local), model.key)
+                           tuple((name.lower(), value) for name, value in model.headers), bool(model.local), pattern,
+                           ports=frozenset(other.port for other in others))
 
     # -- public -----------------------------------------------------------
 
@@ -1226,6 +1233,10 @@ class Fetcher:
             addresses = self._vetted_addresses(m.origin, deadline, allow_private=m.local)
             if m.origin.scheme != "https" and not all(netpolicy.is_loopback(address) for address in addresses):
                 raise AddressBlocked("plain http is for this machine only")
+            if m.origin.port in m.ports and any(netpolicy.is_loopback(address) for address in addresses):
+                # On this machine a port is a service, whatever name led to it: one this run also requests
+                # as a portal or an MCP server is not sent the key.
+                raise AddressBlocked("the port is another service of this run")
         except AddressBlocked:
             return blocked("blocked-address", "address-not-allowed")
         except (OSError, _Deadline):
@@ -1240,8 +1251,9 @@ class Fetcher:
         return hop
 
     def _model_holds_key(self, text) -> bool:
-        key = self._model.key
-        return key is not None and isinstance(text, (str, bytes)) and (key if isinstance(text, str) else key.encode()) in text
+        if self._model.key is None or not isinstance(text, (str, bytes)):
+            return False
+        return self._model.key.search(text if isinstance(text, str) else text.decode("latin-1")) is not None
 
     def _model_backoff(self, seconds) -> None:
         """No request before a time: the provider's, or 1 s doubling for each failure in a row."""

@@ -142,7 +142,8 @@ class Target(Base):
                 ((("x-api-key", KEY), ("X-Api-Key", KEY)), KEY), ((("x-api-key", KEY + "\r\nx: y"),), KEY),
                 ((("x-api-key", "café-key-123"),), "café-key-123"), ((("x-api-key", ""),), None),
                 ((("x-api-key", KEY),), None),  # a credential header with no key named
-                ((("x-api-key", "short"),), "short"), ((("anthropic-version", "2023-06-01"),), KEY),
+                ((("x-api-key", "short"),), "short"), ((("x-api-key", KEY + " "),), KEY + " "),
+                ((("authorization", f"Bearer {KEY}"),), f"Bearer {KEY}"), ((("x-api-key", "\t" + KEY),), "\t" + KEY), ((("anthropic-version", "2023-06-01"),), KEY),
                 ((("x-api-key", "another-value-123"),), KEY), (((None, "x"),), None), ((("x-api-key", 7),), KEY)):
             with self.subTest(headers=headers):
                 self.refused(ModelTarget(url, headers, key=key))
@@ -217,6 +218,19 @@ class Addresses(Base):
         self.assertEqual(self.channel.post(BODY).outcome, "answered")
         self.start(tls=False, local=True, names={"second.test": ["127.0.0.1", "10.0.0.5"]})
         self.assertEqual(self.channel.post(BODY).outcome, "blocked-address")
+
+    def test_on_this_machine_a_port_is_a_service_whatever_name_led_to_it(self):
+        # The portal is https://portal.test (port 443). A model endpoint on that port at a loopback address is
+        # the same listener if the portal's name resolves there too: it is not sent the key.
+        self.start(local=True, names={"second.test": ["127.0.0.1"]})
+        hop = self.channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.detail, self.wiring.dials, self.fake.requests), ("blocked-address",
+                                                                                       "address-not-allowed", [], []))
+        self.start(local=True, host="second.test:8443", names={"second.test": ["127.0.0.1"]})
+        self.assertEqual(self.channel.post(BODY).outcome, "answered")
+        self.start(local=True, names={"second.test": ["10.0.0.5"]}, routes={"10.0.0.5": 1})
+        self.wiring.routes["10.0.0.5"] = self.fake.port
+        self.assertEqual(self.channel.post(BODY).outcome, "answered")  # not loopback: another machine's port 443
 
     def test_at_most_two_addresses_are_tried(self):
         many = [f"93.184.216.{n}" for n in (50, 51, 52)]
@@ -598,6 +612,12 @@ class Adapters(Base):
             as_id = json.dumps(make("x", [("IDENT", "fetch", {})])).replace("IDENT", escaped)
             self.assertNotIn(KEY, as_id)
             self.malformed(as_id.encode(), provider=provider)  # as a call's id, which goes back in the history
+        # Percent-escaped, as a URL would carry it: whoever requested that URL would send the key.
+        encoded = "".join(f"%{ord(c):02X}" for c in KEY)
+        self.malformed(anthropic_reply("", [("t1", "fetch", {"url": f"/search?q={encoded}"})]))
+        partly = KEY[:4] + f"%{ord(KEY[4]):02x}" + KEY[5:]
+        self.malformed(anthropic_reply(f"see /x?k={partly}"))
+        self.assertTrue(self.channel.holds_key(encoded) and self.channel.holds_key(partly.encode()))
         self.assertTrue(self.channel.holds_key(f"x{KEY}x") and self.channel.holds_key(KEY.encode()))
         self.assertFalse(self.channel.holds_key("sk-test") or self.channel.holds_key(None) or self.channel.holds_key(7))
         self.start([anthropic_reply(f"no key was sent, so {KEY} is only a word")], key=None)
@@ -640,13 +660,17 @@ class Adapters(Base):
         self.failing([status(418, ("Retry-After", "1"))], "bad-request", 1)
 
     def test_what_is_asked_again_and_how_often(self):
-        model = self.model([status(429, ("Retry-After", "1")), status(529), anthropic_reply("7")])
+        model = self.model([status(429, ("Retry-After", "1")), status(503), anthropic_reply("7")])
         reply = model.complete(SYSTEM, TALK[:1], [], 9)
         self.assertEqual((reply.text, reply.attempts, len(self.fake.requests)), ("7", 3, 3))
         self.assertEqual([round(s) for s in self.wiring.sleeps], [1, 2])
         self.assertEqual(self.fake.requests[0][2], self.fake.requests[2][2])  # the same request each time
         self.failing([status(529)], "overloaded", 3)
-        self.failing([status(500)], "overloaded", 1, retries=0)
+        self.failing([status(503)], "overloaded", 1, retries=0)
+        # A 500, 502 or 504 can come from a gateway after the model behind it ran: not asked again.
+        for code in (500, 502, 504):
+            self.failing([status(code), anthropic_reply("7")], "overloaded", 1)
+        self.assertEqual([round(s) for s in self.wiring.sleeps], [])
         self.failing([status(429)], "rate-limit", 6, retries=5)
         self.failing([status(503), status(429)], "rate-limit", 3)
         for retries in (-1, 6):
