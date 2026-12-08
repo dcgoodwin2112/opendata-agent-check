@@ -309,13 +309,33 @@ class StageReview(Probe):
         coded = {"Content-Type": "application/json", "Content-Encoding": "gzip"}
         self.stops(lambda m: (500, coded, b"\x1f\x8b not really"), "transport-error")
         self.stops(lambda m: (503, {"Content-Type": "text/plain"}, b"busy"), "http-status")
-        self.falls_back(lambda m: (400, coded, b"\x1f\x8b not really"))
+        self.stops(lambda m: (400, coded, b"\x1f\x8b not really"), "transport-error")  # not decoded: it proves nothing
+        self.stops(lambda m: (200, dict(coded, **{"Content-Type": "text/html"}), b"\x1f\x8b not really"), "transport-error")
 
     def test_a_page_that_was_not_read_to_its_end_is_not_a_reason_to_shake_hands(self):
         from opendata_agent_check import fetcher
         page = b"<html><title>Not found</title>" + b"<p>padding</p>" * (fetcher.CHALLENGE_SCAN // 10) + b"</html>"
         self.assertGreater(len(page), fetcher.CHALLENGE_SCAN)
         self.stops(lambda m: (404, {"Content-Type": "text/html"}, page), "transport-error")
+        self.stops(lambda m: (200, {"Content-Type": "text/html"}, page), "transport-error")
+        client = self.falls_back(lambda m: (200, {"Content-Type": "text/html"}, b"<html><title>Welcome</title></html>"))
+
+    def test_a_list_of_revisions_is_taken_whole_or_not_at_all(self):
+        unsupported = lambda supported: (lambda m: (400, {}, error(m, -32022, {"supported": supported})))
+        self.stops(unsupported(["2025-11-25", 7]), "unsupported-version")
+        self.stops(unsupported(["2025-11-25", None]), "unsupported-version")
+
+    def test_what_is_reported_is_the_generation_that_was_spoken(self):
+        client = self.stops(lambda m: (500, {}, None), "http-status")
+        self.assertEqual((client.summary()["generation"], client.summary()["probe"]), (None, None))
+        client = self.scripted(lambda m: (200, {}, error(m, -32601)), speak="stateless")
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.summary()["generation"], client.summary()["probe"], self.methods()), (None, None, ["server/discover"]))
+        client = self.falls_back(lambda m: (200, {}, error(m, -32601)))
+        self.assertEqual(client.summary()["generation"], "handshake")
+        client = self.scripted(lambda m: (200, {}, ok(m, DISCOVERED)))
+        client.initialize()
+        self.assertEqual((client.summary()["generation"], client.summary()["probe"]), ("stateless", "answered"))
 
     def test_a_list_change_after_the_discovery_answer_ends_the_approval(self):
         notice = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}

@@ -9983,15 +9983,6 @@
     ]
   },
   {
-    "id": "s9-page-falls-back",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "hop.detail in (\"content-type\", \"content-coding\")",
-    "new": "hop.detail in ()",
-    "tests": [
-      "tests.test_mcp_stateless"
-    ]
-  },
-  {
     "id": "s9-probe-id",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "        if document is not None and not _same_id(document.get(\"id\"), ident):\n            document = None\n",
@@ -10154,15 +10145,6 @@
     ]
   },
   {
-    "id": "s9r-unreadable-needs-an-older-status",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "                                             and (older or hop.status == 200)):",
-    "new": "                                             ):",
-    "tests": [
-      "tests.test_mcp_stateless"
-    ]
-  },
-  {
     "id": "s9r-unread-page",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "older = hop.status in _PROBE_STATUSES and not getattr(hop, \"unread\", False)",
@@ -10194,6 +10176,60 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "                hop.unread = bool(cut)",
     "new": "                hop.unread = False",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-page-falls-back",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "hop.detail == \"content-type\"\n",
+    "new": "hop.detail == \"never\"\n",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9c-unread-200",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                                             and not getattr(hop, \"unread\", False)):",
+    "new": "                                             ):",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9c-undecoded-ends-it",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "hop.detail == \"content-type\"\n",
+    "new": "hop.detail in (\"content-type\", \"content-coding\")\n",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9c-revisions-whole",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "listed = supported if isinstance(supported, list) and all(isinstance(version, str) for version in supported) else []",
+    "new": "listed = supported if isinstance(supported, list) else []",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9c-generation-is-what-was-spoken",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self.generation = None  # the generation in fact spoken",
+    "new": "        self.generation = \"handshake\"  # the generation in fact spoken",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9c-probe-label",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "self.generation, self.probe = \"handshake\", \"fell-back\" if offer == PROTOCOL and not self._offered_by_server else \"unsupported-version\"",
+    "new": "self.generation, self.probe = \"handshake\", \"fell-back\"",
     "tests": [
       "tests.test_mcp_stateless"
     ]

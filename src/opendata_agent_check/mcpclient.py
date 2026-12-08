@@ -83,6 +83,8 @@ class McpClient:
         self.call_error = None  # the reserved-range code of a JSON-RPC error that answered the last call
         self.stateless = False  # the server is of the generation with no handshake
         self.probe = None  # what the generation probe came to: answered, unsupported-version, fell-back
+        self.generation = None  # the generation in fact spoken: stateless or handshake; None when neither was reached
+        self._offered_by_server = False  # the handshake's revision was picked from a list the server gave
         self.incomplete = False  # the last call was answered with something other than a complete result
         self.incomplete_calls = 0
 
@@ -94,6 +96,7 @@ class McpClient:
             return False
         wanted = getattr(self._channel, "generation", "auto")
         if wanted == "handshake":
+            self.generation = "handshake"
             return self._handshake(PROTOCOL)  # the operator's word: no discovery request is sent
         verdict, offer = self._discover()
         if verdict == "ready":
@@ -104,6 +107,8 @@ class McpClient:
             # The operator asked for this generation alone: the server not being of it ends the session here.
             self.offered_version = "other"
             return self._fail("unsupported-version")
+        # Said only now that the handshake is in fact tried: which generation was spoken, and why.
+        self.generation, self.probe = "handshake", "fell-back" if offer == PROTOCOL and not self._offered_by_server else "unsupported-version"
         return self._handshake(offer)
 
     def _discover(self):
@@ -146,9 +151,11 @@ class McpClient:
             framing = getattr(hop, "framing", None) or ("sse" if hop.body is None else "json")
         elif hop.outcome == "http-status" and older and hop.detail != "message-bytes":
             document = _envelope(hop.body) if hop.body is not None else None
-        elif hop.outcome == "unanswered" or (hop.outcome == "error" and hop.sent and hop.detail in ("content-type", "content-coding")
-                                             and (older or hop.status == 200)):
-            pass  # no answer a program of the stateless generation would give
+        elif hop.outcome == "unanswered" or (hop.outcome == "error" and hop.sent and hop.detail == "content-type"
+                                             and not getattr(hop, "unread", False)):
+            # No answer a server of the stateless generation would give: silence on stdio, or a page read to
+            # its end. A body this client could not decode, or a page it did not finish, proves nothing.
+            pass
         else:
             self._note(hop)
             if hop.outcome == "http-status" and hop.detail == "message-bytes":
@@ -175,7 +182,7 @@ class McpClient:
                 return self._other_revision(supported)
             if not isinstance(result.get("capabilities"), dict):
                 return "stop", self._fail("protocol-error")  # the right revision, and no account of what it offers
-            self.stateless, self.probe = True, "answered"
+            self.stateless, self.probe, self.generation = True, "answered", "stateless"
             self._version = self.protocol_version = STATELESS
             self.capabilities = result["capabilities"]
             instructions = result.get("instructions")
@@ -185,15 +192,15 @@ class McpClient:
             self.status = "ready"
             return "ready", None
         # Anything else is what a server of the older generation says to a method it does not know.
-        self.probe = "fell-back"
         return "handshake", PROTOCOL
 
     def _other_revision(self, supported):
         """The server knows the stateless form and does not serve this revision of it. If it lists a
         revision this client speaks by handshake, that is offered; else the session ends here."""
-        usable = [version for version in ACCEPTED if isinstance(supported, list) and version in supported]
+        listed = supported if isinstance(supported, list) and all(isinstance(version, str) for version in supported) else []
+        usable = [version for version in ACCEPTED if version in listed]
         if usable:
-            self.probe = "unsupported-version"
+            self._offered_by_server = True
             return "handshake", usable[0]
         self.offered_version = "other"
         return "stop", self._fail("unsupported-version")
@@ -329,7 +336,7 @@ class McpClient:
             "session": self.session_held, "instructions_length": self.instructions_length,
             "server_requests": self.server_requests, "server_requests_answered": self.server_requests_answered,
             "notifications": self.notifications, "unexpected_responses": self.unexpected,
-            "generation": None if self.status == "not-started" else "stateless" if self.stateless else "handshake",
+            "generation": self.generation,
             "probe": self.probe,
         }
 
