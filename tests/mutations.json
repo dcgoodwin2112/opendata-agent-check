@@ -4084,8 +4084,8 @@
   {
     "id": "mcp-upper-bound-omits-mcp",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": " + (self.mcp_limits.max_requests if self._mcp else 0)",
-    "new": "",
+    "old": "            self.mcp_limits.max_requests if self._mcp or self._mcp_command is not None else 0)",
+    "new": "            0)",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -9346,8 +9346,8 @@
   {
     "id": "s6r-id-takes-arguments",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "f\"{command.argv[0]}\\x00{len(command.argv) - 1}\".encode",
-    "new": "\"\\x00\".join(command.argv).encode",
+    "old": "f\"{command.argv[0]}\\x00{len(command.argv) - 1}\\x00{command.cwd}\".encode",
+    "new": "(\"\\x00\".join(command.argv) + command.cwd).encode",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9355,8 +9355,8 @@
   {
     "id": "s6r-id-without-count",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "f\"{command.argv[0]}\\x00{len(command.argv) - 1}\".encode",
-    "new": "f\"{command.argv[0]}\".encode",
+    "old": "f\"{command.argv[0]}\\x00{len(command.argv) - 1}\\x00{command.cwd}\".encode",
+    "new": "f\"{command.argv[0]}\\x00{command.cwd}\".encode",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9526,8 +9526,8 @@
   {
     "id": "s6d-id-path-hidden",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "\"id\": digest if open_path else None}",
-    "new": "\"id\": digest}",
+    "old": "\"passed\": len(command.passed), \"id\": digest if open_path else None}",
+    "new": "\"passed\": len(command.passed), \"id\": digest}",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9535,7 +9535,7 @@
   {
     "id": "s6d-compare-named-variables",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "named = any(name not in ENV_ALLOWED for program in programs for name in program[\"env\"])",
+    "old": "named = any(program[\"passed\"] for program in programs)",
     "new": "named = False",
     "tests": [
       "tests.test_mcp_stdio"
@@ -9546,6 +9546,78 @@
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "self.answered_as = getattr(hop, \"framing\", None) or \"sse\"",
     "new": "self.answered_as = \"sse\"",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-interrupt-held",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                signal.signal(signal.SIGINT, lambda number, frame: interrupts.append(number))",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-queued-bytes",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if self.queued_bytes > self._limits.max_stream_bytes:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-queue-drained",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                self.queued_bytes -= len(data)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-exchange-bytes",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "            if hop.size > self._limits.max_stream_bytes:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-started-in-its-directory",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                                              cwd=self._command.cwd,\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-id-directory",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\\x00{len(command.argv) - 1}\\x00{command.cwd}\".encode",
+    "new": "\\x00{len(command.argv) - 1}\".encode",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-upper-bound",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self.mcp_limits.max_requests if self._mcp or self._mcp_command is not None else 0)",
+    "new": "self.mcp_limits.max_requests if self._mcp else 0)",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6e-passed-count",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"passed\": len(command.passed),",
+    "new": "\"passed\": 0,",
     "tests": [
       "tests.test_mcp_stdio"
     ]

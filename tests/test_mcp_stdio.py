@@ -257,6 +257,7 @@ class Session(Base):
         self.assertGreater(entry["bytes"], 50)  # the size of the answer
         summary = self.fetcher.mcp_summary()
         self.assertEqual((summary["requests"], summary["connects"], summary["messages"], summary["closed"]), (3, 1, 2, None))
+        self.assertEqual(self.channel.queued_bytes, 0)  # what was read is no longer counted as waiting
 
     def test_framing(self):
         for config in ({"split": "tools/list"}, {"double": "tools/list"}, {"eol": "\r\n"}):
@@ -588,7 +589,9 @@ class StageReview(Base):
         identity = lambda *args: Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, args, environ=ENVIRON)).mcp_command_identity()
         # A guess at an argument cannot be checked against the id.
         self.assertEqual(identity("serve", "hunter")["id"], identity("serve", "sesame")["id"])
-        self.assertNotEqual(identity("serve")["id"], identity("serve", "x")["id"])  # their number is in it
+        self.assertRegex(identity("serve")["id"], r"\A[0-9a-f]{16}\Z")
+        self.assertRegex(identity("serve", "zzqq")["id"], r"\A[0-9a-f]{16}\Z")
+        self.assertNotEqual(identity("serve")["id"], identity("serve", "zzqq")["id"])  # their number is in it
         self.assertRegex(identity("--key=K9x2")["id"], r"\A[0-9a-f]{16}\Z")
 
     def test_a_terminated_check_takes_its_program_with_it(self):
@@ -819,7 +822,7 @@ class SecondRound(Secrets):
         for run in (a, b):
             run["mcp"]["command"]["args"] = 0
         self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
-        b["mcp"]["command"]["env"] = sorted(b["mcp"]["command"]["env"] + ["CKAN_URL"])
+        b["mcp"]["command"]["passed"] = 1
         self.assertIn("an MCP program was given arguments or environment variables that results do not record: the programs "
                       "are not known to be the same", compare.compare(a, b)["notes"])
 
@@ -827,6 +830,99 @@ class SecondRound(Secrets):
         self.run_check()
         self.assertEqual((self.document["mcp"]["client"]["answered_as"], self.findings["mcp.connect"]["evidence"]["answered_as"]),
                          ("stdio", "stdio"))
+
+
+class LastRound(SecondRound):
+    """Findings of the third confirmation round."""
+    test_a_termination_while_the_program_is_being_started = None
+    test_a_termination_while_this_process_waits = None
+    test_a_receive_limit_reached_while_a_write_is_pending = None
+    test_no_id_over_a_path_that_holds_something_supplied = None
+    test_a_variable_passed_by_name_makes_the_server_uncertain = None
+    test_an_answer_over_stdio_is_not_called_an_event_stream = None
+
+    def test_an_interrupt_while_the_program_is_being_started(self):
+        body = ("real = subprocess.Popen\n"
+                "def slow(*args, **kwargs):\n"
+                "    made = real(*args, **kwargs)\n"
+                "    signal.raise_signal(signal.SIGINT)\n"
+                "    return made\n"
+                "mcpstdio.subprocess.Popen = slow\n"
+                "McpClient(channel, fetcher.redactor).initialize()\n"
+                "print('not reached', flush=True)\n"
+                "time.sleep(60)\n")
+        self.assertIn(self.terminated(body, None), (-signal.SIGINT, 130, 1))  # an interrupt, however this Python reports it
+        deadline = time.monotonic() + 5
+        while not self.seen() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(self.gone())
+
+    def test_what_the_program_sends_is_bounded_in_bytes_as_well_as_in_frames(self):
+        # Frames that are each allowed, sent between calls: the queue is not let grow past one response's bytes.
+        client = self.open(mcp_limits=McpLimits(max_stream_bytes=200_000), flood_after="tools/list", flood=100, flood_bytes=10_000,
+                           doc=walk_profile(), tools="walk")
+        client.initialize()
+        self.assertTrue(client.list_tools().complete)
+        deadline = time.monotonic() + 5
+        while self.channel.closed is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.channel.closed, "stream-too-large")
+        self.assertLessEqual(self.channel.queued_bytes, 220_000)
+        self.assertIsNone(client.call("search", keyword="data"))
+        self.assertEqual(self.calls(), [])
+        # One exchange is bounded too, whatever each frame's size.
+        client = self.open(mcp_limits=McpLimits(max_stream_bytes=50))
+        client.initialize()
+        self.assertEqual((client.status, self.fetcher.log.entries[-1]["detail"]), ("too-large", "stream-too-large"))
+        # ... also when the client keeps up with the frames, so that the queue itself never grows.
+        client = self.open(mcp_limits=McpLimits(max_stream_bytes=1000))
+        client.initialize()
+        for _ in range(30):
+            self.channel._queue.put(("line", b'{"jsonrpc":"2.0","method":"notifications/message","params":{}}'))
+        hop = mcpstdio.Hop("error")
+        self.channel._read(lambda data, hop: False, time.monotonic() + 5, hop)
+        self.assertEqual((hop.outcome, hop.detail), ("too-large", "stream-too-large"))
+        self.assertLessEqual(hop.size, 1100)
+
+    def test_overrides_and_the_working_directory_are_part_of_what_is_compared(self):
+        self.run_check(env_names=["PORTAL_NAME"])
+        command = self.document["mcp"]["command"]
+        self.assertEqual(command["passed"], 1)
+        a, b = json.loads(json.dumps(self.document)), json.loads(json.dumps(self.document))
+        for run in (a, b):
+            run["mcp"]["command"].update(args=0, passed=0)
+        self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
+        b["mcp"]["command"]["passed"] = 1  # counted, whatever became of its name in the results
+        self.assertIn("an MCP program was given arguments or environment variables that results do not record: the programs "
+                      "are not known to be the same", compare.compare(a, b)["notes"])
+        # The same program started in another directory is another server (a drush site, say).
+        here = Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, environ=ENVIRON)).mcp_command_identity()["id"]
+        before = os.getcwd()
+        os.chdir(self.directory.name)
+        try:
+            there = mcpstdio.command(sys.executable, environ=ENVIRON)
+        finally:
+            os.chdir(before)
+        self.assertNotEqual(Fetcher(BASE + "/", mcp_command=there).mcp_command_identity()["id"], here)
+        self.assertEqual(os.path.realpath(there.cwd), os.path.realpath(self.directory.name))
+
+    def test_the_program_is_started_where_the_command_was_checked(self):
+        before = os.getcwd()
+        os.chdir(self.directory.name)
+        try:
+            command = self.command()
+        finally:
+            os.chdir(before)
+        fetcher = Fetcher(BASE + "/", limits=QUICK, mcp_command=command)
+        client = McpClient(fetcher.mcp_channel(), fetcher.redactor)
+        self.addCleanup(fetcher.mcp_stop)
+        client.initialize()
+        self.assertEqual(os.path.realpath(self.started()["cwd"]), os.path.realpath(self.directory.name))
+
+    def test_the_upper_bound_counts_the_messages_to_a_program(self):
+        plain = Fetcher(BASE + "/").upper_bound()
+        with_program = Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, environ=ENVIRON))
+        self.assertEqual(with_program.upper_bound(), plain + with_program.mcp_limits.max_requests)
 
 
 class Options_(unittest.TestCase):

@@ -64,7 +64,7 @@ Declined (1): mapping every stdio cap to `not-tested (budget)` in `mcp.connect`.
 - **The lock orders three things:** the reader's lapse on a list-change notice, the issue of a ticket (`authorise`), and its redemption at the gate **together with the write of the call**. A notice is published before a ticket is redeemed (the call is then a denial, `list-changed`, not an error) or after the call is on its way, never between.
 - **The gate is the fetcher's own** (`Fetcher._mcp_gate`), called by `StdioChannel.post`: one function, not a copy.
 - **`mcp.transport.kind`** is `stdio` for a program and absent for HTTP; `stderr_bytes` is beside it.
-- **A command's id** is over the program's absolute path and the number of its arguments, never their text (an argument can be a code, and a digest of one can be guessed against). `compare` takes two runs as the same server only when the ids match and neither program had an argument or a variable passed by name; otherwise the difference is one of coverage ("not known to be the same").
+- **A command's id** is over the program's absolute path, the directory it is started in and the number of its arguments, never their text (an argument can be a code, and a digest of one can be guessed against). `compare` takes two runs as the same server only when the ids match and neither program had an argument or a variable passed by name; otherwise the difference is one of coverage ("not known to be the same").
 - **A latch set by the reader between calls stops the program** at the next message, which is logged as `closed` and not written.
 - `--mcp-env` has no separate name-shape check: a name that is not set is refused, which covers `A=B`.
 - `subprocess` is imported by `mcpstdio.py` alone; the package test that keeps network and process modules out of the rest allows it there and nowhere else.
@@ -77,6 +77,17 @@ Codex, security profile: 7 received, 7 reproduced by failing test, 7 fixed: the 
 Confirmation 1: 5 received, 5 reproduced by failing test, 5 fixed: the value of a `--name=value` argument is registered and withheld on its own; a `SIGTERM` that arrives while the program is being stopped lets the teardown finish and then ends this process as terminated (it deadlocked); programs with arguments are not taken as the same server by `compare`; the frame that uses up the message budget is the last one, and nothing is written after it; a frame is measured before its padding is trimmed.
 
 Confirmation 2: 5 received, 5 reproduced by failing test, 5 fixed: the `SIGTERM` handler no longer stops the program itself (it could interrupt the code doing so): it raises into the main thread so the callers' cleanup runs, and waits while the program is being started or stopped; the reader's last word and its count are published under a lock each write takes, so a receive limit reached while a write waits stops that write; no id over a path that holds something supplied; a variable passed by name makes two programs "not known to be the same" in `compare`; an answer over stdio is recorded as `stdio`, not as an event stream.
+
+Confirmation 3 (the cap): 5 received, 4 reproduced by failing test and fixed, verified by tests and mutations only; 1 declined: an interrupt (Ctrl-C) is held back while the program is being started, as a termination is; what the program sends is bounded in bytes as well as in frames (`max_stream_bytes` for what waits unread, and for one exchange); a command's identity counts the variables passed by name (whatever became of their names in the results) and takes in the directory the program is started in, which is fixed when the command is checked; the run's stated upper bound counts the messages to a program. Declined: sending the group's signals only while the unreaped leader still reserves the group's id. The group is signalled only after a check that it still has members; the exposure is a process-id wraparound within the microseconds between that check and the signal, and the remedy costs every run a fixed wait because a group that holds only its unreaped leader cannot be told from one with live members. Logged in `DECISIONS.md`.
+
+No round came back clean. The phase-end audit should read `mcpstdio.py` whole, starting with the signal handling and with the two locks.
+
+## Stated limits
+
+- A descendant that leaves the program's process group is not stopped.
+- A list change still in flight when a call is written is seen on that call's read.
+- No real stdio server was run: the transport is proved against the test program only.
+- `compare` can tell two programs apart by path, directory and the number of arguments and of variables passed, not by what those hold: any argument or passed variable makes them "not known to be the same".
 
 ## Tests
 

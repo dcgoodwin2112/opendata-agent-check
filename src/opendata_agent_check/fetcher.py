@@ -514,7 +514,8 @@ class Fetcher:
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
-        return self.limits.max_requests * len(self.allowed) + (self.mcp_limits.max_requests if self._mcp else 0)
+        return self.limits.max_requests * len(self.allowed) + (
+            self.mcp_limits.max_requests if self._mcp or self._mcp_command is not None else 0)
 
     def mcp_channel(self):
         """The channel to the MCP endpoint or program, given out once."""
@@ -571,12 +572,13 @@ class Fetcher:
         shown = mcpstdio._PLAIN_NAME.match(name) is not None and not self.mcp_hides(name) and self.redactor.text(name) == name
         # Over the program's path and the number of its arguments, never their text: a digest that took in
         # an argument could be guessed against by someone who knows the rest.
-        digest = hashlib.sha256(f"{command.argv[0]}\x00{len(command.argv) - 1}".encode("utf-8", "replace")).hexdigest()[:16]
+        # The directory it is started in is in it too: one program serves another site from another directory.
+        digest = hashlib.sha256(f"{command.argv[0]}\x00{len(command.argv) - 1}\x00{command.cwd}".encode("utf-8", "replace")).hexdigest()[:16]
         # ... and not over a path that itself holds something supplied (a directory named for a code).
         path = command.argv[0]
-        open_path = not self.mcp_hides(path) and self.redactor.text(path) == path
+        open_path = all(not self.mcp_hides(place) and self.redactor.text(place) == place for place in (path, command.cwd or ""))
         return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env),
-                "id": digest if open_path else None}
+                "passed": len(command.passed), "id": digest if open_path else None}
 
     def mcp_identity(self):
         """How results name the endpoint: its origin, its path unless hidden, and

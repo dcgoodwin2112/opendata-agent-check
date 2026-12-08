@@ -46,7 +46,7 @@ class Command:
     argv: tuple  # the absolute path of the executable, then the operator's arguments
     env: dict  # exactly what the program's environment will be
     passed: tuple = ()  # the names the operator asked to pass, sorted
-    supported: bool = True
+    cwd: str = None  # where it is started: the operator's directory when the command was checked
 
 
 def command(executable, args=(), env_names=(), environ=None, platform=None) -> Command:
@@ -79,7 +79,7 @@ def command(executable, args=(), env_names=(), environ=None, platform=None) -> C
         if name not in environ:
             raise CommandError("--mcp-env takes the name of an environment variable that is set, not a value")
         env[name] = environ[name]
-    return Command((path, *args), env, tuple(sorted(set(env_names))))
+    return Command((path, *args), env, tuple(sorted(set(env_names))), os.getcwd())
 
 
 @dataclass
@@ -131,6 +131,7 @@ class StdioChannel:
         self.written = 0  # messages written whole
         self.received = 0  # frames the reader took in
         self.stderr_bytes = 0
+        self.queued_bytes = 0  # framed and not yet read by the client
         self.spawned = 0
 
     # -- the grant -----------------------------------------------------------
@@ -257,7 +258,12 @@ class StdioChannel:
                 self._queue.put((kind, data))  # stays the last thing there is to read
                 hop.outcome, hop.detail = _ENDS[data], data
                 return
+            with self._send:
+                self.queued_bytes -= len(data)
             hop.size += len(data)
+            if hop.size > self._limits.max_stream_bytes:
+                hop.outcome, hop.detail = "too-large", "stream-too-large"  # one exchange, however its frames divide it
+                return
             if sink is None:
                 hop.body, hop.outcome = data, "answered"
                 return
@@ -278,11 +284,18 @@ class StdioChannel:
         """Start the program, once. Returns a fixed word on failure."""
         self.spawned += 1
         self._busy = True  # a termination that arrives now is honoured once the program can be stopped
+        interrupts, usual = [], None
+        if threading.current_thread() is threading.main_thread():
+            # An interrupt (Ctrl-C) is held back as well, for as long as the program exists and is not yet owned.
+            usual = signal.getsignal(signal.SIGINT)
+            if usual is not None:
+                signal.signal(signal.SIGINT, lambda number, frame: interrupts.append(number))
         try:
             self._on_terminate()
             try:
                 self._proc = subprocess.Popen(self._command.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                               stderr=subprocess.PIPE, env=dict(self._command.env), shell=False, close_fds=True,
+                                              cwd=self._command.cwd,
                                               start_new_session=True, bufsize=0)
             except (OSError, ValueError):
                 self._latch = "not-started"
@@ -298,6 +311,10 @@ class StdioChannel:
                 thread.start()
         finally:
             self._busy = False
+            if usual is not None:
+                signal.signal(signal.SIGINT, usual)
+        if interrupts:
+            raise KeyboardInterrupt
         if self._terminate_after:
             raise Terminated()
         return None
@@ -368,8 +385,12 @@ class StdioChannel:
                 # Charged as it is taken in, between calls as much as during one.
                 with self._send:
                     self.received += 1
+                    self.queued_bytes += len(line)
                 if self.received > self._limits.max_messages:
                     return self._finish("message-budget")
+                if self.queued_bytes > self._limits.max_stream_bytes:
+                    # Frames that are each allowed, piling up unread: no more is held than one response may be.
+                    return self._finish("stream-too-large")
                 self._notice(line)
                 self._queue.put(("line", line))
 
@@ -478,4 +499,5 @@ class StdioChannel:
 
 
 # The reader's last word -> the outcome of the read it ended.
-_ENDS = {"program-ended": "stream-ended", "message-too-large": "too-large", "message-budget": "budget"}
+_ENDS = {"program-ended": "stream-ended", "message-too-large": "too-large", "message-budget": "budget",
+         "stream-too-large": "too-large"}

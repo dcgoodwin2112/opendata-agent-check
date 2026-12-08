@@ -169,6 +169,7 @@ class Results:
         if command is not None:
             # Its own shapes: a base name that is a plain word or nothing, counts, variable names, an id in hex.
             command = {"name": plain({"name": command["name"]})["name"], "args": int(command["args"]),
+                       "passed": int(command["passed"]),
                        "env": [name for name in command["env"] if isinstance(name, str) and _WORD.match(name)],
                        "id": plain({"id": command["id"]})["id"]}
         self._mcp = {"endpoint": named, "command": command,

@@ -2,7 +2,6 @@
 
 import os
 
-from .mcpstdio import ENV_ALLOWED
 from . import jsonio
 from .results import SUPPORTED_SCHEMAS, load_schema, validate
 from .run import SAMPLE_FINDINGS
@@ -117,7 +116,7 @@ def _mcp_difference(a, b):
             return "one run reached its MCP server by an endpoint and the other started a program"
         if programs[0]["id"] and programs[1]["id"] and programs[0]["id"] != programs[1]["id"]:
             return "the runs started different MCP programs"
-        named = any(name not in ENV_ALLOWED for program in programs for name in program["env"])
+        named = any(program["passed"] for program in programs)  # counted: a name may not have been written
         if not programs[0]["id"] or not programs[1]["id"] or programs[0]["args"] or programs[1]["args"] or named:
             # The id is over the program's path and how many arguments it had: not what they were, nor the
             # value of a variable passed to it by name, either of which can select another server.

@@ -122,7 +122,7 @@ def main():
             emit({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
         if config.get("flood_after") in here:
             for _ in range(config.get("flood", 500)):
-                emit({"jsonrpc": "2.0", "method": "notifications/message", "params": {}})
+                emit({"jsonrpc": "2.0", "method": "notifications/message", "params": {"pad": "x" * config.get("flood_bytes", 0)}})
         if config.get("ask_after") in here:
             emit({"jsonrpc": "2.0", "id": "srv-1", "method": "ping"})
             while True:  # acts on nothing more until its own request is answered
