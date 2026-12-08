@@ -54,6 +54,7 @@ class Run:
         self.probe_untested = None  # the reason, when a platform probe was refused or could not be made
         self.sampled = []
         self.queries = {}  # distribution label -> the adapter's answer to its first query
+        self.refused = set()  # keys of resources any direct API probe was refused: not asked of an MCP server
 
     # -- the order of work ------------------------------------------------
 

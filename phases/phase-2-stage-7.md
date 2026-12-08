@@ -91,6 +91,17 @@ Confirmation 1: 3 received; 2 fixed, 1 declined.
 
 Confirmation 2: 3 received, 3 reproduced by failing test, 3 fixed: a resource whose query the portal's API refused to this client (CKAN's authorisation error on a private table) is not asked of the MCP server, which may hold rights this client was not given: its steps are `not-tested (refused-earlier)` and send nothing, while the other resource is walked; rows that are not all objects fail before a truncation marker is heard, so the marker now excuses only the place of the rows; a shipped profile that cannot be read from the installation is a usage error.
 
+Confirmation 3 (the cap): 1 received, 1 reproduced by failing test, 1 fixed, verified by tests and mutations only: a refusal is remembered per resource across every direct probe (the first query, the paging query, the wrong-column query, the SQL probe), and a probe not made because the portal had already refused this client counts as one; the walk asks the run, not only the first query's answer.
+
+No round came back clean. Each found a way for a delegated call to reach what this tool would not, or for a server's word about its own answer to soften a judgment: the phase-end audit should read `mcpwalk.make_calls` and `_judge` with those two questions, and `Fetcher._portal_requested`.
+
+## Stated limits
+
+- The MCP server resolves the portal's name itself and follows its own rules about what it fetches, `robots.txt` included; this tool withholds the origin only where it would not itself request the portal.
+- A shipped profile matches one server version's input schemas. It does not check the server's version, output or behaviour.
+- The CKAN profile was run over stdio only; the server's HTTP transport was not exercised.
+- Dataset metadata is asked of the server for every sampled dataset whose metadata the API gave; only datastore steps are withheld for a refused resource.
+
 ## Not in this stage
 
 Profiles for other servers or versions. Checking a server's version before pairing (the schema comparison is the check). A bearer token for a DKAN site that does not grant anonymous access. Packaging and CI (stage 8).

@@ -9775,16 +9775,6 @@
     ]
   },
   {
-    "id": "s7d-only-a-refusal",
-    "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "if getattr(run.queries.get(distribution.ref.label), \"outcome\", None) == \"refused\"}",
-    "new": "if run.queries.get(distribution.ref.label) is not None}",
-    "tests": [
-      "tests.test_mcp_profiles",
-      "tests.test_mcp_walk"
-    ]
-  },
-  {
     "id": "s7d-shipped-unreadable",
     "file": "src/opendata_agent_check/cli.py",
     "old": "        except OSError:\n            raise UrlError(f\"--profile: the shipped profile",
@@ -9792,6 +9782,60 @@
     "tests": [
       "tests.test_mcp_profiles",
       "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7e-refusal-kinds",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "    if got.outcome == \"refused\" or (got.outcome == \"not-tested\" and got.reason == \"refused-earlier\"):",
+    "new": "    if got.outcome == \"refused\":",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7e-refusal-only",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "    if got.outcome == \"refused\" or (got.outcome == \"not-tested\" and got.reason == \"refused-earlier\"):",
+    "new": "    if got.outcome != \"ok\":",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7e-refusal-remembered",
+    "file": "src/opendata_agent_check/checks/__init__.py",
+    "old": "        run.refused.add(ref.key)",
+    "new": "        pass",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7e-paging-probe-noted",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    got = noted(run, distribution.ref, run.adapter.query(Query(distribution.ref, limit=1, offset=1)))",
+    "new": "    got = run.adapter.query(Query(distribution.ref, limit=1, offset=1))",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7e-first-query-noted",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            got = noted(run, distribution.ref, run.adapter.query(Query(distribution.ref, limit=5)))",
+    "new": "            got = run.adapter.query(Query(distribution.ref, limit=5))",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7e-walk-asks-run",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if distribution.ref.key in run.refused}",
+    "new": "if False}",
+    "tests": [
+      "tests.test_mcp_profiles"
     ]
   }
 ]

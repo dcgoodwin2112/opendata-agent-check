@@ -150,8 +150,7 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
     # A resource the portal's own API refused to this client is not asked of the server: a server may hold
     # rights this client was not given, and what was refused here is not fetched by another road.
     resources = [distribution for _, distribution in targets(run) if distribution is not None]
-    refused = {index for index, distribution in enumerate(resources)
-               if getattr(run.queries.get(distribution.ref.label), "outcome", None) == "refused"}
+    refused = {index for index, distribution in enumerate(resources) if distribution.ref.key in run.refused}
     for step in _steps(run):
         outcome = Outcome(step)
         walked.outcomes.append(outcome)

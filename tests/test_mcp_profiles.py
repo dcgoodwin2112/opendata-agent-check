@@ -447,6 +447,41 @@ class SecondRound(Base):
         self.assertIn("dkan_mcp_server", str(error.exception))
 
 
+class LastRound(Base):
+    """The finding of the third confirmation round."""
+
+    def test_a_refusal_on_any_direct_probe_of_a_resource_counts(self):
+        from .test_mcp_consistency import SEARCH
+        routes = fixtures.ckan_routes(BASE)
+        inner = routes[SEARCH]
+
+        def paged(handler):
+            # The first page is public; a later one asks this client for authorisation, as CKAN words it.
+            if R1 in handler.path and "offset=1" in handler.path:
+                return fixtures.send(handler, *fixtures._ckan_error(403, "Authorization Error", "Access denied: not authorized"))
+            return inner(handler)
+        routes[SEARCH] = paged
+        self.tools = ckan_tools()
+        self.tools[0].pop("seen")
+        self.check("ckan-mcp-server", self.tools, routes)
+        self.assertEqual(self.rows("api.datastore"), BOTH)  # the first query of each was answered
+        self.assertEqual(self.findings["api.pagination"]["status"], "refused")
+        self.assertEqual([arguments for _, arguments in self.fake.calls() if arguments.get("resource_id") == R1], [])
+        self.assertEqual(self.rows("mcp.rows"), {R1: ("not-tested", "refused-earlier"), R2: ("pass", None)})
+
+    def test_what_is_remembered_as_a_refusal(self):
+        from types import SimpleNamespace
+        from opendata_agent_check.checks import noted
+        from opendata_agent_check.model import Got
+        run = SimpleNamespace(refused=set())
+        ref = lambda key: SimpleNamespace(key=key)
+        for key, got in (("a", Got("refused")), ("b", Got("refused", reason="auth-required")),
+                         ("c", Got("not-tested", reason="refused-earlier")), ("d", Got("not-tested", reason="budget")),
+                         ("e", Got("error")), ("f", Got("ok")), ("g", Got("unsupported"))):
+            self.assertIs(noted(run, ref(key), got), got)
+        self.assertEqual(run.refused, {"a", "b", "c"})
+
+
 class OriginFormat(unittest.TestCase):
     """A destination bound to the portal origin may be declared `format: uri`: the one use of `format` the broker takes."""
 
