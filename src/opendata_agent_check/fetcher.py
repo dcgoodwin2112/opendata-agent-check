@@ -140,6 +140,86 @@ class McpLimits:
     session_seconds: float = 300.0  # from the first request, for everything
 
 
+MODEL_ENDPOINT_LABEL = "model-endpoint"
+MODEL_HEADERS = ("x-api-key", "anthropic-version", "authorization")  # all a target may supply
+MODEL_KEY_HEADERS = ("x-api-key", "authorization")
+MODEL_LOG_MEDIA = ("application/json", "text/event-stream", "text/html", "text/plain")
+MODEL_RETRYABLE = frozenset({429, 500, 502, 503, 504, 529})
+MODEL_RETRY_AFTER_MAX = 60  # seconds a provider may ask this client to wait
+MODEL_BACKOFF_MAX = 30.0
+MODEL_BODY_MAX = 2 * 1024 * 1024  # a request this client sends
+MODEL_ERROR_MAX = 64 * 1024  # the body of an answer that is not a success
+MODEL_KEY_MIN = 8  # the redactor does not hold a shorter value
+MODEL_ADDRESSES = 2  # tried for one request
+_MODEL_HEADER_VALUE = re.compile(r"[ -~]{1,4096}\Z")
+
+
+@dataclass(frozen=True)
+class ModelTarget:
+    """Where model traffic goes and what it carries: one URL, the provider's own headers, and the key
+    inside them. `local` allows a private or loopback address, and plain http to loopback alone."""
+
+    url: str
+    headers: tuple = ()  # (name, value) pairs
+    key: str = None
+    local: bool = False
+
+
+@dataclass(frozen=True)
+class ModelLimits:
+    max_requests: int = 400  # every post that reaches the budget, sent or not
+    max_connects: int = 800  # dial attempts
+    call_seconds: float = 60.0  # one post, from its start: resolution, waiting, connecting, writing, reading
+    max_response_bytes: int = 4 * 1024 * 1024
+
+
+@dataclass
+class ModelHop:
+    """Outcome is one of: answered, http-status, auth, rate-limited, redirect-refused,
+    too-large, deadline, error, blocked-address, budget, closed. `detail` is one of a fixed list."""
+
+    outcome: str
+    status: int = None
+    body: bytes = None  # whole, for `answered` and `http-status`
+    detail: str = ""
+    seq: int = None
+    address: str = None
+    size: int = 0
+    sent: bool = False  # the request was written whole: a provider may have run it
+    logged: dict = field(default_factory=dict)  # what of the response headers is written, derived
+
+
+@dataclass
+class _ModelState:
+    origin: Origin
+    target: str
+    logged_url: str
+    headers: tuple
+    local: bool
+    taken: bool = False
+    closed: str = None  # why the channel sends nothing more
+    used: int = 0
+    connects: int = 0
+    failures: int = 0  # in a row
+    not_before: float = None  # no request before this time
+
+
+class ModelChannel:
+    """The one way to the model provider. It takes no URL, method or header: a
+    body is posted to the target the fetcher was built with, and nowhere else."""
+
+    def __init__(self, fetcher):
+        self._post = fetcher._model_post
+
+    def post(self, body, until=None) -> ModelHop:
+        """`until` is an absolute time (the fetcher's clock) this request must not outlive."""
+        return self._post(body, until)
+
+
+def _local_host(host) -> bool:
+    return host == "localhost" or (netpolicy._as_ip(host) is not None and netpolicy.is_loopback(host))
+
+
 @dataclass
 class McpHop:
     """Outcome is one of: answered, accepted, ended, http-status, auth-required,
@@ -434,7 +514,7 @@ class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
                  mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
-                 mcp_generation=None):
+                 mcp_generation=None, model=None, model_limits=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -515,7 +595,48 @@ class Fetcher:
                 self.redactor.close_query(path)
             self._mcp_pieces = frozenset(piece for piece in (pieces if mcp_hide_path else set()) | bare | values if piece)
 
+        self.model_limits = model_limits or ModelLimits()
+        self._model = self._model_state(model) if model is not None else None
+
+    def _model_state(self, model) -> _ModelState:
+        """The model target, checked whole before anything is requested of anyone."""
+        url = model.url
+        origin, target = netpolicy.parse_url(url)
+        if "@" in url or "?" in url or "#" in url:
+            raise UrlError("the model endpoint takes no user name, query or fragment")
+        if origin.scheme != "https" and not (model.local and (not origin.is_ip or netpolicy.is_loopback(origin.host))):
+            raise UrlError("a plain http model endpoint is only requested on this machine, and only when it was "
+                           "said to be local")
+        others = list(self.allowed) + ([self._mcp.origin] if self._mcp is not None else [])
+        for other in others:
+            # A key is not sent to a host this run also treats as untrusted, whatever the scheme or port.
+            # Two services on this machine are told apart by their ports.
+            if other.host == origin.host and not (_local_host(origin.host) and other.port != origin.port):
+                raise UrlError("the model endpoint is on a host this run also requests as a portal or an MCP server")
+        names = [name.lower() if isinstance(name, str) else None for name, _ in model.headers]
+        if len(set(names)) != len(names) or any(name not in MODEL_HEADERS for name in names):
+            raise UrlError("a model endpoint takes x-api-key, anthropic-version and authorization, each once")
+        if any(not (isinstance(value, str) and _MODEL_HEADER_VALUE.match(value)) for _, value in model.headers):
+            raise UrlError("a model endpoint's header holds a character that cannot be sent")
+        keyed = [value for name, value in model.headers if name.lower() in MODEL_KEY_HEADERS]
+        if model.key is None:
+            if keyed:
+                raise UrlError("a model endpoint's credential header needs its key named beside it")
+        elif not (isinstance(model.key, str) and len(model.key) >= MODEL_KEY_MIN and keyed
+                  and all(model.key in value for value in keyed)):
+            raise UrlError(f"a model key is at least {MODEL_KEY_MIN} characters and is carried in a credential header")
+        self.redactor.register_secret(model.key)  # alone: "Bearer <key>" is then covered wherever the key turns up
+        return _ModelState(origin, target, f"{origin}/{MODEL_ENDPOINT_LABEL}",
+                           tuple((name.lower(), value) for name, value in model.headers), bool(model.local))
+
     # -- public -----------------------------------------------------------
+
+    def model_channel(self):
+        """The channel to the model provider, given out once."""
+        if self._model is None or self._model.taken:
+            raise RuntimeError("there is no model endpoint, or its channel was already taken")
+        self._model.taken = True
+        return ModelChannel(self)
 
     def fetch(self, url, *, purpose, accept=None, max_bytes=None, ranged=False, method="GET",
               extra_safe=(), auth_answer=None) -> FetchResult:
@@ -887,9 +1008,11 @@ class Fetcher:
 
     # -- one hop ----------------------------------------------------------
 
-    def _vetted_addresses(self, origin: Origin, deadline: float) -> list:
+    def _vetted_addresses(self, origin: Origin, deadline: float, allow_private=None) -> list:
+        # Whose permission applies is the caller's to say: the portal's is not the model endpoint's.
+        allow_private = self.allow_private if allow_private is None else allow_private
         if origin.is_ip:
-            return netpolicy.vet([origin.host], self.allow_private)
+            return netpolicy.vet([origin.host], allow_private)
         box = {}
 
         def work():
@@ -906,7 +1029,7 @@ class Fetcher:
         if "error" in box:
             error = box["error"]
             raise error if isinstance(error, OSError) else OSError(str(error))
-        return netpolicy.vet(box.get("value") or [], self.allow_private)
+        return netpolicy.vet(box.get("value") or [], allow_private)
 
     def _latch_on_headers(self, st: _OriginState, status: int, headers: dict) -> None:
         if status in REFUSAL_STATUSES:
@@ -1061,6 +1184,156 @@ class Fetcher:
             elif hop.status is not None and hop.parts:
                 # The body failed part-way: what did arrive may still be a challenge page.
                 self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True)
+        finally:
+            watchdog.cancel()
+            conn.close()
+        return hop
+
+    # -- model ------------------------------------------------------------
+
+    def _model_post(self, body, until) -> ModelHop:
+        m, limits = self._model, self.model_limits
+
+        def blocked(outcome, detail):
+            seq = self.log.record(purpose="model", method="POST", url=m.logged_url, origin=m.origin, sent=False,
+                                  outcome=outcome, detail=detail)
+            return ModelHop(outcome, detail=detail, seq=seq)
+
+        if not isinstance(body, bytes) or len(body) > MODEL_BODY_MAX:
+            return blocked("too-large", "request-too-large")
+        if m.closed is not None:
+            return blocked("closed", m.closed)
+        now = self._monotonic()
+        deadline = now + limits.call_seconds if until is None else min(now + limits.call_seconds, until)
+        if now >= deadline:
+            return blocked("budget", "deadline-before-send")
+        if m.used >= limits.max_requests:
+            return blocked("budget", "request-budget")
+        m.used = m.used + 1  # charged from here on, whether or not a byte is sent
+        if m.not_before is not None and m.not_before > now:
+            if m.not_before >= deadline:
+                return blocked("budget", "retry-wait")
+            self._sleep(m.not_before - now)
+        try:
+            addresses = self._vetted_addresses(m.origin, deadline, allow_private=m.local)
+            if m.origin.scheme != "https" and not all(netpolicy.is_loopback(address) for address in addresses):
+                raise AddressBlocked("plain http is for this machine only")
+        except AddressBlocked:
+            return blocked("blocked-address", "address-not-allowed")
+        except (OSError, _Deadline):
+            self._model_backoff(None)
+            return blocked("error", "name-resolution")
+        sent_at = self._monotonic()
+        hop = self._model_send(body, addresses[:MODEL_ADDRESSES], deadline)
+        hop.seq = self.log.record(
+            purpose="model", method="POST", url=m.logged_url, origin=m.origin, sent=hop.sent, outcome=hop.outcome,
+            status=hop.status, size=hop.size, elapsed_ms=int((self._monotonic() - sent_at) * 1000), address=hop.address,
+            detail=hop.detail, headers=hop.logged)
+        return hop
+
+    def _model_backoff(self, seconds) -> None:
+        """No request before a time: the provider's, or 1 s doubling for each failure in a row."""
+        m = self._model
+        m.failures += 1
+        wait = seconds if seconds is not None else min(2.0 ** (m.failures - 1), MODEL_BACKOFF_MAX)
+        m.not_before = self._monotonic() + wait
+
+    def _model_dial(self, address, port, timeout):
+        if self._model.connects >= self.model_limits.max_connects:
+            raise _ConnectBudget("connection attempts are used up")
+        self._model.connects += 1
+        return self._dial(address, port, timeout)
+
+    def _model_send(self, body, addresses, deadline) -> ModelHop:
+        m, origin = self._model, self._model.origin
+        hop = ModelHop("error", detail="connection")
+        remaining = deadline - self._monotonic()
+        if remaining <= 0:
+            hop.outcome, hop.detail = "deadline", "deadline"
+            return hop
+        conn = _PinnedConnection(
+            origin.host, origin.port, addresses=addresses, dial=self._model_dial,
+            timeout=min(self.limits.io_timeout, remaining), time_left=lambda: deadline - self._monotonic(),
+            read_limit=MCP_HEADERS_MAX, context=self._context if origin.scheme == "https" else None)
+        watchdog = threading.Timer(remaining, conn.abort)
+        watchdog.daemon = True
+        watchdog.start()
+        decided = False  # the status settled the outcome: a body that fails does not unsettle it
+        try:
+            conn.putrequest("POST", m.target, skip_host=True, skip_accept_encoding=True)
+            # The transport's own; a target can supply none of these.
+            for name, value in (("Host", origin.authority), ("User-Agent", USER_AGENT), ("Accept", "application/json"),
+                                ("Accept-Encoding", "identity"), ("Content-Type", "application/json"),
+                                ("Content-Length", str(len(body))), ("Connection", "close")):
+                conn.putheader(name, value)
+            for name, value in m.headers:
+                conn.putheader(name, value)
+            conn.endheaders(message_body=body)
+            hop.sent = True  # whole: from here a provider may have run it
+            raw = conn.getresponse()
+            hop.address, hop.status = conn.address, raw.status
+            if any("ultipart" not in type(defect).__name__ and "Boundary" not in type(defect).__name__
+                   for defect in raw.msg.defects):
+                conn.header_failure = (raw.status, "parse")
+                raise http.client.HTTPException("a header the parser could not read")
+            waits = raw.msg.get_all("retry-after") or []
+            hop.logged = _model_log_headers(raw.msg, waits)
+            status = hop.status
+            if 300 <= status < 400:
+                hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirected"
+                return hop
+            if status in AUTH_STATUSES:
+                hop.outcome, hop.detail, m.closed = "auth", "authentication", "authentication"
+                return hop
+            if 200 <= status < 300:
+                m.failures, m.not_before = 0, None
+            else:
+                seconds = _retry_seconds(waits)
+                if waits and seconds is None:
+                    hop.outcome, hop.detail, m.closed = "rate-limited", "retry-after", "rate-limited"
+                    return hop
+                if waits or status in MODEL_RETRYABLE:
+                    self._model_backoff(seconds)
+                hop.outcome, hop.detail, decided = "http-status", "status", True
+            if [coding for coding in _tokens_list(raw.msg.get("content-encoding", "")) if coding != "identity"]:
+                if not decided:
+                    hop.outcome, hop.detail = "error", "unexpected-encoding"
+                return hop
+            cap = MODEL_ERROR_MAX if decided else self.model_limits.max_response_bytes
+            raw.fp.reset(2 * cap + 64 * 1024)  # room for chunk framing, and no more
+            parts, size = [], 0
+            while size <= cap:
+                chunk = raw.read(min(65536, cap + 1 - size))
+                if not chunk:
+                    break
+                parts.append(chunk)
+                size += len(chunk)
+            if conn.aborted:
+                raise _Deadline()  # a socket shut by the watchdog reads as a clean end of body
+            if getattr(raw, "length", None) and size <= cap:
+                raise http.client.IncompleteRead(b"", raw.length)
+            hop.size = min(size, cap)
+            if size > cap:
+                if not decided:
+                    hop.outcome, hop.detail = "too-large", "response-too-large"
+                return hop
+            hop.body = b"".join(parts)
+            if not decided:
+                hop.outcome, hop.detail = "answered", ""
+        except _ConnectBudget:
+            hop.outcome, hop.detail = "budget", "connect-budget"
+        except (OSError, http.client.HTTPException, _Deadline):
+            hop.address = hop.address or conn.address
+            if decided:
+                hop.detail = "status-body-unread"
+            elif conn.aborted or self._monotonic() >= deadline:
+                hop.outcome, hop.detail = "deadline", "deadline"
+            else:
+                hop.outcome = "error"
+                hop.detail = ("malformed-header" if conn.header_failure else "response" if hop.status is not None else
+                              "request-unanswered" if hop.sent else "connection")
+            if hop.status is None or conn.header_failure:
+                self._model_backoff(None)  # no status to say when: the next request waits
         finally:
             watchdog.cancel()
             conn.close()
@@ -1525,6 +1798,33 @@ class Fetcher:
         if getattr(raw, "length", None):
             raise http.client.IncompleteRead(b"", raw.length)
         return body, False, False
+
+
+def _retry_seconds(values):
+    """The wait a provider asked for, when it is one header of plain seconds within the cap; else None.
+    A date, a longer wait and nonsense are all one thing to this client: a wait it will not make."""
+    if len(values) != 1:
+        return None
+    text = values[0].strip()
+    if not (text.isascii() and text.isdigit() and len(text) <= 3 and int(text) <= MODEL_RETRY_AFTER_MAX):
+        return None
+    return int(text)
+
+
+def _model_log_headers(message, waits) -> dict:
+    """Three facts about a provider's response headers, derived: nothing it wrote is copied."""
+    logged = {}
+    media = message.get("content-type")
+    if media is not None:
+        media = media.split(";", 1)[0].strip().lower()
+        logged["content-type"] = media if media in MODEL_LOG_MEDIA else "other"
+    length = (message.get("content-length") or "").strip()
+    if length.isascii() and length.isdigit() and len(length) <= 12:
+        logged["content-length"] = length
+    if waits:
+        seconds = _retry_seconds(waits)
+        logged["retry-after"] = "malformed" if seconds is None else str(seconds)  # the redactor's word for it
+    return logged
 
 
 def _mcp_log_headers(headers: dict, written, *sessions) -> dict:

@@ -1,0 +1,218 @@
+"""The two provider adapters. Each turns the client's own messages into one
+provider's request and reads its reply; every request goes through the fetcher's
+model channel, which owns the destination, the key, the timing and the budget."""
+
+import json
+import re
+from dataclasses import replace
+
+from .. import jsonio
+from ..fetcher import MODEL_RETRYABLE, ModelTarget
+from ..netpolicy import UrlError, parse_url
+from .model import MAX_CALLS, MAX_TEXT, Call, Model, ProviderError, Reply
+
+# provider -> (hosted base, the endpoint under it, the environment variable that holds its key)
+HOSTED = {"anthropic": ("https://api.anthropic.com/v1", "/messages", "ANTHROPIC_API_KEY"),
+          "openai": ("https://api.openai.com/v1", "/chat/completions", "OPENAI_API_KEY")}
+ANTHROPIC_VERSION = "2023-06-01"
+RETRIES = 2
+MAX_RETRIES = 5
+_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
+_ID = re.compile(r"[!-~]{1,128}\Z")
+_OVERLOADED = MODEL_RETRYABLE - {429}
+_CLOSED = {"authentication": "auth", "rate-limited": "rate-limit", "redirected": "network"}
+_UNSENT = ("connection", "name-resolution")  # failures known to come before the request was written
+
+
+def credential(provider, base_url, environ, key_env=None):
+    """The key this endpoint is sent, or None. A provider's own variable is for
+    its own hosted address: a base URL of the operator's gets no key unless the
+    operator names the variable that holds one."""
+    if provider not in HOSTED:
+        raise UrlError("the provider is " + " or ".join(sorted(HOSTED)))
+    name = key_env if key_env is not None else HOSTED[provider][2] if base_url is None else None
+    if name is None:
+        return None
+    value = environ.get(name)
+    if not value:
+        raise UrlError("the environment variable for the model key is not set")
+    return value
+
+
+def target(provider, key=None, base_url=None, local=False) -> ModelTarget:
+    """Where this provider's requests go, and the headers they carry."""
+    if provider not in HOSTED:
+        raise UrlError("the provider is " + " or ".join(sorted(HOSTED)))
+    base, endpoint, _ = HOSTED[provider]
+    if base_url is not None:
+        base = base_url
+        if not isinstance(base, str) or any(mark in base for mark in "?#@"):
+            raise UrlError("a model base URL takes no user name, query or fragment")
+    url = base.rstrip("/") + endpoint  # onto the path: the base holds nothing after it
+    parse_url(url)
+    if provider == "anthropic":
+        headers = (("anthropic-version", ANTHROPIC_VERSION),) + ((("x-api-key", key),) if key else ())
+    else:
+        headers = (("authorization", f"Bearer {key}"),) if key else ()
+    return ModelTarget(url, headers, key=key or None, local=local)
+
+
+def _category(hop) -> str:
+    """The fixed word for a request that gave no reply, from what the path saw."""
+    if hop.outcome == "auth":
+        return "auth"
+    if hop.outcome == "rate-limited":
+        return "rate-limit"
+    if hop.outcome == "http-status":
+        return "rate-limit" if hop.status == 429 else "overloaded" if hop.status in _OVERLOADED else "bad-request"
+    if hop.outcome == "deadline":
+        return "timeout"
+    if hop.outcome == "closed":
+        return _CLOSED.get(hop.detail, "budget")
+    if hop.outcome == "budget":
+        return "budget"
+    if hop.outcome == "too-large" and not hop.sent:
+        return "bad-request"  # this client's own request was too large to send
+    return "network"
+
+
+def _again(hop) -> bool:
+    """Whether the same request may be sent once more: the provider said it was
+    not run (a retryable status), or it was never written. Not when it was written
+    and nothing came back: it may have been run, and billed."""
+    if hop.outcome == "http-status":
+        return hop.status in MODEL_RETRYABLE
+    return hop.outcome == "error" and not hop.sent and hop.detail in _UNSENT
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 10 ** 9 else None
+
+
+class _Http(Model):
+    def __init__(self, channel, name, key=None, retries=RETRIES):
+        if not (isinstance(name, str) and 0 < len(name) <= 200 and name.isprintable()):
+            raise UrlError("the model's name is 1 to 200 printable characters")
+        if not 0 <= retries <= MAX_RETRIES:
+            raise UrlError(f"retries are 0 to {MAX_RETRIES}")
+        self._channel, self.name, self._key, self.retries = channel, name, key, retries
+
+    def complete(self, system, messages, tools, max_tokens, before=None, until=None) -> Reply:
+        body = json.dumps(self._request(system, messages, tools, max_tokens), ensure_ascii=False,
+                          allow_nan=False).encode("utf-8")
+        attempts = tries = 0
+        while True:
+            if before is not None and not before():
+                raise ProviderError("budget", attempts)
+            hop = self._channel.post(body, until)
+            attempts += 1 if hop.sent else 0
+            if hop.outcome == "answered":
+                return replace(self._read(hop.body, attempts), attempts=attempts)
+            if not _again(hop) or tries >= self.retries:
+                raise ProviderError(_category(hop), attempts)
+            tries += 1
+
+    def _read(self, body, attempts) -> Reply:
+        document = jsonio.loads(body)
+        if not isinstance(document, dict):
+            raise ProviderError("malformed", attempts)
+        if self._key and (self._key.encode("utf-8") in body or self._key in json.dumps(document, ensure_ascii=False)):
+            # A provider, or something in front of it, sent the credential back. None of the reply is used:
+            # it must not ride on into a tool call, a log or a report.
+            raise ProviderError("malformed", attempts)
+        try:
+            text, calls, stop, usage = self._reply(document)
+        except (LookupError, TypeError, ValueError, AttributeError):
+            raise ProviderError("malformed", attempts) from None
+        if not isinstance(text, str) or len(text) > MAX_TEXT or len(calls) > MAX_CALLS:
+            raise ProviderError("malformed", attempts)
+        for call in calls:
+            if not (isinstance(call.id, str) and _ID.match(call.id) and isinstance(call.name, str) and _NAME.match(call.name)):
+                raise ProviderError("malformed", attempts)
+        return Reply(text=text, calls=tuple(calls), usage=usage, stop=stop)
+
+
+class Anthropic(_Http):
+    provider = "anthropic"
+    _STOPS = {"end_turn": "end", "stop_sequence": "end", "tool_use": "tool", "max_tokens": "length"}
+
+    def _request(self, system, messages, tools, max_tokens) -> dict:
+        out = []
+
+        def add(role, blocks):
+            if out and out[-1]["role"] == role:
+                out[-1]["content"] += blocks  # one message for a turn's results, and for what follows them
+            else:
+                out.append({"role": role, "content": blocks})
+
+        for message in messages:
+            if message["role"] == "user":
+                add("user", [{"type": "text", "text": message["text"]}])
+            elif message["role"] == "assistant":
+                blocks = [{"type": "text", "text": message["text"]}] if message.get("text") else []
+                blocks += [{"type": "tool_use", "id": call.id, "name": call.name, "input": call.arguments or {}}
+                           for call in message.get("calls", ())]
+                add("assistant", blocks)
+            else:
+                result = {"type": "tool_result", "tool_use_id": message["id"], "content": message["text"]}
+                if message.get("error"):
+                    result["is_error"] = True
+                add("user", [result])
+        request = {"model": self.name, "max_tokens": max_tokens, "system": system, "messages": out}
+        if tools:
+            request["tools"] = [{"name": tool["name"], "description": tool["description"], "input_schema": tool["schema"]}
+                                for tool in tools]
+        return request
+
+    def _reply(self, document):
+        text, calls = "", []
+        for block in document["content"]:
+            if block["type"] == "text":
+                text += block["text"]
+            elif block["type"] == "tool_use":
+                calls.append(Call(block["id"], block["name"], block["input"] if isinstance(block.get("input"), dict) else None))
+        usage = jsonio.as_dict(document.get("usage"))
+        counts = _count(usage.get("input_tokens")), _count(usage.get("output_tokens"))
+        return text, calls, self._STOPS.get(document.get("stop_reason"), "other"), None if None in counts else counts
+
+
+class OpenAICompatible(_Http):
+    provider = "openai"
+    _STOPS = {"stop": "end", "tool_calls": "tool", "length": "length"}
+
+    def _request(self, system, messages, tools, max_tokens) -> dict:
+        out = [{"role": "system", "content": system}]
+        for message in messages:
+            if message["role"] == "user":
+                out.append({"role": "user", "content": message["text"]})
+            elif message["role"] == "assistant":
+                entry = {"role": "assistant", "content": message.get("text") or None}
+                if message.get("calls"):
+                    entry["tool_calls"] = [{"id": call.id, "type": "function", "function": {
+                        "name": call.name, "arguments": json.dumps(call.arguments or {}, ensure_ascii=False)}}
+                        for call in message["calls"]]
+                out.append(entry)
+            else:
+                out.append({"role": "tool", "tool_call_id": message["id"], "content": message["text"]})
+        request = {"model": self.name, "max_tokens": max_tokens, "messages": out}
+        if tools:
+            request["tools"] = [{"type": "function", "function": {
+                "name": tool["name"], "description": tool["description"], "parameters": tool["schema"]}} for tool in tools]
+        return request
+
+    def _reply(self, document):
+        choice = document["choices"][0]
+        message = choice["message"]
+        text = message.get("content")
+        calls = []
+        for entry in message.get("tool_calls") or ():
+            written = entry["function"]["arguments"]
+            arguments = jsonio.loads(written.encode("utf-8")) if isinstance(written, str) else None
+            calls.append(Call(entry["id"], entry["function"]["name"], arguments if isinstance(arguments, dict) else None))
+        usage = jsonio.as_dict(document.get("usage"))
+        counts = _count(usage.get("prompt_tokens")), _count(usage.get("completion_tokens"))
+        return ("" if text is None else text, calls, self._STOPS.get(choice.get("finish_reason"), "other"),
+                None if None in counts else counts)
+
+
+PROVIDERS = {"anthropic": Anthropic, "openai": OpenAICompatible}

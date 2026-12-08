@@ -11466,5 +11466,779 @@
     "tests": [
       "tests.test_task_questions"
     ]
+  },
+  {
+    "id": "me-url-marks",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if \"@\" in url or \"?\" in url or \"#\" in url:\n            raise UrlError(\"the model endpoint takes no user name, query or fragment\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-https",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if origin.scheme != \"https\" and not (model.local and (not origin.is_ip or netpolicy.is_loopback(origin.host))):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-http-needs-local",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if origin.scheme != \"https\" and not (model.local and (",
+    "new": "if origin.scheme != \"https\" and not ((",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-http-ip-loopback",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and not (model.local and (not origin.is_ip or netpolicy.is_loopback(origin.host))):",
+    "new": "and not (model.local):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-host-shared",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if other.host == origin.host and not (_local_host(origin.host) and other.port != origin.port):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-host-not-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if other.host == origin.host and not (_local_host(origin.host) and other.port != origin.port):",
+    "new": "if other == origin:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-local-ports",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and not (_local_host(origin.host) and other.port != origin.port):",
+    "new": "and not (_local_host(origin.host)):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-mcp-host",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "others = list(self.allowed) + ([self._mcp.origin] if self._mcp is not None else [])",
+    "new": "others = list(self.allowed)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-header-allowlist",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if len(set(names)) != len(names) or any(name not in MODEL_HEADERS for name in names):",
+    "new": "if len(set(names)) != len(names):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-header-once",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if len(set(names)) != len(names) or any(name not in MODEL_HEADERS for name in names):",
+    "new": "if any(name not in MODEL_HEADERS for name in names):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-header-value",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if any(not (isinstance(value, str) and _MODEL_HEADER_VALUE.match(value)) for _, value in model.headers):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-named",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if keyed:\n                raise UrlError(\"a model endpoint's credential header needs its key named beside it\")",
+    "new": "            if False:\n                raise UrlError(\"a model endpoint's credential header needs its key named beside it\")",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-length",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "len(model.key) >= MODEL_KEY_MIN and keyed",
+    "new": "keyed",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-in-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\n                  and all(model.key in value for value in keyed)):",
+    "new": "):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-version-not-secret",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "keyed = [value for name, value in model.headers if name.lower() in MODEL_KEY_HEADERS]",
+    "new": "keyed = [value for name, value in model.headers]",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-channel-once",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self._model is None or self._model.taken:",
+    "new": "        if self._model is None:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-own-permission",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "addresses = self._vetted_addresses(m.origin, deadline, allow_private=m.local)",
+    "new": "addresses = self._vetted_addresses(m.origin, deadline)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-permission-passed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        allow_private = self.allow_private if allow_private is None else allow_private",
+    "new": "        allow_private = self.allow_private or bool(allow_private)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-http-loopback-addresses",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if m.origin.scheme != \"https\" and not all(netpolicy.is_loopback(address) for address in addresses):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-request-size",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if not isinstance(body, bytes) or len(body) > MODEL_BODY_MAX:",
+    "new": "        if not isinstance(body, bytes):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-closed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.closed is not None:\n            return blocked(\"closed\", m.closed)\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-until",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "deadline = now + limits.call_seconds if until is None else min(now + limits.call_seconds, until)",
+    "new": "deadline = now + limits.call_seconds",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-until-never-extends",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "else min(now + limits.call_seconds, until)",
+    "new": "else until",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-deadline-before-send",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if now >= deadline:\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
+    "new": "        if m.used >= limits.max_requests:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-request-budget",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.used >= limits.max_requests:\n            return blocked(\"budget\", \"request-budget\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-charged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        m.used = m.used + 1  # charged",
+    "new": "        m.used = m.used + 0  # charged",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-wait-fits",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if m.not_before >= deadline:\n                return blocked(\"budget\", \"retry-wait\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-wait-made",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._sleep(m.not_before - now)\n        try:\n            addresses = self._vetted_addresses(m.origin",
+    "new": "            pass\n        try:\n            addresses = self._vetted_addresses(m.origin",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-resolution-backoff",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._model_backoff(None)\n            return blocked(\"error\", \"name-resolution\")",
+    "new": "            return blocked(\"error\", \"name-resolution\")",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-two-addresses",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop = self._model_send(body, addresses[:MODEL_ADDRESSES], deadline)",
+    "new": "hop = self._model_send(body, addresses, deadline)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-backoff-doubles",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "min(2.0 ** (m.failures - 1), MODEL_BACKOFF_MAX)",
+    "new": "min(1.0, MODEL_BACKOFF_MAX)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-backoff-cap",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "min(2.0 ** (m.failures - 1), MODEL_BACKOFF_MAX)",
+    "new": "2.0 ** (m.failures - 1)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-dial-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self._model.connects += 1\n        return self._dial(address, port, timeout)",
+    "new": "        return self._dial(address, port, timeout)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-dial-budget",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self._model.connects >= self.model_limits.max_connects:\n            raise _ConnectBudget(\"connection attempts are used up\")\n        self._model.connects += 1\n        return self._dial",
+    "new": "        self._model.connects += 1\n        return self._dial",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-sent",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            for name, value in m.headers:\n                conn.putheader(name, value)\n",
+    "new": "            for name, value in ():\n                conn.putheader(name, value)\n",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-identity",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(\"Accept-Encoding\", \"identity\"), (\"Content-Type\", \"application/json\"),",
+    "new": "(\"Content-Type\", \"application/json\"),",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-redirect",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if 300 <= status < 400:\n                hop.outcome, hop.detail, m.closed = \"redirect-refused\", \"redirect\", \"redirected\"\n                return hop\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-redirect-closes",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.outcome, hop.detail, m.closed = \"redirect-refused\", \"redirect\", \"redirected\"",
+    "new": "hop.outcome, hop.detail, _ = \"redirect-refused\", \"redirect\", \"redirected\"",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-auth",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if status in AUTH_STATUSES:\n                hop.outcome, hop.detail, m.closed = \"auth\", \"authentication\", \"authentication\"\n                return hop\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-auth-closes",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.outcome, hop.detail, m.closed = \"auth\", \"authentication\", \"authentication\"",
+    "new": "hop.outcome, hop.detail, _ = \"auth\", \"authentication\", \"authentication\"",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-success-resets",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                m.failures, m.not_before = 0, None",
+    "new": "                pass",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-unusable-wait",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if waits and seconds is None:\n                    hop.outcome, hop.detail, m.closed = \"rate-limited\", \"retry-after\", \"rate-limited\"\n                    return hop\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-unusable-wait-closes",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.outcome, hop.detail, m.closed = \"rate-limited\", \"retry-after\", \"rate-limited\"",
+    "new": "hop.outcome, hop.detail, _ = \"rate-limited\", \"retry-after\", \"rate-limited\"",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-retryable-backoff",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if waits or status in MODEL_RETRYABLE:",
+    "new": "                if waits:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-wait-on-any-status",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if waits or status in MODEL_RETRYABLE:",
+    "new": "                if status in MODEL_RETRYABLE:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-provider-wait-used",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    self._model_backoff(seconds)",
+    "new": "                    self._model_backoff(None)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-encoding",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not decided:\n                    hop.outcome, hop.detail = \"error\", \"unexpected-encoding\"\n                return hop",
+    "new": "                pass",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-error-cap",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "cap = MODEL_ERROR_MAX if decided else self.model_limits.max_response_bytes",
+    "new": "cap = self.model_limits.max_response_bytes",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-watchdog-shutdown",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if conn.aborted:\n                raise _Deadline()  # a socket shut by the watchdog reads as a clean end of body\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-short-body",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if getattr(raw, \"length\", None) and size <= cap:\n                raise http.client.IncompleteRead(b\"\", raw.length)\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-too-large",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if size > cap:\n                if not decided:\n                    hop.outcome, hop.detail = \"too-large\", \"response-too-large\"\n                return hop\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-status-holds",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if decided:\n                hop.detail = \"status-body-unread\"\n            elif conn.aborted",
+    "new": "            if False:\n                hop.detail = \"status-body-unread\"\n            elif conn.aborted",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-no-status-backoff",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                self._model_backoff(None)  # no status to say when: the next request waits",
+    "new": "                pass  # no status to say when: the next request waits",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-retry-one-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "    if len(values) != 1:\n        return None\n    text = values[0].strip()",
+    "new": "    text = values[0].strip()",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-retry-cap",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and len(text) <= 3 and int(text) <= MODEL_RETRY_AFTER_MAX):",
+    "new": "and len(text) <= 3):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-retry-digits",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "text.isascii() and text.isdigit() and len(text) <= 3 and int",
+    "new": "len(text) <= 3 and int",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-log-media",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "logged[\"content-type\"] = media if media in MODEL_LOG_MEDIA else \"other\"",
+    "new": "logged[\"content-type\"] = media",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-log-wait",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "logged[\"retry-after\"] = \"malformed\" if seconds is None else str(seconds)",
+    "new": "logged[\"retry-after\"] = waits[0]",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-log-label",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return _ModelState(origin, target, f\"{origin}/{MODEL_ENDPOINT_LABEL}\",",
+    "new": "        return _ModelState(origin, target, f\"{origin}{target}\",",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-scope",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "name = key_env if key_env is not None else HOSTED[provider][2] if base_url is None else None",
+    "new": "name = key_env if key_env is not None else HOSTED[provider][2]",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-env-first",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "name = key_env if key_env is not None else HOSTED[provider][2] if base_url is None else None",
+    "new": "name = HOSTED[provider][2] if base_url is None else key_env",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-unset",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "    if not value:\n        raise UrlError(\"the environment variable for the model key is not set\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-base-marks",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if not isinstance(base, str) or any(mark in base for mark in \"?#@\"):",
+    "new": "if not isinstance(base, str):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-base-join",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "url = base.rstrip(\"/\") + endpoint",
+    "new": "url = base + endpoint",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-category-429",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "return \"rate-limit\" if hop.status == 429 else \"overloaded\" if hop.status in _OVERLOADED else \"bad-request\"",
+    "new": "return \"overloaded\" if hop.status in MODEL_RETRYABLE else \"bad-request\"",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-category-closed",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "        return _CLOSED.get(hop.detail, \"budget\")",
+    "new": "        return \"budget\"",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-category-timeout",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "    if hop.outcome == \"deadline\":\n        return \"timeout\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-category-own-request",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "    if hop.outcome == \"too-large\" and not hop.sent:\n        return \"bad-request\"  # this client's own request was too large to send\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-again-status",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "        return hop.status in MODEL_RETRYABLE\n",
+    "new": "        return True\n",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-again-unsent",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "return hop.outcome == \"error\" and not hop.sent and hop.detail in _UNSENT",
+    "new": "return hop.outcome == \"error\" and hop.detail in _UNSENT + (\"request-unanswered\",)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-again-never",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "return hop.outcome == \"error\" and not hop.sent and hop.detail in _UNSENT",
+    "new": "return False",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-retries-bound",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            if not _again(hop) or tries >= self.retries:",
+    "new": "            if not _again(hop):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-gate",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            if before is not None and not before():\n                raise ProviderError(\"budget\", attempts)\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-attempts-sent",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            attempts += 1 if hop.sent else 0",
+    "new": "            attempts += 1",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-until",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            hop = self._channel.post(body, until)",
+    "new": "            hop = self._channel.post(body)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-echo",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "        if self._key and (self._key.encode(\"utf-8\") in body or self._key in json.dumps(document, ensure_ascii=False)):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-echo-escaped",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "(self._key.encode(\"utf-8\") in body or self._key in json.dumps(document, ensure_ascii=False))",
+    "new": "(self._key.encode(\"utf-8\") in body)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-reply-text-bound",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if not isinstance(text, str) or len(text) > MAX_TEXT or len(calls) > MAX_CALLS:",
+    "new": "if not isinstance(text, str) or len(calls) > MAX_CALLS:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-reply-calls-bound",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if not isinstance(text, str) or len(text) > MAX_TEXT or len(calls) > MAX_CALLS:",
+    "new": "if not isinstance(text, str) or len(text) > MAX_TEXT:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-call-name",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "and isinstance(call.name, str) and _NAME.match(call.name)):",
+    "new": "and isinstance(call.name, str)):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-call-id",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if not (isinstance(call.id, str) and _ID.match(call.id) and isinstance",
+    "new": "if not (isinstance(call.id, str) and isinstance",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-usage-count",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 10 ** 9 else None",
+    "new": "return value if isinstance(value, int) else None",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-anthropic-merge",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            if out and out[-1][\"role\"] == role:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-anthropic-error-flag",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "                if message.get(\"error\"):\n                    result[\"is_error\"] = True\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-model-name",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if not (isinstance(name, str) and 0 < len(name) <= 200 and name.isprintable()):",
+    "new": "if not isinstance(name, str):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-key-registered",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self.redactor.register_secret(model.key)  # alone",
+    "new": "        pass  # alone",
+    "tests": [
+      "tests.test_model_egress"
+    ]
   }
 ]
