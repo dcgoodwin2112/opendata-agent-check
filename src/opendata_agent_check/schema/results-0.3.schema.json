@@ -303,7 +303,7 @@
                     "no-platform",
                     "no-sample",
                     "mcp-not-ready",
-              "unmatched"
+                    "unmatched"
                   ]
                 },
                 "detail": {
@@ -437,7 +437,10 @@
       ],
       "properties": {
         "endpoint": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
           "required": [
             "origin",
@@ -619,6 +622,14 @@
                 "string",
                 "null"
               ]
+            },
+            "kind": {
+              "enum": [
+                "stdio"
+              ]
+            },
+            "stderr_bytes": {
+              "type": "integer"
             }
           }
         },
@@ -714,6 +725,42 @@
             },
             "answers_read": {
               "type": "integer"
+            }
+          }
+        },
+        "command": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "args",
+            "env",
+            "id"
+          ],
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "args": {
+              "type": "integer"
+            },
+            "env": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         }

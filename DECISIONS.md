@@ -103,6 +103,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-07. An API answer that took more than one request, or was not a 200, is not compared.** Covers redirects and DKAN's "contains no data" error.
 - **2026-12-07. Stage 5 smoke.** Local `dkan_mcp_server`: totals, rows and row columns equal for both sampled resources; 2 API queries added, no tool call.
 - **2026-12-07. Stage 6 plan: stdio caps keep HTTP's mapping to findings** (`budget`, `deadline`, `too-large` as stages 1 and 2 settled), not every cap as `not-tested (budget)` as a plan reviewer asked. One rule for both transports. Reverse: `_CONNECT` in `checks/mcp.py`.
+- **2026-12-07. Stage 6, stdio:** `--mcp-command PROGRAM` with repeatable `--mcp-arg` and `--mcp-env NAME` (a name, never a value); POSIX only; environment allowlist `PATH`, `HOME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TMPDIR`; the operator's working directory; the program's process group is stopped at the end of the MCP check. Reverse: `mcpstdio.command` and `StdioChannel.stop`.
+- **2026-12-07. A real stdio server was not run.** Stage 6 is proved against the test program only; starting `drush mcp:server` or the CKAN server on the owner's machine is the owner's to do or allow.
 
 ## Parked for the owner
 

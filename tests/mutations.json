@@ -4057,8 +4057,8 @@
   {
     "id": "mcp-endpoint-secrets-unregistered",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                self.redactor.register_secret(secret)",
-    "new": "                pass",
+    "old": "            for secret in secrets:\n                self.redactor.register_secret(secret)",
+    "new": "            for secret in secrets:\n                pass",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -5002,8 +5002,8 @@
   {
     "id": "s2-connect-snapshot-late",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "    connect = client.summary()\n    connect_seqs",
-    "new": "    connect_seqs",
+    "old": "        connect = client.summary()\n        connect_seqs",
+    "new": "        connect_seqs",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5887,8 +5887,8 @@
   {
     "id": "s2-compare-query-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if first[\"endpoint\"][\"query\"] or second[\"endpoint\"][\"query\"]:",
-    "new": "    if False:",
+    "old": "    elif first[\"endpoint\"][\"query\"] or second[\"endpoint\"][\"query\"]:",
+    "new": "    elif False:",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -5896,8 +5896,8 @@
   {
     "id": "s2-compare-query-both",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if first[\"endpoint\"][\"query\"] or second[\"endpoint\"][\"query\"]:",
-    "new": "    if first[\"endpoint\"][\"query\"] and second[\"endpoint\"][\"query\"]:",
+    "old": "    elif first[\"endpoint\"][\"query\"] or second[\"endpoint\"][\"query\"]:",
+    "new": "    elif first[\"endpoint\"][\"query\"] and second[\"endpoint\"][\"query\"]:",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6010,8 +6010,8 @@
   {
     "id": "s2-compare-origin-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if first[\"endpoint\"][\"origin\"] != second[\"endpoint\"][\"origin\"] or (",
-    "new": "    if (",
+    "old": "    elif first[\"endpoint\"][\"origin\"] != second[\"endpoint\"][\"origin\"] or (",
+    "new": "    elif (",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6019,8 +6019,8 @@
   {
     "id": "s2-compare-hidden-as-same",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if not first[\"endpoint\"][\"id\"] or not second[\"endpoint\"][\"id\"]:",
-    "new": "    if False:",
+    "old": "    elif not first[\"endpoint\"][\"id\"] or not second[\"endpoint\"][\"id\"]:",
+    "new": "    elif False:",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6028,8 +6028,8 @@
   {
     "id": "s2-compare-hidden-both-only",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if not first[\"endpoint\"][\"id\"] or not second[\"endpoint\"][\"id\"]:",
-    "new": "    if not first[\"endpoint\"][\"id\"] and not second[\"endpoint\"][\"id\"]:",
+    "old": "    elif not first[\"endpoint\"][\"id\"] or not second[\"endpoint\"][\"id\"]:",
+    "new": "    elif not first[\"endpoint\"][\"id\"] and not second[\"endpoint\"][\"id\"]:",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -6239,7 +6239,7 @@
   {
     "id": "s3-grant-without-endpoint",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if mcp_profile is not None and mcp_endpoint is None:\n            raise ValueError(\"a profile is paired with an MCP endpoint\")\n",
+    "old": "        if mcp_profile is not None and mcp_endpoint is None and mcp_command is None:\n            raise ValueError(\"a profile is paired with an MCP endpoint or command\")\n",
     "new": "",
     "tests": [
       "tests.test_mcp_broker"
@@ -7090,7 +7090,7 @@
   {
     "id": "s3-cli-profile-without-mcp",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "        if args.profile is not None and args.mcp is None:\n            raise UrlError(\"--profile needs --mcp: a profile is paired with one endpoint\")\n",
+    "old": "        if args.profile is not None and args.mcp is None and args.mcp_command is None:\n            raise UrlError(\"--profile needs --mcp or --mcp-command: a profile is paired with one server\")\n",
     "new": "",
     "tests": [
       "tests.test_cli"
@@ -7814,8 +7814,8 @@
   {
     "id": "s4-walk-without-decisions",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "    if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()[\"decisions\"] is not None:\n        walked = mcpwalk.make_calls(run, client, channel)",
-    "new": "    if fetcher.mcp_grant_summary() is not None:\n        walked = mcpwalk.make_calls(run, client, channel)",
+    "old": "        if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()[\"decisions\"] is not None:\n            walked = mcpwalk.make_calls(run, client, channel)",
+    "new": "        if fetcher.mcp_grant_summary() is not None:\n            walked = mcpwalk.make_calls(run, client, channel)",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -7823,8 +7823,8 @@
   {
     "id": "s4-walk-after-close",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "    walked = None\n    if fetcher.mcp_grant_summary() is not None",
-    "new": "    client.close()\n    walked = None\n    if fetcher.mcp_grant_summary() is not None",
+    "old": "        # The calls a paired profile permits, made before the session is closed and judged further down.\n",
+    "new": "        client.close()\n",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8990,6 +8990,366 @@
     "new": "    if not (shared - internal):",
     "tests": [
       "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s6-posix-only",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "if (os.name if platform is None else platform) != \"posix\":",
+    "new": "if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-relative-path",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "    elif os.sep in executable or (os.altsep and os.altsep in executable):",
+    "new": "    elif False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-abspath",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        path = os.path.abspath(found)",
+    "new": "        path = found",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-executable-file",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "    if not (os.path.isfile(path) and os.access(path, os.X_OK)):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-arg-count",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "    if len(args) > MAX_ARGS or not all(",
+    "new": "    if not all(",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-arg-bytes",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "len(arg.encode(\"utf-8\", \"replace\")) <= MAX_ARG_BYTES",
+    "new": "True",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-env-allowlist",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "    env = {name: environ[name] for name in ENV_ALLOWED if name in environ}",
+    "new": "    env = dict(environ)",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-credential-name",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if _CREDENTIAL.search(name):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-credential-case",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "CREDENTIAL\", re.IGNORECASE)",
+    "new": "CREDENTIAL\")",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-env-unset",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if name not in environ:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-latched-not-written",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if self._latch is not None:\n            self.stop()",
+    "new": "        if False:\n            self.stop()",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-session-deadline",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if now >= session_deadline:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-request-budget",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if self.written >= self._limits.max_requests:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-call-counted-as-sent",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                self._fetcher._mcp_grant.sent(message[\"params\"][\"name\"])  # written, whatever comes back",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-failure-stops-the-program",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if hop.outcome not in (\"answered\", \"accepted\"):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-own-session",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "start_new_session=True",
+    "new": "start_new_session=False",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-env-given",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "env=dict(self._command.env)",
+    "new": "env=None",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-cap-before-newline",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                    if len(buffer) > cap:",
+    "new": "                    if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-cap-whole-line",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if len(line) > cap:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-message-budget",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if self.received > self._limits.max_messages:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-notice-only-a-notice",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "document.get(\"method\") == LIST_CHANGED and \"id\" not in document:",
+    "new": "document.get(\"method\") == LIST_CHANGED:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-notice-lapses",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                self._fetcher._mcp_grant.lapse(\"list-changed\")",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-stderr-counted",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "            self.stderr_bytes += len(chunk)",
+    "new": "            pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-stop-closes-input",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                self._proc.stdin.close()",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-stop-terminates",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                self._signal(signal.SIGTERM)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-stop-kills",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                    self._signal(signal.SIGKILL)",
+    "new": "                    pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-group-not-leader",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                os.killpg(self._pgid, 0)",
+    "new": "                os.kill(self._pgid, 0)",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-pieces",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._mcp_pieces = frozenset(piece for piece in supplied if piece)",
+    "new": "            self._mcp_pieces = frozenset()",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-hides-for-a-command",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(self._mcp is not None or self._mcp_command is not None) and any(",
+    "new": "self._mcp is not None and any(",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-id-only-over-plain-arguments",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"id\": digest if plain else None}",
+    "new": "\"id\": digest}",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-cli-exclusive",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.mcp is not None and args.mcp_command is not None:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-cli-arg-needs-command",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if (args.mcp_arg or args.mcp_env) and args.mcp_command is None:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-stopped-in-finally",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "        stopped = fetcher.mcp_stop()",
+    "new": "        stopped = None",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-teardown-is-the-stop",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if stdio:\n        teardown = stopped",
+    "new": "    if False:\n        teardown = stopped",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-robots-not-applicable",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    if fetcher.mcp_identity() is None:\n        run.results.add_finding(\"mcp.robots\"",
+    "new": "    if False:\n        run.results.add_finding(\"mcp.robots\"",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-transport-word",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"stdio\" if stdio else \"streamable-http\"",
+    "new": "\"streamable-http\"",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-compare-mixed",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if not all(programs):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-compare-different",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "programs[0][\"id\"] and programs[1][\"id\"] and programs[0][\"id\"] != programs[1][\"id\"]:",
+    "new": "False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-compare-withheld",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"]:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6-compare-withheld-both",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"]:",
+    "new": "        if not programs[0][\"id\"] and not programs[1][\"id\"]:",
+    "tests": [
+      "tests.test_mcp_stdio"
     ]
   }
 ]

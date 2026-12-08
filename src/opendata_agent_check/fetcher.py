@@ -8,6 +8,7 @@ whole-hop deadline and a size cap. Nothing is retried.
 import hashlib
 import http.client
 import json
+import os
 import re
 import socket
 import ssl
@@ -18,7 +19,7 @@ from html.parser import HTMLParser
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from . import USER_AGENT, mcpbroker, netpolicy, robots, sse
+from . import USER_AGENT, mcpbroker, mcpstdio, netpolicy, robots, sse
 from .netpolicy import AddressBlocked, Origin, UrlError
 from .redact import Redactor
 from .requestlog import RequestLog
@@ -41,6 +42,7 @@ MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
+_PLAIN_ARGUMENT = re.compile(r"-{0,2}[a-z][a-z:._\-]{0,63}\Z")  # a command argument that is ordinary lower-case words
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
 MCP_TRAILING_MAX = 16  # events after an answer that are kept
 MCP_DRAIN_MAX = 64 * 1024  # bytes read after an answer for the stream to end; each read waits at most the I/O timeout
@@ -412,7 +414,7 @@ class _PinnedConnection(http.client.HTTPConnection):
 class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
-                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None):
+                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -432,8 +434,20 @@ class Fetcher:
         self.mcp_limits = mcp_limits or McpLimits()
         self._mcp = None
         self._mcp_grant = None
-        if mcp_profile is not None and mcp_endpoint is None:
-            raise ValueError("a profile is paired with an MCP endpoint")
+        self._mcp_command, self._mcp_stdio = mcp_command, None
+        if mcp_command is not None and mcp_endpoint is not None:
+            raise ValueError("an MCP server is reached by an endpoint or by a command, not both")
+        if mcp_profile is not None and mcp_endpoint is None and mcp_command is None:
+            raise ValueError("a profile is paired with an MCP endpoint or command")
+        if mcp_command is not None:
+            # What the operator supplied is not written: the arguments, and the values of the variables passed by name.
+            supplied = list(mcp_command.argv[1:]) + [mcp_command.env[name] for name in mcp_command.passed]
+            for value in supplied:
+                self.redactor.register_secret(value)
+            # ... nor repeated by the program as a tool's name, however short.
+            self._mcp_pieces = frozenset(piece for piece in supplied if piece)
+            if mcp_profile is not None:
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin))
         if mcp_endpoint is not None:
             origin, target = netpolicy.parse_url(mcp_endpoint)
             if origin.scheme != "https" and not self.allow_private:
@@ -501,8 +515,13 @@ class Fetcher:
         """The most requests this run can send."""
         return self.limits.max_requests * len(self.allowed) + (self.mcp_limits.max_requests if self._mcp else 0)
 
-    def mcp_channel(self) -> McpChannel:
-        """The channel to the MCP endpoint, given out once."""
+    def mcp_channel(self):
+        """The channel to the MCP endpoint or program, given out once."""
+        if self._mcp_command is not None:
+            if self._mcp_stdio is not None:
+                raise ValueError("the MCP channel was already taken")
+            self._mcp_stdio = mcpstdio.StdioChannel(self, self._mcp_command)
+            return self._mcp_stdio
         if self._mcp is None:
             raise ValueError("no MCP endpoint was given")
         if self._mcp.taken:
@@ -510,8 +529,18 @@ class Fetcher:
         self._mcp.taken = True
         return McpChannel(self)
 
+    def mcp_stop(self):
+        """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""
+        return None if self._mcp_stdio is None else self._mcp_stdio.stop()
+
     def mcp_summary(self):
         m = self._mcp
+        if self._mcp_command is not None:
+            channel = self._mcp_stdio
+            return {"endpoint": mcpstdio.LABEL, "kind": "stdio", "requests": channel.written if channel else 0,
+                    "connects": channel.spawned if channel else 0, "messages": channel.received if channel else 0,
+                    "closed": channel.closed if channel else None, "address": None,
+                    "stderr_bytes": channel.stderr_bytes if channel else 0}
         if m is None:
             return None
         return {"endpoint": self.redactor.url(m.logged_url), "requests": m.used, "connects": m.connects,
@@ -528,6 +557,22 @@ class Fetcher:
         return {"name": profile.name, "version": profile.version, "sha256": profile.sha256, "tools": len(profile.tools),
                 "decisions": grant.decisions(), "calls": grant.calls, "unapproved_listed": grant.unapproved_listed,
                 "called": dict(grant.called)}
+
+    def mcp_command_identity(self):
+        """How results name a command: the program's base name when it is a plain
+        word that holds nothing the operator supplied, counts, the names of the
+        variables passed, and an id over the path and arguments by which two runs
+        are matched. None with no command."""
+        command = self._mcp_command
+        if command is None:
+            return None
+        name = os.path.basename(command.argv[0])
+        shown = mcpstdio._PLAIN_NAME.match(name) is not None and not self.mcp_hides(name) and self.redactor.text(name) == name
+        # No id over an argument that is not plain lower-case words: a digest of a short code can be guessed against.
+        plain = all(_PLAIN_ARGUMENT.match(arg) for arg in command.argv[1:])
+        digest = hashlib.sha256("\x00".join(command.argv).encode("utf-8", "replace")).hexdigest()[:16]
+        return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env),
+                "id": digest if plain else None}
 
     def mcp_identity(self):
         """How results name the endpoint: its origin, its path unless hidden, and
@@ -546,7 +591,7 @@ class Fetcher:
     def mcp_hides(self, name) -> bool:
         """Whether `name` holds a piece of the endpoint's address that is kept out
         of the output, however short: a server can repeat one in a tool's name."""
-        return self._mcp is not None and any(piece in name for piece in self._mcp_pieces)
+        return (self._mcp is not None or self._mcp_command is not None) and any(piece in name for piece in self._mcp_pieces)
 
     def mcp_robots(self):
         """Whether the robots.txt already read for the endpoint's origin lets this

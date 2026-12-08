@@ -106,12 +106,20 @@ def _mcp_difference(a, b):
         return None
     if not first or not second:
         return "only one run checked an MCP server"
-    if first["endpoint"]["origin"] != second["endpoint"]["origin"] or (
+    programs = (first.get("command"), second.get("command"))
+    if any(programs):
+        if not all(programs):
+            return "one run reached its MCP server by an endpoint and the other started a program"
+        if programs[0]["id"] and programs[1]["id"] and programs[0]["id"] != programs[1]["id"]:
+            return "the runs started different MCP programs"
+        if not programs[0]["id"] or not programs[1]["id"]:
+            return "an MCP program's arguments are not recorded: the programs are not known to be the same"
+    elif first["endpoint"]["origin"] != second["endpoint"]["origin"] or (
             first["endpoint"]["id"] and second["endpoint"]["id"] and first["endpoint"]["id"] != second["endpoint"]["id"]):
         return "the runs checked different MCP endpoints"
-    if not first["endpoint"]["id"] or not second["endpoint"]["id"]:
+    elif not first["endpoint"]["id"] or not second["endpoint"]["id"]:
         return "an MCP endpoint's path was kept out of the results: the endpoints are not known to be the same"
-    if first["endpoint"]["query"] or second["endpoint"]["query"]:
+    elif first["endpoint"]["query"] or second["endpoint"]["query"]:
         return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
     # A profile is its file: the name and version in results are for display and may have been withheld.
     if _profile_identity(first) != _profile_identity(second):

@@ -62,5 +62,7 @@ class Package(unittest.TestCase):
             if path.name in ("fetcher.py", "netpolicy.py") and path.parent == package:
                 continue
             allowed = {"ssl"} if path.name == "cli.py" else set()  # cli names ssl.SSLError for a bad --ca-file
+            if path.name == "mcpstdio.py" and path.parent == package:
+                allowed = {"subprocess"}  # the one module that starts the operator's MCP program; it opens no connection
             self.assertEqual(used - allowed, set(), path.name)
 

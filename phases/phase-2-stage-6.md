@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-2.md` (ledger C2 and C4 for stdio, C9 stderr, C13). **This stage makes the tool start a program the operator names.**
 
-Status: **plan.** Plan review: codex `review_plan`, 11 received (7 major, 4 minor); 10 accepted and folded in below, 1 declined (see Plan review).
+Status: **built.** Plan review: codex `review_plan`, 11 received (7 major, 4 minor); 10 accepted and folded in below, 1 declined (see Plan review).
 
 ## What a run does after this stage
 
@@ -58,6 +58,21 @@ The fake is `tests/mcp_fake.py` run as a script by the test interpreter; it reco
 Accepted (10): bounded non-blocking writes; caps charged and latched by the reader; the list-change boundary fixed by one lock; the channel owns the process and its cleanup; the group, not the leader, is watched; short supplied values are withheld from labels; results, schema and report change together; queued server requests reach the reply handler; inherited credentials are omitted silently and only a request for one is an error, with an absolute path after lookup; `sent` and `bytes` defined; withheld command ids in `compare`.
 
 Declined (1): mapping every stdio cap to `not-tested (budget)` in `mcp.connect`. The stdio transport reports the same fixed outcomes as HTTP (`budget`, `deadline`, `too-large`) and the findings map them as stage 1 and 2 settled for HTTP; one rule for both transports. Logged in `DECISIONS.md` when the stage is built.
+
+## As built: differences from the plan
+
+- **The lock orders three things:** the reader's lapse on a list-change notice, the issue of a ticket (`authorise`), and its redemption at the gate. Without the second a notice between a ticket's check and its issue would leave a ticket on a lapsed grant.
+- **The gate is the fetcher's own** (`Fetcher._mcp_gate`), called by `StdioChannel.post`: one function, not a copy.
+- **`mcp.transport.kind`** is `stdio` for a program and absent for HTTP; `stderr_bytes` is beside it.
+- **A command's id** is given only when every argument is plain lower-case words (`mcp:server`, `--root`); any other argument (a path, a code) withholds it and `compare` then calls the programs not known to be the same.
+- **A latch set by the reader between calls stops the program** at the next message, which is logged as `closed` and not written.
+- `--mcp-env` has no separate name-shape check: a name that is not set is refused, which covers `A=B`.
+- `subprocess` is imported by `mcpstdio.py` alone; the package test that keeps network and process modules out of the rest allows it there and nowhere else.
+- No write-deadline or read-deadline mutation is listed: reverting either makes its test wait forever, which the mutation runner cannot report. Both deadlines are asserted by tests (`Caps.test_a_program_that_does_not_read`, `Caps.test_a_program_that_does_not_answer`).
+
+## Tests
+
+`tests/test_mcp_stdio.py`, with `tests/stdio_child.py` as the program (it records its own arguments, environment and every line it receives): `Starting`, `Stopping`, `Session`, `Caps`, `Approval`, `Secrets`, `WholeRun`, `Options_`.
 
 ## Not in this stage
 

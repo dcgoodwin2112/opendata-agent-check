@@ -157,14 +157,21 @@ class Results:
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 
-    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None) -> None:
+    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None, command=None) -> None:
         """The MCP section. Every value is a number, a boolean or a fixed word of
         this tool's, but for the endpoint's origin and path, which the operator gave."""
         # Not passed through the redactor: these are this tool's own words and the schema lists them, so a
         # secret that happens to equal one (a path segment "2025-11-25") must not rewrite it. Shapes are checked.
         plain = lambda mapping: {str(name): value if value is None or isinstance(value, (bool, int, float)) or (
             isinstance(value, str) and _WORD.match(value)) else None for name, value in mapping.items()}
-        self._mcp = {"endpoint": dict(endpoint, origin=self._clean(endpoint["origin"], 200), path=self._clean(endpoint["path"], 200)),
+        named = None if endpoint is None else dict(endpoint, origin=self._clean(endpoint["origin"], 200),
+                                                   path=self._clean(endpoint["path"], 200))
+        if command is not None:
+            # Its own shapes: a base name that is a plain word or nothing, counts, variable names, an id in hex.
+            command = {"name": plain({"name": command["name"]})["name"], "args": int(command["args"]),
+                       "env": [name for name in command["env"] if isinstance(name, str) and _WORD.match(name)],
+                       "id": plain({"id": command["id"]})["id"]}
+        self._mcp = {"endpoint": named, "command": command,
                      "mode": "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
                      "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
                      "client": plain(client), "transport": plain(transport),
@@ -231,18 +238,27 @@ class Results:
         ]
         mcp = document["mcp"]
         if mcp:
-            where = _cell(mcp["endpoint"]["origin"] + (mcp["endpoint"]["path"] or ""))
-            hidden = " (path not shown, as asked)" if mcp["endpoint"]["path_hidden"] else ""
-            query = " A query string was sent with it and is not shown." if mcp["endpoint"]["query"] else ""
+            program = mcp.get("command")
+            if program:
+                where = _cell(program["name"]) if program["name"] else "(name not shown)"
+                hidden = f" with {program['args']} argument(s), which are not shown"
+                query = (" **It is local code that ran with the operator's permissions**, given these environment variables "
+                         f"and no others: {', '.join(program['env']) or 'none'}.")
+            else:
+                where = _cell(mcp["endpoint"]["origin"] + (mcp["endpoint"]["path"] or ""))
+                hidden = " (path not shown, as asked)" if mcp["endpoint"]["path_hidden"] else ""
+                query = " A query string was sent with it and is not shown." if mcp["endpoint"]["query"] else ""
             tools = mcp["tools"]
             listed = ("the tool list was not read (see `mcp.connect`)" if tools["reason"] == "not-listed" else
                       f"{tools['count']} tools were listed" + ("" if tools["complete"] else ", not the whole list,"))
             called = ("**no tool was called**" if mcp["mode"] == "list-only" else
                       f"**{mcp['walk']['calls_sent']} tool calls were made**, each one the paired profile permits")
             lines += [
-                f"- MCP endpoint: {where}{hidden}.{query} {'List-only' if mcp['mode'] == 'list-only' else 'Walk'}: {listed} and {called}. "
-                f"{mcp['transport']['requests']} MCP requests of at most {mcp['limits']['max_requests']}; no `Authorization` "
-                "header was sent; the endpoint's own address may grant access.",
+                f"- MCP {'program (stdio)' if program else 'endpoint'}: {where}{hidden}.{query} "
+                f"{'List-only' if mcp['mode'] == 'list-only' else 'Walk'}: {listed} and {called}. "
+                f"{mcp['transport']['requests']} MCP {'messages' if program else 'requests'} of at most "
+                f"{mcp['limits']['max_requests']}" + ("." if program else "; no `Authorization` header was sent; the endpoint's "
+                                                      "own address may grant access."),
                 "- **What the MCP server does behind its interface was not observed:** its own requests to the portal, its "
                 "caching, and what a tool does when called. Tool descriptions and annotations are the server's claims, "
                 "reported as given and trusted for nothing.",

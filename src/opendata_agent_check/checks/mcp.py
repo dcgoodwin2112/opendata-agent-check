@@ -32,7 +32,7 @@ _CONNECT = {
     "budget": ("not-tested", "budget", "The MCP request budget or session time ran out before the handshake finished."),
     "deadline": ("not-tested", "error", "The server did not answer in time."),
     "transport-error": ("not-tested", "error", "The endpoint could not be reached or did not answer as HTTP."),
-    "closed": ("not-tested", "error", "The MCP channel was already closed."),
+    "closed": ("not-tested", "error", "The MCP channel was already closed, or the program could not be started or went away."),
     "blocked-address": ("not-tested", "blocked", "The endpoint's address is one this tool does not connect to."),
     "protocol-error": ("fail", None, "The server's answer to the handshake was not a valid MCP message."),
     "unsupported-version": ("fail", None, "The server answered with a protocol revision this tool does not speak."),
@@ -53,30 +53,37 @@ def static(run) -> None:
     fetcher, results = run.fetcher, run.results
     if fetcher.mcp_summary() is None:
         return
+    stdio = fetcher.mcp_command_identity() is not None
     refused_before = fetcher.mcp_refused()
     channel = fetcher.mcp_channel()
     client = McpClient(channel, fetcher.redactor)
-    first = len(fetcher.log.entries)
-    client.initialize()
-    # Taken now: listing and teardown change the client's state, and the finding is about the handshake.
-    connect = client.summary()
-    connect_seqs = [entry["seq"] for entry in fetcher.log.entries[first:]]
-    listed, list_seqs = None, []
-    if connect["status"] == "ready":
+    listed, list_seqs, walked = None, [], None
+    try:
         first = len(fetcher.log.entries)
-        listed = client.list_tools()
-        list_seqs = [entry["seq"] for entry in fetcher.log.entries[first:]]
-    # The calls a paired profile permits, made before the session is closed and judged further down.
-    walked = None
-    if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()["decisions"] is not None:
-        walked = mcpwalk.make_calls(run, client, channel)
-    teardown = client.close()
+        client.initialize()
+        # Taken now: listing and teardown change the client's state, and the finding is about the handshake.
+        connect = client.summary()
+        connect_seqs = [entry["seq"] for entry in fetcher.log.entries[first:]]
+        if connect["status"] == "ready":
+            first = len(fetcher.log.entries)
+            listed = client.list_tools()
+            list_seqs = [entry["seq"] for entry in fetcher.log.entries[first:]]
+        # The calls a paired profile permits, made before the session is closed and judged further down.
+        if fetcher.mcp_grant_summary() is not None and fetcher.mcp_grant_summary()["decisions"] is not None:
+            walked = mcpwalk.make_calls(run, client, channel)
+        teardown = client.close()
+    finally:
+        # A program started for this check is stopped whatever happened above, before anything more is written.
+        stopped = fetcher.mcp_stop()
+    if stdio:
+        teardown = stopped
 
     status, reason, summary = _CONNECT.get(connect["status"], ("fail", None, "The handshake did not complete."))
     if connect["status"] == "refused" and refused_before:
         status, reason, summary = "not-tested", "refused-earlier", "Not run: the endpoint's origin had already refused this client."
     results.add_finding("mcp.connect", LAYER, status, summary, reason=reason, requests=connect_seqs, evidence={
-        "state": connect["status"], "transport": "streamable-http", "protocol_version": connect["protocol_version"],
+        "state": connect["status"], "transport": "stdio" if stdio else "streamable-http",
+        "stderr_bytes": fetcher.mcp_summary().get("stderr_bytes"), "protocol_version": connect["protocol_version"],
         "offered_version": connect["offered_version"], "answered_as": connect["answered_as"],
         "session_issued": connect["session"], "instructions_length": connect["instructions_length"],
         "server_requests": connect["server_requests"], "server_requests_answered": connect["server_requests_answered"],
@@ -94,7 +101,7 @@ def static(run) -> None:
     # After the session is closed: no tool is called, the portal's API is asked the same questions.
     mcpconsistency.findings(run, walked, fetcher.mcp_grant_summary(), channel)
     _robots(run)
-    results.set_mcp(endpoint=fetcher.mcp_identity(), client=connect, transport=fetcher.mcp_summary(), teardown=teardown,
+    results.set_mcp(endpoint=fetcher.mcp_identity(), command=fetcher.mcp_command_identity(), client=connect, transport=fetcher.mcp_summary(), teardown=teardown,
                     tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile, walk=walk)
 
 
@@ -243,7 +250,9 @@ def _tools(run, client, listed, seqs) -> dict:
         said = ("None was called: whether a call would succeed is not known." if not hit else
                 f"**This run called {hit} of them**, because the paired profile approves them; what a call did on the server "
                 "is not observed.")
-        return (f"{flagged} of {len(items)} tools listed through this endpoint, to a client that sent no Authorization header, "
+        where = ("listed by this program" if fetcher.mcp_identity() is None else
+                 "listed through this endpoint, to a client that sent no Authorization header,")
+        return (f"{flagged} of {len(items)} tools {where} "
                 f"look like they write. {said}" + (f" {odd} more {'entry is' if odd == 1 else 'entries are'} not a tool and "
                                                    f"{'was' if odd == 1 else 'were'} not judged." if odd else ""))
 
@@ -306,6 +315,10 @@ def _reads_only(tool):
 
 def _robots(run) -> None:
     fetcher = run.fetcher
+    if fetcher.mcp_identity() is None:
+        run.results.add_finding("mcp.robots", LAYER, "not-applicable", "The MCP server is a local program: robots.txt says "
+                                "nothing about it.")
+        return
     allowed = fetcher.mcp_robots()
     if allowed is None:
         origin = fetcher.mcp_identity()["origin"]

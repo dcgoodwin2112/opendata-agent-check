@@ -10,6 +10,7 @@ from . import __version__
 from . import compare as compare_runs
 from . import jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
+from . import mcpstdio
 from .mcpbroker import MAX_PROFILE_BYTES, Profile, ProfileError
 from .model import valid_key
 from .netpolicy import UrlError
@@ -56,8 +57,18 @@ def build_parser():
                        help="an MCP server's Streamable HTTP endpoint: its tools are listed, none is called")
     check.add_argument("--mcp-hide-path", action="store_true",
                        help="keep the MCP endpoint's path out of the results (for an endpoint whose path is a credential)")
+    check.add_argument("--mcp-command", default=None, metavar="PROGRAM",
+                       help="an MCP server to start and speak to over stdio: a program's name or absolute path. This runs "
+                            "local code with your permissions. POSIX only; not with --mcp")
+    check.add_argument("--mcp-arg", action="append", default=[], metavar="ARG",
+                       help="one argument for --mcp-command, passed as given (repeat; write --mcp-arg=--flag for one that "
+                            "starts with a dash). No shell reads it")
+    check.add_argument("--mcp-env", action="append", default=[], metavar="NAME",
+                       help="the name of one environment variable to pass to --mcp-command (repeat). The program otherwise "
+                            "gets PATH, HOME, LANG, LC_ALL, LC_CTYPE, TZ and TMPDIR only")
     check.add_argument("--profile", default=None, metavar="FILE",
-                       help="a profile (JSON) paired with the --mcp endpoint: which of its tools may be called, and how")
+                       help="a profile (JSON) paired with the --mcp endpoint or --mcp-command: which of its tools may be "
+                            "called, and how")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
@@ -140,8 +151,18 @@ def main(argv=None) -> int:
             raise UrlError("--seed must be 1 to 100 characters")
         if args.mcp_hide_path and args.mcp is None:
             raise UrlError("--mcp-hide-path needs --mcp")
-        if args.profile is not None and args.mcp is None:
-            raise UrlError("--profile needs --mcp: a profile is paired with one endpoint")
+        if args.mcp is not None and args.mcp_command is not None:
+            raise UrlError("--mcp and --mcp-command exclude each other: one MCP server is checked in a run")
+        if (args.mcp_arg or args.mcp_env) and args.mcp_command is None:
+            raise UrlError("--mcp-arg and --mcp-env need --mcp-command")
+        if args.profile is not None and args.mcp is None and args.mcp_command is None:
+            raise UrlError("--profile needs --mcp or --mcp-command: a profile is paired with one server")
+        command = None
+        if args.mcp_command is not None:
+            try:
+                command = mcpstdio.command(args.mcp_command, args.mcp_arg, args.mcp_env)
+            except mcpstdio.CommandError as error:
+                raise UrlError(str(error)) from None
         profile = _profile(args.profile) if args.profile is not None else None
         saved = _saved_sample(args.same_sample) if args.same_sample else None
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
@@ -151,6 +172,7 @@ def main(argv=None) -> int:
                 args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
                 redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,
+                mcp_command=command,
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None
@@ -165,6 +187,8 @@ def main(argv=None) -> int:
         origins = ", ".join(sorted(str(origin) for origin in fetcher.allowed))
         if args.mcp is not None:
             origins += f", and to the MCP endpoint on {fetcher.mcp_identity()['origin']}"
+        if command is not None:
+            origins += ", and one local program started as an MCP server"
         pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
