@@ -7679,8 +7679,8 @@
   {
     "id": "s4-rows-absent-passes",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "            if reading.rows is None:\n                return \"fail\", \"the answer holds no rows where the profile says they would be\"\n",
-    "new": "            if reading.rows is None:\n                return \"pass\", \"\"\n",
+    "old": "        if \"rows\" in members and reading.rows is None:\n            return \"fail\", \"the answer holds no rows where the profile says they would be\"",
+    "new": "        if \"rows\" in members and reading.rows is None:\n            return \"pass\", \"\"",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8277,15 +8277,6 @@
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "[sampled.label, sampled.handle] + ([sampled.dataset.ref.name] if sampled.dataset is not None else [])",
     "new": "[sampled.label]",
-    "tests": [
-      "tests.test_mcp_walk"
-    ]
-  },
-  {
-    "id": "s4-total-unchecked-without-rows-rule",
-    "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "            if step.finding == \"mcp.paging\":\n                return \"not-tested\", \"the profile gives no rule for reading rows\"",
-    "new": "            return (\"pass\", \"\") if step.finding != \"mcp.paging\" else (\"not-tested\", \"the profile gives no rule for reading rows\")",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -9626,8 +9617,8 @@
   {
     "id": "s7-cli-shipped-name",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "    if path in SHIPPED:\n        data = shipped(path)",
-    "new": "    if False:\n        data = shipped(path)",
+    "old": "    if path in SHIPPED:\n        try:",
+    "new": "    if False:\n        try:",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -9756,10 +9747,51 @@
   {
     "id": "s7c-total-before-partial",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"  # owed whether or not the rows are all there\n        if reading.truncated:\n            # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.\n            return \"not-tested\", \"the answer says it is partial\"\n",
-    "new": "        if reading.truncated:\n            # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.\n            return \"not-tested\", \"the answer says it is partial\"\n        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"  # owed whether or not the rows are all there\n",
+    "old": "        if step.finding == \"mcp.rows\" and \"total\" in members and reading.total is None:\n            return \"fail\", \"the answer gives no total\"  # owed whether or not the rows are all there\n",
+    "new": "",
     "tests": [
-      "tests.test_mcp_profiles"
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7d-rows-shape-before-partial",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if \"rows\" in members and reading.rows is None:\n            return \"fail\", \"the answer holds no rows where the profile says they would be\"  # absent, or not all objects\n        if reading.truncated:",
+    "new": "        if reading.truncated:",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7d-refused-resource-asked",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        elif step.target in refused:",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7d-only-a-refusal",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if getattr(run.queries.get(distribution.ref.label), \"outcome\", None) == \"refused\"}",
+    "new": "if run.queries.get(distribution.ref.label) is not None}",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s7d-shipped-unreadable",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        except OSError:\n            raise UrlError(f\"--profile: the shipped profile",
+    "new": "        except KeyError:\n            raise UrlError(f\"--profile: the shipped profile",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
     ]
   }
 ]

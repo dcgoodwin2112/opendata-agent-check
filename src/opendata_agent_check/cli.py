@@ -81,7 +81,10 @@ def _profile(path):
     """The profile the operator paired with the endpoint: one shipped with this
     tool, when the value is exactly its name, else a file. Nothing of it is echoed."""
     if path in SHIPPED:
-        data = shipped(path)
+        try:
+            data = shipped(path)
+        except OSError:
+            raise UrlError(f"--profile: the shipped profile {path} could not be read from this installation") from None
     else:
         try:
             with open(path, "rb") as handle:

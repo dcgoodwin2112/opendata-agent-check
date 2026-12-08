@@ -89,6 +89,8 @@ Confirmation 1: 3 received; 2 fixed, 1 declined.
 - Fixed: a partial answer still owes its total, and more entries than were asked for is a failure even when one of them is not a row (the reader keeps the list's length).
 - **Declined: applying the portal's `robots.txt` to delegated calls.** `phase-2.md` settles it ("The CKAN server reaches a portal whose `robots.txt` disallows `/api/` for this tool. Layer 5 can therefore pass where layer 4 was `not-tested`; the report states that the server's own requests are not this client's"), and the owner's decision of 7 December is that `robots.txt` is not applied to MCP traffic. The server is another client with its own user agent; what it may fetch is its operator's to answer for. Logged in `DECISIONS.md`.
 
+Confirmation 2: 3 received, 3 reproduced by failing test, 3 fixed: a resource whose query the portal's API refused to this client (CKAN's authorisation error on a private table) is not asked of the MCP server, which may hold rights this client was not given: its steps are `not-tested (refused-earlier)` and send nothing, while the other resource is walked; rows that are not all objects fail before a truncation marker is heard, so the marker now excuses only the place of the rows; a shipped profile that cannot be read from the installation is a usage error.
+
 ## Not in this stage
 
 Profiles for other servers or versions. Checking a server's version before pairing (the schema comparison is the check). A bearer token for a DKAN site that does not grant anonymous access. Packaging and CI (stage 8).

@@ -414,6 +414,39 @@ class Confirmation(Base):
         self.assertIsNone(mcpbroker.read_result({"structuredContent": {"r": "x"}}, ("structured", {"rows": ("r",)})).count)
 
 
+class SecondRound(Base):
+    """Findings of the second confirmation round."""
+
+    def test_a_resource_the_api_refused_is_not_asked_of_the_server(self):
+        permits = next(d for d in fixtures.DATASETS if d["resources"][0]["kind"] == "locked")
+        locked = permits["resources"][0]["id"]
+        self.tools = ckan_tools()
+        self.tools[0].pop("seen")
+        statuses = self.check("ckan-mcp-server", self.tools, fixtures.ckan_routes(BASE),
+                              sample=[{"key": permits["id"], "distributions": [locked]}, SAMPLE[0]])
+        # The fake would have answered for it: its table is there.
+        self.assertEqual([arguments for _, arguments in self.fake.calls() if arguments.get("resource_id") == locked], [])
+        for finding_id in ("mcp.schema", "mcp.rows", "mcp.paging"):
+            self.assertEqual(self.rows(finding_id), {locked: ("not-tested", "refused-earlier"), R1: ("pass", None)}, finding_id)
+        self.assertEqual(self.rows("api.datastore")[locked], ("refused", "auth-required"))
+        self.assertEqual(statuses["mcp.rows"], ("pass", None))
+        # Its dataset was read through the API, and is asked about.
+        self.assertIn(("ckan_package_show", dict(COMMON, id=permits["id"])), self.fake.calls())
+
+    def test_rows_that_are_not_rows_fail_whatever_the_server_says_of_them(self):
+        def odd(document):
+            document["results"][1] = "not a row"
+            document["_truncated"] = True
+        self.assertEqual(Confirmation.judged(self, odd, rows="results", total="total_rows")[R1],
+                         ("fail", "the answer holds no rows where the profile says they would be"))
+
+    def test_a_shipped_profile_that_cannot_be_read_is_a_usage_error(self):
+        with mock.patch("opendata_agent_check.cli.shipped", side_effect=FileNotFoundError("gone")):
+            with self.assertRaises(cli.UrlError) as error:
+                cli._profile("dkan_mcp_server")
+        self.assertIn("dkan_mcp_server", str(error.exception))
+
+
 class OriginFormat(unittest.TestCase):
     """A destination bound to the portal origin may be declared `format: uri`: the one use of `format` the broker takes."""
 

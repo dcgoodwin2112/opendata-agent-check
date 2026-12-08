@@ -147,6 +147,11 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
     max_pages = MAX_PAGES if max_pages is None else max_pages
     walked = Walked()
     stopped = None  # (status, reason, detail) once nothing more may be asked
+    # A resource the portal's own API refused to this client is not asked of the server: a server may hold
+    # rights this client was not given, and what was refused here is not fetched by another road.
+    resources = [distribution for _, distribution in targets(run) if distribution is not None]
+    refused = {index for index, distribution in enumerate(resources)
+               if getattr(run.queries.get(distribution.ref.label), "outcome", None) == "refused"}
     for step in _steps(run):
         outcome = Outcome(step)
         walked.outcomes.append(outcome)
@@ -164,6 +169,9 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
             outcome.status, outcome.detail = "not-applicable", "the profile's bindings cannot express this step"
         elif step.unmade is not None:
             outcome.status, outcome.reason, outcome.detail = step.unmade
+        elif step.target in refused:
+            outcome.status, outcome.reason = "not-tested", "refused-earlier"
+            outcome.detail = "the portal's API refused this client this resource: the MCP server is not asked for it"
         elif step.kind == "column" and PROBE_COLUMN in (_columns(walked.outcomes, step.target) or ()):
             outcome.status, outcome.reason, outcome.detail = "not-tested", "error", "the probe column exists in this table"
         elif step.page and walked.pages >= max_pages:
@@ -238,16 +246,16 @@ def _judge(outcome, walked):
             return "fail", f"more rows came back than the {asked} asked for"
         if step.finding == "mcp.rows" and "total" in members and reading.total is None:
             return "fail", "the answer gives no total"  # owed whether or not the rows are all there
+        if "rows" in members and reading.rows is None:
+            return "fail", "the answer holds no rows where the profile says they would be"  # absent, or not all objects
         if reading.truncated:
-            # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.
+            # The server says this is not all it was asked for. Its word excuses only what a whole answer would
+            # be needed for: the place of its rows. What it did send has already been judged above.
             return "not-tested", "the answer says it is partial"
         if "rows" not in members:
             # Nothing says where the rows are: beyond a total, only that the call succeeded can be said.
             if step.finding == "mcp.paging":
                 return "not-tested", "the profile gives no rule for reading rows"
-        else:
-            if reading.rows is None:
-                return "fail", "the answer holds no rows where the profile says they would be"
         if step.finding == "mcp.paging":
             first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
                           and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)

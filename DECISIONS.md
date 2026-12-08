@@ -117,6 +117,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-08. A call hands the portal's origin to an MCP server only while this tool would itself request the portal:** its scheme allowed, its origin not stopped, its name not seen at a refused address. Reverse: `Fetcher._portal_requested`.
 - **2026-12-08. Declined (stage 7, confirmation 1): holding delegated calls to the portal's `robots.txt`.** The phase file and the owner's 7 December decision put the MCP server's own requests outside this client's robots rules; the report says they are not observed. A stock CKAN that disallows `/api/` can therefore be `not-tested` in layer 4 and answered through the server in layer 5. To reverse: check `robots_allows` for the API paths in `Fetcher._portal_requested`.
 - **2026-12-08. Stated limit: the MCP server resolves the portal's name for itself.** This tool cannot pin the server's connection to an address it vetted.
+- **2026-12-08. A resource the portal's API refused to this client is not asked of the MCP server** (any profile, either transport). Reverse: `refused` in `mcpwalk.make_calls`.
+- **2026-12-08. A truncation marker excuses only what needs a whole answer** (the place of the rows, and their comparison with the API). Too many entries, entries that are not objects and a missing total are judged first.
 
 ## Parked for the owner
 

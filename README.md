@@ -102,6 +102,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `mcp.write-tools` | no listed tool looks like it writes (annotated not read-only or destructive, or a write verb in a name that does not open with a read verb). Tools are listed to a client that sent no `Authorization` header. The finding says whether this run's walk called any tool it flags (only possible for a tool the paired profile approves) |
 | | `mcp.profile` | with `--profile`: every tool the profile approves is listed by the server, once, with exactly the input schema the profile expects, and not marked by the server as destructive or not read-only. Without a profile: `not-applicable`, and no tool may be called |
 | | `mcp.search`, `mcp.dataset`, `mcp.schema`, `mcp.rows`, `mcp.sample` | with a profile: each approved capability answers for the first two sampled datasets and resources, in the form the profile's result rule describes (rows within the limit asked, a total, field names). The search word is the fixed word `data`, or the profile's own |
+| | *(walk)* | A sampled resource whose query the portal's API refused to this client is not asked of the MCP server: its rows are `not-tested (refused-earlier)` |
 | | `mcp.paging` | rows 4 and 5, asked for by offset, are the rows the first page showed there. Not judged on a table too short to show it |
 | | `mcp.errors` | a dataset or resource that does not exist is answered with an error, not a success |
 | | `mcp.error-names-columns` | the error for a column that does not exist lists the table's columns |
