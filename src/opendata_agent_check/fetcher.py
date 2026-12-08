@@ -572,7 +572,11 @@ class Fetcher:
         # Over the program's path and the number of its arguments, never their text: a digest that took in
         # an argument could be guessed against by someone who knows the rest.
         digest = hashlib.sha256(f"{command.argv[0]}\x00{len(command.argv) - 1}".encode("utf-8", "replace")).hexdigest()[:16]
-        return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env), "id": digest}
+        # ... and not over a path that itself holds something supplied (a directory named for a code).
+        path = command.argv[0]
+        open_path = not self.mcp_hides(path) and self.redactor.text(path) == path
+        return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env),
+                "id": digest if open_path else None}
 
     def mcp_identity(self):
         """How results name the endpoint: its origin, its path unless hidden, and

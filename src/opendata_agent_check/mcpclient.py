@@ -288,7 +288,7 @@ class McpClient:
                 self._fail("protocol-error")
                 return None
         else:
-            self.answered_as = "sse"
+            self.answered_as = getattr(hop, "framing", None) or "sse"
             document = box.get("document")
         if opening and not self._take_session(hop):
             self._fail("protocol-error")

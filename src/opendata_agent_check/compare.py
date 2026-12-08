@@ -2,6 +2,7 @@
 
 import os
 
+from .mcpstdio import ENV_ALLOWED
 from . import jsonio
 from .results import SUPPORTED_SCHEMAS, load_schema, validate
 from .run import SAMPLE_FINDINGS
@@ -116,9 +117,12 @@ def _mcp_difference(a, b):
             return "one run reached its MCP server by an endpoint and the other started a program"
         if programs[0]["id"] and programs[1]["id"] and programs[0]["id"] != programs[1]["id"]:
             return "the runs started different MCP programs"
-        if not programs[0]["id"] or not programs[1]["id"] or programs[0]["args"] or programs[1]["args"]:
-            # The id is over the program's path and how many arguments it had, not what they were.
-            return "an MCP program's arguments are not recorded: the programs are not known to be the same"
+        named = any(name not in ENV_ALLOWED for program in programs for name in program["env"])
+        if not programs[0]["id"] or not programs[1]["id"] or programs[0]["args"] or programs[1]["args"] or named:
+            # The id is over the program's path and how many arguments it had: not what they were, nor the
+            # value of a variable passed to it by name, either of which can select another server.
+            return ("an MCP program was given arguments or environment variables that results do not record: the programs "
+                    "are not known to be the same")
     elif first["endpoint"]["origin"] != second["endpoint"]["origin"] or (
             first["endpoint"]["id"] and second["endpoint"]["id"] and first["endpoint"]["id"] != second["endpoint"]["id"]):
         return "the runs checked different MCP endpoints"

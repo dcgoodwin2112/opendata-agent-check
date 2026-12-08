@@ -9202,8 +9202,8 @@
   {
     "id": "s6-stop-closes-input",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                self._proc.stdin.close()",
-    "new": "                pass",
+    "old": "            self._proc.stdin.close()",
+    "new": "            pass",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9211,8 +9211,8 @@
   {
     "id": "s6-stop-terminates",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                self._signal(signal.SIGTERM)",
-    "new": "                pass",
+    "old": "            self._signal(signal.SIGTERM)",
+    "new": "            pass",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9220,8 +9220,8 @@
   {
     "id": "s6-stop-kills",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                    self._signal(signal.SIGKILL)",
-    "new": "                    pass",
+    "old": "                self._signal(signal.SIGKILL)",
+    "new": "                pass",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9328,8 +9328,8 @@
   {
     "id": "s6-compare-withheld",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"] or programs[0][\"args\"] or programs[1][\"args\"]:",
-    "new": "        if programs[0][\"args\"] or programs[1][\"args\"]:",
+    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"] or programs[0][\"args\"] or programs[1][\"args\"] or named:",
+    "new": "        if programs[0][\"args\"] or programs[1][\"args\"] or named:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9427,8 +9427,8 @@
   {
     "id": "s6r-terminate-stays-terminated",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "            signal.signal(signal.SIGTERM, signal.SIG_DFL)\n            os.kill(os.getpid(), signal.SIGTERM)",
-    "new": "            signal.signal(signal.SIGTERM, signal.SIG_DFL)\n            os._exit(0)",
+    "old": "            self._restore = None\n            os.kill(os.getpid(), signal.SIGTERM)",
+    "new": "            self._restore = None\n            os._exit(0)",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9436,8 +9436,8 @@
   {
     "id": "s6r-pipes-closed",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                    pipe.close()",
-    "new": "                    pass",
+    "old": "                pipe.close()",
+    "new": "                pass",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9463,8 +9463,8 @@
   {
     "id": "s6c-terminate-during-stop",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "            if self._in_stop:\n",
-    "new": "            if False:\n",
+    "old": "            if not self._busy:\n                raise Terminated()",
+    "new": "            if True:\n                raise Terminated()",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9472,8 +9472,8 @@
   {
     "id": "s6c-terminate-after",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                if self._terminate_after:\n                    os.kill(os.getpid(), signal.SIGTERM)",
-    "new": "                if False:\n                    os.kill(os.getpid(), signal.SIGTERM)",
+    "old": "        if finished and self._terminate_after and self._restore is not None:",
+    "new": "        if False:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9481,8 +9481,8 @@
   {
     "id": "s6c-compare-arguments",
     "file": "src/opendata_agent_check/compare.py",
-    "old": " or programs[0][\"args\"] or programs[1][\"args\"]:",
-    "new": ":",
+    "old": " or programs[0][\"args\"] or programs[1][\"args\"] or named:",
+    "new": " or named:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9490,8 +9490,62 @@
   {
     "id": "s6c-received-budget",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                elif self.received >= self._limits.max_messages:",
-    "new": "                elif False:",
+    "old": "                    if self.received >= self._limits.max_messages:",
+    "new": "                    if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6d-start-is-busy",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        self._busy = True  # a termination that arrives now is honoured once the program can be stopped",
+    "new": "        self._busy = False",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6d-start-honours-pending",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if self._terminate_after:\n            raise Terminated()\n        return None",
+    "new": "        return None",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6d-latch-checked-at-the-write",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                    if self._latch is not None:\n                        hop.outcome, hop.detail = \"closed\", self._latch\n                        return\n                    if self.received",
+    "new": "                    if self.received",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6d-id-path-hidden",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"id\": digest if open_path else None}",
+    "new": "\"id\": digest}",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6d-compare-named-variables",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "named = any(name not in ENV_ALLOWED for program in programs for name in program[\"env\"])",
+    "new": "named = False",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6d-framing",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "self.answered_as = getattr(hop, \"framing\", None) or \"sse\"",
+    "new": "self.answered_as = \"sse\"",
     "tests": [
       "tests.test_mcp_stdio"
     ]

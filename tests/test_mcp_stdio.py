@@ -523,7 +523,8 @@ class WholeRun(Secrets):
         b["mcp"]["command"]["id"] = "fedcba9876543210"
         self.assertIn("the runs started different MCP programs", compare.compare(a, b)["notes"])
         b["mcp"]["command"]["id"] = None
-        self.assertIn("an MCP program's arguments are not recorded: the programs are not known to be the same",
+        self.assertIn("an MCP program was given arguments or environment variables that results do not record: the programs "
+                      "are not known to be the same",
                       compare.compare(a, b)["notes"])
         b["mcp"]["command"] = None
         b["mcp"]["endpoint"] = {"origin": BASE, "path": "/mcp", "path_hidden": False, "id": "0123456789abcdef", "query": False}
@@ -605,7 +606,7 @@ class StageReview(Base):
             "McpClient(channel, fetcher.redactor).initialize()\n"
             "print('ready', flush=True)\n"
             "time.sleep(60)\n")
-        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE)
+        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.addCleanup(runner.kill)
         self.assertEqual(runner.stdout.readline().strip(), b"ready")
         runner.send_signal(signal.SIGTERM)
@@ -693,7 +694,7 @@ class Confirmation(Secrets):
             "channel.stop()\n"
             "print('stopped', flush=True)\n"
             "time.sleep(60)\n")
-        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE)
+        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.addCleanup(runner.kill)
         self.assertEqual(runner.stdout.readline().strip(), b"stopping")
         time.sleep(0.3)  # the teardown is inside its first grace period
@@ -707,7 +708,8 @@ class Confirmation(Secrets):
         a, b = json.loads(json.dumps(self.document)), json.loads(json.dumps(self.document))
         self.assertEqual(a["mcp"]["command"]["id"], b["mcp"]["command"]["id"])
         # The id holds no argument: two scripts run by one interpreter share it.
-        self.assertIn("an MCP program's arguments are not recorded: the programs are not known to be the same",
+        self.assertIn("an MCP program was given arguments or environment variables that results do not record: the programs "
+                      "are not known to be the same",
                       compare.compare(a, b)["notes"])
         a["mcp"]["command"]["args"] = b["mcp"]["command"]["args"] = 0
         self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
@@ -729,6 +731,102 @@ class Confirmation(Secrets):
         client.initialize()
         client.list_tools()
         self.assertEqual(client.status, "too-large")
+
+
+class SecondRound(Secrets):
+    """Findings of the second confirmation round."""
+    test_stderr_arguments_and_passed_values_are_not_written = None
+    test_the_commands_name_is_shown_only_when_it_holds_nothing_supplied = None
+
+    def terminated(self, body, wait_for):
+        """Run a script that starts a program, signal it at a point the script announces, and say how it ended."""
+        import subprocess
+        script = (
+            "import json, signal, subprocess, sys, time\n"
+            f"sys.path[:0] = {[str(Path(CHILD).parent.parent / 'src'), str(Path(CHILD).parent.parent)]!r}\n"
+            "from opendata_agent_check import mcpstdio\n"
+            "from opendata_agent_check.fetcher import Fetcher\n"
+            "from opendata_agent_check.mcpclient import McpClient\n"
+            f"command = mcpstdio.command(sys.executable, [{CHILD!r}, json.dumps({{'record': {self.record!r}, 'linger': True, 'ignore_term': True}})])\n"
+            "fetcher = Fetcher('https://portal.test/', mcp_command=command)\n"
+            "channel = fetcher.mcp_channel()\n"
+            "channel._grace = 0.5\n" + body)
+        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.addCleanup(runner.kill)
+        if wait_for:
+            self.assertEqual(runner.stdout.readline().strip(), wait_for)
+            time.sleep(0.2)
+            runner.send_signal(signal.SIGTERM)
+        code = runner.wait(timeout=15)
+        runner.stdout.close()
+        return code
+
+    def test_a_termination_while_the_program_is_being_started(self):
+        # The signal arrives inside Popen: the program exists and this process does not yet know its pid.
+        body = ("real = subprocess.Popen\n"
+                "def slow(*args, **kwargs):\n"
+                "    made = real(*args, **kwargs)\n"
+                "    signal.raise_signal(signal.SIGTERM)\n"
+                "    return made\n"
+                "mcpstdio.subprocess.Popen = slow\n"
+                "McpClient(channel, fetcher.redactor).initialize()\n"
+                "print('not reached', flush=True)\n"
+                "time.sleep(60)\n")
+        self.assertEqual(self.terminated(body, None), -signal.SIGTERM)
+        deadline = time.monotonic() + 5
+        while not self.seen() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(self.gone())
+
+    def test_a_termination_while_this_process_waits(self):
+        body = ("McpClient(channel, fetcher.redactor).initialize()\n"
+                "print('ready', flush=True)\n"
+                "try:\n"
+                "    time.sleep(60)\n"
+                "finally:\n"
+                "    channel.stop()\n")
+        self.assertEqual(self.terminated(body, b"ready"), -signal.SIGTERM)
+        self.assertTrue(self.gone())
+
+    def test_a_receive_limit_reached_while_a_write_is_pending(self):
+        client = self.open(doc=walk_profile(), tools="walk")
+        client.initialize()
+        client.list_tools()
+        ready = mcpstdio.select.select
+
+        def limit_reached_first(readers, writers, errors, timeout=None):
+            if writers:
+                self.channel._finish("message-too-large")  # the reader's last word lands while the write waits
+            return ready(readers, writers, errors, timeout)
+        with mock.patch("opendata_agent_check.mcpstdio.select.select", limit_reached_first):
+            self.assertIsNone(client.call("search", keyword="data"))
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.log()[-1], ("mcp:tools/call", "closed", False))
+
+    def test_no_id_over_a_path_that_holds_something_supplied(self):
+        hidden = os.path.join(self.directory.name, "x9Q7")
+        os.mkdir(hidden)
+        tool = os.path.join(hidden, "tool")
+        os.symlink(sys.executable, tool)
+        identity = Fetcher(BASE + "/", mcp_command=mcpstdio.command(tool, ["x9Q7"], environ=ENVIRON)).mcp_command_identity()
+        self.assertEqual((identity["id"], identity["name"]), (None, "tool"))
+        shown = Fetcher(BASE + "/", mcp_command=mcpstdio.command(tool, ["other"], environ=ENVIRON)).mcp_command_identity()
+        self.assertRegex(shown["id"], r"\A[0-9a-f]{16}\Z")
+
+    def test_a_variable_passed_by_name_makes_the_server_uncertain(self):
+        self.run_check()
+        a, b = json.loads(json.dumps(self.document)), json.loads(json.dumps(self.document))
+        for run in (a, b):
+            run["mcp"]["command"]["args"] = 0
+        self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
+        b["mcp"]["command"]["env"] = sorted(b["mcp"]["command"]["env"] + ["CKAN_URL"])
+        self.assertIn("an MCP program was given arguments or environment variables that results do not record: the programs "
+                      "are not known to be the same", compare.compare(a, b)["notes"])
+
+    def test_an_answer_over_stdio_is_not_called_an_event_stream(self):
+        self.run_check()
+        self.assertEqual((self.document["mcp"]["client"]["answered_as"], self.findings["mcp.connect"]["evidence"]["answered_as"]),
+                         ("stdio", "stdio"))
 
 
 class Options_(unittest.TestCase):

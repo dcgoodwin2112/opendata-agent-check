@@ -565,6 +565,7 @@
               "enum": [
                 null,
                 "json",
+                "stdio",
                 "sse"
               ]
             },

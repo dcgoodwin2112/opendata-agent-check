@@ -33,6 +33,10 @@ GRACE = 2.0  # seconds the process group is given at each step of being stopped
 LABEL = "stdio:"  # how the request log names the program: never its path or arguments
 
 
+class Terminated(BaseException):
+    """This process was asked to terminate while a program it started was running."""
+
+
 class CommandError(ValueError):
     """The command as given cannot be started. A usage error: nothing was run."""
 
@@ -96,6 +100,7 @@ class Hop:
     trailing: tuple = ()
     trailing_cut: bool = False
     sent: bool = False
+    framing: str = "stdio"  # how an answer came, for the client's record
 
 
 class StdioChannel:
@@ -120,8 +125,9 @@ class StdioChannel:
         self._done = threading.Event()  # set when the program has been stopped: the readers end
         self._threads = []
         self._restore = None
-        self._in_stop = False
+        self._busy = False  # the program is being started or stopped: a termination waits
         self._terminate_after = False
+        self._send = threading.Lock()  # orders the reader's last word and its count against each write
         self.written = 0  # messages written whole
         self.received = 0  # frames the reader took in
         self.stderr_bytes = 0
@@ -180,8 +186,6 @@ class StdioChannel:
                     held = blocked("budget", "session-deadline")
                 elif self.written >= self._limits.max_requests:
                     held = blocked("budget", "request-budget")
-                elif self.received >= self._limits.max_messages:
-                    held = blocked("budget", "message-budget")  # the last frame the budget allows was the last answer
                 else:
                     held = None
                     self._write(body + b"\n", min(now + self._fetcher.limits.io_timeout, deadline), hop)
@@ -212,17 +216,24 @@ class StdioChannel:
         """Write a whole frame or close: a frame cut short is never completed."""
         descriptor, done = self._proc.stdin.fileno(), 0
         while done < len(frame):
-            if self._latch is not None:
-                hop.outcome, hop.detail = "closed", self._latch
-                return
             left = deadline - self._monotonic()
             if left <= 0:
                 hop.outcome, hop.detail = "deadline", "write-deadline"  # the program holds its input and does not read
                 return
             try:
-                if not select.select([], [descriptor], [], min(left, 0.2))[1]:
+                if not select.select([], [descriptor], [], min(left, 0.2))[1] and self._latch is None:
                     continue
-                done += os.write(descriptor, frame[done:])
+                # The reader publishes its last word and its count under this lock: either it did so before
+                # these bytes, and they are not written, or it does so after them.
+                with self._send:
+                    if self._latch is not None:
+                        hop.outcome, hop.detail = "closed", self._latch
+                        return
+                    if self.received >= self._limits.max_messages:
+                        # The last frame the budget allows was the last answer: nothing is written after it.
+                        hop.outcome, hop.detail = "budget", "message-budget"
+                        return
+                    done += os.write(descriptor, frame[done:])
             except BlockingIOError:
                 continue
             except (OSError, ValueError):
@@ -266,41 +277,50 @@ class StdioChannel:
     def _start(self):
         """Start the program, once. Returns a fixed word on failure."""
         self.spawned += 1
+        self._busy = True  # a termination that arrives now is honoured once the program can be stopped
         try:
-            self._proc = subprocess.Popen(self._command.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                          stderr=subprocess.PIPE, env=dict(self._command.env), shell=False, close_fds=True,
-                                          start_new_session=True, bufsize=0)
-        except (OSError, ValueError):
-            self._latch = "not-started"
-            return "not-started"
-        self._pgid = self._proc.pid  # its own session: the group's id is the leader's pid, whatever becomes of the leader
-        self._started = self._monotonic()
-        atexit.register(self.stop)
-        self._on_terminate()
-        os.set_blocking(self._proc.stdin.fileno(), False)
-        self._threads = [threading.Thread(target=self._reader, args=(self._proc.stdout.fileno(),), daemon=True),
-                         threading.Thread(target=self._discard, args=(self._proc.stderr.fileno(),), daemon=True)]
-        for thread in self._threads:
-            thread.start()
+            self._on_terminate()
+            try:
+                self._proc = subprocess.Popen(self._command.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              stderr=subprocess.PIPE, env=dict(self._command.env), shell=False, close_fds=True,
+                                              start_new_session=True, bufsize=0)
+            except (OSError, ValueError):
+                self._latch = "not-started"
+                self._unhandle()
+                return "not-started"
+            self._pgid = self._proc.pid  # its own session: the group's id is the leader's pid, whatever becomes of the leader
+            self._started = self._monotonic()
+            atexit.register(self.stop)
+            os.set_blocking(self._proc.stdin.fileno(), False)
+            self._threads = [threading.Thread(target=self._reader, args=(self._proc.stdout.fileno(),), daemon=True),
+                             threading.Thread(target=self._discard, args=(self._proc.stderr.fileno(),), daemon=True)]
+            for thread in self._threads:
+                thread.start()
+        finally:
+            self._busy = False
+        if self._terminate_after:
+            raise Terminated()
         return None
 
+    def _unhandle(self) -> None:
+        if (self._restore is not None and threading.current_thread() is threading.main_thread()
+                and signal.getsignal(signal.SIGTERM) is self._restore):
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
     def _on_terminate(self) -> None:
-        """While the program runs, a SIGTERM to this process (a cancelled job) stops the program's group
-        first and then ends this process as terminated: `finally` and `atexit` do not run on a signal's
-        default action. Only from the main thread, and only where no handler was already set."""
-        self._restore = None
+        """While the program runs, a SIGTERM to this process (a cancelled job) must not leave the program
+        behind: the default action runs neither `finally` nor `atexit`. The handler notes the signal and,
+        unless the program is just being started or stopped, raises into the main thread, so the callers'
+        cleanup runs; `stop` then ends this process as terminated. It never stops the program itself: it
+        may have interrupted the very code that is doing so. Main thread only, and only where no handler
+        was set already."""
         if threading.current_thread() is not threading.main_thread() or signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
             return
 
         def terminated(number, frame):
-            if self._in_stop:
-                # Arrived while the program is being stopped, on the thread that is stopping it: the
-                # teardown is finished first, and then this process ends as terminated.
-                self._terminate_after = True
-                return
-            self.stop()
-            signal.signal(signal.SIGTERM, signal.SIG_DFL)
-            os.kill(os.getpid(), signal.SIGTERM)
+            self._terminate_after = True
+            if not self._busy:
+                raise Terminated()
 
         signal.signal(signal.SIGTERM, terminated)
         self._restore = terminated
@@ -318,8 +338,9 @@ class StdioChannel:
 
     def _finish(self, reason) -> None:
         """The reader's last word. Latched first, so no write follows it whatever is still queued."""
-        if self._latch is None:
-            self._latch = reason
+        with self._send:
+            if self._latch is None:
+                self._latch = reason
         self._queue.put(("end", reason))
 
     def _reader(self, descriptor) -> None:
@@ -345,7 +366,8 @@ class StdioChannel:
                 if not line:
                     continue
                 # Charged as it is taken in, between calls as much as during one.
-                self.received += 1
+                with self._send:
+                    self.received += 1
                 if self.received > self._limits.max_messages:
                     return self._finish("message-budget")
                 self._notice(line)
@@ -395,45 +417,54 @@ class StdioChannel:
     def stop(self):
         """Stop the program and what it started in its group. Idempotent. The
         outcome: exited, terminated, killed; None when nothing was started."""
-        with self._stopping:
-            if self._proc is None or self._teardown is not None:
-                return self._teardown
-            self._in_stop = True
-            if self._latch is None:
-                self._latch = "stopped"
+        self._busy = True  # before the lock: a termination that arrives from here on waits for the end of this
+        try:
+            with self._stopping:
+                outcome = self._stop()
+        finally:
+            finished = self._proc is None or self._teardown is not None
+            if finished:
+                self._unhandle()
+            self._busy = False
+        if finished and self._terminate_after and self._restore is not None:
+            # A termination was asked for while the program ran: now that it is gone, this process ends as terminated.
+            self._restore = None
+            os.kill(os.getpid(), signal.SIGTERM)
+        return outcome
+
+    def _stop(self):
+        if self._proc is None or self._teardown is not None:
+            return self._teardown
+        if self._latch is None:
+            self._latch = "stopped"
+        try:
+            self._proc.stdin.close()
+        except OSError:
+            pass
+        outcome = "exited"
+        if not self._group_gone(self._grace):
+            outcome = "terminated"
+            self._signal(signal.SIGTERM)
+            if not self._group_gone(self._grace):
+                outcome = "killed"
+                self._signal(signal.SIGKILL)
+                self._group_gone(self._grace)
+        try:
+            self._proc.wait(timeout=self._grace)
+        except subprocess.TimeoutExpired:
+            pass
+        # The readers are told to end and the pipes are closed from this side, whoever else still holds them.
+        self._done.set()
+        for thread in self._threads:
+            thread.join(timeout=1.0)
+        for pipe in (self._proc.stdout, self._proc.stderr):
             try:
-                self._proc.stdin.close()
+                pipe.close()
             except OSError:
                 pass
-            outcome = "exited"
-            if not self._group_gone(self._grace):
-                outcome = "terminated"
-                self._signal(signal.SIGTERM)
-                if not self._group_gone(self._grace):
-                    outcome = "killed"
-                    self._signal(signal.SIGKILL)
-                    self._group_gone(self._grace)
-            try:
-                self._proc.wait(timeout=self._grace)
-            except subprocess.TimeoutExpired:
-                pass
-            # The readers are told to end and the pipes are closed from this side, whoever else still holds them.
-            self._done.set()
-            for thread in self._threads:
-                thread.join(timeout=1.0)
-            for pipe in (self._proc.stdout, self._proc.stderr):
-                try:
-                    pipe.close()
-                except OSError:
-                    pass
-            self._teardown = outcome
-            atexit.unregister(self.stop)
-            self._in_stop = False
-            if self._restore is not None and signal.getsignal(signal.SIGTERM) is self._restore:
-                signal.signal(signal.SIGTERM, signal.SIG_DFL)
-                if self._terminate_after:
-                    os.kill(os.getpid(), signal.SIGTERM)
-            return outcome
+        self._teardown = outcome
+        atexit.unregister(self.stop)
+        return outcome
 
     def _signal(self, number) -> None:
         try:
