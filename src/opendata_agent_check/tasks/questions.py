@@ -7,6 +7,7 @@ entry carries a fingerprint of it, not the answer.
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 
@@ -43,6 +44,9 @@ _INPUTS = {
     "keyed-value": _TABLE + ("key_column", "key_value", "column", "kind"),
     "column-holder": ("datasets", "column"),
 }
+
+
+_WORD = re.compile(r"[A-Za-z0-9]+")
 
 
 class QuestionsError(ValueError):
@@ -125,8 +129,12 @@ def slot(value, redactor, *, empty=False):
 def plain_pair(name, value, redactor) -> bool:
     """Whether the redactor leaves a value alone when it sees the column it came from: a value from a
     column named like a credential is not one to show."""
-    pair = f"{name}={value}"
-    return redactor.text(pair, limit=8 * SLOT) == pair
+    names = {name, "_".join(_WORD.findall(name)), *_WORD.findall(name), *name.split()}
+    for label in names:  # the redactor reads the word before the sign as the label, so every word is tried as one
+        pair = f"{label}={value}"
+        if redactor.text(pair, limit=8 * SLOT) != pair:
+            return False
+    return True
 
 
 def question_id(template, inputs) -> str:
@@ -245,6 +253,11 @@ def establish(question, source):
         titles = [entry["title"] for entry in inputs["datasets"]]
         shown = next(entry["title"] for entry in inputs["datasets"] if entry["key"] == key)
         return Key("key", key, accept=(key, shown) if shown and titles.count(shown) == 1 else (key,))
+    got = source.dataset(inputs["dataset"])
+    if not got.ok:
+        return Ungradable(failed(got) if got.outcome != "unsupported" else "error")
+    if inputs["resource"] not in {d.ref.key for d in source.adapter.distributions(got.value)}:
+        return Ungradable("moved")  # the table answers, and is no longer this dataset's
     whole = source.whole(inputs["resource"], inputs["dataset"])
     if isinstance(whole, Unread):
         return Ungradable(whole.reason)
@@ -298,7 +311,8 @@ def generate(source, sampled, redactor, *, seed, per_template=PER_TEMPLATE):
         if len(skipped) < MAX_SKIPPED:
             skipped.append({"template": template, "resource": resource, "reason": reason})
 
-    datasets = [entry for entry in sampled if entry.dataset is not None]
+    # Two handles can name one dataset: it is one candidate.
+    datasets = list({entry.dataset.ref.key: entry for entry in sampled if entry.dataset is not None}.values())
     for entry in datasets:
         dataset = entry.dataset
         source.remember(dataset.ref.key, entry.got)
@@ -335,10 +349,12 @@ def generate(source, sampled, redactor, *, seed, per_template=PER_TEMPLATE):
             skip("column-holder", None, "slot")
         else:
             candidates["column-holder"] = [{"datasets": listed, "column": column} for column, holders in held.items()
-                                           if len(holders) == 1 and slot(column, redactor) is not None]
+                                           if len(holders) == 1 and slot(column, redactor) is not None
+                                           and plain_pair(column, "x", redactor)]
     questions = []
     for template in TEMPLATES:
-        made = sorted((make(template, inputs) for inputs in candidates[template]), key=lambda q: _rank(seed, q.id))
+        made = {question.id: question for question in (make(template, inputs) for inputs in candidates[template])}
+        made = sorted(made.values(), key=lambda q: _rank(seed, q.id))  # a column a portal lists twice is one question
         admitted = 0
         for question in made:
             if admitted >= per_template:
@@ -414,7 +430,7 @@ def load(data: bytes, *, origin, platform, redactor) -> list:
     """The questions of a file, for this portal. Nothing in the file is taken on
     trust: a generated question is rebuilt from its template and inputs, and a
     file that says otherwise is refused."""
-    document = jsonio.loads(data, limit=MAX_FILE_BYTES)
+    document = jsonio.loads(data, limit=MAX_FILE_BYTES, exact=True)  # a hand-written decimal is kept as written
     if not isinstance(document, dict) or document.get("format") != FORMAT:
         raise QuestionsError("not a questions file of format " + FORMAT)
     portal = jsonio.as_dict(document.get("portal"))

@@ -58,7 +58,8 @@ class ReadWhole(Base):
                 self.assertEqual([row["ref"] for row in got.rows], [f"R{n}" for n in range(1, 8)])
                 self.assertEqual((got.fields, got.fields_whole), (("ref", "value"), True))
                 self.assertNotIn("_id", got.rows[0])
-                self.assertEqual(requests, 4)  # 3 + 3 + 1 rows, then the offset past the last
+                # 3 + 3 + 1 rows, then the offset past the last; and where rows carry no number, each join again.
+                self.assertEqual(requests, {"ckan": 4, "dkan": 6}[platform])
 
     def test_what_cannot_be_established(self):
         cases = {"no-total": "no-total", "total-drifts": "total-changed", "cut": "truncated",
@@ -88,12 +89,13 @@ class ReadWhole(Base):
     def test_a_row_number_seen_twice_shows_pages_that_overlapped(self):
         # Counts add up and nothing lies past the end: only the platform's row number shows it.
         self.assertEqual(self.read("ckan", "stutter")[0], Unread("paging-unproven"))
-        # Stated limit: DKAN's answer carries a row number only where the portal shows it.
-        self.assertIsInstance(self.read("dkan", "stutter")[0], Whole)
+        # DKAN's answer carries a row number only where the portal shows it; without, each join is asked again.
+        self.assertEqual(self.read("dkan", "stutter"), (Unread("paging-unproven"), 5))
         numbered = _rows(("record_number", "ref"), [(n, f"R{n}") for n in range(1, 8)])
         self.assertEqual(self.read("dkan", "stutter", numbered)[0], Unread("paging-unproven"))
-        got = self.read("dkan", None, numbered)[0]
+        got, requests = self.read("dkan", None, numbered)
         self.assertEqual(got.rows[0], {"record_number": 1, "ref": "R1"})  # a column of the answer, and kept
+        self.assertEqual(requests, 4)  # the numbers show the pages join: no join is asked again
 
     def test_a_negative_total_is_no_total(self):
         run, _ = self.prepared("dkan")
@@ -115,7 +117,42 @@ class ReadWhole(Base):
     def test_bounds(self):
         self.assertEqual(self.read("dkan", max_rows=6), (Unread("too-large"), 1))
         self.assertEqual(self.read("dkan", max_pages=3), (Unread("too-large"), 3))
-        self.assertIsInstance(self.read("dkan", max_rows=7, max_pages=4)[0], Whole)
+        self.assertEqual(self.read("dkan", max_pages=5), (Unread("too-large"), 5))
+        self.assertIsInstance(self.read("dkan", max_rows=7, max_pages=6)[0], Whole)
+        self.assertIsInstance(self.read("ckan", max_rows=7, max_pages=4)[0], Whole)
+
+    def test_pages_are_compared_as_the_portal_wrote_them(self):
+        from opendata_agent_check.jsonio import Written
+        from opendata_agent_check.model import Got, Rows
+
+        class Paged:
+            internal_columns = row_numbers = frozenset()
+
+            def __init__(self, rows, drift=None, fail=None, under=0):
+                self.rows, self.asked, self.drift, self.fail, self.under = rows, [], drift, fail, under
+
+            def query(self, query):
+                self.asked.append((query.offset, query.limit))
+                if self.fail == len(self.asked):
+                    return Got("refused")
+                page = tuple(self.rows[query.offset:query.offset + query.limit])
+                total = len(self.rows) - self.under + (1 if self.drift == len(self.asked) else 0)
+                return Got("ok", value=Rows(fields=("v",), rows=page, total=total, returned=len(page), fields_whole=True))
+
+        ref = ResourceRef("r", "d", 0)
+        close = Paged([{"v": Written("0.1")}, {"v": Written("0.10000000000000001")}])
+        got = read_whole(close, ref, page=1)
+        self.assertEqual([row["v"].text for row in got.rows], ["0.1", "0.10000000000000001"])
+        self.assertEqual(close.asked, [(0, 1), (1, 1), (2, 1), (0, 2)])
+        self.assertEqual(read_whole(Paged([{"v": 1}, {"v": 1.0}]), ref, page=1).rows, ({"v": 1}, {"v": 1.0}))
+        self.assertEqual(read_whole(Paged([{"v": "a"}, {"v": "a"}]), ref, page=1), Unread("paging-unproven"))
+        # The joins are requests like the others: a total that moves, a refusal.
+        rows = [{"v": str(n)} for n in range(4)]
+        self.assertEqual(read_whole(Paged(rows, drift=4), ref, page=2), Unread("total-changed"))
+        self.assertEqual(read_whole(Paged(rows, fail=4), ref, page=2), Unread("refused"))
+        self.assertIsInstance(read_whole(Paged(rows), ref, page=2), Whole)
+        # More rows than the total says, on a page that runs past it.
+        self.assertEqual(read_whole(Paged(rows + [{"v": "4"}], under=1), ref, page=3), Unread("paging-unproven"))
 
     def test_a_page_with_more_rows_than_were_asked_for(self):
         run, _ = self.prepared("dkan")
@@ -269,6 +306,30 @@ class Generated(Base):
         self.assertTrue(q.plain_pair("owner", "Ada", run.fetcher.redactor))
         self.assertFalse(q.plain_pair("api_key", secret, run.fetcher.redactor))
 
+    def test_a_credential_word_anywhere_in_a_column_name_counts(self):
+        redactor = Redactor()
+        for name, plain in (("owner", True), ("Password Value", False), ("the token", False), ("user-password", False),
+                            ("api_key", False), ("api key", False), ("Station name", True)):
+            self.assertEqual(q.plain_pair(name, "abcd1234efgh5678", redactor), plain, name)
+        table = _rows(("Password Value", "owner"), [("abcd1234efgh5678", "Ada"), ("wxyz9876stuv5432", "Brook")])
+        questions, _, _, _, _ = self.made("dkan", extra=[quirky(None, table)])
+        text = q.dump(questions, [], origin=BASE, platform="dkan", seed="s", generated="now", version="0")
+        self.assertNotIn("abcd1234efgh5678", text)
+        self.assertNotIn("Password Value", text)
+
+    def test_one_dataset_sampled_twice_and_a_column_listed_twice_make_no_question_twice(self):
+        import dataclasses
+        run, _ = self.prepared("ckan")
+        source = q.Source(run.adapter)
+        whole = source.whole(STATIONS_ID, _uuid(11))
+        source._whole[STATIONS_ID] = dataclasses.replace(whole, fields=whole.fields + ("city",))
+        questions, _ = q.generate(source, run.sampled + run.sampled[:2], run.fetcher.redactor, seed="s", per_template=20)
+        self.assertEqual(len({x.id for x in questions}), len(questions))
+        holder = next(x for x in questions if x.template == "column-holder")
+        self.assertEqual(len(holder.inputs["datasets"]), 2)
+        text = q.dump(questions, [], origin=BASE, platform="ckan", seed="s", generated="now", version="0")
+        self.assertEqual(len(q.load(text.encode(), origin=BASE, platform="ckan", redactor=Redactor())), len(questions))
+
     def test_slot(self):
         redactor = Redactor()
         redactor.register_secret("s3cr3t-Zx9Qv7Lp2")
@@ -309,6 +370,13 @@ class Established(Base):
         self.assertEqual(keyed(key_column="city", key_value="Ames", column="station"), q.Ungradable("duplicate-key"))
         self.assertEqual(keyed(key_column="city", key_value="Nowhere", column="station"), q.Ungradable("no-row"))
         self.assertEqual(keyed(key_column="station", key_value="S4", column="gone"), q.Ungradable("no-column"))
+
+    def test_a_table_that_left_its_dataset(self):
+        elsewhere = dict(self.table, dataset=_uuid(12))
+        source = q.Source(self.run_.adapter)
+        self.assertEqual(q.establish(q.make("row-count", elsewhere), source), q.Ungradable("moved"))
+        self.assertEqual(q.establish(q.make("row-count", dict(self.table, dataset=_uuid(99))), source), q.Ungradable("error"))
+        self.assertEqual(q.establish(q.make("row-count", self.table), source), q.Key("integer", "7"))
 
     def test_a_column_that_is_gone_or_has_empty_cells(self):
         self.assertEqual(self.answer("distinct-values", column="gone"), q.Ungradable("no-column"))
@@ -486,6 +554,14 @@ class File(Base):
             document["questions"] = [{"template": "hand", "text": "A question?", **bad}]
             with self.subTest(bad), self.assertRaises(q.QuestionsError):
                 self.load(document)
+        # A decimal is read as it was written, not as the nearest float.
+        raw = json.dumps({**document, "questions": [{"template": "hand", "text": "A question?", "kind": "KIND", "answer": 1.5}]})
+        exact = q.load(raw.replace("KIND", "number").replace("1.5", "0.10000000000000001").encode(), origin=BASE,
+                       platform="dkan", redactor=self.redactor)
+        self.assertEqual(exact[0].hand, q.Key("number", "0.10000000000000001"))
+        with self.assertRaises(q.QuestionsError):
+            q.load(raw.replace("KIND", "integer").replace("1.5", "1.00000000000000001").encode(), origin=BASE,
+                   platform="dkan", redactor=self.redactor)
         document["questions"] = [{"template": "hand", "text": "Which dataset?", "kind": "key", "answer": "stations"}]
         self.assertEqual(self.load(document)[0].hand, q.Key("key", "stations", accept=("stations",)))
 

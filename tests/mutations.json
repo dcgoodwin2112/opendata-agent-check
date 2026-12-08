@@ -10696,7 +10696,7 @@
   {
     "id": "rd-same-page",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if previous is not None and list(answer.rows) == previous:",
+    "old": "        if previous is not None and exact(answer.rows) == previous:",
     "new": "        if False:",
     "tests": [
       "tests.test_task_questions"
@@ -10714,7 +10714,7 @@
   {
     "id": "rd-row-numbers",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "len({repr(mark) for mark in marks}) != len(marks)",
+    "old": "len(set(marks)) != len(marks)",
     "new": "False",
     "tests": [
       "tests.test_task_questions"
@@ -10723,8 +10723,8 @@
   {
     "id": "rd-pages-cap",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if pages >= max_pages:",
-    "new": "        if pages > max_pages:",
+    "old": "        if pages >= max_pages:\n            return Unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
+    "new": "        if pages > max_pages:\n            return Unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11247,6 +11247,123 @@
     "file": "src/opendata_agent_check/adapters/dkan.py",
     "old": "    row_numbers = frozenset({\"record_number\"})",
     "new": "    row_numbers = frozenset()",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-joins",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if not numbered:\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-join-compare",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if exact(got.value.rows) != exact(rows[start - 1:start + 1]):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-join-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if got.value.total != total:\n                return Unread(\"total-changed\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-join-failed",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if not got.ok:\n                return Unread(failed(got))\n            if got.value.total",
+    "new": "            if got.value.total",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-join-cap",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            if pages >= max_pages:\n                return Unread(\"too-large\")\n            pages += 1\n            got = adapter.query(Query(ref, limit=2",
+    "new": "            pages += 1\n            got = adapter.query(Query(ref, limit=2",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-exact-written",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if isinstance(value, Written):\n        return \"written\", value.text\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-exact-types",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    return type(value).__name__, value",
+    "new": "    return value",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-numbered",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        numbered = numbered or bool(marks)",
+    "new": "        numbered = True",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-moved",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    if inputs[\"resource\"] not in {d.ref.key for d in source.adapter.distributions(got.value)}:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-dedupe-datasets",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    datasets = list({entry.dataset.ref.key: entry for entry in sampled if entry.dataset is not None}.values())",
+    "new": "    datasets = [entry for entry in sampled if entry.dataset is not None]",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-dedupe-ids",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        made = sorted(made.values(), key",
+    "new": "        made = sorted((make(template, inputs) for inputs in candidates[template]), key",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-pair-words",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "    names = {name, \"_\".join(_WORD.findall(name)), *_WORD.findall(name), *name.split()}",
+    "new": "    names = {name}",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-exact",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "document = jsonio.loads(data, limit=MAX_FILE_BYTES, exact=True)",
+    "new": "document = jsonio.loads(data, limit=MAX_FILE_BYTES)",
     "tests": [
       "tests.test_task_questions"
     ]
