@@ -4,7 +4,15 @@
     python tools/fixture_portal.py dkan 8765
     opendata-agent-check check http://127.0.0.1:8765/ --allow-private --out results
 
-The fixtures are doubles written from the platforms' source, not the platforms.
+With a third word, `mcp`, the portal also serves at /mcp the fake of the MCP
+server that goes with the platform (`dkan_mcp_server` or `ckan-mcp-server`),
+built from that server's own tool list:
+
+    python tools/fixture_portal.py ckan 8766 mcp
+    opendata-agent-check check http://127.0.0.1:8766/ --allow-private \
+        --mcp http://127.0.0.1:8766/mcp --profile ckan-mcp-server --out results
+
+The fixtures are doubles written from the platforms' and servers' source, not the real things.
 """
 
 import sys
@@ -18,8 +26,8 @@ from tests.support import Portal, _Server, _Handler  # noqa: E402
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] not in ("dkan", "ckan") or not argv[1].isdigit():
-        print("usage: fixture_portal.py dkan|ckan PORT")
+    if len(argv) not in (2, 3) or argv[0] not in ("dkan", "ckan") or not argv[1].isdigit() or argv[2:] not in ([], ["mcp"]):
+        print("usage: fixture_portal.py dkan|ckan PORT [mcp]")
         return 2
     portal = Portal.__new__(Portal)
     portal.routes, portal.hits = {}, []
@@ -27,6 +35,12 @@ def main(argv):
     portal.server.portal = portal
     base = f"http://127.0.0.1:{argv[1]}"
     portal.routes.update(getattr(fixtures, f"{argv[0]}_routes")(base))
+    if argv[2:]:
+        from tests.mcp_fake import McpFake
+        from tests import test_mcp_profiles
+        tools = getattr(test_mcp_profiles, f"{argv[0]}_tools")()
+        tools[0].pop("seen", None)
+        portal.routes["/mcp"] = McpFake(tools=tools).route
     print(f"{argv[0]} fixture portal at {base}/ (Ctrl-C to stop)", flush=True)
     try:
         portal.server.serve_forever()

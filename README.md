@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch, `--mcp` adds a list-only check of an MCP server (layer 5, unreleased): its tools are listed and judged, none is called. `--profile` pairs a profile with the endpoint; the tools it approves, and only those, are then called in a short walk (up to 16 calls) over the run's sample. Comparing the answers with the portal's API, stdio servers, shipped profiles and the task test (layer 6) are not built.
+**Status: 0.1.1, a pre-release covering layers 1 to 4.** The tool checks access, the catalogue, dataset pages and the data API. On the `phase-2` branch (layer 5, unreleased), `--mcp` or `--mcp-command` adds an MCP server, over Streamable HTTP or stdio: its tools are listed and judged, and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Profiles ship for two servers, `dkan_mcp_server` and `ondata/ckan-mcp-server` 0.4.147; each was run once against a local install on 8 December 2026. The protocol's 2026-07-28 revision and the task test (layer 6) are not built.
 
 **Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
 
@@ -157,12 +157,12 @@ To compare like with like, make the second run with `--same-sample` pointing at 
 - **Paced as the site asks.** One request a second by default; a `Crawl-delay` in `robots.txt` for this client is followed up to 10 seconds, so a run of a stock CKAN can take ten minutes.
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
-- **MCP, list-only.** With `--mcp` the tool POSTs `initialize`, `notifications/initialized` and `tools/list` to the one endpoint named, answers a server's own requests with an error, and ends the session. Without `--profile` it cannot send `tools/call`; with one, it sends only calls the profile's bindings produce, for tools the server lists with exactly the schema the profile expects. A refusal on the portal stops MCP requests to the same origin, and the reverse. Of what a server sends, only counts, sizes, timings, fixed words and plainly shaped tool names are written; never a row, a title or an error's text.
+- **MCP.** With `--mcp` the tool POSTs `initialize`, `notifications/initialized` and `tools/list` to the one endpoint named, answers a server's own requests with an error, and ends the session. Without `--profile` it cannot send `tools/call`; with one, it sends only calls the profile's bindings produce, for tools the server lists with exactly the schema the profile expects. A refusal on the portal stops MCP requests to the same origin, and the reverse. Of what a server sends, only counts, sizes, timings, fixed words and plainly shaped tool names are written; never a row, a title or an error's text.
 
 Limits worth knowing:
 
 - A tool call can change a server. That a profile's tools only read is the operator's statement; the tool cannot verify it.
-- The walk's answers are not checked against the portal's API in this version.
+- The walk's answers are compared with the portal's API only for the first five rows, the total and the field names of at most two resources, and only where the profile states the call is comparable. Everything else a server returns is unchecked.
 - What an MCP server does behind its interface is not observed: its own requests to the portal, its caching, and what a tool does when called.
 
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.

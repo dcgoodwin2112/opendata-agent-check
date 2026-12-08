@@ -51,6 +51,22 @@ None of these checks has been validated against agent task success. That is what
 | `api.sql` | SQL lets an agent aggregate on the server instead of downloading rows. | **guidance**: no measurement found. |
 | `api.dictionary` | Column meanings are otherwise guessed from names. | **guidance**: no measurement found. |
 
+## Layer 5: MCP server
+
+What the protocol requires is taken from the Model Context Protocol specification (revisions 2025-03-26 to 2025-11-25) as read for `phases/phase-2.md` on 7 December 2026. What helps an agent is guidance: no measurement of MCP tool quality against agent task success was found.
+
+| Check | Why | Evidence |
+|---|---|---|
+| `mcp.connect` | An agent's client cannot use a server it cannot complete the handshake with, or that asks for a credential it does not have. | **standard**: the specification's lifecycle (`initialize`, version negotiation). |
+| `mcp.tools`, `mcp.input-schemas` | A tool without a well-formed name and input schema cannot be called reliably. | **standard**: the specification requires `name` and an object `inputSchema`. |
+| `mcp.descriptions` | The description is what a model reads to decide whether and how to call a tool. | **guidance**: [Anthropic, "Writing tools for agents"](https://www.anthropic.com/engineering/writing-tools-for-agents) (September 2025). |
+| `mcp.annotations`, `mcp.write-tools` | A client decides what needs a person's confirmation partly from a tool's read-only and destructive hints; a write tool offered without authentication is a risk to the portal. | **standard**: annotations are defined by the specification, which also says a client must treat them as untrusted. This tool grants nothing on them. |
+| `mcp.profile` | Not a judgment of the server: whether it lists the tools a profile was written for, with the same input schemas. | The profile's own. |
+| `mcp.search`, `mcp.dataset`, `mcp.schema`, `mcp.rows`, `mcp.sample`, `mcp.paging` | The route an agent takes from a question to rows: find a dataset, read its columns, query, page. A step that fails or returns something other than what was asked ends the route. | **guidance**: preconditions; no measurement. |
+| `mcp.errors`, `mcp.error-names-columns` | An error that is reported as a success is acted on as data; one that says what would have worked lets an agent correct itself. | **standard** for the first (a tool's failure is `isError`); **guidance** for the second (as `api.error-names-columns`). |
+| `mcp.consistent-total`, `mcp.consistent-fields`, `mcp.consistent-rows` | An MCP server is a second road to the same data. Where it and the portal's API disagree (a cache, a filter, another order), an agent gets another answer depending on the road. | **guidance**: no measurement found. Observed: the CKAN server caches its answers for up to an hour, by its own source. |
+| `mcp.robots` | An agent that follows `robots.txt` would not use an endpoint the file disallows. | **standard**: RFC 9309, applied to a path it was not written for; evidence only. |
+
 ## On scores
 
 Agent-readiness scores exist ([Cloudflare](https://blog.cloudflare.com/agent-readiness/), April 2026; [Lighthouse's agentic browsing audits](https://developer.chrome.com/docs/lighthouse/agentic-browsing/scoring), which give no weighted score). No published study was found, in either direction, testing whether such scores predict agent task success. This tool reports findings and no score for that reason.
