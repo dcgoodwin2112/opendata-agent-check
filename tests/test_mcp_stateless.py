@@ -21,7 +21,7 @@ from .support import Portal, make_fetcher
 from .test_mcp_client import INIT, events, ok, scripted
 from .test_mcp_consistency import FIELDS, ROWS, TOTAL
 from .test_mcp_consistency import profile as comparable_profile
-from .test_mcp_stdio import CHILD, ENVIRON
+from .test_mcp_stdio import CHILD, ENVIRON, settle
 from .test_mcp_walk import BASE, EXPECTED_CALLS, R1, SAMPLE, walk_tools
 from .test_mcp_walk import profile as walk_profile
 
@@ -493,6 +493,7 @@ class StdioProbe(unittest.TestCase):
         return McpClient(self.channel, self.fetcher.redactor)
 
     def methods(self):
+        settle(self.channel, self.record)
         return [json.loads(line)["received"].get("method") for line in Path(self.record).read_text().splitlines() if '"received"' in line]
 
     def test_an_older_program_answers_the_probe_with_an_error(self):

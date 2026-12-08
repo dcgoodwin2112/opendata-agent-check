@@ -50,6 +50,23 @@ def group_alive(pgid) -> bool:
     return True
 
 
+def settle(channel, record, wait=3.0) -> None:
+    """Wait until the program has recorded every line this client wrote to it, or has been stopped. A
+    notification is written and not answered: without this, a test can read the record before the program
+    has logged it."""
+    if channel is None:
+        return
+    until = time.monotonic() + wait
+    while time.monotonic() < until and channel._teardown is None:
+        try:
+            lines = Path(record).read_text().splitlines()
+        except FileNotFoundError:
+            lines = []
+        if sum(1 for line in lines if '"received"' in line or '"garbled"' in line) >= channel.written:
+            return
+        time.sleep(0.01)
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -67,6 +84,7 @@ class Base(unittest.TestCase):
             return []
 
     def received(self):
+        settle(getattr(self, "channel", None), self.record)
         return [entry["received"] for entry in self.seen() if "received" in entry]
 
     def methods(self):
