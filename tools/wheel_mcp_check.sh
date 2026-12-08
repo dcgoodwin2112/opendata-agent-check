@@ -4,18 +4,28 @@
 #   tools/wheel_mcp_check.sh /path/to/venv/bin
 #
 # For each platform: a list-only run (no profile: no tool may be called), then a run with the
-# shipped profile by name, which must make exactly the calls its expected table says.
+# shipped profile by name, which must make exactly the calls its expected table says. The calls
+# are counted at the fake server, not read from the tool's own report.
 set -euo pipefail
 bin="$1"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
-check() {  # platform port profile-name expected-calls
-  python3 "$root/tools/fixture_portal.py" "$1" "$2" mcp >/dev/null &
-  for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null && break; sleep 0.1; done
-  base="http://127.0.0.1:$2"
+trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$work"' EXIT
+check() {  # platform profile-name expected-calls
+  python3 "$root/tools/fixture_portal.py" "$1" 0 mcp >"$work/$1-portal.txt" &
+  portal=$!
+  base=""
+  for _ in $(seq 100); do
+    base="$(sed -n 's#.* fixture portal at \(http://127\.0\.0\.1:[0-9]*\)/.*#\1#p' "$work/$1-portal.txt")"
+    [ -n "$base" ] && break
+    kill -0 "$portal" 2>/dev/null || { echo "the $1 fixture portal did not start" >&2; exit 1; }
+    sleep 0.1
+  done
+  [ -n "$base" ] || { echo "the $1 fixture portal did not say where it is" >&2; exit 1; }
+  received() { "$bin/python" -c 'import json, sys, urllib.request; print(len(json.load(urllib.request.urlopen(sys.argv[1] + "/__calls", timeout=10))["calls"]))' "$base"; }
   (cd "$work" && "$bin/opendata-agent-check" check "$base/" --allow-private --interval 0 --sample 7 \
       --mcp "$base/mcp" --out "$work/$1-list" >/dev/null)
+  [ "$(received)" = 0 ] || { echo "$1: the list-only run called a tool" >&2; exit 1; }
   # The walk asks about the first two sampled datasets: the list-only run's sample is reused with the two
   # the expected tables are written for put first, so the calls do not depend on the seed's order.
   "$bin/python" - "$work/$1-list/results.json" "$work/$1-sample.json" <<'PY'
@@ -27,8 +37,10 @@ assert [entry["key"] for entry in document["sample"]["datasets"][:2]] == list(wa
 json.dump(document, open(sys.argv[2], "w"))
 PY
   (cd "$work" && "$bin/opendata-agent-check" check "$base/" --allow-private --interval 0 --same-sample "$work/$1-sample.json" \
-      --mcp "$base/mcp" --profile "$3" --out "$work/$1-walk" >/dev/null)
-  "$bin/python" - "$work/$1-list/results.json" "$work/$1-walk/results.json" "$3" "$4" <<'PY'
+      --mcp "$base/mcp" --profile "$2" --out "$work/$1-walk" >/dev/null)
+  got="$(received)"
+  [ "$got" = "$3" ] || { echo "$1: the server received $got tool calls, not $3" >&2; exit 1; }
+  "$bin/python" - "$work/$1-list/results.json" "$work/$1-walk/results.json" "$2" "$3" <<'PY'
 import json, sys
 from opendata_agent_check.results import load_schema, validate
 listed, walked = (json.load(open(path)) for path in sys.argv[1:3])
@@ -45,8 +57,9 @@ assert status(walked)["mcp.profile"] == "pass", status(walked)
 for finding in ("mcp.rows", "mcp.paging", "mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows"):
     assert status(walked)[finding] == "pass", (finding, status(walked)[finding])
 PY
-  kill %% 2>/dev/null || true
+  kill "$portal" 2>/dev/null || true
+  wait "$portal" 2>/dev/null || true
 }
-check dkan 8767 dkan_mcp_server 16
-check ckan 8768 ckan-mcp-server 13
+check dkan dkan_mcp_server 16
+check ckan ckan-mcp-server 13
 echo "layer 5: list-only and both shipped profiles as expected"

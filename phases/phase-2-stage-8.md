@@ -12,6 +12,10 @@ Status: **built.**
 - **`tests/test_wheel_check.py`** runs the same script against the source tree through stand-in launchers, on every Python in the matrix.
 - **README:** status paragraph; the MCP notes say what is compared with the API. **`docs/checks.md`:** layer 5 rows, with why each check is there and how strong the evidence is.
 
+## Stage review
+
+Codex, general profile: 5 received, 5 accepted and fixed: the script counts tool calls at the fake server itself (`/__calls` on the fixture portal: zero after the list-only run, exactly 16 or 13 after the walk), not from the tool's report; the fixture portal takes a free port and the script fails if it does not start; the work directory is removed; the test's launchers quote their paths; the README names the transports each server was run over. A test asserts the script fails, with its message, when the expected count is wrong.
+
 ## Not done here
 
 - **A wheel was not built locally:** the machine has no `setuptools`, and installing one is a dependency install the owner's hook stops an agent making. The wheel steps run in CI only; the script they call is tested locally against the source tree.
