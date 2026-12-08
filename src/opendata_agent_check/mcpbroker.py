@@ -418,9 +418,12 @@ def _input(name, value) -> bool:
 
 
 class Grant:
-    def __init__(self, profile: Profile, portal_origin: str, max_calls: int = MAX_CALLS):
+    def __init__(self, profile: Profile, portal_origin: str, max_calls: int = MAX_CALLS, portal_requested=None):
         self.profile = profile
         self._origin = portal_origin
+        # Says whether this tool would itself request the portal now. A call that hands the origin to a server
+        # asks the server to fetch it: not where this tool would not.
+        self._portal_requested = portal_requested
         self._max_calls = max_calls
         self._decisions = None  # profile tool -> approved | schema-differs | not-listed | listed-twice
         self._lapsed = None
@@ -491,6 +494,8 @@ class Grant:
             if source[0] == "const":
                 arguments[argument] = copy.deepcopy(source[1])
             elif source[0] == "origin":
+                if self._portal_requested is not None and not self._portal_requested():
+                    raise Denied("portal-not-requested")
                 arguments[argument] = self._origin
             elif source[1] in inputs and len(source) == 3:
                 if any(source[2].strip() in column for column in inputs[source[1]]):

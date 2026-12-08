@@ -232,6 +232,9 @@ def _judge(outcome, walked):
             return "fail", "the answer names no field"
     elif step.finding in ("mcp.rows", "mcp.sample", "mcp.paging"):
         asked = step.inputs["limit"]
+        if "rows" in members and (reading.rows == "too-many" or (isinstance(reading.rows, list) and len(reading.rows) > asked)):
+            # Before anything the server says of its own answer: more than was asked for is more than was asked for.
+            return "fail", f"more rows came back than the {asked} asked for"
         if reading.truncated:
             # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.
             return "not-tested", "the answer says it is partial"
@@ -242,8 +245,6 @@ def _judge(outcome, walked):
         else:
             if reading.rows is None:
                 return "fail", "the answer holds no rows where the profile says they would be"
-            if reading.rows == "too-many" or len(reading.rows) > asked:
-                return "fail", f"more rows came back than the {asked} asked for"
         if step.finding == "mcp.rows" and "total" in members and reading.total is None:
             return "fail", "the answer gives no total"
         if step.finding == "mcp.paging":

@@ -448,7 +448,7 @@ class Fetcher:
             # ... nor repeated by the program as a tool's name, however short.
             self._mcp_pieces = frozenset(piece for piece in supplied if piece)
             if mcp_profile is not None:
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin))
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested)
         if mcp_endpoint is not None:
             origin, target = netpolicy.parse_url(mcp_endpoint)
             if origin.scheme != "https" and not self.allow_private:
@@ -471,7 +471,7 @@ class Fetcher:
             self._mcp_hidden = bool(mcp_hide_path)
             if mcp_profile is not None:
                 # Made here, for this endpoint and this portal origin, and never handed in or replaced.
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin))
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested)
             # What of the address must not come back as a tool's name, however short: the query's values,
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
@@ -530,6 +530,12 @@ class Fetcher:
             raise ValueError("the MCP channel was already taken")
         self._mcp.taken = True
         return McpChannel(self)
+
+    def _portal_requested(self) -> bool:
+        """Whether this tool would request the portal's origin now: its scheme is one it sends to, and nothing
+        (a refusal, robots.txt out of reach, a blocked address) has stopped requests to it."""
+        state = self._states.get(self.origin)
+        return (self.origin.scheme == "https" or self.allow_private) and not (state is not None and state.stopped is not None)
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""

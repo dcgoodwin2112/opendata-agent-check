@@ -6248,8 +6248,8 @@
   {
     "id": "s3-grant-wrong-origin",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "mcpbroker.Grant(mcp_profile, str(self.origin))",
-    "new": "mcpbroker.Grant(mcp_profile, str(origin))",
+    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested",
+    "new": "mcpbroker.Grant(mcp_profile, str(origin), portal_requested",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -7681,15 +7681,6 @@
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "            if reading.rows is None:\n                return \"fail\", \"the answer holds no rows where the profile says they would be\"\n",
     "new": "            if reading.rows is None:\n                return \"pass\", \"\"\n",
-    "tests": [
-      "tests.test_mcp_walk"
-    ]
-  },
-  {
-    "id": "s4-too-many-rows-passes",
-    "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "            if reading.rows == \"too-many\" or len(reading.rows) > asked:",
-    "new": "            if reading.rows == \"too-many\":",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -9683,6 +9674,52 @@
     "new": "SHIPPED = (\"dkan_mcp_server\",)",
     "tests": [
       "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7r-portal-not-requested",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if self._portal_requested is not None and not self._portal_requested():",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7r-portal-scheme",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return (self.origin.scheme == \"https\" or self.allow_private) and not (",
+    "new": "        return True and not (",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7r-portal-stopped",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and not (state is not None and state.stopped is not None)",
+    "new": "and True",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7r-http-grant-asks",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested)",
+    "new": "mcpbroker.Grant(mcp_profile, str(self.origin))",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7r-over-limit-first",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if \"rows\" in members and (reading.rows == \"too-many\" or (isinstance(reading.rows, list) and len(reading.rows) > asked)):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_profiles",
+      "tests.test_mcp_walk"
     ]
   }
 ]

@@ -317,6 +317,58 @@ class Ckan(Base):
         self.assertEqual(statuses["mcp.rows"], ("pass", None))
 
 
+class StageReview(Base):
+    """Findings of the stage's security review."""
+
+    def test_a_portal_this_tool_would_not_request_is_not_handed_to_the_server(self):
+        from opendata_agent_check.fetcher import Fetcher
+        ckan = Profile.load(shipped("ckan-mcp-server"))
+        tools = [{"name": tool["name"], "inputSchema": tool["inputSchema"]} for tool in listing("ckan-mcp-server")]
+        # Plain http, and the operator did not allow it: this tool would not fetch the portal, so no call asks a server to.
+        fetcher = Fetcher("http://portal.test/", mcp_endpoint="https://mcp.test/mcp", mcp_profile=ckan)
+        channel = fetcher.mcp_channel()
+        channel.listed(tools)
+        with self.assertRaises(mcpbroker.Denied) as refusal:
+            channel.authorise("search", {"keyword": "data"})
+        self.assertEqual(refusal.exception.reason, "portal-not-requested")
+        allowed = Fetcher("http://portal.test/", allow_private=True, mcp_endpoint="https://mcp.test/mcp", mcp_profile=ckan)
+        channel = allowed.mcp_channel()
+        channel.listed(tools)
+        self.assertEqual(channel.authorise("search", {"keyword": "data"})["arguments"]["server_url"], "http://portal.test")
+        # A profile that hands no origin over is not affected.
+        dkan = Fetcher("http://portal.test/", mcp_endpoint="https://mcp.test/mcp", mcp_profile=Profile.load(shipped("dkan_mcp_server")))
+        channel = dkan.mcp_channel()
+        channel.listed([{"name": tool["name"], "inputSchema": tool["inputSchema"]} for tool in listing("dkan_mcp_server")])
+        self.assertEqual(channel.authorise("search", {"keyword": "data"})["name"], "search_datasets")
+
+    def test_a_portal_that_refused_this_client_is_not_handed_to_the_server(self):
+        portal = Portal(routes={"/": (403, {"Content-Type": "text/plain"}, b"no"), "/robots.txt": (404, {}, b"")})
+        self.addCleanup(portal.close)
+        fetcher = make_fetcher(portal, mcp_endpoint="https://mcp.test/mcp", mcp_profile=Profile.load(shipped("ckan-mcp-server")))
+        channel = fetcher.mcp_channel()
+        channel.listed([{"name": tool["name"], "inputSchema": tool["inputSchema"]} for tool in listing("ckan-mcp-server")])
+        self.assertEqual(channel.authorise("get_dataset", {"dataset": AIR["id"]})["arguments"]["server_url"], BASE)
+        self.assertEqual(fetcher.fetch(BASE + "/", purpose="home").outcome, "refused")
+        with self.assertRaises(mcpbroker.Denied) as refusal:
+            channel.authorise("search", {"keyword": "data"})
+        self.assertEqual(refusal.exception.reason, "portal-not-requested")
+
+    def test_too_many_rows_is_a_failure_whatever_the_server_says_of_them(self):
+        from .test_mcp_consistency import Base as Walked, altered, payload, profile, rule
+        case = Walked("go")
+        doc = rule(profile(), "query_rows", "query_rows", rows="results", total="total_rows", truncated="_truncated")
+
+        def over(document):
+            document["results"].append(dict(document["results"][0]))
+            document["_truncated"] = True
+        try:
+            case.go(doc=doc, tools=altered("query_rows", payload(over)))
+            rows = {item["key"]: (item["status"], item["reason"]) for item in case.findings["mcp.rows"]["items"]}
+        finally:
+            case.doCleanups()
+        self.assertEqual(rows, {R1: ("fail", None), R2: ("pass", None)})
+
+
 class OriginFormat(unittest.TestCase):
     """A destination bound to the portal origin may be declared `format: uri`: the one use of `format` the broker takes."""
 

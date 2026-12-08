@@ -79,6 +79,10 @@ Order kept: listing and answer shapes captured first (keys and types only), then
 
 Outputs stay out of the repository.
 
+## Stage review
+
+Codex, security profile: 3 received, 3 reproduced by failing test, 3 fixed: a call that hands the portal's origin to a server (the CKAN profile's `server_url`) is refused (`portal-not-requested`) while this tool would not itself request the portal: a plain-http portal without `--allow-private`, or an origin that a refusal or anything else has stopped; more rows than were asked for is a failure before the server's own word that its answer is partial is heard; the README says what is sent to the MCP server (sampled identifiers, the search word and, for CKAN, the portal's origin) in place of "no text from the portal".
+
 ## Not in this stage
 
 Profiles for other servers or versions. Checking a server's version before pairing (the schema comparison is the check). A bearer token for a DKAN site that does not grant anonymous access. Packaging and CI (stage 8).
