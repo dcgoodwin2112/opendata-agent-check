@@ -44,6 +44,10 @@ def _load(path) -> dict:
         raise CompareError("a file is not a results.json of a schema version this tool reads (" + ", ".join(SUPPORTED_SCHEMAS) + ")")
     if validate(document, load_schema(version)):
         raise CompareError(f"a file does not match the results schema, version {version}")
+    section = document.get("mcp")
+    if section and (section.get("endpoint") is None) == (section.get("command") is None):
+        # The schema lets either be null; a run names its MCP server in exactly one of the two ways.
+        raise CompareError("a file names its MCP server neither by an endpoint nor by a command, or by both")
     return document
 
 

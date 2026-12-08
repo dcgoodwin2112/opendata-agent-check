@@ -42,7 +42,6 @@ MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
 MCP_ECHO = "session-id-repeated"  # not a number, a date or a listed word: the redactor reduces it
-_PLAIN_ARGUMENT = re.compile(r"-{0,2}[a-z][a-z:._\-]{0,63}\Z")  # a command argument that is ordinary lower-case words
 _TOKEN_LIKE = re.compile(r"[^a-z]")  # anything but lower-case letters: not an ordinary word
 MCP_TRAILING_MAX = 16  # events after an answer that are kept
 MCP_DRAIN_MAX = 64 * 1024  # bytes read after an answer for the stream to end; each read waits at most the I/O timeout
@@ -561,18 +560,17 @@ class Fetcher:
     def mcp_command_identity(self):
         """How results name a command: the program's base name when it is a plain
         word that holds nothing the operator supplied, counts, the names of the
-        variables passed, and an id over the path and arguments by which two runs
-        are matched. None with no command."""
+        variables passed, and an id over the path and the number of arguments by
+        which two runs are matched. None with no command."""
         command = self._mcp_command
         if command is None:
             return None
         name = os.path.basename(command.argv[0])
         shown = mcpstdio._PLAIN_NAME.match(name) is not None and not self.mcp_hides(name) and self.redactor.text(name) == name
-        # No id over an argument that is not plain lower-case words: a digest of a short code can be guessed against.
-        plain = all(_PLAIN_ARGUMENT.match(arg) for arg in command.argv[1:])
-        digest = hashlib.sha256("\x00".join(command.argv).encode("utf-8", "replace")).hexdigest()[:16]
-        return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env),
-                "id": digest if plain else None}
+        # Over the program's path and the number of its arguments, never their text: a digest that took in
+        # an argument could be guessed against by someone who knows the rest.
+        digest = hashlib.sha256(f"{command.argv[0]}\x00{len(command.argv) - 1}".encode("utf-8", "replace")).hexdigest()[:16]
+        return {"name": name if shown else None, "args": len(command.argv) - 1, "env": sorted(command.env), "id": digest}
 
     def mcp_identity(self):
         """How results name the endpoint: its origin, its path unless hidden, and

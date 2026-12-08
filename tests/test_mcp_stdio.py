@@ -461,7 +461,7 @@ class Secrets(Base):
         self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]],
                          ["tool#1 (unmatched)", "tool#2 (unmatched)", "list_things"])
         command = self.document["mcp"]["command"]
-        self.assertEqual((self.document["mcp"]["endpoint"], command["args"], command["id"]), (None, 4, None))
+        self.assertEqual((self.document["mcp"]["endpoint"], command["args"]), (None, 4))
         self.assertEqual(command["env"], ["HOME", "LANG", "PATH", "PORTAL_NAME"])
         self.assertTrue(self.gone())
 
@@ -470,11 +470,6 @@ class Secrets(Base):
         identity = fetcher.mcp_command_identity()
         self.assertEqual((identity["name"], identity["args"]), (os.path.basename(sys.executable), 1))
         self.assertRegex(identity["id"], r"\A[0-9a-f]{16}\Z")
-        other = Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, ["other"], environ=ENVIRON))
-        self.assertNotEqual(other.mcp_command_identity()["id"], identity["id"])
-        # An argument that is not plain words is not digested: a short code could be guessed against the id.
-        coded = Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, ["--key=K9x2"], environ=ENVIRON))
-        self.assertIsNone(coded.mcp_command_identity()["id"])
         # The program's own name, supplied again as an argument, is withheld.
         echoed = Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, [os.path.basename(sys.executable)], environ=ENVIRON))
         self.assertIsNone(echoed.mcp_command_identity()["name"])
@@ -482,6 +477,9 @@ class Secrets(Base):
 
 
 class WholeRun(Secrets):
+    test_stderr_arguments_and_passed_values_are_not_written = None  # the parent's tests are not run twice
+    test_the_commands_name_is_shown_only_when_it_holds_nothing_supplied = None
+
     def test_the_walk_and_the_consistency_findings_over_stdio(self):
         written = self.run_check(doc=comparable_profile(), tools="walk")
         self.assertEqual(self.calls(), EXPECTED_CALLS)
@@ -518,9 +516,8 @@ class WholeRun(Secrets):
         self.run_check()
         first = self.document
         self.run_check()
-        same = compare.compare(first, self.document)
-        # The test's own arguments are not plain words: no id, so the programs are not known to be the same.
-        self.assertIn("an MCP program's arguments are not recorded: the programs are not known to be the same", same["notes"])
+        # The same program with as many arguments: the same server, as far as results can say.
+        self.assertEqual([note for note in compare.compare(first, self.document)["notes"] if "MCP" in note], [])
         a, b = json.loads(json.dumps(first)), json.loads(json.dumps(first))
         a["mcp"]["command"]["id"] = b["mcp"]["command"]["id"] = "0123456789abcdef"
         self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
@@ -532,6 +529,138 @@ class WholeRun(Secrets):
         b["mcp"]["command"] = None
         b["mcp"]["endpoint"] = {"origin": BASE, "path": "/mcp", "path_hidden": False, "id": "0123456789abcdef", "query": False}
         self.assertIn("one run reached its MCP server by an endpoint and the other started a program", compare.compare(a, b)["notes"])
+
+
+class StageReview(Base):
+    """Findings of the stage's security review, each reproduced here."""
+
+    def ready(self, **config):
+        client = self.open(doc=walk_profile(), tools="walk", **config)
+        client.initialize()
+        client.list_tools()
+        return client
+
+    def test_a_ticket_revoked_before_it_is_redeemed_is_a_denial_not_a_crash(self):
+        client = self.ready()
+        issue = self.channel.authorise
+
+        def then_revoked(capability, inputs):
+            ticket = issue(capability, inputs)
+            self.channel._notice(b'{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}')
+            return ticket
+        with mock.patch.object(self.channel, "authorise", then_revoked):
+            self.assertIsNone(client.call("search", keyword="data"))
+        self.assertEqual((client.denied, client.status, self.calls()), ("list-changed", "ready", []))
+        self.assertEqual(client.calls, 0)  # nothing was sent, so nothing is counted
+        # A ticket the gate refuses while the approval stands is a fault in this tool, and is not passed over.
+        client = self.ready()
+        tampered = lambda capability, inputs: {"name": "search_datasets", "arguments": {"keyword": "something else"}}
+        with mock.patch.object(self.channel, "authorise", tampered):
+            with self.assertRaises(ValueError):
+                client.call("search", keyword="data")
+        self.assertEqual(self.calls(), [])
+        # A ticket that was never issued is still refused loudly.
+        with self.assertRaises(ValueError):
+            self.channel.post({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "search_datasets", "arguments": {}}})
+
+    def test_a_notice_cannot_be_published_while_a_call_is_being_written(self):
+        client = self.ready()
+        seen = []
+        write = self.channel._write
+
+        def watched(frame, deadline, hop):
+            # The reader tries to publish a notice now: it must wait for the write to be done.
+            seen.append(self.channel._lock.acquire(blocking=False))
+            if seen[-1]:
+                self.channel._lock.release()
+            return write(frame, deadline, hop)
+        with mock.patch.object(self.channel, "_write", watched):
+            self.assertIsNotNone(client.call("search", keyword="data"))
+        self.assertEqual(seen, [False])
+
+    def test_a_notice_written_with_escapes_is_the_same_notice(self):
+        client = self.ready()
+        self.channel._notice(b'{"jsonrpc":"2.0","method":"notifications/tools/\\u006cist_changed"}'.replace(b"\\\\", b"\\"))
+        self.assertIsNone(client.call("search", keyword="data"))
+        self.assertEqual((client.denied, self.calls()), ("list-changed", []))
+
+    def test_the_commands_id_is_not_taken_from_its_arguments(self):
+        identity = lambda *args: Fetcher(BASE + "/", mcp_command=mcpstdio.command(sys.executable, args, environ=ENVIRON)).mcp_command_identity()
+        # A guess at an argument cannot be checked against the id.
+        self.assertEqual(identity("serve", "hunter")["id"], identity("serve", "sesame")["id"])
+        self.assertNotEqual(identity("serve")["id"], identity("serve", "x")["id"])  # their number is in it
+        self.assertRegex(identity("--key=K9x2")["id"], r"\A[0-9a-f]{16}\Z")
+
+    def test_a_terminated_check_takes_its_program_with_it(self):
+        import subprocess
+        script = (
+            "import json, signal, sys, time\n"
+            f"sys.path[:0] = {[str(Path(CHILD).parent.parent / 'src'), str(Path(CHILD).parent.parent)]!r}\n"
+            "from opendata_agent_check import mcpstdio\n"
+            "from opendata_agent_check.fetcher import Fetcher\n"
+            "from opendata_agent_check.mcpclient import McpClient\n"
+            f"command = mcpstdio.command(sys.executable, [{CHILD!r}, json.dumps({{'record': {self.record!r}, 'linger': True, 'ignore_term': True}})])\n"
+            "fetcher = Fetcher('https://portal.test/', mcp_command=command)\n"
+            "channel = fetcher.mcp_channel()\n"
+            "channel._grace = 0.3\n"
+            "McpClient(channel, fetcher.redactor).initialize()\n"
+            "print('ready', flush=True)\n"
+            "time.sleep(60)\n")
+        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE)
+        self.addCleanup(runner.kill)
+        self.assertEqual(runner.stdout.readline().strip(), b"ready")
+        runner.send_signal(signal.SIGTERM)
+        self.assertEqual(runner.wait(timeout=10), -signal.SIGTERM)  # it still ends as terminated
+        runner.stdout.close()
+        self.assertTrue(self.gone())
+
+    def test_the_readers_end_with_the_program_even_when_a_descendant_keeps_the_pipes(self):
+        import threading
+        before = threading.active_count()
+        client = self.open(grace=0.3, escapee=True)
+        client.initialize()
+        escapee = self.started()["escapee"]
+        self.addCleanup(lambda: alive(escapee) and os.kill(escapee, signal.SIGKILL))
+        self.fetcher.mcp_stop()
+        self.assertTrue(alive(escapee))  # it left the group: not covered, as the README says
+        deadline = time.monotonic() + 3
+        while threading.active_count() > before and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(threading.active_count(), before)
+        self.assertTrue(self.channel._proc.stdout.closed and self.channel._proc.stderr.closed)
+
+    def test_reading_is_bounded_by_the_io_timeout_and_by_the_deadline(self):
+        client = self.open(limits=Limits(hop_timeout=30.0, io_timeout=0.5), silent="tools/list", linger=True, grace=0.3)
+        client.initialize()
+        began = time.monotonic()
+        client.list_tools()
+        self.assertLess(time.monotonic() - began, 3)
+        self.assertEqual(client.status, "deadline")
+        # A frame already queued when the deadline has passed is not taken as the answer.
+        client = self.open()
+        client.initialize()
+        self.channel._queue.put(("line", b'{"jsonrpc":"2.0","id":1,"result":{}}'))
+        hop = mcpstdio.Hop("error")
+        self.channel._read(lambda data, hop: True, time.monotonic() - 1, hop)
+        self.assertEqual((hop.outcome, hop.detail), ("deadline", "read-deadline"))
+
+    def test_a_results_file_names_its_mcp_server_exactly_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            portal = Portal(routes=fixtures.ckan_routes(BASE))
+            self.addCleanup(portal.close)
+            fetcher = make_fetcher(portal, mcp_command=self.command())
+            results = Results(fetcher, target=BASE + "/")
+            Run(fetcher, results, BASE + "/", Options(sample_size=2, saved_sample=SAMPLE)).run()
+            good = json.loads(json.dumps(results.document()))
+            for change in ({"command": None}, {"endpoint": {"origin": BASE, "path": "/mcp", "path_hidden": False, "id": None, "query": False}}):
+                bad = json.loads(json.dumps(good))
+                bad["mcp"].update(change)
+                path = Path(directory) / "results.json"
+                path.write_text(json.dumps(bad))
+                with self.assertRaises(compare.CompareError):
+                    compare.load(str(path))
+            path.write_text(json.dumps(good))
+            self.assertEqual(compare.load(str(path))["mcp"]["command"]["args"], 2)
 
 
 class Options_(unittest.TestCase):

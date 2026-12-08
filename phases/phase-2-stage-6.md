@@ -61,14 +61,18 @@ Declined (1): mapping every stdio cap to `not-tested (budget)` in `mcp.connect`.
 
 ## As built: differences from the plan
 
-- **The lock orders three things:** the reader's lapse on a list-change notice, the issue of a ticket (`authorise`), and its redemption at the gate. Without the second a notice between a ticket's check and its issue would leave a ticket on a lapsed grant.
+- **The lock orders three things:** the reader's lapse on a list-change notice, the issue of a ticket (`authorise`), and its redemption at the gate **together with the write of the call**. A notice is published before a ticket is redeemed (the call is then a denial, `list-changed`, not an error) or after the call is on its way, never between.
 - **The gate is the fetcher's own** (`Fetcher._mcp_gate`), called by `StdioChannel.post`: one function, not a copy.
 - **`mcp.transport.kind`** is `stdio` for a program and absent for HTTP; `stderr_bytes` is beside it.
-- **A command's id** is given only when every argument is plain lower-case words (`mcp:server`, `--root`); any other argument (a path, a code) withholds it and `compare` then calls the programs not known to be the same.
+- **A command's id** is over the program's absolute path and the number of its arguments, never their text (an argument can be a code, and a digest of one can be guessed against). Two runs of one program with as many arguments are taken as the same server.
 - **A latch set by the reader between calls stops the program** at the next message, which is logged as `closed` and not written.
 - `--mcp-env` has no separate name-shape check: a name that is not set is refused, which covers `A=B`.
 - `subprocess` is imported by `mcpstdio.py` alone; the package test that keeps network and process modules out of the rest allows it there and nowhere else.
 - No write-deadline or read-deadline mutation is listed: reverting either makes its test wait forever, which the mutation runner cannot report. Both deadlines are asserted by tests (`Caps.test_a_program_that_does_not_read`, `Caps.test_a_program_that_does_not_answer`).
+
+## Stage review
+
+Codex, security profile: 7 received, 7 reproduced by failing test, 7 fixed: the lock is held from the gate to the end of the write, and a ticket revoked before its use is a denial; the reader decodes a line as the client does, so a notice written with escapes is the same notice; the command id takes in no argument text; a `SIGTERM` to this process while a program runs stops the program's group first and then ends this process as terminated; the readers are told to end and the pipes closed at teardown, whoever still holds them; a read is bounded by the I/O timeout as well as the deadline, and nothing queued is taken after the deadline; a results file must name its MCP server by exactly one of endpoint and command.
 
 ## Tests
 

@@ -43,6 +43,9 @@ def main():
         # A descendant in the same group that holds the pipes open and does not leave when asked.
         code = "import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(600)"
         started["grandchild"] = subprocess.Popen([sys.executable, "-c", code]).pid
+    if config.get("escapee"):
+        # A descendant that leaves the group and keeps the pipes: cleanup does not reach it.
+        started["escapee"] = subprocess.Popen([sys.executable, "-c", "import time\ntime.sleep(600)"], start_new_session=True).pid
     note({"start": started})
     if config.get("stderr"):
         sys.stderr.write(config["stderr"] * config.get("stderr_times", 1))

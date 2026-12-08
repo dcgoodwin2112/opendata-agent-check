@@ -6980,8 +6980,8 @@
   {
     "id": "s3-client-calls-uncounted",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        self.calls += 1\n        return self._request(_CALL, params)",
-    "new": "        return self._request(_CALL, params)",
+    "old": "        self.calls += 1\n        try:",
+    "new": "        try:",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -9085,8 +9085,8 @@
   {
     "id": "s6-latched-not-written",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "        if self._latch is not None:\n            self.stop()",
-    "new": "        if False:\n            self.stop()",
+    "old": "            if self._latch is not None:\n                held = blocked(\"closed\", self._latch)",
+    "new": "            if False:\n                held = blocked(\"closed\", self._latch)",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9094,8 +9094,8 @@
   {
     "id": "s6-session-deadline",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "        if now >= session_deadline:",
-    "new": "        if False:",
+    "old": "                if now >= session_deadline:",
+    "new": "                if False:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9103,8 +9103,8 @@
   {
     "id": "s6-request-budget",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "        if self.written >= self._limits.max_requests:",
-    "new": "        if False:",
+    "old": "                elif self.written >= self._limits.max_requests:",
+    "new": "                elif False:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9254,15 +9254,6 @@
     ]
   },
   {
-    "id": "s6-id-only-over-plain-arguments",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "\"id\": digest if plain else None}",
-    "new": "\"id\": digest}",
-    "tests": [
-      "tests.test_mcp_stdio"
-    ]
-  },
-  {
     "id": "s6-cli-exclusive",
     "file": "src/opendata_agent_check/cli.py",
     "old": "        if args.mcp is not None and args.mcp_command is not None:",
@@ -9348,6 +9339,114 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"]:",
     "new": "        if not programs[0][\"id\"] and not programs[1][\"id\"]:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-id-takes-arguments",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "f\"{command.argv[0]}\\x00{len(command.argv) - 1}\".encode",
+    "new": "\"\\x00\".join(command.argv).encode",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-id-without-count",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "f\"{command.argv[0]}\\x00{len(command.argv) - 1}\".encode",
+    "new": "f\"{command.argv[0]}\".encode",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-revoked-ticket-raises",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if state in (None, \"approved\"):\n                raise",
+    "new": "            if True:\n                raise",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-forged-ticket-quiet",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if state in (None, \"approved\"):\n                raise",
+    "new": "            if False:\n                raise",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-denied-call-counted",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self.calls -= 1\n            self.denied = state",
+    "new": "            self.denied = state",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-notice-prefilter",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        document = _envelope(line)\n        if document is not None",
+    "new": "        document = _envelope(line) if b\"list_changed\" in line else None\n        if document is not None",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-read-idle",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "kind, data = self._queue.get(timeout=min(left, idle))",
+    "new": "kind, data = self._queue.get(timeout=left)",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-read-past-deadline",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if left <= 0:\n                    raise queue.Empty",
+    "new": "                if False:\n                    raise queue.Empty",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-terminate-handler",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        signal.signal(signal.SIGTERM, terminated)\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-terminate-stays-terminated",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "            os.kill(os.getpid(), signal.SIGTERM)",
+    "new": "            os._exit(0)",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-pipes-closed",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                    pipe.close()",
+    "new": "                    pass",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6r-one-identity",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if section and (section.get(\"endpoint\") is None) == (section.get(\"command\") is None):",
+    "new": "    if False:",
     "tests": [
       "tests.test_mcp_stdio"
     ]

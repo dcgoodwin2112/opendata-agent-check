@@ -166,7 +166,17 @@ class McpClient:
             self.denied = refusal.reason
             return None
         self.calls += 1
-        return self._request(_CALL, params)
+        try:
+            return self._request(_CALL, params)
+        except ValueError:
+            # The gate refused the ticket. Over stdio a list change can end the approval between a ticket's
+            # issue and its use: that is a denial like any other. A ticket refused for any other reason is a bug.
+            state = (self._channel.capability(capability) or {}).get("state")
+            if state in (None, "approved"):
+                raise
+            self.calls -= 1
+            self.denied = state
+            return None
 
     def close(self):
         """End the session the server opened, once. The outcome, or None when

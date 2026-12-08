@@ -7,7 +7,6 @@ POSIX only: the program and what it starts are cleaned up as a process group.
 """
 
 import atexit
-import json
 import os
 import queue
 import re
@@ -20,6 +19,7 @@ import time
 from dataclasses import dataclass
 
 from . import mcpbroker
+from .mcpclient import _envelope
 
 ENV_ALLOWED = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR")
 # A name that reads as a model's or a cloud's credential is never passed on request.
@@ -117,6 +117,9 @@ class StdioChannel:
         self._queue = queue.Queue()
         self._latch = None  # why nothing more may be written, once set
         self._teardown = None
+        self._done = threading.Event()  # set when the program has been stopped: the readers end
+        self._threads = []
+        self._restore = None
         self.written = 0  # messages written whole
         self.received = 0  # frames the reader took in
         self.stderr_bytes = 0
@@ -152,32 +155,36 @@ class StdioChannel:
     def post(self, message, *, protocol_version=None, session=None, sink=None) -> Hop:
         """Write one JSON-RPC message as a line. For a request, lines the program
         writes are given to `sink(data, hop)` until it reports the answer."""
-        with self._lock:
-            # Under the lock: a list change the reader has published has already taken the ticket.
-            purpose, body = self._fetcher._mcp_gate("POST", message)
         log = self._fetcher.log
+        hop, began = Hop("error"), self._monotonic()
+        # One lock from the gate to the end of the write: a list change the reader has seen either took the
+        # ticket before this, or is published after the call is on its way. Never between.
+        with self._lock:
+            purpose, body = self._fetcher._mcp_gate("POST", message)
 
-        def blocked(outcome, detail):
-            seq = log.record(purpose=purpose, method="STDIO", url=LABEL, origin=None, sent=False, outcome=outcome, detail=detail)
-            return Hop(outcome, detail=detail, seq=seq)
+            def blocked(outcome, detail):
+                seq = log.record(purpose=purpose, method="STDIO", url=LABEL, origin=None, sent=False, outcome=outcome, detail=detail)
+                return Hop(outcome, detail=detail, seq=seq)
 
-        if self._latch is not None:
-            self.stop()  # latched by the reader between calls: the program is not left running
-            return blocked("closed", self._latch)
-        if self._proc is None:
-            failure = self._start()
-            if failure is not None:
-                return blocked("error", failure)
-        now = self._monotonic()
-        session_deadline = self._started + self._limits.session_seconds
-        if now >= session_deadline:
-            return blocked("budget", "session-deadline")
-        if self.written >= self._limits.max_requests:
-            return blocked("budget", "request-budget")
-        deadline = min(now + self._fetcher.limits.hop_timeout, session_deadline)
-        hop = Hop("error")
-        began = self._monotonic()
-        self._write(body + b"\n", min(now + self._fetcher.limits.io_timeout, deadline), hop)
+            if self._latch is not None:
+                held = blocked("closed", self._latch)
+            elif self._proc is None and self._start() is not None:
+                held = blocked("error", "not-started")
+            else:
+                now = self._monotonic()
+                session_deadline = self._started + self._limits.session_seconds
+                deadline = min(now + self._fetcher.limits.hop_timeout, session_deadline)
+                if now >= session_deadline:
+                    held = blocked("budget", "session-deadline")
+                elif self.written >= self._limits.max_requests:
+                    held = blocked("budget", "request-budget")
+                else:
+                    held = None
+                    self._write(body + b"\n", min(now + self._fetcher.limits.io_timeout, deadline), hop)
+        if held is not None:
+            if self._latch is not None:
+                self.stop()  # latched by the reader between calls: the program is not left running
+            return held
         if hop.sent:
             self.written += 1
             if purpose == "mcp:tools/call":
@@ -220,10 +227,14 @@ class StdioChannel:
         hop.sent = True
 
     def _read(self, sink, deadline, hop) -> None:
+        idle = self._fetcher.limits.io_timeout
         while True:
             left = deadline - self._monotonic()
             try:
-                kind, data = self._queue.get(timeout=max(0.0, left)) if left > 0 else self._queue.get_nowait()
+                if left <= 0:
+                    raise queue.Empty  # past the deadline nothing is taken, queued or not
+                # Two limits: how long the program may stay silent, and when the whole exchange must be over.
+                kind, data = self._queue.get(timeout=min(left, idle))
             except queue.Empty:
                 hop.outcome, hop.detail = "deadline", "read-deadline"
                 return
@@ -261,9 +272,39 @@ class StdioChannel:
         self._pgid = self._proc.pid  # its own session: the group's id is the leader's pid, whatever becomes of the leader
         self._started = self._monotonic()
         atexit.register(self.stop)
+        self._on_terminate()
         os.set_blocking(self._proc.stdin.fileno(), False)
-        threading.Thread(target=self._reader, args=(self._proc.stdout.fileno(),), daemon=True).start()
-        threading.Thread(target=self._discard, args=(self._proc.stderr.fileno(),), daemon=True).start()
+        self._threads = [threading.Thread(target=self._reader, args=(self._proc.stdout.fileno(),), daemon=True),
+                         threading.Thread(target=self._discard, args=(self._proc.stderr.fileno(),), daemon=True)]
+        for thread in self._threads:
+            thread.start()
+        return None
+
+    def _on_terminate(self) -> None:
+        """While the program runs, a SIGTERM to this process (a cancelled job) stops the program's group
+        first and then ends this process as terminated: `finally` and `atexit` do not run on a signal's
+        default action. Only from the main thread, and only where no handler was already set."""
+        self._restore = None
+        if threading.current_thread() is not threading.main_thread() or signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:
+            return
+
+        def terminated(number, frame):
+            self.stop()
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        signal.signal(signal.SIGTERM, terminated)
+        self._restore = terminated
+
+    def _chunk(self, descriptor):
+        """The next bytes from one of the program's pipes: empty at its end, None once this channel has stopped."""
+        while not self._done.is_set():
+            try:
+                if not select.select([descriptor], [], [], 0.1)[0]:
+                    continue
+                return os.read(descriptor, 65536)
+            except (OSError, ValueError):
+                return b""
         return None
 
     def _finish(self, reason) -> None:
@@ -275,10 +316,9 @@ class StdioChannel:
     def _reader(self, descriptor) -> None:
         cap, buffer = self._limits.max_message_bytes, b""
         while True:
-            try:
-                chunk = os.read(descriptor, 65536)
-            except OSError:
-                chunk = b""
+            chunk = self._chunk(descriptor)
+            if chunk is None:
+                return None
             if not chunk:
                 return self._finish("program-ended")
             buffer += chunk
@@ -304,23 +344,18 @@ class StdioChannel:
     def _notice(self, line) -> None:
         """Looked at for one thing: a notice that the tool list changed ends the
         approval at once, before the main thread can redeem a ticket."""
-        if b"list_changed" not in line or self._fetcher._mcp_grant is None:
+        if self._fetcher._mcp_grant is None:
             return
-        try:
-            document = json.loads(line)
-        except (ValueError, RecursionError):
-            return
-        if isinstance(document, dict) and document.get("method") == LIST_CHANGED and "id" not in document:
+        # Decoded as the client will decode it: the same message cannot be a notice to one and not to the other.
+        document = _envelope(line)
+        if document is not None and document.get("method") == LIST_CHANGED and "id" not in document:
             with self._lock:
                 self._fetcher._mcp_grant.lapse("list-changed")
 
     def _discard(self, descriptor) -> None:
         """Standard error is the program's own logging: drained so the program cannot block on it, and dropped."""
         while True:
-            try:
-                chunk = os.read(descriptor, 65536)
-            except OSError:
-                return
+            chunk = self._chunk(descriptor)
             if not chunk:
                 return
             self.stderr_bytes += len(chunk)
@@ -371,8 +406,19 @@ class StdioChannel:
                 self._proc.wait(timeout=self._grace)
             except subprocess.TimeoutExpired:
                 pass
+            # The readers are told to end and the pipes are closed from this side, whoever else still holds them.
+            self._done.set()
+            for thread in self._threads:
+                thread.join(timeout=1.0)
+            for pipe in (self._proc.stdout, self._proc.stderr):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
             self._teardown = outcome
             atexit.unregister(self.stop)
+            if self._restore is not None and signal.getsignal(signal.SIGTERM) is self._restore:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
             return outcome
 
     def _signal(self, number) -> None:
