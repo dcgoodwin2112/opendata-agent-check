@@ -150,3 +150,14 @@ Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "a
 ## 2026-12-08: CI is started by hand and has no mutation job
 
 Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for the month is nearly spent. The workflow runs only on `workflow_dispatch`; the mutation job (about 45 minutes a run) is removed and the mutation run is local. The merge gate in `AGENTS.md` is: suite and full mutation run locally, plus one hand-started CI run (tests on Python 3.11 to 3.14, wheel) on the pull request head. Reverse: restore the `push` and `pull_request` triggers and the `mutation` job from commit `9e3bbc9`'s `.github/workflows/ci.yml`.
+
+## 2026-12-08: Phase 3 stage 1, questions
+
+- **Reading a table whole costs two requests a page.** Each join between pages is asked again as two rows across it. Reason: with offset paging, counts and row numbers can all agree while a row was skipped (a row deleted and another added between two requests; an offset the portal applied wrongly). Reverse: remove the join loop in `tasks/reading.py`; accept the stated risk.
+- **Pages of 100, at most 2,000 rows and 42 requests a table.** Larger tables are `ungradable (too-large)`. Reason: the portal budget; a question does not need a large table. Reverse: raise `PAGE`, `MAX_ROWS`, `MAX_PAGES`.
+- **A question shows identifiers as well as titles.** Reason: titles repeat; an identifier makes the question about one table. It also makes the question easier than a title alone would. Reverse: drop `dataset_id` and `table_id` from `make()`; ids change.
+- **`distinct-values` is asked only of a column with no empty cell**, and `keyed-value` prefers a column whose values are all different. Reason: "how many different values" has no agreed answer when some are missing.
+- **Columns named like a credential are never asked about.** The redactor's own list decides, tried against every word of the name. Reverse: `plain_pair` in `tasks/questions.py`.
+- **`column-holder` lists every sampled dataset and needs every table of each read.** A dataset with a table that cannot be described leaves the whole template out for that run.
+- **`questions` exits 1 when it wrote no question**, and still writes both files. `--max-requests` defaults to 120.
+- **No filters through MCP in this phase** (profiles bind none), so `keyed-value` under the `mcp` condition is answerable only by paging. To be said in the report when stage 5 is built.
