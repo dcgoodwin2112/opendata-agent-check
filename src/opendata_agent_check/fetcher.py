@@ -147,6 +147,7 @@ class McpHop:
     trailing: list = field(default_factory=list)  # events the stream held after the answer: untrusted
     trailing_cut: bool = False  # the stream was not read to a clean end, or held more events than are kept
     sent: bool = False  # the request was written to the connection
+    unread: bool = False  # an error page was longer than the part that was looked at
 
 
 @dataclass
@@ -1297,6 +1298,7 @@ class Fetcher:
                     hop.outcome, hop.detail = "refused", "refusal-status-or-header"
             elif "html" in media and not coded:
                 page, cut = read(CHALLENGE_SCAN, whole=False)
+                hop.unread = bool(cut)  # a page longer than was scanned: a refusal further down it cannot be ruled out
                 self._latch_on_body(st, status, headers, page, cut, redirects=True)
                 if _refused(st):
                     hop.outcome, hop.detail = "refused", "challenge-page"

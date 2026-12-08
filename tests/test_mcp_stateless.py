@@ -289,6 +289,61 @@ class Probe(Base):
         self.assertEqual(len({entry["address"] for entry in self.fetcher.log.entries if entry["sent"]}), 1)  # the vetted one
 
 
+class StageReview(Probe):
+    """Findings of the stage's security review."""
+    test_answers_an_older_server_gives = None
+    test_a_server_that_knows_the_newer_form_and_serves_an_older_revision = None
+    test_answers_that_end_the_session = None
+    test_an_error_too_large_to_read_is_not_a_reason_to_shake_hands = None
+    test_the_probe_is_charged_and_a_spent_budget_sends_no_handshake = None
+    test_a_request_from_the_server_during_the_probe_is_not_answered = None
+    test_the_probe_goes_nowhere_but_the_paired_endpoint = None
+
+    def test_a_discovery_result_inside_an_http_error_is_not_a_discovery(self):
+        for status in (400, 404, 405):
+            with self.subTest(status=status):
+                client = self.falls_back(lambda m, status=status: (status, {}, ok(m, DISCOVERED)))
+                self.assertFalse(client.stateless)
+
+    def test_an_unreadable_answer_falls_back_only_on_the_statuses_an_older_server_gives(self):
+        coded = {"Content-Type": "application/json", "Content-Encoding": "gzip"}
+        self.stops(lambda m: (500, coded, b"\x1f\x8b not really"), "transport-error")
+        self.stops(lambda m: (503, {"Content-Type": "text/plain"}, b"busy"), "http-status")
+        self.falls_back(lambda m: (400, coded, b"\x1f\x8b not really"))
+
+    def test_a_page_that_was_not_read_to_its_end_is_not_a_reason_to_shake_hands(self):
+        from opendata_agent_check import fetcher
+        page = b"<html><title>Not found</title>" + b"<p>padding</p>" * (fetcher.CHALLENGE_SCAN // 10) + b"</html>"
+        self.assertGreater(len(page), fetcher.CHALLENGE_SCAN)
+        self.stops(lambda m: (404, {"Content-Type": "text/html"}, page), "transport-error")
+
+    def test_a_list_change_after_the_discovery_answer_ends_the_approval(self):
+        notice = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
+        stream = {"Content-Type": "text/event-stream"}
+        tools = [{"name": tool["name"], "inputSchema": tool["inputSchema"]} for tool in walk_tools()]
+        seen = []
+
+        def answer(message):
+            seen.append(message)
+            if message["method"] == "server/discover":
+                return 200, stream, events(ok(message, DISCOVERED), notice)
+            return 200, {}, ok(message, {"tools": tools})
+        client = self.start(route=scripted(answer), doc=walk_profile())
+        self.assertTrue(client.initialize())
+        self.assertTrue(client.list_tools().complete)
+        self.assertIsNone(client.call("search", keyword="data"))
+        self.assertEqual((client.denied, [m["method"] for m in seen]), ("list-changed", ["server/discover", "tools/list"]))
+
+    def test_a_results_file_from_before_generations_were_recorded(self):
+        current = {"mcp": {"endpoint": {"origin": BASE, "id": "a", "query": False}, "client": {"protocol_version": "2026-07-28",
+                                                                                              "generation": "stateless"}}}
+        earlier = {"mcp": {"endpoint": {"origin": BASE, "id": "a", "query": False}, "client": {"protocol_version": "2025-11-25"}}}
+        self.assertEqual(compare._mcp_difference(earlier, current), "the runs spoke different generations of the MCP protocol to the server")
+        same = {"mcp": {"endpoint": {"origin": BASE, "id": "a", "query": False}, "client": {"protocol_version": "2025-06-18",
+                                                                                           "generation": "handshake"}}}
+        self.assertNotEqual(compare._mcp_difference(earlier, same), "the runs spoke different generations of the MCP protocol to the server")
+
+
 class StdioProbe(unittest.TestCase):
     def open(self, limits=None, mcp_limits=None, **config):
         self.directory = tempfile.TemporaryDirectory()

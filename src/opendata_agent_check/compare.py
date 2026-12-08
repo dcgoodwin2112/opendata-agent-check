@@ -129,7 +129,10 @@ def _mcp_difference(a, b):
         return "an MCP endpoint's path was kept out of the results: the endpoints are not known to be the same"
     elif first["endpoint"]["query"] or second["endpoint"]["query"]:
         return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
-    generations = [(run.get("client") or {}).get("generation") for run in (first, second)]
+    # A results file from before generations were recorded says which by its revision: only one has no handshake.
+    spoken = lambda client: client.get("generation") or (
+        None if not client.get("protocol_version") else "stateless" if client["protocol_version"] == "2026-07-28" else "handshake")
+    generations = [spoken(run.get("client") or {}) for run in (first, second)]
     if all(generations) and generations[0] != generations[1]:
         return "the runs spoke different generations of the MCP protocol to the server"
     # A profile is its file: the name and version in results are for display and may have been withheld.

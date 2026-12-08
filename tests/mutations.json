@@ -7283,8 +7283,8 @@
   {
     "id": "s3-trailing-change-ignored",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "                if later[\"method\"] == \"notifications/tools/list_changed\":\n                    self._channel.lapse(\"list-changed\")\n        if self._expired(hop, carried):",
-    "new": "        if self._expired(hop, carried):",
+    "old": "                if later[\"method\"] == \"notifications/tools/list_changed\":\n                    self._channel.lapse(\"list-changed\")",
+    "new": "                if later[\"method\"] == \"notifications/tools/list_changed\":\n                    pass",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -10140,6 +10140,60 @@
     "file": "src/opendata_agent_check/cli.py",
     "old": "mcp_command=command, mcp_generation=args.mcp_generation,",
     "new": "mcp_command=command,",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9r-a-discovery-answered-the-request",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "document.get(\"result\") if answered and document is not None and \"error\" not in document else None",
+    "new": "document.get(\"result\") if document is not None and \"error\" not in document else None",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9r-unreadable-needs-an-older-status",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                                             and (older or hop.status == 200)):",
+    "new": "                                             ):",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9r-unread-page",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "older = hop.status in _PROBE_STATUSES and not getattr(hop, \"unread\", False)",
+    "new": "older = hop.status in _PROBE_STATUSES",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9r-notice-after-discovery",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self._after(hop)  # as after any answer: a list change there ends the approval before it starts\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9r-compare-infers-generation",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "spoken = lambda client: client.get(\"generation\") or (",
+    "new": "spoken = lambda client: client.get(\"generation\") and (",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9r-page-cut-noted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                hop.unread = bool(cut)",
+    "new": "                hop.unread = False",
     "tests": [
       "tests.test_mcp_stateless"
     ]

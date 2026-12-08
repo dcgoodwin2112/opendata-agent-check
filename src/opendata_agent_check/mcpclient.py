@@ -138,18 +138,23 @@ class McpClient:
 
         hop = self._channel.post(message, sink=sink, probe=True)
         self.last_seq = hop.seq
-        document = None
-        if hop.outcome == "answered":
+        self._after(hop)  # as after any answer: a list change there ends the approval before it starts
+        document, answered, framing = None, hop.outcome == "answered", None
+        older = hop.status in _PROBE_STATUSES and not getattr(hop, "unread", False)  # the statuses an older server gives
+        if answered:
             document = box.get("document") if hop.body is None else _envelope(hop.body)
             framing = getattr(hop, "framing", None) or ("sse" if hop.body is None else "json")
-        elif hop.outcome == "http-status" and hop.status in _PROBE_STATUSES and hop.detail != "message-bytes":
+        elif hop.outcome == "http-status" and older and hop.detail != "message-bytes":
             document = _envelope(hop.body) if hop.body is not None else None
-        elif hop.outcome == "unanswered" or (hop.outcome == "error" and hop.sent and hop.detail in ("content-type", "content-coding")):
+        elif hop.outcome == "unanswered" or (hop.outcome == "error" and hop.sent and hop.detail in ("content-type", "content-coding")
+                                             and (older or hop.status == 200)):
             pass  # no answer a program of the stateless generation would give
         else:
             self._note(hop)
             if hop.outcome == "http-status" and hop.detail == "message-bytes":
                 return "stop", self._fail("too-large")
+            if hop.outcome == "http-status" and getattr(hop, "unread", False):
+                return "stop", self._fail("transport-error")  # a page not read to its end proves nothing about the server
             return "stop", self._fail(_FAILURES.get(hop.outcome, "protocol-error"))
         if document is not None and not _same_id(document.get("id"), ident):
             document = None
@@ -160,7 +165,8 @@ class McpClient:
                 return "stop", self._fail("protocol-error")
             if error["code"] == _UNSUPPORTED:
                 return self._other_revision((error.get("data") or {}).get("supported") if isinstance(error.get("data"), dict) else None)
-        result = document.get("result") if document is not None and "error" not in document else None
+        # A discovery is a result that answered the request, not one carried in the body of an HTTP error.
+        result = document.get("result") if answered and document is not None and "error" not in document else None
         if isinstance(result, dict) and isinstance(result.get("supportedVersions"), list):
             supported = result["supportedVersions"]
             if not all(isinstance(version, str) for version in supported):
@@ -386,16 +392,7 @@ class McpClient:
         hop = self._channel.post(message, protocol_version=None if self.stateless else self._version, session=carried, sink=sink)
         self.last_seq = hop.seq  # the request log entry of the last request made
         self._note(hop)
-        if hop.trailing_cut:
-            # The stream was not seen to its end: a notice that the tool list changed may have been on its way.
-            self._channel.lapse("stream-unchecked")
-        for data in hop.trailing:
-            # After the answer: looked through for one thing only. Nothing here is answered or acted on.
-            later = _envelope(data)
-            if later is not None and isinstance(later.get("method"), str) and "id" not in later:
-                self.notifications += 1
-                if later["method"] == "notifications/tools/list_changed":
-                    self._channel.lapse("list-changed")
+        self._after(hop)
         if self._expired(hop, carried):
             return None
         if self._stop is not None:
@@ -449,6 +446,19 @@ class McpClient:
             self._fail("protocol-error")
             return None
         return document["result"]
+
+    def _after(self, hop) -> None:
+        """What a stream held after its answer: looked through for one thing only. Nothing here is answered or acted on."""
+        if hop.trailing_cut:
+            # The stream was not seen to its end: a notice that the tool list changed may have been on its way.
+            self._channel.lapse("stream-unchecked")
+        for data in hop.trailing:
+            # After the answer: looked through for one thing only. Nothing here is answered or acted on.
+            later = _envelope(data)
+            if later is not None and isinstance(later.get("method"), str) and "id" not in later:
+                self.notifications += 1
+                if later["method"] == "notifications/tools/list_changed":
+                    self._channel.lapse("list-changed")
 
     def _expired(self, hop, carried) -> bool:
         """A 404 on a request that carried the session id, whatever came with it:

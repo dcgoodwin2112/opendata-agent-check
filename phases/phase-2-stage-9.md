@@ -103,6 +103,10 @@ A first attempt at all three failed for a reason outside the tool: both local si
 
 `tests/test_mcp_stateless.py` (23): `Stateless`, `Probe`, `StdioProbe`, `Gate`, `InputRequired`. The fake (`tests/mcp_fake.py`) serves the newer generation behind `generation="modern"` or `"both"` and checks each request's headers against its body, as the real server does.
 
+## Stage review
+
+Codex, security profile: 4 received, 4 reproduced by failing test, 4 fixed: a discovery result is one that answered the request, not one carried in the body of an HTTP 400, 404 or 405 (it crashed the run); an answer that cannot be read (a content coding, a page) lets the handshake follow only on the statuses an older server gives, and a page longer than the part that was scanned ends the session (a refusal further down it cannot be ruled out); what a stream holds after the discovery answer is looked through as after any answer, so a list-change notice there ends the approval; `compare` infers the generation of a results file that predates the field from its revision.
+
 ## Not in this stage
 
 Subscriptions, tasks, multi-round-trip input, `x-mcp-header`, caching by `ttlMs`, the deprecated HTTP+SSE transport. Offering the newer revision by handshake (it has none).
