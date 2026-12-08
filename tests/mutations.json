@@ -10642,8 +10642,8 @@
   {
     "id": "rd-past-end",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            if answer.rows:\n                return Unread(\"paging-unproven\")  # rows where",
-    "new": "            if False:\n                return Unread(\"paging-unproven\")  # rows where",
+    "old": "            if answer.rows:\n                return unread(\"paging-unproven\")  # rows where",
+    "new": "            if False:\n                return unread(\"paging-unproven\")  # rows where",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -10651,7 +10651,7 @@
   {
     "id": "rd-truncated",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if not answer.rows:\n            return Unread(\"truncated\")\n",
+    "old": "        if not answer.rows:\n            return unread(\"truncated\")\n",
     "new": "",
     "tests": [
       "tests.test_task_questions"
@@ -10669,7 +10669,7 @@
   {
     "id": "rd-over-total",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if len(rows) > total:\n            return Unread(\"paging-unproven\")\n",
+    "old": "        if len(rows) > total:\n            return unread(\"paging-unproven\")\n",
     "new": "",
     "tests": [
       "tests.test_task_questions"
@@ -10687,8 +10687,8 @@
   {
     "id": "rd-pages-cap",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if pages >= max_pages:\n            return Unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
-    "new": "        if pages > max_pages:\n            return Unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
+    "old": "        if pages >= max_pages:\n            return unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
+    "new": "        if pages > max_pages:\n            return unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11054,15 +11054,6 @@
     ]
   },
   {
-    "id": "qs-hand-tolerance-kind",
-    "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "if tolerance is not None and not (kind == \"number\" and isinstance",
-    "new": "if tolerance is not None and not (isinstance",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
     "id": "qs-hand-id-answer",
     "file": "src/opendata_agent_check/tasks/questions.py",
     "old": "{\"text\": text, \"kind\": kind, \"answer\": written, \"tolerance\": tolerance}",
@@ -11189,19 +11180,10 @@
     ]
   },
   {
-    "id": "rd-joins",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "    if not numbered:\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
     "id": "rd-join-compare",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            if exact(got.value.rows) != exact(rows[start - 1:start + 1]):",
-    "new": "            if False:",
+    "old": "        if exact(got.value.rows) != exact(rows[start - 1:start + 1]):",
+    "new": "        if False:",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11209,8 +11191,8 @@
   {
     "id": "rd-join-cap",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            if pages >= max_pages:\n                return Unread(\"too-large\")\n            pages += 1\n            got = adapter.query(Query(ref, limit=2",
-    "new": "            pages += 1\n            got = adapter.query(Query(ref, limit=2",
+    "old": "        if pages >= max_pages:\n            return unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=2",
+    "new": "        pages += 1\n        got = adapter.query(Query(ref, limit=2",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11229,15 +11211,6 @@
     "file": "src/opendata_agent_check/tasks/reading.py",
     "old": "    return type(value).__name__, value",
     "new": "    return value",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-numbered",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        numbered = numbered or bool(marks)",
-    "new": "        numbered = True",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11353,8 +11326,8 @@
   {
     "id": "rd-join-checked",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            reason = _unusable(got, total)\n            if reason is not None:\n                return Unread(reason)\n",
-    "new": "            reason = None\n",
+    "old": "        reason = _unusable(got, total)\n        if reason is not None:\n            return unread(reason)\n",
+    "new": "        reason = None\n",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11362,8 +11335,8 @@
   {
     "id": "rd-join-total",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            reason = _unusable(got, total)\n",
-    "new": "            reason = _unusable(got, None)\n",
+    "old": "        reason = _unusable(got, total)\n",
+    "new": "        reason = _unusable(got, None)\n",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11409,6 +11382,87 @@
     "file": "src/opendata_agent_check/tasks/questions.py",
     "old": "            isinstance(value, str) and value.encode(\"utf-8\")",
     "new": "            pass",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-unread-fields",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        described = first is not None and first.fields_whole",
+    "new": "        described = False",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-unread-fields-whole",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        described = first is not None and first.fields_whole",
+    "new": "        described = first is not None",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-columns-kept",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if isinstance(whole, Unread) and whole.fields is not None:\n            return whole.fields, None\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-columns-not-a-table-twice",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "return ((), None) if whole is None else (None, whole.reason)",
+    "new": "return (), None",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-id-is-a-title",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if any(entry[\"title\"] == key for entry in inputs[\"datasets\"]):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-tolerance-kind",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "allowed = canonical(tolerance) if kind == \"number\" and not isinstance",
+    "new": "allowed = canonical(tolerance) if not isinstance",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-tolerance-range",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if allowed is None or not 0 <= Decimal(allowed[1]) < 1:",
+    "new": "if allowed is None:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-tolerance-exact",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        tolerance = allowed[1]  #",
+    "new": "        tolerance = str(float(allowed[1]))  #",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qc-both-or-neither",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "        for name in written:  # both",
+    "new": "        for name in ():  # both",
     "tests": [
       "tests.test_task_questions"
     ]

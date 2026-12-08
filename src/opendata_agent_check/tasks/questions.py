@@ -60,7 +60,7 @@ class Key:
     kind: str
     canonical: str
     accept: tuple = ()  # for a `key`: every spelling that names the dataset
-    tolerance: float = None
+    tolerance: str = None  # a decimal, as text
 
 
 @dataclass(frozen=True)
@@ -186,9 +186,12 @@ class Source:
             return whole.fields, None
         if isinstance(whole, Unread) and whole.reason == "no-table":
             return (), None
+        if isinstance(whole, Unread) and whole.fields is not None:
+            return whole.fields, None
         got = self.adapter.query(Query(ResourceRef(resource, dataset, 0), limit=1))
         if got.outcome == "unsupported":
-            return (), None
+            # "Not a table" stands only where nothing was read of it before.
+            return ((), None) if whole is None else (None, whole.reason)
         if not got.ok:
             return None, failed(got)
         if not got.value.fields_whole:
@@ -252,6 +255,8 @@ def establish(question, source):
         # The question offers its own titles: one is an answer only when no other listed dataset shares it.
         # nor is one that is another listed dataset's identifier.
         shown = next(entry["title"] for entry in inputs["datasets"] if entry["key"] == key)
+        if any(entry["title"] == key for entry in inputs["datasets"]):
+            return Ungradable("ambiguous")  # the right identifier is also a title on the list
         others = [text for entry in inputs["datasets"] if entry["key"] != key for text in (entry["key"], entry["title"])]
         return Key("key", key, accept=(key, shown) if shown and shown not in others else (key,))
     got = source.dataset(inputs["dataset"])
@@ -424,9 +429,11 @@ def _hand(entry) -> Question:
         written = answer
     else:
         raise QuestionsError("a hand-written question's answer does not fit its kind")
-    if tolerance is not None and not (kind == "number" and isinstance(tolerance, (int, float))
-                                      and not isinstance(tolerance, bool) and 0 <= tolerance < 1):
-        raise QuestionsError("a tolerance is a number from 0 up to 1, for a question of kind number")
+    if tolerance is not None:
+        allowed = canonical(tolerance) if kind == "number" and not isinstance(tolerance, (bool, str)) else None
+        if allowed is None or not 0 <= Decimal(allowed[1]) < 1:
+            raise QuestionsError("a tolerance is a number from 0 up to 1, for a question of kind number")
+        tolerance = allowed[1]  # as written: 0.01 and 0.010000000000000000001 are two questions
     key = Key(kind, written, accept=(written,) if kind == "key" else (), tolerance=tolerance)
     identity = question_id(HAND, {"text": text, "kind": kind, "answer": written, "tolerance": tolerance})
     return Question(id=identity, template=HAND, kind=kind, sentence=text, fingerprint=fingerprint(identity, key), hand=key)

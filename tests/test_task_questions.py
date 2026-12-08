@@ -58,8 +58,8 @@ class ReadWhole(Base):
                 self.assertEqual([row["ref"] for row in got.rows], [f"R{n}" for n in range(1, 8)])
                 self.assertEqual((got.fields, got.fields_whole), (("ref", "value"), True))
                 self.assertNotIn("_id", got.rows[0])
-                # 3 + 3 + 1 rows, then the offset past the last; and where rows carry no number, each join again.
-                self.assertEqual(requests, {"ckan": 4, "dkan": 6}[platform])
+                # 3 + 3 + 1 rows, then the offset past the last, then each of the two joins again.
+                self.assertEqual(requests, 6)
 
     def test_what_cannot_be_established(self):
         cases = {"no-total": "no-total", "total-drifts": "total-changed", "cut": "truncated",
@@ -81,7 +81,7 @@ class ReadWhole(Base):
         real, asked = run.adapter.query, []
         run.adapter.query = lambda query: asked.append(query.exact) or real(query)
         read_whole(run.adapter, ResourceRef(STATIONS_ID, _uuid(11), 0), page=3)
-        self.assertEqual(asked, [True] * 4)
+        self.assertEqual(asked, [True] * 6)
 
     def test_an_estimated_total_is_not_a_count(self):
         self.assertEqual(self.read("ckan", "estimated")[0], Unread("estimated-total"))
@@ -95,7 +95,9 @@ class ReadWhole(Base):
         self.assertEqual(self.read("dkan", "stutter", numbered)[0], Unread("paging-unproven"))
         got, requests = self.read("dkan", None, numbered)
         self.assertEqual(got.rows[0], {"record_number": 1, "ref": "R1"})  # a column of the answer, and kept
-        self.assertEqual(requests, 4)  # the numbers show the pages join: no join is asked again
+        self.assertEqual(requests, 6)
+        twice = _rows(("record_number", "ref"), [(n, f"R{n}") for n in (1, 2, 3, 4, 2, 6, 7)])
+        self.assertEqual(self.read("dkan", None, twice)[0], Unread("paging-unproven"))  # away from any join
 
     def test_a_negative_total_is_no_total(self):
         run, _ = self.prepared("dkan")
@@ -119,7 +121,7 @@ class ReadWhole(Base):
         self.assertEqual(self.read("dkan", max_pages=3), (Unread("too-large"), 3))
         self.assertEqual(self.read("dkan", max_pages=5), (Unread("too-large"), 5))
         self.assertIsInstance(self.read("dkan", max_rows=7, max_pages=6)[0], Whole)
-        self.assertIsInstance(self.read("ckan", max_rows=7, max_pages=4)[0], Whole)
+        self.assertEqual(self.read("ckan", max_pages=5), (Unread("too-large"), 5))
 
     def test_pages_are_compared_as_the_portal_wrote_them(self):
         from opendata_agent_check.jsonio import Written
@@ -128,17 +130,21 @@ class ReadWhole(Base):
         class Paged:
             internal_columns = row_numbers = frozenset()
 
+            fields_whole = True
+
             def __init__(self, rows, drift=None, fail=None, under=0, **odd):
                 self.rows, self.asked, self.drift, self.fail, self.under, self.odd = rows, [], drift, fail, under, odd
 
             def query(self, query):
                 self.asked.append((query.offset, query.limit))
-                if self.fail == len(self.asked):
+                if self.fail == len(self.asked) or len(self.asked) >= self.odd.get("fail_from", 10 ** 6):
                     return Got(self.odd.get("outcome", "refused"))
+                if "then" in self.odd and len(self.asked) == 2:
+                    self.rows = self.odd["then"]
                 page = tuple(self.rows[query.offset:query.offset + query.limit])
                 total = len(self.rows) - self.under + (1 if self.drift == len(self.asked) else 0)
                 last = self.odd.get("on") == len(self.asked)
-                return Got("ok", value=Rows(fields=("v",), rows=page, total=total, fields_whole=True,
+                return Got("ok", value=Rows(fields=("v",), rows=page, total=total, fields_whole=self.fields_whole,
                                             returned=len(page) + (1 if last and "padded" in self.odd else 0),
                                             total_estimated=last and "estimated" in self.odd))
 
@@ -170,6 +176,27 @@ class ReadWhole(Base):
         nested = {"v": [[[[[["x"]]]]]]}  # rows, row, cell and six lists: the eighth level is the last read
         self.assertIsInstance(read_whole(Paged([nested]), ref), Whole)
         self.assertEqual(read_whole(Paged([{"v": [nested["v"]]}]), ref), Unread("bad-page"))
+        # Row numbers all different do not show that a row was deleted and another added between two pages.
+        numbered = [{"n": n, "v": str(n)} for n in (1, 2, 3)]
+        moved = Paged(numbered, then=numbered[1:] + [{"n": 4, "v": "4"}])
+        moved.row_numbers = frozenset({"n"})
+        self.assertEqual(read_whole(moved, ref, page=2), Unread("paging-unproven"))
+        self.assertEqual(moved.asked, [(0, 2), (2, 2), (3, 2), (1, 2)])
+        # What a first page said of the columns is kept when the reading stops later, and only then.
+        self.assertEqual(read_whole(Paged(rows, fail=2), ref, page=2).fields, ("v",))
+        self.assertIsNone(read_whole(Paged(rows, fail=1), ref, page=2).fields)
+        vague = Paged(rows, fail=2)
+        vague.fields_whole = False
+        self.assertIsNone(read_whole(vague, ref, page=2).fields)
+        source = q.Source(Paged(rows, fail_from=2, outcome="unsupported"), page=2)
+        self.assertEqual(source.whole("r", "d"), Unread("error"))
+        self.assertEqual(source.columns("r", "d"), (("v",), None))
+        vague = Paged(rows, fail_from=2, outcome="unsupported")
+        vague.fields_whole = False
+        source = q.Source(vague, page=2)
+        source.whole("r", "d")
+        self.assertEqual(source.columns("r", "d"), (None, "error"))  # it was a table a moment ago
+        self.assertEqual(q.Source(Paged(rows, fail_from=1, outcome="unsupported")).columns("r", "d"), ((), None))
         # More rows than the total says, on a page that runs past it.
         self.assertEqual(read_whole(Paged(rows + [{"v": "4"}], under=1), ref, page=3), Unread("paging-unproven"))
 
@@ -422,6 +449,8 @@ class Established(Base):
         self.assertEqual(holder("city"), q.Key("key", _uuid(11), accept=(_uuid(11), "Monitoring stations")))
         named = [dict(entry, title=_uuid(12) if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]
         self.assertEqual(holder("city", named).accept, (_uuid(11),))  # a title that is another dataset's identifier
+        confusing = [dict(entry, title=_uuid(11) if entry["key"] == _uuid(12) else entry["title"]) for entry in listed]
+        self.assertEqual(holder("city", confusing), q.Ungradable("ambiguous"))  # the right identifier is another's title
         same = [dict(entry, title="Data") for entry in listed]
         self.assertEqual(holder("city", same), q.Key("key", _uuid(11), accept=(_uuid(11),)))  # a shared title names no one
         untitled = [dict(entry, title="" if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]
@@ -561,7 +590,7 @@ class File(Base):
             {"template": "hand", "text": "What does the dataset describe?", "kind": "text", "answer": "Stations and readings"}]
         loaded = self.load(document)
         self.assertEqual([x.hand for x in loaded], [
-            q.Key("integer", "3"), q.Key("number", "14.857", tolerance=0.01), q.Key("string", "Ames"),
+            q.Key("integer", "3"), q.Key("number", "14.857", tolerance="0.01"), q.Key("string", "Ames"),
             q.Key("text", "Stations and readings")])
         self.assertEqual(q.establish(loaded[0], None), q.Key("integer", "3"))
         self.assertEqual(loaded[0].fingerprint, q.fingerprint(loaded[0].id, loaded[0].hand))
@@ -571,7 +600,7 @@ class File(Base):
                     {"kind": "string", "answer": 3}, {"kind": "sum", "answer": "x"}, {"kind": "string", "answer": "x", "text": ""},
                     {"kind": "string", "answer": "x", "text": "x" * 1001}, {"kind": "string", "answer": "x", "tolerance": 0.1},
                     {"kind": "number", "answer": 1, "tolerance": 1}, {"kind": "number", "answer": 1, "tolerance": True},
-                    {"kind": "number", "answer": 1, "tolerance": -0.1}):
+                    {"kind": "number", "answer": 1, "tolerance": -0.1}, {"kind": "number", "answer": 1, "tolerance": "0.1"}):
             document["questions"] = [{"template": "hand", "text": "A question?", **bad}]
             with self.subTest(bad), self.assertRaises(q.QuestionsError):
                 self.load(document)
@@ -580,6 +609,13 @@ class File(Base):
                                                           "answer": "x", field: "half \ud800 of a pair"}]})
             with self.subTest(field), self.assertRaises(q.QuestionsError):
                 q.load(lone.encode(), origin=BASE, platform="dkan", redactor=self.redactor)
+        toleranced = json.dumps({**document, "questions": [{"template": "hand", "text": "A question?", "kind": "number",
+                                                            "answer": 2, "tolerance": 0.25}]})
+        with_tolerance = lambda text: q.load(toleranced.replace("0.25", text).encode(), origin=BASE, platform="dkan",
+                                             redactor=self.redactor)[0]
+        self.assertEqual(with_tolerance("0.99999999999999999").hand.tolerance, "0.99999999999999999")
+        self.assertNotEqual(with_tolerance("0.01").id, with_tolerance("0.01000000000000000001").id)
+        self.assertEqual(with_tolerance("0").hand.tolerance, "0")
         # A decimal is read as it was written, not as the nearest float.
         raw = json.dumps({**document, "questions": [{"template": "hand", "text": "A question?", "kind": "KIND", "answer": 1.5}]})
         exact = q.load(raw.replace("KIND", "number").replace("1.5", "0.10000000000000001").encode(), origin=BASE,
@@ -636,6 +672,22 @@ class Command(unittest.TestCase):
         (Path(self.out) / "requests.jsonl").write_text("")
         self.assertEqual(self.questions()[0], 2)
         self.assertEqual(self.portal.hits, [])
+
+    def test_both_files_are_written_or_neither(self):
+        from unittest import mock
+        from opendata_agent_check.tasks import commands
+        self.portal.routes.update(fixtures.ckan_routes(self.base, datasets=TASK_DATASETS))
+
+        def failing(path, *args, **kwargs):
+            if str(path).endswith("requests.jsonl"):
+                raise OSError("the disk is full")
+            return open(path, *args, **kwargs)
+
+        with mock.patch.object(commands, "open", failing, create=True):
+            code, out, err = self.questions()
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(Path(self.out).iterdir()), [])
+        self.assertEqual(self.questions()[0], 0)  # and a retry into the same directory is not refused
 
     def test_per_template_and_the_budget(self):
         self.portal.routes.update(fixtures.dkan_routes(self.base, datasets=TASK_DATASETS))

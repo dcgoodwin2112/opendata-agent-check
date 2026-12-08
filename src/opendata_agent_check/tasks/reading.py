@@ -4,7 +4,7 @@ A question's answer is only as good as the claim that every row was read, so
 that claim is checked here and nowhere assumed.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..jsonio import Written
 from ..model import Query
@@ -28,6 +28,7 @@ class Whole:
 @dataclass(frozen=True)
 class Unread:
     reason: str
+    fields: tuple = field(default=None, compare=False)  # the columns, where a first page described them all
 
 
 def failed(got) -> str:
@@ -82,54 +83,59 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
     """Every row of one table, as a Whole, or an Unread with the reason.
 
     Established by: a total that is a count, the same on every page; as many rows
-    as it says; nothing at the offset past the last row; and pages that moved.
+    as it says; nothing at the offset past the last row; row numbers, where the
+    platform gives them, all different; and each join between two pages asked
+    for again as two rows across it, so a table that changed between pages, or
+    an offset that did not do what was asked, is seen.
     """
     internal = set(adapter.internal_columns)
     rows, previous, total, first, offset, pages, starts = [], None, None, None, 0, 0, []
+
+    def unread(reason):
+        # What the first page said of the columns stands, whatever stopped the reading after it.
+        described = first is not None and first.fields_whole
+        return Unread(reason, fields=tuple(name for name in first.fields if name not in internal) if described else None)
+
     while True:
         if pages >= max_pages:
-            return Unread("too-large")
+            return unread("too-large")
         pages += 1
         got = adapter.query(Query(ref, limit=page, offset=offset, exact=True))
         reason = _unusable(got, total, first=total is None)
         if reason is not None:
-            return Unread(reason)
+            return unread(reason)
         answer = got.value
         if total is None:
             total, first = answer.total, answer
             if total > max_rows:
-                return Unread("too-large")
+                return unread("too-large")
         if offset >= total:
             if answer.rows:
-                return Unread("paging-unproven")  # rows where the total says there are none
+                return unread("paging-unproven")  # rows where the total says there are none
             break
         if not answer.rows:
-            return Unread("truncated")
+            return unread("truncated")
         if previous is not None and exact(answer.rows) == previous:
-            return Unread("paging-unproven")  # the same page twice: the offset did nothing
+            return unread("paging-unproven")  # the same page twice: the offset did nothing
         previous = exact(answer.rows)
         starts.append(offset)
         rows.extend(answer.rows)
         if len(rows) > total:
-            return Unread("paging-unproven")
+            return unread("paging-unproven")
         offset += len(answer.rows)
-    numbered = False
     for name in adapter.row_numbers:
         marks = [exact(row[name]) for row in rows if name in row]
         if marks and (len(marks) != len(rows) or len(set(marks)) != len(marks)):
-            return Unread("paging-unproven")  # a row number seen twice: pages overlapped
-        numbered = numbered or bool(marks)
-    if not numbered:
-        # No row numbers to show that the pages join: each join is asked for again, as two rows across it.
-        for start in starts[1:]:
-            if pages >= max_pages:
-                return Unread("too-large")
-            pages += 1
-            got = adapter.query(Query(ref, limit=2, offset=start - 1, exact=True))
-            reason = _unusable(got, total)
-            if reason is not None:
-                return Unread(reason)
-            if exact(got.value.rows) != exact(rows[start - 1:start + 1]):
-                return Unread("paging-unproven")
+            return unread("paging-unproven")  # a row number seen twice: pages overlapped
+    for start in starts[1:]:
+        if pages >= max_pages:
+            return unread("too-large")
+        pages += 1
+        got = adapter.query(Query(ref, limit=2, offset=start - 1, exact=True))
+        reason = _unusable(got, total)
+        if reason is not None:
+            return unread(reason)
+        if exact(got.value.rows) != exact(rows[start - 1:start + 1]):
+            return unread("paging-unproven")
     return Whole(rows=tuple({key: value for key, value in row.items() if key not in internal} for row in rows),
                  fields=tuple(name for name in first.fields if name not in internal), fields_whole=first.fields_whole)

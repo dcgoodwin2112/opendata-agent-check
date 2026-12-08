@@ -61,9 +61,20 @@ def questions(args, say, redactor) -> int:
                                  generated=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), version=__version__),
         "requests.jsonl": fetcher.log.dumps(),
     }
-    for name in QUESTION_FILES:
-        with open(os.path.join(args.out, name), "x", encoding="utf-8") as handle:
-            handle.write(contents[name])
+    written = []
+    try:
+        for name in QUESTION_FILES:
+            # "x": never over a file that is there, never through a link someone left.
+            with open(os.path.join(args.out, name), "x", encoding="utf-8") as handle:
+                written.append(name)
+                handle.write(contents[name])
+    except BaseException:
+        for name in written:  # both files or neither: a retry is not then refused for the half that was left
+            try:
+                os.unlink(os.path.join(args.out, name))
+            except OSError:
+                pass
+        raise
     if run.adapter is None:
         say("No supported platform was detected, so no question was written.")
     say("Questions written: " + ", ".join(
