@@ -45,8 +45,8 @@ Work the current phase file in `phases/` (`phase-N.md`): do the next item whose 
 A phase merges when all of these hold:
 
 - every acceptance item in the phase file has a passing test named beside it;
-- `tools/mutation_check.py` reports no survivor;
-- CI is green on the pull request head, with the pull request marked ready (CI is the ground truth for "tests pass"; its mutation job does not run on a draft);
+- `tools/mutation_check.py` reports no survivor (run locally);
+- the suite and the full mutation run pass locally on the pull request head, and one CI run started by hand on that head (`gh workflow run ci --ref BRANCH`: the tests on Python 3.11 to 3.14 and the wheel check) is green. CI does not start on a push and has no mutation job, since 8 December 2026: the account's Actions allowance is short;
 - the phase-end roles in `REVIEWERS.md` have run, and every reproduced finding is fixed or logged in `DECISIONS.md` with the reason it stays;
 - `README.md` matches what the tool does.
 

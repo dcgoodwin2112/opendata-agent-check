@@ -146,3 +146,7 @@ Settled by the owner on 2026-12-07: `v0.1.0` is a pre-release, repository still 
 Settled by the owner on 2026-12-06 (`PLAN.md`, revision 6): loopback fixtures are the Phase 1 gate; the demo-site smoke test; a finding for a `robots.txt` that disallows the API; `Crawl-delay` followed up to a cap; plain-`http` download links fail; CKAN validated on a local install.
 
 Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "authentication required" case, which replaces "a 401 on one API path stops the whole origin"; and pacing below one second for loopback addresses only, which replaces "`--allow-private` also unlocks pacing below one second".
+
+## 2026-12-08: CI is started by hand and has no mutation job
+
+Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for the month is nearly spent. The workflow runs only on `workflow_dispatch`; the mutation job (about 45 minutes a run) is removed and the mutation run is local. The merge gate in `AGENTS.md` is: suite and full mutation run locally, plus one hand-started CI run (tests on Python 3.11 to 3.14, wheel) on the pull request head. Reverse: restore the `push` and `pull_request` triggers and the `mutation` job from commit `9e3bbc9`'s `.github/workflows/ci.yml`.
