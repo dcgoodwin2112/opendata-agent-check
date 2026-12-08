@@ -66,6 +66,10 @@ def build_parser():
     check.add_argument("--mcp-env", action="append", default=[], metavar="NAME",
                        help="the name of one environment variable to pass to --mcp-command (repeat). The program otherwise "
                             "gets PATH, HOME, LANG, LC_ALL, LC_CTYPE, TZ and TMPDIR only")
+    check.add_argument("--mcp-generation", default=None, choices=("auto", "handshake", "stateless"),
+                       help="which generation of the protocol to speak to the MCP server: auto (default) asks the server "
+                            "with one discovery request and falls back to the handshake; handshake (revisions 2025-03-26 "
+                            "to 2025-11-25) and stateless (2026-07-28) speak one and never the other")
     check.add_argument("--profile", default=None, metavar="FILE",
                        help="a profile paired with the --mcp endpoint or --mcp-command: which of its tools may be called, "
                             "and how. The name of a shipped profile (" + ", ".join(SHIPPED) + "), or a JSON file; a file "
@@ -181,7 +185,7 @@ def main(argv=None) -> int:
                 args.url, allow_origins=args.allow_origin, allow_private=args.allow_private,
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
                 redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,
-                mcp_command=command,
+                mcp_command=command, mcp_generation=args.mcp_generation,
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None

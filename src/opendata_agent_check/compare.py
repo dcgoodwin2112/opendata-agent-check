@@ -129,6 +129,9 @@ def _mcp_difference(a, b):
         return "an MCP endpoint's path was kept out of the results: the endpoints are not known to be the same"
     elif first["endpoint"]["query"] or second["endpoint"]["query"]:
         return "an MCP endpoint was given with a query string, which results do not record: the endpoints may differ"
+    generations = [(run.get("client") or {}).get("generation") for run in (first, second)]
+    if all(generations) and generations[0] != generations[1]:
+        return "the runs spoke different generations of the MCP protocol to the server"
     # A profile is its file: the name and version in results are for display and may have been withheld.
     if _profile_identity(first) != _profile_identity(second):
         return "the runs used different MCP profiles"

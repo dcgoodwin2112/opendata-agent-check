@@ -199,6 +199,11 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
                     stopped = (status, reason, f"the walk had stopped ({client.denied})")
             elif client.call_error is not None:
                 outcome.reading = read_result({"isError": True}, None)  # a JSON-RPC error answered the call
+            elif client.incomplete:
+                # Answered, and not finished: the server asked this client for something it does not give.
+                # A failure of the step whatever the step expected, an error included; the walk goes on.
+                outcome.status = "fail"
+                outcome.detail = "the server asked for input before it would finish, which this client does not give"
             else:
                 status, reason = _FAILED.get(client.status, ("not-tested", "error"))
                 outcome.status, outcome.reason, outcome.detail = status, reason, f"the call got no answer ({client.status})"

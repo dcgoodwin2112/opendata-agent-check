@@ -83,7 +83,8 @@ def static(run) -> None:
         status, reason, summary = "not-tested", "refused-earlier", "Not run: the endpoint's origin had already refused this client."
     results.add_finding("mcp.connect", LAYER, status, summary, reason=reason, requests=connect_seqs, evidence={
         "state": connect["status"], "transport": "stdio" if stdio else "streamable-http",
-        "stderr_bytes": fetcher.mcp_summary().get("stderr_bytes"), "protocol_version": connect["protocol_version"],
+        "stderr_bytes": fetcher.mcp_summary().get("stderr_bytes"),
+        "generation": connect["generation"], "probe": connect["probe"], "protocol_version": connect["protocol_version"],
         "offered_version": connect["offered_version"], "answered_as": connect["answered_as"],
         "session_issued": connect["session"], "instructions_length": connect["instructions_length"],
         "server_requests": connect["server_requests"], "server_requests_answered": connect["server_requests_answered"],

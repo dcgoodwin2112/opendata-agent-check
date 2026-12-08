@@ -43,6 +43,18 @@ class ProfileError(ValueError):
     """The profile cannot be used. The message is this tool's own words."""
 
 
+STATELESS = "2026-07-28"  # the revision with no handshake: every request says who it is
+DISCOVER = "server/discover"
+
+
+def stateless_meta(version) -> dict:
+    """What every request of the stateless generation carries under `params._meta`, and all it may carry: the
+    revision, this client's capabilities (none), and its name and version."""
+    return {"io.modelcontextprotocol/protocolVersion": STATELESS,
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": {"name": "opendata-agent-check", "version": version}}
+
+
 class Denied(Exception):
     """A call the grant does not permit. `reason` is a fixed word."""
 

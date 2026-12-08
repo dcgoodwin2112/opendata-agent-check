@@ -30,6 +30,7 @@ MAX_ARGS = 64
 MAX_ARG_BYTES = 4096
 LIST_CHANGED = "notifications/tools/list_changed"
 GRACE = 2.0  # seconds the process group is given at each step of being stopped
+PROBE_WAIT = 5.0  # seconds a program is given to answer the generation probe before it is taken as the older kind
 LABEL = "stdio:"  # how the request log names the program: never its path or arguments
 
 
@@ -110,6 +111,7 @@ class StdioChannel:
 
     def __init__(self, fetcher, command, *, monotonic=time.monotonic, grace=GRACE):
         self._fetcher = fetcher
+        self.generation = fetcher.mcp_generation
         self._command = command
         self._monotonic = monotonic
         self._grace = grace
@@ -161,9 +163,12 @@ class StdioChannel:
     def closed(self):
         return self._latch
 
-    def post(self, message, *, protocol_version=None, session=None, sink=None) -> Hop:
+    def post(self, message, *, protocol_version=None, session=None, sink=None, probe=False) -> Hop:
         """Write one JSON-RPC message as a line. For a request, lines the program
-        writes are given to `sink(data, hop)` until it reports the answer."""
+        writes are given to `sink(data, hop)` until it reports the answer. `probe`:
+        the one request whose going unanswered is an answer (a program of the older
+        generation may ignore it); its wait is short, ends as `unanswered`, and does
+        not stop the program."""
         log = self._fetcher.log
         hop, began = Hop("error"), self._monotonic()
         # One lock from the gate to the end of the write: a list change the reader has seen either took the
@@ -199,10 +204,13 @@ class StdioChannel:
             if purpose == "mcp:tools/call":
                 self._fetcher._mcp_grant.sent(message["params"]["name"])  # written, whatever comes back
             if "method" in message and "id" in message:
-                self._read(sink, deadline, hop)
+                # One absolute cutoff for a probe, never past the exchange's own deadline; frames that are not
+                # its answer do not extend it.
+                cutoff = min(self._monotonic() + min(self._fetcher.limits.io_timeout, PROBE_WAIT), deadline) if probe else None
+                self._read(sink, deadline, hop, cutoff)
             else:
                 hop.outcome = "accepted"
-        if hop.outcome not in ("answered", "accepted"):
+        if hop.outcome not in ("answered", "accepted", "unanswered"):
             # Nothing is retried and nothing more is written: the program is stopped.
             self._close(hop.detail or hop.outcome)
         hop.seq = log.record(purpose=purpose, method="STDIO", url=LABEL, origin=None, sent=hop.sent, outcome=hop.outcome,
@@ -242,17 +250,21 @@ class StdioChannel:
                 return
         hop.sent = True
 
-    def _read(self, sink, deadline, hop) -> None:
+    def _read(self, sink, deadline, hop, cutoff=None) -> None:
         idle = self._fetcher.limits.io_timeout
         while True:
             left = deadline - self._monotonic()
+            soft = None if cutoff is None else cutoff - self._monotonic()
             try:
-                if left <= 0:
+                if left <= 0 or (soft is not None and soft <= 0):
                     raise queue.Empty  # past the deadline nothing is taken, queued or not
                 # Two limits: how long the program may stay silent, and when the whole exchange must be over.
-                kind, data = self._queue.get(timeout=min(left, idle))
+                kind, data = self._queue.get(timeout=min(left, idle) if soft is None else min(left, soft))
             except queue.Empty:
-                hop.outcome, hop.detail = "deadline", "read-deadline"
+                if soft is not None and left > 0 and cutoff < deadline:
+                    hop.outcome, hop.detail = "unanswered", "probe-unanswered"  # the probe's own wait, and only that
+                else:
+                    hop.outcome, hop.detail = "deadline", "read-deadline"
                 return
             if kind == "end":
                 self._queue.put((kind, data))  # stays the last thing there is to read

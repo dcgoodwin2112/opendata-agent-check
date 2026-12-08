@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from . import USER_AGENT, mcpbroker, mcpstdio, netpolicy, robots, sse
+from . import USER_AGENT, __version__, mcpbroker, mcpstdio, netpolicy, robots, sse
 from .netpolicy import AddressBlocked, Origin, UrlError
 from .redact import Redactor
 from .requestlog import RequestLog
@@ -37,7 +37,13 @@ AUTH_STATUSES = frozenset({401, 403})
 AUTH_BODY_MAX = 64 * 1024
 
 # The JSON-RPC methods the MCP path sends. `tools/call` is not among them.
-MCP_METHODS = frozenset({"initialize", "notifications/initialized", "tools/list"})
+# Which generation of the protocol to speak: `auto` asks the server (one discovery request, then the
+# handshake if the server is of the older kind); the others speak one generation and never the other.
+MCP_GENERATIONS = ("auto", "handshake", "stateless")
+MCP_GENERATION = "auto"
+MCP_METHODS = frozenset({"initialize", "notifications/initialized", "tools/list", mcpbroker.DISCOVER})
+# The methods a request of the stateless generation may be: its `_meta` rides on these and on nothing else.
+MCP_STATELESS_METHODS = frozenset({mcpbroker.DISCOVER, "tools/list", "tools/call"})
 MCP_BODY_MAX = 64 * 1024  # a message this client sends
 MCP_DROPPED_MAX = 4096  # a body that is read only to be dropped
 MCP_HEADERS_MAX = 64 * 1024  # the status line and headers of one response
@@ -164,8 +170,9 @@ class McpChannel:
 
     def __init__(self, fetcher):
         self._fetcher = fetcher
+        self.generation = fetcher.mcp_generation
 
-    def post(self, message, *, protocol_version=None, session=None, sink=None) -> McpHop:
+    def post(self, message, *, protocol_version=None, session=None, sink=None, probe=False) -> McpHop:
         """Send one JSON-RPC message. `sink(data, hop)` gets each message of an
         event-stream answer: True ends the read as answered, False reads on, and
         anything else ends it as stopped by the client."""
@@ -414,7 +421,8 @@ class _PinnedConnection(http.client.HTTPConnection):
 class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
-                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None):
+                 mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
+                 mcp_generation=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -435,6 +443,9 @@ class Fetcher:
         self._mcp = None
         self._mcp_grant = None
         self._mcp_command, self._mcp_stdio = mcp_command, None
+        self.mcp_generation = MCP_GENERATION if mcp_generation is None else mcp_generation
+        if self.mcp_generation not in MCP_GENERATIONS:
+            raise ValueError("the MCP generation is auto, handshake or stateless")
         if mcp_command is not None and mcp_endpoint is not None:
             raise ValueError("an MCP server is reached by an endpoint or by a command, not both")
         if mcp_profile is not None and mcp_endpoint is None and mcp_command is None:
@@ -1039,12 +1050,27 @@ class Fetcher:
             raise ValueError("an MCP message is a JSON object")
         if "method" in message:
             method = message["method"]
+            params = message.get("params")
+            meta = params.get("_meta") if isinstance(params, dict) and "_meta" in params else None
+            carries = isinstance(params, dict) and "_meta" in params
+            # The stateless generation's one fixed `_meta`, on the methods that generation has, and whole:
+            # nothing else rides in it, and it never goes with a handshake or a notification.
+            meta_sent = not carries or (type(method) is str and method in MCP_STATELESS_METHODS and "id" in message
+                                        and mcpbroker.same(meta, mcpbroker.stateless_meta(__version__)))
             if type(method) is str and method == MCP_CALL:
-                # Only the exact request the grant built from the profile's bindings, once.
+                # Only the exact request the grant built from the profile's bindings, once. The stateless
+                # generation's `_meta` is beside the ticket, not part of it. The ticket is spent on the
+                # attempt, whatever else is wrong with the message.
                 grant = self._mcp_grant
-                if (grant is None or set(message) != {"jsonrpc", "id", "method", "params"}
-                        or not grant.redeem(message["params"])):
+                ticket = {name: value for name, value in params.items() if name != "_meta"} if isinstance(params, dict) else params
+                redeemed = grant is not None and grant.redeem(ticket)
+                if not (redeemed and meta_sent and set(message) == {"jsonrpc", "id", "method", "params"}):
                     raise ValueError("this tool call was not authorised")
+            elif not meta_sent:
+                raise ValueError("this MCP message carries metadata that is not sent")
+            elif type(method) is str and method == mcpbroker.DISCOVER and (
+                    not carries or set(params) != {"_meta"} or set(message) != {"jsonrpc", "id", "method", "params"}):
+                raise ValueError("discovery is sent in one form only")
             elif type(method) is not str or method not in MCP_METHODS:  # a subclass could compare as it likes
                 raise ValueError("this MCP method is not sent")
             purpose = f"mcp:{method}"
@@ -1060,6 +1086,18 @@ class Fetcher:
     def _mcp_exchange(self, http_method, message, protocol_version, session, sink) -> McpHop:
         m = self._mcp
         purpose, body = self._mcp_gate(http_method, message)
+        extra = {}
+        if isinstance(message, dict) and isinstance(message.get("params"), dict) and "_meta" in message["params"]:
+            # A stateless request: no session, and its headers say what its gated body says, from that body.
+            if session is not None or protocol_version not in (None, mcpbroker.STATELESS):
+                raise ValueError("a stateless request carries no session and one revision")
+            protocol_version = mcpbroker.STATELESS
+            extra["Mcp-Method"] = message["method"]
+            if message["method"] == MCP_CALL:
+                extra["Mcp-Name"] = message["params"]["name"]
+            for value in extra.values():
+                if not (isinstance(value, str) and _MCP_HEADER_VALUE.match(value)):
+                    raise ValueError("invalid MCP header value")
         for value in (protocol_version, session):
             if value is not None and not (isinstance(value, str) and _MCP_HEADER_VALUE.match(value)):
                 raise ValueError("invalid MCP header value")
@@ -1118,7 +1156,7 @@ class Fetcher:
         # A notification, or a reply to the server's request, is owed no answer: any 2xx acknowledges it.
         unanswered = http_method == "POST" and not ("method" in message and "id" in message)
         hop = self._mcp_send(origin, m.target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
-                             unanswered)
+                             unanswered, extra)
         st.last_request = self._monotonic()
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
@@ -1141,7 +1179,7 @@ class Fetcher:
         return sock
 
     def _mcp_send(self, origin, target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
-                  unanswered=False) -> McpHop:
+                  unanswered=False, extra=None) -> McpHop:
         m, limits = self._mcp, self.mcp_limits
         hop = McpHop("error")
         pending = False  # a 401 whose body will say whether it is the application's answer
@@ -1207,6 +1245,8 @@ class Fetcher:
                 conn.putheader("MCP-Protocol-Version", protocol_version)
             if session is not None:
                 conn.putheader("Mcp-Session-Id", session)
+            for name, value in (extra or {}).items():
+                conn.putheader(name, value)
             if body is not None:
                 conn.putheader("Content-Type", "application/json")
                 conn.putheader("Content-Length", str(len(body)))
@@ -1291,7 +1331,7 @@ class Fetcher:
                 answer, cut = read(limits.max_message_bytes)
                 if cut:
                     # Refused before parsing: nothing of an oversized message is handed on.
-                    hop.outcome, hop.detail = ("too-large", "message-bytes") if status == 200 else ("http-status", "")
+                    hop.outcome, hop.detail = ("too-large", "message-bytes") if status == 200 else ("http-status", "message-bytes")
                 elif message_allowed():
                     hop.body = answer
                     hop.outcome = "answered" if status == 200 else "http-status"

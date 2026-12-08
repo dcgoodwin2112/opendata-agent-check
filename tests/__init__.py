@@ -45,3 +45,10 @@ def _guarded_dial(address, port, timeout):
 
 _netpolicy.system_resolver = _guarded_resolver
 _netpolicy.dial = _guarded_dial
+
+# The suites written before the stateless generation assert exact request sequences of the handshake. They
+# run with the operator's `handshake` setting, which sends no discovery request; `test_mcp_stateless` sets
+# `auto` itself and covers the probe and the fallback.
+from opendata_agent_check import fetcher as _fetcher  # noqa: E402
+
+_fetcher.MCP_GENERATION = "handshake"

@@ -17,6 +17,8 @@ import time
 import uuid
 
 SUPPORTED = ("2025-11-25", "2025-06-18", "2025-03-26")
+META_VERSION = "io.modelcontextprotocol/protocolVersion"
+META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
 READ = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
 DEMO_DATASETS = [
@@ -144,6 +146,7 @@ class McpFake:
         self.negotiated = None  # the version initialize answered with
         self.replies = []  # responses the client posted to this server's requests
         self.replied = threading.Event()
+        self.headers = []  # the MCP headers of each request answered in the stateless form
 
     # -- what tests ask ----------------------------------------------------
 
@@ -155,7 +158,56 @@ class McpFake:
 
     # -- protocol -----------------------------------------------------------
 
+    # -- the stateless generation (2026-07-28) --------------------------------
+
+    def _is_stateless(self, message):
+        """Whether a message is to be answered in the stateless form: the fake serves it (`generation` is
+        "modern" or "both") and the message carries that form's `_meta`, or the fake serves nothing else."""
+        params = message.get("params") if isinstance(message, dict) else None
+        carries = isinstance(params, dict) and isinstance(params.get("_meta"), dict)
+        serves = self.switches.get("generation")
+        return bool(serves) and (carries or serves == "modern")
+
+    def stateless(self, message):
+        """(HTTP status, reply) for a request in the stateless form, as the PHP SDK answers it."""
+        self.received.append(message)
+        ident, method = message.get("id"), message.get("method")
+        params = message.get("params") if isinstance(message.get("params"), dict) else {}
+        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else None
+        supported = ["2026-07-28"] + (list(SUPPORTED) if self.switches.get("generation") == "both" else [])
+        if ident is None or meta is None or META_CAPABILITIES not in meta:
+            return 400, self._error(ident, -32602, "Missing required request metadata")
+        if meta.get(META_VERSION) != "2026-07-28":
+            error = self._error(ident, -32022, "Unsupported protocol version")
+            error["error"]["data"] = {"requested": meta.get(META_VERSION), "supported": supported}
+            return 400, error
+        if method == "server/discover":
+            result = {"supportedVersions": supported, "capabilities": {"tools": {}}, "ttlMs": 0, "cacheScope": "private"}
+            if self.switches.get("instructions"):
+                result["instructions"] = self.switches["instructions"]
+        elif method == "tools/list":
+            result = {"tools": [{k: v for k, v in tool.items() if k != "handler"} for tool in self.tools], "ttlMs": 0,
+                      "cacheScope": "private"}
+        elif method == "tools/call":
+            tool = next((t for t in self.tools if t["name"] == params.get("name")), None)
+            if tool is None:
+                return 200, self._error(ident, -32602, "Unknown tool")
+            arguments = params.get("arguments") or {}
+            schema = tool["inputSchema"]
+            if [n for n in schema.get("required", []) if n not in arguments] or [n for n in arguments if n not in schema.get("properties", {})]:
+                return 200, self._error(ident, -32602, f"Invalid parameters for tool '{tool['name']}'")
+            if tool["name"] == self.switches.get("input_required"):
+                return 200, {"jsonrpc": "2.0", "id": ident, "result": {"resultType": "input_required", "requestState": "opaque-state"}}
+            result = tool["handler"](arguments)
+        else:
+            return 404, self._error(ident, -32601, "Method not found")
+        reply = {"jsonrpc": "2.0", "id": ident, "result": dict(result, resultType="complete", _meta={
+            "io.modelcontextprotocol/serverInfo": {"name": "mcp-fake", "version": "0.0.0"}})}
+        return 200, reply
+
     def handle(self, message):
+        if self._is_stateless(message):
+            return self.stateless(message)[1]  # stdio: the same answers, with no status line
         self.received.append(message)
         method, ident = message.get("method"), message.get("id")
         if method is None:
@@ -225,6 +277,18 @@ class McpFake:
             message = json.loads(handler.rfile.read(length))
         except ValueError:
             return send.json(400, self._error(None, -32700, "Parse error"))
+        if self._is_stateless(message):
+            # Headers are checked against the body, as a server of this generation must.
+            sent = {name: handler.headers.get(name) for name in ("MCP-Protocol-Version", "Mcp-Method", "Mcp-Name", "Mcp-Session-Id")}
+            self.headers.append(sent)
+            params = message.get("params") if isinstance(message.get("params"), dict) else {}
+            version = (params.get("_meta") or {}).get(META_VERSION) if isinstance(params.get("_meta"), dict) else None
+            named = params.get("name") if message.get("method") == "tools/call" else None
+            if sent["MCP-Protocol-Version"] != version or sent["Mcp-Method"] != message.get("method") or sent["Mcp-Name"] != named:
+                self.received.append(message)
+                return send.json(400, self._error(message.get("id"), -32020, "Header mismatch"))
+            status, reply = self.stateless(message)
+            return send.json(status, reply)
         scripted = self.switches.get("status")
         if scripted and self.posts > self.switches.get("status_after", 0):
             self.received.append(message)

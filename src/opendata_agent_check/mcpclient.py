@@ -24,7 +24,15 @@ MAX_ID = 128  # the longest request id that is echoed
 _CALL = "tools/call"
 _SESSION = re.compile(r"[!-~]{1,256}\Z")
 # Revisions this client knows of and does not speak. Any other answer is reported as "other".
+# (2026-07-28 is spoken, but never by handshake: an `initialize` answered with it is still an answer this client cannot use.)
 KNOWN = ("2024-11-05", "2026-07-28")
+STATELESS = mcpbroker.STATELESS  # spoken without a handshake: every request carries its revision
+# JSON-RPC errors only a server of the stateless generation gives: unsupported version, header mismatch,
+# missing client capability.
+_UNSUPPORTED, _MODERN_ERRORS = -32022, (-32020, -32021)
+# Outcomes of the generation probe that let the handshake be tried. Everything else is final: a refusal, an
+# authentication demand, a redirect, a blocked address, a budget, a deadline, a receive limit, a broken stream.
+_PROBE_STATUSES = (400, 404, 405)
 
 # What a channel outcome means to the client. `answered` and `accepted` are
 # judged by the caller.
@@ -73,13 +81,119 @@ class McpClient:
         self.calls = 0  # tool calls sent
         self.denied = None  # why the last call was not sent: the grant's fixed word
         self.call_error = None  # the reserved-range code of a JSON-RPC error that answered the last call
+        self.stateless = False  # the server is of the generation with no handshake
+        self.probe = None  # what the generation probe came to: answered, unsupported-version, fell-back
+        self.incomplete = False  # the last call was answered with something other than a complete result
+        self.incomplete_calls = 0
 
     # -- public -------------------------------------------------------------
 
     def initialize(self) -> bool:
+        """Open the session: ask which generation the server is, then, for the older one, shake hands."""
         if self.status != "not-started":
             return False
-        result = self._request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
+        wanted = getattr(self._channel, "generation", "auto")
+        if wanted == "handshake":
+            return self._handshake(PROTOCOL)  # the operator's word: no discovery request is sent
+        verdict, offer = self._discover()
+        if verdict == "ready":
+            return True
+        if verdict == "stop":
+            return False
+        if wanted == "stateless":
+            # The operator asked for this generation alone: the server not being of it ends the session here.
+            self.offered_version = "other"
+            return self._fail("unsupported-version")
+        return self._handshake(offer)
+
+    def _discover(self):
+        """One `server/discover` in the stateless form. Returns ("ready", None), ("stop", None) with the
+        status set, or ("handshake", revision to offer). Classified here, before anything else changes: the
+        ordinary request path would end the session, and the approval with it, on the first error."""
+        self._last_id += 1
+        ident = self._last_id
+        message = {"jsonrpc": "2.0", "id": ident, "method": mcpbroker.DISCOVER,
+                   "params": {"_meta": mcpbroker.stateless_meta(__version__)}}
+        box = {}
+
+        def sink(data, hop):
+            document = _envelope(data)
+            if document is None:
+                box["malformed"] = True
+                return True  # the read ends here; what it was is judged below
+            if "method" in document:
+                # Counted and never answered: which generation this is has not been settled.
+                if "id" in document:
+                    self.server_requests += 1
+                else:
+                    self.notifications += 1
+                    if document["method"] == "notifications/tools/list_changed":
+                        self._channel.lapse("list-changed")
+                return False
+            if _same_id(document.get("id"), ident):
+                box["document"] = document
+                return True
+            self.unexpected += 1
+            return False
+
+        hop = self._channel.post(message, sink=sink, probe=True)
+        self.last_seq = hop.seq
+        document = None
+        if hop.outcome == "answered":
+            document = box.get("document") if hop.body is None else _envelope(hop.body)
+            framing = getattr(hop, "framing", None) or ("sse" if hop.body is None else "json")
+        elif hop.outcome == "http-status" and hop.status in _PROBE_STATUSES and hop.detail != "message-bytes":
+            document = _envelope(hop.body) if hop.body is not None else None
+        elif hop.outcome == "unanswered" or (hop.outcome == "error" and hop.sent and hop.detail in ("content-type", "content-coding")):
+            pass  # no answer a program of the stateless generation would give
+        else:
+            self._note(hop)
+            if hop.outcome == "http-status" and hop.detail == "message-bytes":
+                return "stop", self._fail("too-large")
+            return "stop", self._fail(_FAILURES.get(hop.outcome, "protocol-error"))
+        if document is not None and not _same_id(document.get("id"), ident):
+            document = None
+        error = document.get("error") if document is not None and "result" not in document else None
+        if isinstance(error, dict) and type(error.get("code")) is int:
+            if error["code"] in _MODERN_ERRORS:
+                self.error_code = error["code"]
+                return "stop", self._fail("protocol-error")
+            if error["code"] == _UNSUPPORTED:
+                return self._other_revision((error.get("data") or {}).get("supported") if isinstance(error.get("data"), dict) else None)
+        result = document.get("result") if document is not None and "error" not in document else None
+        if isinstance(result, dict) and isinstance(result.get("supportedVersions"), list):
+            supported = result["supportedVersions"]
+            if not all(isinstance(version, str) for version in supported):
+                return "stop", self._fail("protocol-error")
+            if STATELESS not in supported:
+                return self._other_revision(supported)
+            if not isinstance(result.get("capabilities"), dict):
+                return "stop", self._fail("protocol-error")  # the right revision, and no account of what it offers
+            self.stateless, self.probe = True, "answered"
+            self._version = self.protocol_version = STATELESS
+            self.capabilities = result["capabilities"]
+            instructions = result.get("instructions")
+            self.instructions_length = len(instructions) if isinstance(instructions, str) else None
+            self.answered_as = framing
+            self._ready = True
+            self.status = "ready"
+            return "ready", None
+        # Anything else is what a server of the older generation says to a method it does not know.
+        self.probe = "fell-back"
+        return "handshake", PROTOCOL
+
+    def _other_revision(self, supported):
+        """The server knows the stateless form and does not serve this revision of it. If it lists a
+        revision this client speaks by handshake, that is offered; else the session ends here."""
+        usable = [version for version in ACCEPTED if isinstance(supported, list) and version in supported]
+        if usable:
+            self.probe = "unsupported-version"
+            return "handshake", usable[0]
+        self.offered_version = "other"
+        return "stop", self._fail("unsupported-version")
+
+    def _handshake(self, offer) -> bool:
+        result = self._request("initialize", {"protocolVersion": offer, "capabilities": {},
                                               "clientInfo": {"name": "opendata-agent-check", "version": __version__}},
                                opening=True)
         if result is None:
@@ -156,7 +270,7 @@ class McpClient:
         (untrusted, never written) or None. Nothing here names a tool or builds an
         argument: the grant does both, and the channel sends only what it built.
         `denied` holds the grant's word when nothing was sent."""
-        self.denied, self.call_error = None, None
+        self.denied, self.call_error, self.incomplete = None, None, False
         if not self._ready:
             self.denied = "not-ready"
             return None
@@ -209,6 +323,8 @@ class McpClient:
             "session": self.session_held, "instructions_length": self.instructions_length,
             "server_requests": self.server_requests, "server_requests_answered": self.server_requests_answered,
             "notifications": self.notifications, "unexpected_responses": self.unexpected,
+            "generation": None if self.status == "not-started" else "stateless" if self.stateless else "handshake",
+            "probe": self.probe,
         }
 
     # -- one request ----------------------------------------------------------
@@ -230,6 +346,9 @@ class McpClient:
         self._last_id += 1
         ident = self._last_id
         message = {"jsonrpc": "2.0", "id": ident, "method": method}
+        if self.stateless:
+            # Every request of this generation says who it is, beside whatever else it carries.
+            params = dict(params or {}, _meta=mcpbroker.stateless_meta(__version__))
         if params is not None:
             message["params"] = params
         carried = self._session
@@ -249,6 +368,9 @@ class McpClient:
                     self._stop = "protocol-error"
                     return None
                 if "id" in document:
+                    if self.stateless:
+                        self.server_requests += 1  # this generation has no request from the server: counted, not answered
+                        return False
                     return self._server_request(document)
                 self.notifications += 1
                 if document["method"] == "notifications/tools/list_changed":
@@ -260,7 +382,8 @@ class McpClient:
             self.unexpected += 1
             return False
 
-        hop = self._channel.post(message, protocol_version=self._version, session=carried, sink=sink)
+        # A stateless request names its revision in its own body; the channel takes its headers from there.
+        hop = self._channel.post(message, protocol_version=None if self.stateless else self._version, session=carried, sink=sink)
         self.last_seq = hop.seq  # the request log entry of the last request made
         self._note(hop)
         if hop.trailing_cut:
@@ -313,6 +436,16 @@ class McpClient:
             self._fail("rpc-error")
             return None
         if not isinstance(document["result"], dict):
+            self._fail("protocol-error")
+            return None
+        if self.stateless and document["result"].get("resultType", "complete") != "complete":
+            if method == _CALL:
+                # The server wants something of the client before it will finish (input, or a second round).
+                # This client declared no capability and has nothing to give: the call is answered and did
+                # not complete. Nothing is retried, and the session goes on.
+                self.incomplete = True
+                self.incomplete_calls += 1
+                return None
             self._fail("protocol-error")
             return None
         return document["result"]

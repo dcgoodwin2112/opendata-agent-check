@@ -4444,8 +4444,8 @@
   {
     "id": "mcpc-notification-answered",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "                if \"id\" in document:\n                    return self._server_request(document)",
-    "new": "                if True:\n                    return self._server_request(document)",
+    "old": "                if \"id\" in document:\n                    if self.stateless:",
+    "new": "                if True:\n                    if self.stateless:",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -4462,8 +4462,8 @@
   {
     "id": "mcpc-instructions-kept",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        self.instructions_length = len(instructions) if isinstance(instructions, str) else None",
-    "new": "        self.instructions_length = instructions",
+    "old": "        self.instructions_length = len(instructions) if isinstance(instructions, str) else None\n        hop = self._channel.post({\"jsonrpc\": \"2.0\", \"method\": \"notifications/initialized\"}",
+    "new": "        self.instructions_length = instructions\n        hop = self._channel.post({\"jsonrpc\": \"2.0\", \"method\": \"notifications/initialized\"}",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -6208,8 +6208,8 @@
   {
     "id": "s3-gate-call-without-grant",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                if (grant is None or set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}\n                        or not grant.redeem(message[\"params\"])):",
-    "new": "                if (grant is None or set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}):",
+    "old": "                redeemed = grant is not None and grant.redeem(ticket)",
+    "new": "                redeemed = grant is not None",
     "tests": [
       "tests.test_mcp_broker",
       "tests.test_mcp_client",
@@ -6230,8 +6230,8 @@
   {
     "id": "s3-gate-extra-member",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}",
-    "new": "False",
+    "old": "if not (redeemed and meta_sent and set(message) == {\"jsonrpc\", \"id\", \"method\", \"params\"}):",
+    "new": "if not (redeemed and meta_sent):",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -6953,8 +6953,8 @@
   {
     "id": "s3-client-any-notification-lapses",
     "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "                if document[\"method\"] == \"notifications/tools/list_changed\":",
-    "new": "                if True:",
+    "old": "                self.notifications += 1\n                if document[\"method\"] == \"notifications/tools/list_changed\":",
+    "new": "                self.notifications += 1\n                if True:",
     "tests": [
       "tests.test_mcp_broker"
     ]
@@ -9104,7 +9104,7 @@
   {
     "id": "s6-failure-stops-the-program",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "        if hop.outcome not in (\"answered\", \"accepted\"):",
+    "old": "        if hop.outcome not in (\"answered\", \"accepted\", \"unanswered\"):",
     "new": "        if False:",
     "tests": [
       "tests.test_mcp_stdio"
@@ -9383,8 +9383,8 @@
   {
     "id": "s6r-read-idle",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "kind, data = self._queue.get(timeout=min(left, idle))",
-    "new": "kind, data = self._queue.get(timeout=left)",
+    "old": "self._queue.get(timeout=min(left, idle) if soft is None else min(left, soft))",
+    "new": "self._queue.get(timeout=left if soft is None else min(left, soft))",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9392,7 +9392,7 @@
   {
     "id": "s6r-read-past-deadline",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                if left <= 0:\n                    raise queue.Empty",
+    "old": "                if left <= 0 or (soft is not None and soft <= 0):\n                    raise queue.Empty",
     "new": "                if False:\n                    raise queue.Empty",
     "tests": [
       "tests.test_mcp_stdio"
@@ -9836,6 +9836,312 @@
     "new": "if False}",
     "tests": [
       "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s9-meta-whole",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and mcpbroker.same(meta, mcpbroker.stateless_meta(__version__)))",
+    "new": "and isinstance(meta, dict))",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-meta-methods",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "method in MCP_STATELESS_METHODS and \"id\" in message",
+    "new": "\"id\" in message",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-meta-not-on-a-notification",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "method in MCP_STATELESS_METHODS and \"id\" in message",
+    "new": "method in MCP_STATELESS_METHODS",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-call-meta-checked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if not (redeemed and meta_sent and set(message) ==",
+    "new": "if not (redeemed and set(message) ==",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-ticket-beside-meta",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "for name, value in params.items() if name != \"_meta\"}",
+    "new": "for name, value in params.items()}",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-discover-one-form",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "not carries or set(params) != {\"_meta\"} or set(message) != {\"jsonrpc\", \"id\", \"method\", \"params\"}):",
+    "new": "not carries):",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-no-session-with-meta",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if session is not None or protocol_version not in (None, mcpbroker.STATELESS):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-name-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                extra[\"Mcp-Name\"] = message[\"params\"][\"name\"]",
+    "new": "                pass",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-method-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            extra[\"Mcp-Method\"] = message[\"method\"]",
+    "new": "            extra[\"Mcp-Method\"] = \"tools/list\"",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-version-header",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            protocol_version = mcpbroker.STATELESS\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-oversized-error-body",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(\"http-status\", \"message-bytes\")",
+    "new": "(\"http-status\", \"\")",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-generation-checked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self.mcp_generation not in MCP_GENERATIONS:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-handshake-setting",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if wanted == \"handshake\":",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-stateless-setting",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if wanted == \"stateless\":",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-probe-statuses",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "_PROBE_STATUSES = (400, 404, 405)",
+    "new": "_PROBE_STATUSES = (400, 404, 405, 500)",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-unanswered-falls-back",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        elif hop.outcome == \"unanswered\" or (",
+    "new": "        elif (",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-page-falls-back",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "hop.detail in (\"content-type\", \"content-coding\")",
+    "new": "hop.detail in ()",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-probe-id",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if document is not None and not _same_id(document.get(\"id\"), ident):\n            document = None\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-modern-errors-end-it",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if error[\"code\"] in _MODERN_ERRORS:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-unsupported-version",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if error[\"code\"] == _UNSUPPORTED:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-versions-are-text",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not all(isinstance(version, str) for version in supported):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-revision-served",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if STATELESS not in supported:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-capabilities-object",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if not isinstance(result.get(\"capabilities\"), dict):\n                return \"stop\", self._fail(\"protocol-error\")  # the right",
+    "new": "            if False:\n                return \"stop\", self._fail(\"protocol-error\")  # the right",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-newest-usable",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            return \"handshake\", usable[0]",
+    "new": "            return \"handshake\", usable[-1]",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-server-request-unanswered",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "                    if self.stateless:\n                        self.server_requests += 1",
+    "new": "                    if False:\n                        self.server_requests += 1",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-result-type",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if self.stateless and document[\"result\"].get(\"resultType\", \"complete\") != \"complete\":",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-incomplete-call-only",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            if method == _CALL:\n                # The server wants",
+    "new": "            if True:\n                # The server wants",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-meta-on-requests",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            params = dict(params or {}, _meta=mcpbroker.stateless_meta(__version__))",
+    "new": "            params = dict(params or {})",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-incomplete-step-fails",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            elif client.incomplete:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-probe-does-not-stop-the-program",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "        if hop.outcome not in (\"answered\", \"accepted\", \"unanswered\"):",
+    "new": "        if hop.outcome not in (\"answered\", \"accepted\"):",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-probe-cutoff-is-not-the-deadline",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if soft is not None and left > 0 and cutoff < deadline:",
+    "new": "                if soft is not None and left > 0:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-probe-has-a-cutoff",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "min(self._monotonic() + min(self._fetcher.limits.io_timeout, PROBE_WAIT), deadline) if probe else None",
+    "new": "None",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-compare-generations",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if all(generations) and generations[0] != generations[1]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "s9-cli-option",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "mcp_command=command, mcp_generation=args.mcp_generation,",
+    "new": "mcp_command=command,",
+    "tests": [
+      "tests.test_mcp_stateless"
     ]
   }
 ]

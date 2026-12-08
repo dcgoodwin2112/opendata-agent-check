@@ -20,7 +20,7 @@ Still the owner's, when reached: a local smoke run against each real server (aft
 
 ## Protocol facts the client rests on
 
-Read from modelcontextprotocol.io on 7 December 2026 (specification pages for 2026-07-28 and 2025-11-25: transports, lifecycle, tools, pagination). Nothing below has been run. Not read yet: the 2025-11-25 client pages (sampling, elicitation, roots) and the verbatim annotation defaults.
+Read from modelcontextprotocol.io on 7 December 2026 (specification pages for 2026-07-28 and 2025-11-25: transports, lifecycle, tools, pagination). Nothing below has been run. (Since run: stage 9 read the 2026-07-28 pages again on 8 December and spoke that revision to the local DKAN server; `phase-2-stage-9.md` has the exact names.) Not read yet: the 2025-11-25 client pages (sampling, elicitation, roots) and the verbatim annotation defaults.
 
 **There are two generations of the protocol and the client must speak both.** Revisions: 2024-11-05, 2025-03-26, 2025-06-18, 2025-11-25, 2026-07-28. Both real servers speak the older generation; DKAN's also speaks 2026-07-28 (see "The two servers").
 

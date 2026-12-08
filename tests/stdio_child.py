@@ -62,7 +62,7 @@ def main():
     elif isinstance(config.get("tools"), list):
         tools = config["tools"]  # definitions only: such tools are listed, not called
     fake = McpFake(tools=tools, **config.get("switches", {}))
-    counts, backlog = {}, []
+    counts, backlog, held = {}, [], []
 
     def lines():
         while True:
@@ -85,6 +85,11 @@ def main():
         # Each switch names the message it acts on: "tools/list", or "tools/call#2" for the second call.
         here = {method, f"{method}#{counts[method]}"}
         reply = fake.handle(message) if isinstance(message, dict) else None
+        if held and reply is not None:
+            emit(held.pop())  # an answer kept back, now late: it arrives ahead of the next one
+        if config.get("hold") in here:
+            held.append(reply)
+            continue
         if config.get("silent") in here:
             continue
         if config.get("ask") in here:

@@ -119,6 +119,10 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-08. Stated limit: the MCP server resolves the portal's name for itself.** This tool cannot pin the server's connection to an address it vetted.
 - **2026-12-08. A resource the portal's API refused to this client is not asked of the MCP server** (any profile, either transport). Reverse: `refused` in `mcpwalk.make_calls`.
 - **2026-12-08. A truncation marker excuses only what needs a whole answer** (the place of the rows, and their comparison with the API). Too many entries, entries that are not objects and a missing total are judged first.
+- **2026-12-08. The 2026-07-28 specification pages were read from modelcontextprotocol.io with the owner's go-ahead** (an outside request, otherwise parked), and checked against the PHP SDK in the owner's DKAN site and against that server over loopback.
+- **2026-12-08. The newer generation is tried first (`auto`):** one `server/discover`, charged to the MCP budget; the handshake follows only on an enumerated set of answers an older server gives. `--mcp-generation` lets the operator speak one generation only. Reverse: `McpClient._discover`.
+- **2026-12-08. In the 2026-07-28 revision the client declares no capability, opens no subscription and answers no server request.** A `tools/call` answered `input_required` is a failed step and is not retried.
+- **2026-12-08. The suites of stages 1 to 8 run with the `handshake` setting** (`tests/__init__.py`), because they assert the handshake's exact requests; the probe and the fallback are covered by `test_mcp_stateless` and by the smoke runs. To reverse, those suites' expected request sequences would each gain the probe.
 
 ## Parked for the owner
 

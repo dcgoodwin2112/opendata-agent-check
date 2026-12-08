@@ -256,7 +256,10 @@ class Results:
                       f"**{mcp['walk']['calls_sent']} tool calls were made**, each one the paired profile permits")
             lines += [
                 f"- MCP {'program (stdio)' if program else 'endpoint'}: {where}{hidden}.{query} "
-                f"{'List-only' if mcp['mode'] == 'list-only' else 'Walk'}: {listed} and {called}. "
+                + (f"Protocol revision {mcp['client']['protocol_version']}"
+                   f"{' (no handshake)' if mcp['client'].get('generation') == 'stateless' else ''}. "
+                   if mcp["client"].get("protocol_version") else "")
+                + f"{'List-only' if mcp['mode'] == 'list-only' else 'Walk'}: {listed} and {called}. "
                 f"{mcp['transport']['requests']} MCP {'messages' if program else 'requests'} of at most "
                 f"{mcp['limits']['max_requests']}" + ("." if program else "; no `Authorization` header was sent; the endpoint's "
                                                       "own address may grant access."),
