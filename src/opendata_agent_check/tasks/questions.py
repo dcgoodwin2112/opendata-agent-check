@@ -250,9 +250,10 @@ def establish(question, source):
             return Ungradable("not-unique" if holders else "no-column")
         key = next(iter(holders))
         # The question offers its own titles: one is an answer only when no other listed dataset shares it.
-        titles = [entry["title"] for entry in inputs["datasets"]]
+        # nor is one that is another listed dataset's identifier.
         shown = next(entry["title"] for entry in inputs["datasets"] if entry["key"] == key)
-        return Key("key", key, accept=(key, shown) if shown and titles.count(shown) == 1 else (key,))
+        others = [text for entry in inputs["datasets"] if entry["key"] != key for text in (entry["key"], entry["title"])]
+        return Key("key", key, accept=(key, shown) if shown and shown not in others else (key,))
     got = source.dataset(inputs["dataset"])
     if not got.ok:
         return Ungradable(failed(got) if got.outcome != "unsupported" else "error")
@@ -407,6 +408,11 @@ def _valid_inputs(template, inputs, redactor) -> bool:
 def _hand(entry) -> Question:
     """A hand-written question: the operator's own text and answer."""
     text, kind, answer, tolerance = entry.get("text"), entry.get("kind"), entry.get("answer"), entry.get("tolerance")
+    for value in (text, answer):
+        try:
+            isinstance(value, str) and value.encode("utf-8")
+        except UnicodeEncodeError:  # half of a surrogate pair, written as an escape
+            raise QuestionsError("a hand-written question holds text that is not valid Unicode") from None
     if not (isinstance(text, str) and 0 < len(text) <= HAND_TEXT and kind in KINDS):
         raise QuestionsError("a hand-written question needs a text of 1 to 1000 characters and a known kind")
     if kind in ("integer", "number"):

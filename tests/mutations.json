@@ -10622,24 +10622,6 @@
     ]
   },
   {
-    "id": "rd-no-total",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if answer.total is None or answer.total < 0:\n            return Unread(\"no-total\")\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-estimated",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if answer.total_estimated:\n            return Unread(\"estimated-total\")\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
     "id": "rd-too-large",
     "file": "src/opendata_agent_check/tasks/reading.py",
     "old": "            if total > max_rows:",
@@ -10653,24 +10635,6 @@
     "file": "src/opendata_agent_check/tasks/reading.py",
     "old": "            if total > max_rows:",
     "new": "            if total >= max_rows:",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-total-changed",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        elif answer.total != total:\n            return Unread(\"total-changed\")\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-bad-page",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if answer.returned != len(answer.rows):",
-    "new": "        if False:",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11162,15 +11126,6 @@
     ]
   },
   {
-    "id": "rd-negative-total",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "if answer.total is None or answer.total < 0:",
-    "new": "if answer.total is None:",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
     "id": "qs-canonical-exponent-high",
     "file": "src/opendata_agent_check/tasks/questions.py",
     "old": "not -MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT",
@@ -11225,24 +11180,6 @@
     ]
   },
   {
-    "id": "qs-holder-shared-title",
-    "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "if shown and titles.count(shown) == 1 else (key,))",
-    "new": "if shown else (key,))",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "qs-holder-empty-title",
-    "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "accept=(key, shown) if shown and titles",
-    "new": "accept=(key, shown) if titles",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
     "id": "rd-dkan-row-numbers",
     "file": "src/opendata_agent_check/adapters/dkan.py",
     "old": "    row_numbers = frozenset({\"record_number\"})",
@@ -11265,24 +11202,6 @@
     "file": "src/opendata_agent_check/tasks/reading.py",
     "old": "            if exact(got.value.rows) != exact(rows[start - 1:start + 1]):",
     "new": "            if False:",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-join-total",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            if got.value.total != total:\n                return Unread(\"total-changed\")\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-join-failed",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "            if not got.ok:\n                return Unread(failed(got))\n            if got.value.total",
-    "new": "            if got.value.total",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11364,6 +11283,132 @@
     "file": "src/opendata_agent_check/tasks/questions.py",
     "old": "document = jsonio.loads(data, limit=MAX_FILE_BYTES, exact=True)",
     "new": "document = jsonio.loads(data, limit=MAX_FILE_BYTES)",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-no-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if answer.total is None or answer.total < 0:\n        return \"no-total\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-negative-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if answer.total is None or answer.total < 0:",
+    "new": "    if answer.total is None:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-estimated",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if answer.total_estimated:\n        return \"estimated-total\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-total-changed",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if total is not None and answer.total != total:\n        return \"total-changed\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-bad-page",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if answer.returned != len(answer.rows) or not shallow(answer.rows):",
+    "new": "    if not shallow(answer.rows):",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-deep-page",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "    if answer.returned != len(answer.rows) or not shallow(answer.rows):",
+    "new": "    if answer.returned != len(answer.rows):",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-later-unsupported",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "return failed(got) if first or got.outcome != \"unsupported\" else \"error\"",
+    "new": "return failed(got)",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-join-checked",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            reason = _unusable(got, total)\n            if reason is not None:\n                return Unread(reason)\n",
+    "new": "            reason = None\n",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-join-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "            reason = _unusable(got, total)\n",
+    "new": "            reason = _unusable(got, None)\n",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-exact-tags",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        return \"object\", tuple(sorted(",
+    "new": "        return \"array\", tuple(sorted(",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-shared-title",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if shown and shown not in others else (key,))",
+    "new": "if shown else (key,))",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-empty-title",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "accept=(key, shown) if shown and shown not in others",
+    "new": "accept=(key, shown) if shown not in others",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-title-is-an-id",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "for text in (entry[\"key\"], entry[\"title\"])]",
+    "new": "for text in (entry[\"title\"],)]",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-unicode",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            isinstance(value, str) and value.encode(\"utf-8\")",
+    "new": "            pass",
     "tests": [
       "tests.test_task_questions"
     ]

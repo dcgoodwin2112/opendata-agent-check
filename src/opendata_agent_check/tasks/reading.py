@@ -11,6 +11,7 @@ from ..model import Query
 
 PAGE = 100
 MAX_ROWS = 2000
+MAX_DEPTH = 8  # of a page: its rows, their cells, and what a cell nests
 MAX_PAGES = 42  # the rows' pages, the one request past the end, and each join between pages asked again
 
 REASONS = ("no-table", "no-total", "estimated-total", "too-large", "bad-page", "truncated", "total-changed",
@@ -45,10 +46,36 @@ def exact(value):
     if isinstance(value, Written):
         return "written", value.text
     if isinstance(value, dict):
-        return tuple(sorted((key, exact(item)) for key, item in value.items()))
+        return "object", tuple(sorted((key, exact(item)) for key, item in value.items()))
     if isinstance(value, (list, tuple)):
-        return tuple(exact(item) for item in value)
+        return "array", tuple(exact(item) for item in value)
     return type(value).__name__, value
+
+
+def shallow(value, depth=MAX_DEPTH) -> bool:
+    """Whether a page nests no deeper than this module will walk."""
+    if isinstance(value, dict):
+        value = tuple(value.values())
+    if isinstance(value, (list, tuple)):
+        return depth > 0 and all(shallow(item, depth - 1) for item in value)
+    return True
+
+
+def _unusable(got, total, first=False):
+    """Why an answer cannot be one of a whole table's pages, or None. `total` is the one every page must give."""
+    if not got.ok:
+        # "Not a table" is an answer to the first request only: after a page was read it is a failure.
+        return failed(got) if first or got.outcome != "unsupported" else "error"
+    answer = got.value
+    if answer.total is None or answer.total < 0:
+        return "no-total"
+    if answer.total_estimated:
+        return "estimated-total"
+    if total is not None and answer.total != total:
+        return "total-changed"
+    if answer.returned != len(answer.rows) or not shallow(answer.rows):
+        return "bad-page"  # more than was asked for, entries that are not rows, or cells nested past reading
+    return None
 
 
 def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGES):
@@ -64,21 +91,14 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
             return Unread("too-large")
         pages += 1
         got = adapter.query(Query(ref, limit=page, offset=offset, exact=True))
-        if not got.ok:
-            return Unread(failed(got))
+        reason = _unusable(got, total, first=total is None)
+        if reason is not None:
+            return Unread(reason)
         answer = got.value
-        if answer.total is None or answer.total < 0:
-            return Unread("no-total")
-        if answer.total_estimated:
-            return Unread("estimated-total")
         if total is None:
             total, first = answer.total, answer
             if total > max_rows:
                 return Unread("too-large")
-        elif answer.total != total:
-            return Unread("total-changed")
-        if answer.returned != len(answer.rows):
-            return Unread("bad-page")  # more than was asked for, or entries that are not rows
         if offset >= total:
             if answer.rows:
                 return Unread("paging-unproven")  # rows where the total says there are none
@@ -106,10 +126,9 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
                 return Unread("too-large")
             pages += 1
             got = adapter.query(Query(ref, limit=2, offset=start - 1, exact=True))
-            if not got.ok:
-                return Unread(failed(got))
-            if got.value.total != total:
-                return Unread("total-changed")
+            reason = _unusable(got, total)
+            if reason is not None:
+                return Unread(reason)
             if exact(got.value.rows) != exact(rows[start - 1:start + 1]):
                 return Unread("paging-unproven")
     return Whole(rows=tuple({key: value for key, value in row.items() if key not in internal} for row in rows),

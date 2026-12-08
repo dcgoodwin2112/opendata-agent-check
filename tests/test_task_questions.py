@@ -128,16 +128,19 @@ class ReadWhole(Base):
         class Paged:
             internal_columns = row_numbers = frozenset()
 
-            def __init__(self, rows, drift=None, fail=None, under=0):
-                self.rows, self.asked, self.drift, self.fail, self.under = rows, [], drift, fail, under
+            def __init__(self, rows, drift=None, fail=None, under=0, **odd):
+                self.rows, self.asked, self.drift, self.fail, self.under, self.odd = rows, [], drift, fail, under, odd
 
             def query(self, query):
                 self.asked.append((query.offset, query.limit))
                 if self.fail == len(self.asked):
-                    return Got("refused")
+                    return Got(self.odd.get("outcome", "refused"))
                 page = tuple(self.rows[query.offset:query.offset + query.limit])
                 total = len(self.rows) - self.under + (1 if self.drift == len(self.asked) else 0)
-                return Got("ok", value=Rows(fields=("v",), rows=page, total=total, returned=len(page), fields_whole=True))
+                last = self.odd.get("on") == len(self.asked)
+                return Got("ok", value=Rows(fields=("v",), rows=page, total=total, fields_whole=True,
+                                            returned=len(page) + (1 if last and "padded" in self.odd else 0),
+                                            total_estimated=last and "estimated" in self.odd))
 
         ref = ResourceRef("r", "d", 0)
         close = Paged([{"v": Written("0.1")}, {"v": Written("0.10000000000000001")}])
@@ -151,6 +154,22 @@ class ReadWhole(Base):
         self.assertEqual(read_whole(Paged(rows, drift=4), ref, page=2), Unread("total-changed"))
         self.assertEqual(read_whole(Paged(rows, fail=4), ref, page=2), Unread("refused"))
         self.assertIsInstance(read_whole(Paged(rows), ref, page=2), Whole)
+        # A join's answer is held to what a page's is.
+        self.assertEqual(read_whole(Paged(rows, on=4, estimated=True), ref, page=2), Unread("estimated-total"))
+        self.assertEqual(read_whole(Paged(rows, on=4, padded=True), ref, page=2), Unread("bad-page"))
+        # "Not a table" is an answer to the first request only.
+        self.assertEqual(read_whole(Paged(rows, fail=1, outcome="unsupported"), ref, page=2), Unread("no-table"))
+        self.assertEqual(read_whole(Paged(rows, fail=2, outcome="unsupported"), ref, page=2), Unread("error"))
+        self.assertEqual(read_whole(Paged(rows, fail=4, outcome="unsupported"), ref, page=2), Unread("error"))
+        # An object is not an array, and a cell nested past reading makes the page unusable, not the run.
+        self.assertIsInstance(read_whole(Paged([{"v": {}}, {"v": []}]), ref, page=1), Whole)
+        deep = []
+        for _ in range(5000):
+            deep = [deep]
+        self.assertEqual(read_whole(Paged([{"v": deep}]), ref), Unread("bad-page"))
+        nested = {"v": [[[[[["x"]]]]]]}  # rows, row, cell and six lists: the eighth level is the last read
+        self.assertIsInstance(read_whole(Paged([nested]), ref), Whole)
+        self.assertEqual(read_whole(Paged([{"v": [nested["v"]]}]), ref), Unread("bad-page"))
         # More rows than the total says, on a page that runs past it.
         self.assertEqual(read_whole(Paged(rows + [{"v": "4"}], under=1), ref, page=3), Unread("paging-unproven"))
 
@@ -401,6 +420,8 @@ class Established(Base):
                                                                     (13, "Quirk"))]
         holder = lambda column, datasets=listed: self.answer("column-holder", datasets=datasets, column=column)
         self.assertEqual(holder("city"), q.Key("key", _uuid(11), accept=(_uuid(11), "Monitoring stations")))
+        named = [dict(entry, title=_uuid(12) if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]
+        self.assertEqual(holder("city", named).accept, (_uuid(11),))  # a title that is another dataset's identifier
         same = [dict(entry, title="Data") for entry in listed]
         self.assertEqual(holder("city", same), q.Key("key", _uuid(11), accept=(_uuid(11),)))  # a shared title names no one
         untitled = [dict(entry, title="" if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]
@@ -554,6 +575,11 @@ class File(Base):
             document["questions"] = [{"template": "hand", "text": "A question?", **bad}]
             with self.subTest(bad), self.assertRaises(q.QuestionsError):
                 self.load(document)
+        for field in ("text", "answer"):
+            lone = json.dumps({**document, "questions": [{"template": "hand", "text": "A question?", "kind": "string",
+                                                          "answer": "x", field: "half \ud800 of a pair"}]})
+            with self.subTest(field), self.assertRaises(q.QuestionsError):
+                q.load(lone.encode(), origin=BASE, platform="dkan", redactor=self.redactor)
         # A decimal is read as it was written, not as the nearest float.
         raw = json.dumps({**document, "questions": [{"template": "hand", "text": "A question?", "kind": "KIND", "answer": 1.5}]})
         exact = q.load(raw.replace("KIND", "number").replace("1.5", "0.10000000000000001").encode(), origin=BASE,
