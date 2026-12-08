@@ -45,6 +45,7 @@ def _unknown_action(answer) -> bool:
 
 class CkanAdapter(Adapter):
     internal_columns = frozenset({"_id"})
+    row_numbers = internal_columns
     platform = "ckan"
     auth_answer = staticmethod(ckan_denied)
 

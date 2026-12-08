@@ -88,8 +88,19 @@ class ReadWhole(Base):
     def test_a_row_number_seen_twice_shows_pages_that_overlapped(self):
         # Counts add up and nothing lies past the end: only the platform's row number shows it.
         self.assertEqual(self.read("ckan", "stutter")[0], Unread("paging-unproven"))
-        # Stated limit: DKAN's answer carries no row number, so this is not seen there.
+        # Stated limit: DKAN's answer carries a row number only where the portal shows it.
         self.assertIsInstance(self.read("dkan", "stutter")[0], Whole)
+        numbered = _rows(("record_number", "ref"), [(n, f"R{n}") for n in range(1, 8)])
+        self.assertEqual(self.read("dkan", "stutter", numbered)[0], Unread("paging-unproven"))
+        got = self.read("dkan", None, numbered)[0]
+        self.assertEqual(got.rows[0], {"record_number": 1, "ref": "R1"})  # a column of the answer, and kept
+
+    def test_a_negative_total_is_no_total(self):
+        run, _ = self.prepared("dkan")
+        real = run.adapter.query
+        run.adapter.query = lambda query: (lambda got: type(got)("ok", value=type(got.value)(**{
+            **got.value.__dict__, "total": -1, "rows": (), "returned": 0})))(real(query))
+        self.assertEqual(read_whole(run.adapter, ResourceRef(STATIONS_ID, _uuid(11), 0)), Unread("no-total"))
 
     def test_the_same_page_twice_is_not_progress(self):
         same = _rows(("a", "b"), [("x", "y")] * 6)
@@ -168,8 +179,7 @@ class Generated(Base):
                                  sorted([VISITS_ID, CODES_ID]))
                 holders = {question.inputs["column"]: q.establish(question, source) for question in questions
                            if question.template == "column-holder"}
-                name = ("stations",) if platform == "ckan" else ()
-                self.assertEqual(holders["city"], q.Key("key", _uuid(11), accept=(_uuid(11), *name, "Monitoring stations")))
+                self.assertEqual(holders["city"], q.Key("key", _uuid(11), accept=(_uuid(11), "Monitoring stations")))
                 self.assertEqual(holders["park"].canonical, _uuid(12))
 
     def test_a_question_shows_identifiers_and_titles_and_never_an_answer(self):
@@ -246,6 +256,19 @@ class Generated(Base):
         columns = {x.inputs.get("column") for x in questions if x.inputs.get("resource") == ODD_ID}
         self.assertEqual(columns - {None}, {"ref", "fine"})
 
+    def test_a_column_named_like_a_credential_is_not_asked_about(self):
+        secret = "abcd1234efgh5678"
+        table = _rows(("api_key", "owner"), [(secret, "Ada"), ("wxyz9876stuv5432", "Brook")])
+        questions, _, source, run, _ = self.made("dkan", extra=[quirky(None, table)])
+        mine = [x for x in questions if x.inputs.get("resource") == ODD_ID]
+        self.assertEqual({x.inputs.get("column") for x in mine}, {None, "owner"})
+        self.assertFalse([x for x in mine if x.template == "keyed-value" and "api_key" in x.inputs.values()])
+        text = q.dump(questions, [], origin=BASE, platform="dkan", seed="s", generated="now", version="0")
+        self.assertNotIn(secret, text)
+        self.assertNotIn("wxyz9876stuv5432", text)
+        self.assertTrue(q.plain_pair("owner", "Ada", run.fetcher.redactor))
+        self.assertFalse(q.plain_pair("api_key", secret, run.fetcher.redactor))
+
     def test_slot(self):
         redactor = Redactor()
         redactor.register_secret("s3cr3t-Zx9Qv7Lp2")
@@ -260,7 +283,13 @@ class Generated(Base):
                                 (Written("0.10000000000000001"), ("number", "0.10000000000000001")), (Written("1e2"), ("number", "100")), (3, ("number", "3")),
                                 (0.5, ("number", "0.5")), (Written("-0.0"), ("number", "0")), ("x", ("string", "x")),
                                 ("", None), (" x", None), (None, None), (True, None), ([1], None), ("x" * 201, None),
-                                (float("nan"), None), (float("inf"), None), ("a\tb", None)):
+                                (float("nan"), None), (float("inf"), None), ("a\tb", None),
+                                (Written("1e5000"), None), (Written("1e999999999"), None), (Written("1e-41"), None),
+                                (Written("1e41"), None), (Written("1e40"), ("number", "1" + "0" * 40)),
+                                (Written("1e-40"), ("number", "0." + "0" * 39 + "1")), (Written("100"), ("number", "100")),
+                                (Written("100.0"), ("number", "100")), (Written("-2.50"), ("number", "-2.5")),
+                                (Written("1.0000000000000000000000000001"), ("number", "1.0000000000000000000000000001")),
+                                (Written("1.5e-45"), None), (Written("123456789e-45"), None)):
             self.assertEqual(q.canonical(value), expected, repr(value))
 
 
@@ -303,7 +332,11 @@ class Established(Base):
         listed = [{"key": _uuid(n), "title": title} for n, title in ((11, "Monitoring stations"), (12, "Park visits"),
                                                                     (13, "Quirk"))]
         holder = lambda column, datasets=listed: self.answer("column-holder", datasets=datasets, column=column)
-        self.assertEqual(holder("city").canonical, _uuid(11))
+        self.assertEqual(holder("city"), q.Key("key", _uuid(11), accept=(_uuid(11), "Monitoring stations")))
+        same = [dict(entry, title="Data") for entry in listed]
+        self.assertEqual(holder("city", same), q.Key("key", _uuid(11), accept=(_uuid(11),)))  # a shared title names no one
+        untitled = [dict(entry, title="" if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]
+        self.assertEqual(holder("city", untitled).accept, (_uuid(11),))
         self.assertEqual(holder("nothing"), q.Ungradable("no-column"))
         twice = quirky(None, _rows(("city", "value"), [("Ames", "1")]))
         self.run_, _ = self.prepared("dkan", extra=[twice])
@@ -420,6 +453,7 @@ class File(Base):
         refused("keyed-value", lambda i: i.update(kind="integer"))
         refused("keyed-value", lambda i: i.update(key_value="a\nb"))
         refused("keyed-value", lambda i: i.update(key_column=""))
+        refused("keyed-value", lambda i: i.update(key_column="token"))
         refused("distinct-values", lambda i: i.update(column=""))
         refused("distinct-values", lambda i: i.update(dataset="a b"))
         refused("column-holder", lambda i: i.update(datasets=i["datasets"][:1]))

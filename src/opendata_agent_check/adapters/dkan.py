@@ -21,6 +21,7 @@ _EMPTY_DATASTORE = "does not contain any data"
 
 class DkanAdapter(Adapter):
     platform = "dkan"
+    row_numbers = frozenset({"record_number"})  # in a row only where the portal was set to show it
 
     def __init__(self, fetcher):
         super().__init__(fetcher)

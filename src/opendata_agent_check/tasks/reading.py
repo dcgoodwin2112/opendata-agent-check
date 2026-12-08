@@ -55,7 +55,7 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
         if not got.ok:
             return Unread(failed(got))
         answer = got.value
-        if answer.total is None:
+        if answer.total is None or answer.total < 0:
             return Unread("no-total")
         if answer.total_estimated:
             return Unread("estimated-total")
@@ -80,7 +80,7 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
         if len(rows) > total:
             return Unread("paging-unproven")
         offset += len(answer.rows)
-    for name in internal:
+    for name in adapter.row_numbers:
         marks = [row[name] for row in rows if name in row]
         if marks and (len(marks) != len(rows) or len({repr(mark) for mark in marks}) != len(marks)):
             return Unread("paging-unproven")  # a row number seen twice: pages overlapped

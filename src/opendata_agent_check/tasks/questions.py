@@ -21,6 +21,7 @@ KINDS = ("integer", "number", "string", "key", "text")
 PER_TEMPLATE = 5
 SLOT = 80  # the longest portal value put in a question
 ANSWER = 200  # the longest cell that can be an answer or a key value
+MAX_EXPONENT = 40  # of a number that can be one
 HAND_TEXT = 1000
 MAX_QUESTIONS = 200
 MAX_FILE_BYTES = 1024 * 1024
@@ -100,9 +101,13 @@ def canonical(value):
         number = Decimal(written)
     except InvalidOperation:
         return None
-    if not number.is_finite():
+    # Bounded before it is written out in full: 1e5000 is six characters and five thousand digits.
+    if not number.is_finite() or not -MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT or number.as_tuple().exponent < -MAX_EXPONENT:
         return None
-    return "number", "0" if number == 0 else format(number.normalize(), "f")
+    if number == 0:
+        return "number", "0"
+    plain = format(number, "f")  # every digit as written: `normalize` would round to the context's precision
+    return "number", plain.rstrip("0").rstrip(".") if "." in plain else plain
 
 
 def slot(value, redactor, *, empty=False):
@@ -115,6 +120,13 @@ def slot(value, redactor, *, empty=False):
     if len(value) > SLOT or not value.isprintable() or value != value.strip():
         return None
     return value if redactor.text(value, limit=4 * SLOT) == value else None
+
+
+def plain_pair(name, value, redactor) -> bool:
+    """Whether the redactor leaves a value alone when it sees the column it came from: a value from a
+    column named like a credential is not one to show."""
+    pair = f"{name}={value}"
+    return redactor.text(pair, limit=8 * SLOT) == pair
 
 
 def question_id(template, inputs) -> str:
@@ -228,9 +240,11 @@ def establish(question, source):
         holders = held.get(inputs["column"], ())
         if len(holders) != 1:
             return Ungradable("not-unique" if holders else "no-column")
-        dataset = datasets[next(iter(holders))]
-        accept = tuple(dict.fromkeys(text for text in (dataset.ref.key, dataset.ref.name, dataset.title) if text))
-        return Key("key", dataset.ref.key, accept=accept)
+        key = next(iter(holders))
+        # The question offers its own titles: one is an answer only when no other listed dataset shares it.
+        titles = [entry["title"] for entry in inputs["datasets"]]
+        shown = next(entry["title"] for entry in inputs["datasets"] if entry["key"] == key)
+        return Key("key", key, accept=(key, shown) if shown and titles.count(shown) == 1 else (key,))
     whole = source.whole(inputs["resource"], inputs["dataset"])
     if isinstance(whole, Unread):
         return Ungradable(whole.reason)
@@ -266,7 +280,7 @@ def _keyed(base, whole, columns, seed, redactor):
     key_column = (distinct or usable)[0]
     row = min(whole.rows, key=lambda r: _rank(seed, base["resource"] + ":" + canonical(r[key_column])[1]))
     key_value = canonical(row[key_column])[1]
-    if slot(key_value, redactor) is None:
+    if slot(key_value, redactor) is None or not plain_pair(key_column, key_value, redactor):
         return None
     for column in sorted((c for c in columns if c != key_column), key=lambda c: _rank(seed, base["resource"] + ":" + c)):
         cell = canonical(row.get(column))
@@ -304,7 +318,7 @@ def generate(source, sampled, redactor, *, seed, per_template=PER_TEMPLATE):
                 continue
             base = {"dataset": dataset.ref.key, "resource": key, "dataset_title": titles[0], "resource_title": titles[1]}
             candidates["row-count"].append(base)
-            columns = [name for name in whole.fields if slot(name, redactor) is not None]
+            columns = [name for name in whole.fields if slot(name, redactor) is not None and plain_pair(name, "x", redactor)]
             if not whole.rows:
                 continue
             candidates["distinct-values"] += [{**base, "column": column} for column in columns]
@@ -369,7 +383,8 @@ def _valid_inputs(template, inputs, redactor) -> bool:
         return False
     if template == "keyed-value":
         return (inputs["kind"] in ("string", "number") and slot(inputs["key_column"], redactor) is not None
-                and slot(inputs["key_value"], redactor) is not None)
+                and slot(inputs["key_value"], redactor) is not None
+                and plain_pair(inputs["key_column"], inputs["key_value"], redactor))
     return True
 
 

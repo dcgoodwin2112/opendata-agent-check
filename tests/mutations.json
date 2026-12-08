@@ -10624,7 +10624,7 @@
   {
     "id": "rd-no-total",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if answer.total is None:\n            return Unread(\"no-total\")\n",
+    "old": "        if answer.total is None or answer.total < 0:\n            return Unread(\"no-total\")\n",
     "new": "",
     "tests": [
       "tests.test_task_questions"
@@ -10813,8 +10813,8 @@
   {
     "id": "qs-canonical-finite",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "    if not number.is_finite():\n        return None\n",
-    "new": "",
+    "old": "if not number.is_finite() or not -MAX_EXPONENT",
+    "new": "if not -MAX_EXPONENT",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -10822,8 +10822,8 @@
   {
     "id": "qs-canonical-zero",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "return \"number\", \"0\" if number == 0 else format(number.normalize(), \"f\")",
-    "new": "return \"number\", format(number.normalize(), \"f\")",
+    "old": "    if number == 0:\n        return \"number\", \"0\"\n",
+    "new": "",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -10966,8 +10966,8 @@
   {
     "id": "qs-column-slot",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "columns = [name for name in whole.fields if slot(name, redactor) is not None]",
-    "new": "columns = list(whole.fields)",
+    "old": "columns = [name for name in whole.fields if slot(name, redactor) is not None and plain_pair(name, \"x\", redactor)]",
+    "new": "columns = [name for name in whole.fields if plain_pair(name, \"x\", redactor)]",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11157,6 +11157,96 @@
     "file": "src/opendata_agent_check/run.py",
     "old": "        if self.adapter is not None:\n            self._sample(self.adapter.enumerate())\n\n    def _checks",
     "new": "        if self.adapter is not None:\n            pass\n\n    def _checks",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-negative-total",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "if answer.total is None or answer.total < 0:",
+    "new": "if answer.total is None:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-exponent-high",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "not -MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT",
+    "new": "not -MAX_EXPONENT <= number.adjusted()",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-exponent-low",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "or number.as_tuple().exponent < -MAX_EXPONENT:",
+    "new": ":",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-no-rounding",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "plain = format(number, \"f\")  #",
+    "new": "plain = format(number.normalize(), \"f\")  #",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-canonical-integer-zeros",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "return \"number\", plain.rstrip(\"0\").rstrip(\".\") if \".\" in plain else plain",
+    "new": "return \"number\", plain.rstrip(\"0\").rstrip(\".\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-column-credential",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if slot(name, redactor) is not None and plain_pair(name, \"x\", redactor)]",
+    "new": "if slot(name, redactor) is not None]",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-load-credential",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "\n                and plain_pair(inputs[\"key_column\"], inputs[\"key_value\"], redactor))",
+    "new": ")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-shared-title",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if shown and titles.count(shown) == 1 else (key,))",
+    "new": "if shown else (key,))",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-holder-empty-title",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "accept=(key, shown) if shown and titles",
+    "new": "accept=(key, shown) if titles",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "rd-dkan-row-numbers",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "    row_numbers = frozenset({\"record_number\"})",
+    "new": "    row_numbers = frozenset()",
     "tests": [
       "tests.test_task_questions"
     ]
