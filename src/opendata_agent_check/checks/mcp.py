@@ -19,7 +19,8 @@ _TOKENS = re.compile(r"[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])")
 _HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 _WRITE_VERBS = frozenset({
     "create", "update", "delete", "remove", "destroy", "drop", "publish", "unpublish", "import", "upload", "write",
-    "edit", "patch", "insert", "purge", "revise", "archive", "add"})
+    "edit", "patch", "insert", "purge", "revise", "archive", "add", "upsert", "set", "save", "put", "run", "store",
+    "register", "deregister", "truncate", "reset", "post", "send", "execute", "exec"})
 _READ_VERBS = frozenset({"get", "list", "search", "find", "show", "describe", "read", "count", "query", "fetch", "check"})
 _REST = "the rest of the list"
 _NOT_A_TOOL = "the tool is not a JSON object"
@@ -36,6 +37,8 @@ _CONNECT = {
     "blocked-address": ("not-tested", "blocked", "The endpoint's address is one this tool does not connect to."),
     "protocol-error": ("fail", None, "The server's answer to the handshake was not a valid MCP message."),
     "unsupported-version": ("fail", None, "The server answered with a protocol revision this tool does not speak."),
+    "not-stateless": ("not-tested", "error", "The server did not answer discovery in the 2026-07-28 revision, and this run was told "
+                      "to speak that generation only (`--mcp-generation stateless`). The handshake was not tried."),
     "rpc-error": ("fail", None, "The server answered the handshake with a JSON-RPC error."),
     "http-status": ("fail", None, "The endpoint answered the handshake with an HTTP error status."),
     "redirect-refused": ("fail", None, "The endpoint answered with a redirect, which is not followed."),
@@ -81,6 +84,10 @@ def static(run) -> None:
     status, reason, summary = _CONNECT.get(connect["status"], ("fail", None, "The handshake did not complete."))
     if connect["status"] == "ready" and connect["generation"] == "stateless":
         summary = "The server answered discovery in the 2026-07-28 revision, which has no handshake."
+    elif connect["status"] not in ("ready", "not-stateless") and connect["generation"] is None and connect["asked_generation"] == "auto":
+        # The session ended on the first request, which is discovery: no handshake was sent, whatever the words above say.
+        summary = (summary.replace("the handshake", "the discovery request sent first").replace("The handshake", "Discovery")
+                   + " No handshake was tried; `--mcp-generation handshake` skips discovery.")
     if connect["status"] == "refused" and refused_before:
         status, reason, summary = "not-tested", "refused-earlier", "Not run: the endpoint's origin had already refused this client."
     results.add_finding("mcp.connect", LAYER, status, summary, reason=reason, requests=connect_seqs, evidence={
@@ -311,7 +318,9 @@ def _reads_only(tool):
         signs.append("annotated as destructive")
     tokens = [token.lower() for token in _TOKENS.split(name[:256]) if token] if isinstance(name, str) else []
     # A name that opens with a read verb names what it reads: `get_import_status` reads the status of an import.
-    if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:
+    # ... unless it goes on to say it also does something else: `get_or_create`, `find_and_delete`.
+    also = any(word in ("or", "and") and following in _WRITE_VERBS for word, following in zip(tokens, tokens[1:]))
+    if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):
         signs.append("its name holds a write verb")
     return not signs, "; ".join(signs)
 

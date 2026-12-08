@@ -216,7 +216,13 @@ def _judge(outcome, walked):
     """(status, detail) for a step that was answered."""
     step, reading = outcome.step, outcome.reading
     if step.kind == "probe":
-        return ("pass", "") if reading.kind == "error" else ("fail", "an identifier that does not exist was answered as a success")
+        if reading.kind != "error":
+            return "fail", "an identifier that does not exist was answered as a success"
+        # An error for a missing item shows something only beside a success for a real one: a tool that
+        # answers everything with an error (it cannot reach the portal, say) has shown nothing.
+        worked = any(o.step.capability == step.capability and o.step.kind in ("plain", "paging") and o.reading is not None
+                     and o.reading.kind == "ok" for o in walked.outcomes)
+        return ("pass", "") if worked else ("not-tested", "the tool answered no real identifier, so its error for a missing one shows nothing")
     if step.kind == "column":
         known = _columns(walked.outcomes, step.target)
         if not known:
@@ -274,6 +280,12 @@ def _judge(outcome, walked):
             first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
                           and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)
                           and not o.reading.truncated), None)
+            asked_from_zero = any(o.step.finding == "mcp.rows" and o.step.target == step.target and "offset" in (o.inputs or {})
+                                  for o in walked.outcomes)
+            if not asked_from_zero:
+                # The tool would not take 0 as an offset, so the first page was asked for without one: which
+                # row an offset of 3 names (the fourth, or the third) is then not known.
+                return "not-tested", "the tool does not take 0 as an offset, so where an offset starts counting is not known"
             try:
                 if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):
                     return "not-tested", "paging cannot be shown on this table (too few rows, or rows that repeat)"
@@ -303,7 +315,8 @@ def findings(run, walked, summary) -> dict:
                 items.append(Item(outcome.step.key, outcome.status, outcome.detail, outcome.reason, seqs))
                 continue
             status, detail = _judge(outcome, walked)
-            reason = None if status != "not-tested" else "no-sample" if outcome.step.kind == "paging" else "error"
+            # "no-sample" only where the table itself cannot show paging; any other reason is an error's.
+            reason = None if status != "not-tested" else "no-sample" if "paging cannot be shown" in detail else "error"
             items.append(Item(outcome.step.key, status, detail, reason, seqs))
         made = [outcome for outcome in mine if outcome in sent]
         times = [log[outcome.seq]["elapsed_ms"] for outcome in made if log[outcome.seq]["elapsed_ms"] is not None]

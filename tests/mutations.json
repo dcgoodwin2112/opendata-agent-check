@@ -5417,7 +5417,7 @@
   {
     "id": "s2-write-name-ignored",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
     "new": "if False:",
     "tests": [
       "tests.test_mcp_static"
@@ -5444,7 +5444,7 @@
   {
     "id": "s2-write-name-substring",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
     "new": "if any(verb in name.lower() for verb in _WRITE_VERBS) if isinstance(name, str) else False:",
     "tests": [
       "tests.test_mcp_static"
@@ -6047,7 +6047,7 @@
     "id": "s2-bare-token-unregistered",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "            for token in bare | words:\n                self.redactor.register_secret(token)\n",
-    "new": "            for token in words:\n                self.redactor.register_secret(token)\n",
+    "new": "            for token in ():\n                self.redactor.register_secret(token)\n",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -7337,8 +7337,8 @@
   {
     "id": "s2-write-read-verb-anywhere",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
-    "new": "if _WRITE_VERBS & set(tokens) and not _READ_VERBS & set(tokens):",
+    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
+    "new": "if _WRITE_VERBS & set(tokens) and (not _READ_VERBS & set(tokens) or also):",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -7346,7 +7346,7 @@
   {
     "id": "s2-write-read-verb-ignored",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "if _WRITE_VERBS & set(tokens) and tokens[0] not in _READ_VERBS:",
+    "old": "if _WRITE_VERBS & set(tokens) and (tokens[0] not in _READ_VERBS or also):",
     "new": "if _WRITE_VERBS & set(tokens):",
     "tests": [
       "tests.test_mcp_static"
@@ -7589,8 +7589,8 @@
   {
     "id": "s4-probe-success-passes",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "return (\"pass\", \"\") if reading.kind == \"error\" else (\"fail\", \"an identifier that does not exist was answered as a success\")",
-    "new": "return (\"pass\", \"\")",
+    "old": "        if reading.kind != \"error\":\n            return \"fail\", \"an identifier that does not exist was answered as a success\"",
+    "new": "        if False:\n            return \"fail\", \"an identifier that does not exist was answered as a success\"",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -7788,8 +7788,8 @@
   {
     "id": "s4-paging-untested-reason",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "reason = None if status != \"not-tested\" else \"no-sample\" if outcome.step.kind == \"paging\" else \"error\"",
-    "new": "reason = None if status != \"not-tested\" else \"error\"",
+    "old": "\"no-sample\" if \"paging cannot be shown\" in detail else \"error\"",
+    "new": "\"error\"",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -10421,6 +10421,76 @@
     "new": "    if False:",
     "tests": [
       "tests.test_mcp_phase_end"
+    ]
+  },
+  {
+    "id": "pe-not-stateless",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            return self._fail(\"not-stateless\")",
+    "new": "            return self._fail(\"unsupported-version\")",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "pe-probe-wording",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    elif connect[\"status\"] not in (\"ready\", \"not-stateless\") and connect[\"generation\"] is None and connect[\"asked_generation\"] == \"auto\":",
+    "new": "    elif False:",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "pe-also-writes",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "(tokens[0] not in _READ_VERBS or also):",
+    "new": "(tokens[0] not in _READ_VERBS):",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "pe-upsert",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "\"upsert\", \"set\", \"save\", \"put\", \"run\", \"store\",",
+    "new": "\"store\",",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "pe-probe-needs-a-success",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        return (\"pass\", \"\") if worked else (",
+    "new": "        return (\"pass\", \"\") if True else (",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "pe-offset-from-zero",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if not asked_from_zero:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "pe-paging-reason",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "\"no-sample\" if \"paging cannot be shown\" in detail else \"error\"",
+    "new": "\"no-sample\" if outcome.step.kind == \"paging\" else \"error\"",
+    "tests": [
+      "tests.test_mcp_phase_end",
+      "tests.test_mcp_walk"
     ]
   }
 ]

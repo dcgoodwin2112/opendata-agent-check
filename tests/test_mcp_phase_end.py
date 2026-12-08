@@ -135,5 +135,111 @@ class Compared(unittest.TestCase):
         self.assertIsNone(compare._mcp_difference(auto, json.loads(json.dumps(auto))))
 
 
+
+class ColdRead(unittest.TestCase):
+    """Findings of the cold read."""
+
+    def walk(self, **kwargs):
+        from .test_mcp_walk import Base as Walk
+        case = Walk("walk")
+        self.addCleanup(case.doCleanups)
+        statuses = case.walk(**kwargs)
+        return case, statuses
+
+    def test_an_offset_that_counts_from_one_is_not_judged_as_if_it_counted_from_zero(self):
+        from .test_mcp_walk import profile as walk_profile, walk_tools
+        from_one = {"type": "integer", "minimum": 1}
+        tools = walk_tools()
+        tools[3]["inputSchema"]["properties"]["offset"] = dict(from_one)
+        inner = tools[3]["handler"]
+        tools[3]["handler"] = lambda args: inner(dict(args, offset=args["offset"] - 1) if "offset" in args else args)  # a correct server
+        doc = walk_profile()
+        doc["tools"]["query_rows"]["input_schema"]["properties"]["offset"] = dict(from_one)
+        case, statuses = self.walk(doc=doc, tools=tools)
+        self.assertEqual((statuses["mcp.rows"], statuses["mcp.paging"]), (("pass", None), ("not-tested", "error")))
+        self.assertIn("does not take 0 as an offset", case.details("mcp.paging")[R1])
+
+    def test_an_error_for_a_missing_item_shows_nothing_beside_errors_for_real_ones(self):
+        from .mcp_fake import _text
+        from .test_mcp_walk import walk_tools
+        tools = walk_tools()
+        for tool in tools:
+            tool["handler"] = lambda args: _text({"error": "cannot reach the portal"}, error=True)
+        case, statuses = self.walk(tools=tools)
+        self.assertEqual((statuses["mcp.dataset"], statuses["mcp.rows"], statuses["mcp.errors"]),
+                         (("fail", None), ("fail", None), ("not-tested", "error")))
+        # Beside a tool that works, the error is evidence.
+        case, statuses = self.walk()
+        self.assertEqual(statuses["mcp.errors"], ("pass", None))
+
+    def test_names_that_write(self):
+        from opendata_agent_check.checks.mcp import _reads_only
+        for name in ("ckan_datastore_upsert", "harvest_run", "set_dataset_title", "save_resource", "put_item", "get_or_create_dataset",
+                     "find_and_delete", "run_harvest", "register_harvest", "datastore_truncate"):
+            self.assertFalse(_reads_only({"name": name})[0], name)
+        for name in ("get_import_status", "get_harvest_run_result", "list_datasets", "search_datasets", "get_harvest_runs", "get_dataset",
+                     "query_datastore", "ckan_package_show", "get_dataset_info", "describe_and_count"):
+            self.assertTrue(_reads_only({"name": name})[0], name)
+
+    def test_a_probe_that_ends_the_check_is_not_called_a_handshake(self):
+        from .test_mcp_stateless import Stateless
+        from .test_mcp_client import scripted as script
+        case = Stateless("run_check")
+        self.addCleanup(case.doCleanups)
+        case.run_check()  # an older server, to build the pieces; then one that answers discovery with a server error
+        portal = case.portal
+        portal.routes["/mcp"] = script(lambda m: (500, {}, None))
+        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_generation="auto")
+        from opendata_agent_check.results import Results
+        from opendata_agent_check.run import Options, Run
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(sample_size=2)).run()
+        connect = next(f for f in results.document()["findings"] if f["id"] == "mcp.connect")
+        self.assertEqual(connect["status"], "fail")
+        self.assertEqual(connect["summary"], "The endpoint answered the discovery request sent first with an HTTP error status. "
+                                             "No handshake was tried; `--mcp-generation handshake` skips discovery.")
+        # Told to speak the newer generation only, against an older server: the operator's choice, not the server's fault.
+        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_generation="stateless")
+        portal.routes["/mcp"] = script(lambda m: (200, {}, {"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": "no"}}))
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(sample_size=2)).run()
+        connect = next(f for f in results.document()["findings"] if f["id"] == "mcp.connect")
+        self.assertEqual((connect["status"], connect["reason"]), ("not-tested", "error"))
+        self.assertIn("told to speak that generation only", connect["summary"])
+
+
+class DefaultGeneration(unittest.TestCase):
+    """The shipped profiles' expected tables in the default setting, against an older server and a newer one."""
+
+    def check(self, name, tools, routes, **switches):
+        from opendata_agent_check.results import Results
+        from opendata_agent_check.run import Options, Run
+        from .mcp_fake import McpFake
+        from .test_mcp_walk import SAMPLE
+        fake = McpFake(tools=tools, **switches)
+        portal = Portal(routes=routes)
+        self.addCleanup(portal.close)
+        portal.routes["/mcp"] = fake.route
+        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_generation="auto", mcp_profile=Profile.load(shipped(name)))
+        results = Results(fetcher, target=BASE + "/")
+        Run(fetcher, results, BASE + "/", Options(sample_size=2, saved_sample=SAMPLE)).run()
+        document = results.document()
+        return fake, {f["id"]: (f["status"], f["reason"]) for f in document["findings"] if f["layer"] == 5}, document
+
+    def test_both_shipped_profiles_in_both_generations(self):
+        from . import test_mcp_profiles as shipped_tests
+        for name, tools, routes, table, calls in (
+                ("dkan_mcp_server", shipped_tests.dkan_tools, fixtures.dkan_routes, shipped_tests.DKAN_TABLE, shipped_tests.DKAN_CALLS),
+                ("ckan-mcp-server", shipped_tests.ckan_tools, fixtures.ckan_routes, shipped_tests.CKAN_TABLE, shipped_tests.CKAN_CALLS)):
+            for switches, generation in (({}, "handshake"), ({"generation": "modern"}, "stateless")):
+                with self.subTest(profile=name, generation=generation):
+                    made = tools()
+                    made[0].pop("seen", None)
+                    fake, statuses, document = self.check(name, made, routes(BASE), **switches)
+                    self.assertEqual(statuses, table)
+                    self.assertEqual(fake.calls(), calls)
+                    self.assertEqual(document["mcp"]["client"]["generation"], generation)
+                    self.assertEqual(fake.methods()[0], "server/discover")
+
 if __name__ == "__main__":
     unittest.main()

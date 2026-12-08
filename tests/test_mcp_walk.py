@@ -385,7 +385,7 @@ class Judging(Base):
         doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"] = {"source": "structured"}
         statuses = self.walk(doc)
         self.assertEqual((statuses["mcp.rows"], statuses["mcp.paging"], statuses["mcp.error-names-columns"]),
-                         (("pass", None), ("not-tested", "no-sample"), ("not-tested", "error")))
+                         (("pass", None), ("not-tested", "error"), ("not-tested", "error")))  # no rule is not "no sample"
         self.assertIn("no rule for reading rows", self.details("mcp.paging")[R1])
         self.assertIn("no rule for reading the columns", self.details("mcp.error-names-columns")[R1])
         # A rule for the error's list, and no way to know the table's columns: still not judged.
@@ -561,7 +561,9 @@ class Hostile(Base):
                     self.assertIn("neither the rows nor the total", self.details("mcp.search")["search"])
                 self.assertNotIn("ROWSECRET", self.written())
         statuses = self.walk(route=self.answers({"isError": True, "content": [], "structuredContent": {"results": [], "total": 0}}))
-        self.assertEqual((statuses["mcp.search"], statuses["mcp.dataset"], statuses["mcp.errors"]), (("fail", None), ("fail", None), ("pass", None)))
+        # A server that answers everything with an error has shown nothing by answering a missing item with one.
+        self.assertEqual((statuses["mcp.search"], statuses["mcp.dataset"], statuses["mcp.errors"]),
+                         (("fail", None), ("fail", None), ("not-tested", "error")))
         self.assertIn("answered with an error", self.details("mcp.dataset")[AIR["id"]])
         # "not an object" is a protocol error for the client: the session ends and the rest is not asked.
         statuses = self.walk(route=self.answers(raw(b'"ROWSECRET-1"')))

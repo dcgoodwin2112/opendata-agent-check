@@ -106,8 +106,8 @@ class McpClient:
             return False
         if wanted == "stateless":
             # The operator asked for this generation alone: the server not being of it ends the session here.
-            self.offered_version = "other"
-            return self._fail("unsupported-version")
+            # Said as that, not as a revision the server offered: it offered none.
+            return self._fail("not-stateless")
         # Said only now that the handshake is in fact tried: which generation was spoken, and why.
         self.generation, self.probe = "handshake", "fell-back" if offer == PROTOCOL and not self._offered_by_server else "unsupported-version"
         return self._handshake(offer)

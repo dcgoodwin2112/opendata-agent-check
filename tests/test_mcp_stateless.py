@@ -155,7 +155,7 @@ class Stateless(Base):
                          ("2025-11-25", None, ["initialize", "notifications/initialized"]))
         client = self.start(speak="stateless")  # an older server, and only the newer form allowed
         self.assertFalse(client.initialize())
-        self.assertEqual((client.status, self.fake.methods()), ("unsupported-version", ["server/discover"]))
+        self.assertEqual((client.status, client.offered_version, self.fake.methods()), ("not-stateless", None, ["server/discover"]))
         with self.assertRaises(ValueError):
             Fetcher(BASE + "/", mcp_endpoint=BASE + "/mcp", mcp_generation="newest")
 
