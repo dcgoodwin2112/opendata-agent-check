@@ -440,17 +440,14 @@ class Grant:
     def capability(self, capability) -> dict:
         """What the pairing came to for a capability, and the shape of call its
         bindings can express: `state` (approved, or why not), the run inputs the
-        bindings take, how many arguments it fixes, whether the profile states the
-        call has the shape of the plain API query, and its result rule."""
+        bindings take, whether the profile states the call has the shape of the
+        plain API query, and its result rule."""
         tool = self.profile.provides.get(capability) if isinstance(capability, str) else None
         if tool is None:
-            return {"state": "no-capability", "takes": frozenset(), "rule": None, "fixed": 0, "unbound": 0, "comparable": False}
+            return {"state": "no-capability", "takes": frozenset(), "rule": None, "comparable": False}
         spec = self.profile.tools[tool]
         state = self._lapsed or ("no-listing" if self._decisions is None else self._decisions[tool])
         return {"state": state, "rule": spec.results[capability], "comparable": capability in spec.comparable,
-                "fixed": sum(1 for source in spec.capabilities[capability].values() if source[0] == "const"),
-                # Properties of the tool's schema this capability gives no value: the server's defaults decide them.
-                "unbound": len(set(spec.input_schema["properties"]) - set(spec.capabilities[capability])),
                 "takes": frozenset(source[1] for source in spec.capabilities[capability].values() if source[0] == "from")}
 
     def authorise(self, capability, inputs) -> dict:

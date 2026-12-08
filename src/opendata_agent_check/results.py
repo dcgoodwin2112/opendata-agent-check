@@ -254,7 +254,8 @@ class Results:
             if mcp["mode"] == "walk":
                 lines.append("- The walk's answers are the MCP server's own. The `mcp.consistent-*` findings compare the "
                              "first rows, the total and the field names of each sampled resource with the portal API's, asked "
-                             "moments apart in this run; nothing else of an answer is checked. A tool call can change a server; "
+                             "moments apart in this run, where the profile states the tool's call is comparable with the API's plain query; "
+                             "nothing else of an answer is checked. A tool call can change a server; "
                              "that the profile's tools only read is the operator's statement, which this tool cannot verify.")
         platform, sample = document["platform"], document["sample"]
         if platform:

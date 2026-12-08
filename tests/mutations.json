@@ -8425,10 +8425,10 @@
     ]
   },
   {
-    "id": "s5-loose-none",
+    "id": "s5-loose-one-text",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": " and a is not None and b is not None:",
-    "new": ":",
+    "old": "    if loose and isinstance(a, str) != isinstance(b, str):",
+    "new": "    if loose and (isinstance(a, str) or isinstance(b, str)):",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8488,28 +8488,10 @@
     ]
   },
   {
-    "id": "s5-shape-fixed",
-    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "(shape[\"fixed\"] == 0 and shape[\"unbound\"] == 0",
-    "new": "(True and shape[\"unbound\"] == 0",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
-    "id": "s5-shape-offset",
-    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "(not needs_offset or \"offset\" in (outcome.inputs or ()))",
-    "new": "True",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
     "id": "s5-shape-comparable",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "return shape[\"comparable\"] or (",
-    "new": "return False or (",
+    "old": "rows_ok = rows_read is not None and rows_shape[\"comparable\"]",
+    "new": "rows_ok = rows_read is not None",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8668,15 +8650,6 @@
     ]
   },
   {
-    "id": "s5-blame",
-    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "if fixed or unbound else \"\")",
-    "new": "if False else \"\")",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
     "id": "s5-not-ready-reason",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
     "old": "(\"not-tested\", \"mcp-not-ready\", \"Not run:",
@@ -8735,15 +8708,6 @@
     "file": "src/opendata_agent_check/mcpbroker.py",
     "old": "\"comparable\": capability in spec.comparable,",
     "new": "\"comparable\": False,",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
-    "id": "s5-fixed-count",
-    "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "if source[0] == \"const\"),",
-    "new": "if source[0] == \"from\"),",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8849,24 +8813,6 @@
     ]
   },
   {
-    "id": "s5r-unbound",
-    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "and shape[\"unbound\"] == 0\n",
-    "new": "and True\n",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
-    "id": "s5r-unbound-count",
-    "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "len(set(spec.input_schema[\"properties\"]) - set(spec.capabilities[capability])),",
-    "new": "0,",
-    "tests": [
-      "tests.test_mcp_consistency"
-    ]
-  },
-  {
     "id": "s5r-offset-retry",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "            if client.denied == \"arguments\" and inputs.get(\"offset\") == 0 and step.kind == \"plain\":",
@@ -8934,6 +8880,51 @@
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
     "old": "            api.limit_applied is not None and api.limit_applied < LIMIT)",
     "new": "            False)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-schema-comparable",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "schema_ok = schema_read is not None and schema_shape[\"comparable\"]",
+    "new": "schema_ok = schema_read is not None",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-empty-schema",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "names = schema_read.fields if schema_ok and not schema_read.truncated else None",
+    "new": "names = (schema_read.fields or None) if schema_ok and not schema_read.truncated else None",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-writes-bool",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        return text == (\"true\" if value else \"false\")",
+    "new": "        return text == str(int(value))",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-writes-length",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "number is not None and len(text) <= 64 and Decimal(text) == number",
+    "new": "number is not None and Decimal(text) == number",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5c-loose-off",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        return _writes(*((a, b) if isinstance(a, str) else (b, a)))",
+    "new": "        return False",
     "tests": [
       "tests.test_mcp_consistency"
     ]

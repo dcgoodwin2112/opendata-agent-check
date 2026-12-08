@@ -14,12 +14,21 @@ from opendata_agent_check.run import Options, Run
 from . import fixtures
 from .mcp_fake import McpFake, _text
 from .support import Portal, make_fetcher
-from .test_mcp_walk import AIR, BASE, BUDGET, BY_NAME, R1, R2, SAMPLE, STRING, profile, scripted, walk_tools
+from .test_mcp_walk import AIR, BASE, BUDGET, BY_NAME, R1, R2, SAMPLE, STRING, scripted, walk_tools
+from .test_mcp_walk import profile as walk_profile
 
 TOTAL, FIELDS, ROWS = mcpconsistency.FINDINGS
 PASS = {R1: ("pass", None), R2: ("pass", None)}
 SEARCH = "/api/3/action/datastore_search"
 UNTESTED = ("not-tested", "error")
+
+
+def profile(**changes):
+    """The walk's profile, with the operator's statement that rows and schema are comparable with the API's."""
+    doc = walk_profile(**changes)
+    for tool, capability in (("query_rows", "query_rows"), ("get_schema", "get_schema")):
+        doc["tools"][tool]["capabilities"][capability]["comparable"] = True
+    return doc
 
 
 def altered(name, change, only=R1, **faults):
@@ -120,9 +129,7 @@ class Agreement(Base):
         # ... after everything sent to the MCP endpoint.
         self.assertGreater(min(e["seq"] for e in cited if e["purpose"] == "datastore-query"),
                            max(e["seq"] for e in log if e["purpose"].startswith("mcp:")))
-        self.assertEqual(self.findings[TOTAL]["evidence"], {"api_queries": 2, "resources_compared": 2,
-                                                             "fixed_arguments_rows": 0, "fixed_arguments_schema": 0,
-                                                             "unbound_arguments_rows": 0, "unbound_arguments_schema": 0})
+        self.assertEqual(self.findings[TOTAL]["evidence"], {"api_queries": 2, "resources_compared": 2})
         self.assertEqual(self.detail(TOTAL), "both give 7")
         self.assertIn("2 of 2 sampled resources returned the same first rows", self.findings[ROWS]["summary"])
         # No tool call was added: the walk's sixteen.
@@ -446,52 +453,29 @@ class Unmatched(Base):
 
 
 class Shape(Base):
-    """Like with like: the call must be known to have the API query's shape."""
+    """Like with like: a call is compared only on the profile's statement that it asks what the API query asks."""
 
-    def sorted_tools(self):
-        tools = walk_tools()
-        tools[3]["inputSchema"]["properties"]["sort"] = dict(STRING)
-        return tools
-
-    def sorted_profile(self, **more):
-        doc = profile()
-        entry = doc["tools"]["query_rows"]
-        entry["input_schema"]["properties"]["sort"] = dict(STRING)
-        entry["capabilities"]["query_rows"]["arguments"]["sort"] = {"const": "taken desc"}
-        entry["capabilities"]["query_rows"].update(more)
-        return doc
-
-    def test_a_call_with_a_fixed_argument_is_compared_only_when_the_profile_says_so(self):
-        statuses = self.go(doc=self.sorted_profile(), tools=self.sorted_tools())
+    def test_nothing_is_compared_without_the_profiles_statement(self):
+        statuses = self.go(doc=walk_profile())
         self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
-        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
-        evidence = self.findings[ROWS]["evidence"]
-        self.assertEqual((evidence["fixed_arguments_rows"], evidence["fixed_arguments_schema"]), (1, 0))
-        # With nothing else to compare, the API is not asked at all.
-        doc = rule(self.sorted_profile(), "get_schema", "get_schema")
-        self.assertEqual(set(self.go(doc=doc, tools=self.sorted_tools()).values()), {UNTESTED})
-        self.assertIn("does not establish that the tool's call has the shape of the API query", self.detail(ROWS))
-        self.assertEqual(self.asked(R1), 1)
-        # The operator's statement that the constant keeps the shape.
-        statuses = self.go(doc=self.sorted_profile(comparable=True), tools=self.sorted_tools())
-        self.assertEqual(set(statuses.values()), {("pass", None)})
-
-        def changed(table):
-            table["rows"][0]["reading"] = "another-value"
-        self.go(doc=self.sorted_profile(comparable=True), tools=self.sorted_tools(), datasets=api_datasets(changed))
-        self.assertEqual(self.detail(ROWS), "1 of 5 rows differ; the profile fixes 1 argument(s) of this tool and leaves 0 to the "
-                                            "server's defaults: if one filters or sorts, the difference is the profile's")
-        with self.assertRaises(ProfileError):
-            Profile.load(json.dumps(self.sorted_profile(comparable="yes")).encode())
-
-    def test_a_call_that_cannot_say_its_offset_is_not_compared(self):
-        doc = profile()
-        del doc["tools"]["query_rows"]["capabilities"]["query_rows"]["arguments"]["offset"]
-        statuses = self.go(doc=doc)
-        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
-        self.assertIn(("query_rows", {"resource_id": R1, "limit": 5}), self.fake.calls())
+        self.assertEqual(set(statuses.values()), {UNTESTED})
+        self.assertIn("does not state that this tool's call is comparable", self.detail(ROWS))
+        self.assertEqual((self.asked(R1), self.findings[ROWS]["evidence"]), (1, {"api_queries": 0, "resources_compared": 0}))
+        # Stated for the rows alone: the described names are not compared, the rows' columns are.
+        doc = walk_profile()
         doc["tools"]["query_rows"]["capabilities"]["query_rows"]["comparable"] = True
-        self.assertEqual(set(self.go(doc=doc).values()), {("pass", None)})
+
+        def added(document):
+            document["columns"].append({"name": "planted_extra_column"})
+        self.assertEqual(set(self.go(doc=doc, tools=altered("get_schema", payload(added))).values()), {("pass", None)})
+        # Stated for the schema alone.
+        doc = walk_profile()
+        doc["tools"]["get_schema"]["capabilities"]["get_schema"]["comparable"] = True
+        self.assertEqual(self.go(doc=doc), {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
+        self.assertEqual(self.asked(R1), 2)
+        doc["tools"]["get_schema"]["capabilities"]["get_schema"]["comparable"] = "yes"
+        with self.assertRaises(ProfileError):
+            Profile.load(json.dumps(doc).encode())
 
     def test_the_first_page_is_asked_for_from_offset_zero(self):
         self.go()
@@ -523,22 +507,26 @@ class StageReview(Base):
         for finding_id in mcpconsistency.FINDINGS:
             self.assertEqual(self.rows(finding_id), {R1: UNTESTED, R2: ("pass", None)}, finding_id)
 
-    def test_an_argument_left_to_the_servers_default(self):
-        tools = walk_tools()
-        tools[3]["inputSchema"]["properties"]["sort"] = dict(STRING, default="taken desc")
-        doc = profile()
-        doc["tools"]["query_rows"]["input_schema"]["properties"]["sort"] = dict(STRING, default="taken desc")
-        statuses = self.go(doc=doc, tools=tools)
-        self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
-        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
-        self.assertEqual(self.findings[ROWS]["evidence"]["unbound_arguments_rows"], 1)
-        doc["tools"]["query_rows"]["capabilities"]["query_rows"]["comparable"] = True
-        self.assertEqual(set(self.go(doc=doc, tools=tools).values()), {("pass", None)})
+    def test_an_empty_schema_answer_is_an_answer(self):
+        def emptied(document):
+            document["columns"] = []
+        self.go(tools=altered("get_schema", payload(emptied)))
+        self.assertEqual(self.rows(FIELDS), {R1: ("fail", None), R2: ("pass", None)})
+        self.assertEqual(self.detail(FIELDS), "3 name(s) described only from the API, 0 only from the MCP server")
 
-        def changed(table):
-            table["rows"][0]["reading"] = "another-value"
-        self.go(doc=doc, tools=tools, datasets=api_datasets(changed))
-        self.assertIn("leaves 1 to the server's defaults", self.detail(ROWS))
+    def test_a_difference_in_type_only_is_between_a_text_and_what_it_writes(self):
+        exact = lambda text: jsonio.loads(text, exact=True)
+        for a, b in (("01", "1"), ("1", "1"), ("1.0", "1"), ("a", "a"), ("true", "True")):
+            self.assertEqual(alike(a, b, loose=True), a == b, (a, b))
+        self.assertTrue(alike("01", 1, loose=True))
+        self.assertTrue(alike(1.5, "1.50", loose=True))
+        self.assertFalse(alike("0.1000000000000000000000000000000001", exact(b"0.1"), loose=True))
+        self.assertFalse(alike(exact(b"0.1000000000000000000000000000000001"), "0.1", loose=True))
+        self.assertTrue(alike("0" * 63 + "1", 1, loose=True))
+        self.assertFalse(alike("0" * 64 + "1", 1, loose=True))  # a longer text is not weighed as a number
+        self.assertFalse(alike("1", True, loose=True))
+        self.assertFalse(alike("1", None, loose=True))
+        self.assertFalse(alike("[1]", [1], loose=True))
 
     def test_an_offset_the_tool_does_not_take_as_zero(self):
         from_one = {"type": "integer", "minimum": 1}
@@ -550,8 +538,8 @@ class StageReview(Base):
         # The first page is still asked for, without the offset; what it starts from is then the server's default.
         self.assertIn(("query_rows", {"resource_id": R1, "limit": 5}), self.fake.calls())
         self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
-        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
         self.assertEqual(self.document["mcp"]["walk"]["calls_sent"], 16)
+        self.assertEqual(statuses[TOTAL], ("pass", None))  # compared on the profile's statement, offset said or not
 
     def test_only_false_clears_a_truncation_marker(self):
         doc = rule(profile(), "query_rows", "query_rows", rows="results", truncated="meta.partial")
