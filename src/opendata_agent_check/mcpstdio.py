@@ -120,6 +120,8 @@ class StdioChannel:
         self._done = threading.Event()  # set when the program has been stopped: the readers end
         self._threads = []
         self._restore = None
+        self._in_stop = False
+        self._terminate_after = False
         self.written = 0  # messages written whole
         self.received = 0  # frames the reader took in
         self.stderr_bytes = 0
@@ -178,6 +180,8 @@ class StdioChannel:
                     held = blocked("budget", "session-deadline")
                 elif self.written >= self._limits.max_requests:
                     held = blocked("budget", "request-budget")
+                elif self.received >= self._limits.max_messages:
+                    held = blocked("budget", "message-budget")  # the last frame the budget allows was the last answer
                 else:
                     held = None
                     self._write(body + b"\n", min(now + self._fetcher.limits.io_timeout, deadline), hop)
@@ -289,6 +293,11 @@ class StdioChannel:
             return
 
         def terminated(number, frame):
+            if self._in_stop:
+                # Arrived while the program is being stopped, on the thread that is stopping it: the
+                # teardown is finished first, and then this process ends as terminated.
+                self._terminate_after = True
+                return
             self.stop()
             signal.signal(signal.SIGTERM, signal.SIG_DFL)
             os.kill(os.getpid(), signal.SIGTERM)
@@ -329,11 +338,12 @@ class StdioChannel:
                         return self._finish("message-too-large")  # before any of it is parsed
                     break
                 buffer = rest
+                # Measured as it came, padding and all, wherever the reads happened to divide it.
+                if len(line) > cap:
+                    return self._finish("message-too-large")
                 line = line.strip()
                 if not line:
                     continue
-                if len(line) > cap:
-                    return self._finish("message-too-large")
                 # Charged as it is taken in, between calls as much as during one.
                 self.received += 1
                 if self.received > self._limits.max_messages:
@@ -388,6 +398,7 @@ class StdioChannel:
         with self._stopping:
             if self._proc is None or self._teardown is not None:
                 return self._teardown
+            self._in_stop = True
             if self._latch is None:
                 self._latch = "stopped"
             try:
@@ -417,8 +428,11 @@ class StdioChannel:
                     pass
             self._teardown = outcome
             atexit.unregister(self.stop)
+            self._in_stop = False
             if self._restore is not None and signal.getsignal(signal.SIGTERM) is self._restore:
                 signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                if self._terminate_after:
+                    os.kill(os.getpid(), signal.SIGTERM)
             return outcome
 
     def _signal(self, number) -> None:

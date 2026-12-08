@@ -9157,8 +9157,8 @@
   {
     "id": "s6-cap-whole-line",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                if len(line) > cap:",
-    "new": "                if False:",
+    "old": "                if len(line) > cap:\n                    return self._finish(\"message-too-large\")\n                line = line.strip()",
+    "new": "                line = line.strip()\n                if len(line) > cap:\n                    return self._finish(\"message-too-large\")",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9328,8 +9328,8 @@
   {
     "id": "s6-compare-withheld",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"]:",
-    "new": "        if False:",
+    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"] or programs[0][\"args\"] or programs[1][\"args\"]:",
+    "new": "        if programs[0][\"args\"] or programs[1][\"args\"]:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9337,8 +9337,8 @@
   {
     "id": "s6-compare-withheld-both",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"]:",
-    "new": "        if not programs[0][\"id\"] and not programs[1][\"id\"]:",
+    "old": "        if not programs[0][\"id\"] or not programs[1][\"id\"] or",
+    "new": "        if (not programs[0][\"id\"] and not programs[1][\"id\"]) or",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9427,8 +9427,8 @@
   {
     "id": "s6r-terminate-stays-terminated",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "            os.kill(os.getpid(), signal.SIGTERM)",
-    "new": "            os._exit(0)",
+    "old": "            signal.signal(signal.SIGTERM, signal.SIG_DFL)\n            os.kill(os.getpid(), signal.SIGTERM)",
+    "new": "            signal.signal(signal.SIGTERM, signal.SIG_DFL)\n            os._exit(0)",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9447,6 +9447,51 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "    if section and (section.get(\"endpoint\") is None) == (section.get(\"command\") is None):",
     "new": "    if False:",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6c-flag-value",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            supplied += [arg.split(\"=\", 1)[1] for arg in mcp_command.argv[1:] if \"=\" in arg]\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6c-terminate-during-stop",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "            if self._in_stop:\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6c-terminate-after",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if self._terminate_after:\n                    os.kill(os.getpid(), signal.SIGTERM)",
+    "new": "                if False:\n                    os.kill(os.getpid(), signal.SIGTERM)",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6c-compare-arguments",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": " or programs[0][\"args\"] or programs[1][\"args\"]:",
+    "new": ":",
+    "tests": [
+      "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s6c-received-budget",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                elif self.received >= self._limits.max_messages:",
+    "new": "                elif False:",
     "tests": [
       "tests.test_mcp_stdio"
     ]

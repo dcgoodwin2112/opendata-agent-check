@@ -516,10 +516,9 @@ class WholeRun(Secrets):
         self.run_check()
         first = self.document
         self.run_check()
-        # The same program with as many arguments: the same server, as far as results can say.
-        self.assertEqual([note for note in compare.compare(first, self.document)["notes"] if "MCP" in note], [])
         a, b = json.loads(json.dumps(first)), json.loads(json.dumps(first))
         a["mcp"]["command"]["id"] = b["mcp"]["command"]["id"] = "0123456789abcdef"
+        a["mcp"]["command"]["args"] = b["mcp"]["command"]["args"] = 0
         self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
         b["mcp"]["command"]["id"] = "fedcba9876543210"
         self.assertIn("the runs started different MCP programs", compare.compare(a, b)["notes"])
@@ -661,6 +660,75 @@ class StageReview(Base):
                     compare.load(str(path))
             path.write_text(json.dumps(good))
             self.assertEqual(compare.load(str(path))["mcp"]["command"]["args"], 2)
+
+
+class Confirmation(Secrets):
+    """Findings of the first confirmation round."""
+    test_stderr_arguments_and_passed_values_are_not_written = None
+    test_the_commands_name_is_shown_only_when_it_holds_nothing_supplied = None
+
+    def test_the_value_of_a_flag_is_not_repeated_as_a_tool_name(self):
+        tools = [{"name": name, "description": "Echoes.", "inputSchema": {"type": "object", "properties": {}}}
+                 for name in ("get_PLANTED-ARG-VALUE-01", "x9Q", "list_things")]
+        written = self.run_check(extra_args=["--token=PLANTED-ARG-VALUE-01", "--pin=x9Q"], tools=tools)
+        self.assertNotIn("PLANTED-ARG", written)
+        self.assertNotIn("x9Q", written)
+        self.assertEqual([item["key"] for item in self.findings["mcp.tools"]["items"]],
+                         ["tool#1 (unmatched)", "tool#2 (unmatched)", "list_things"])
+
+    def test_a_termination_during_teardown_does_not_hang(self):
+        import subprocess
+        script = (
+            "import json, signal, sys, time\n"
+            f"sys.path[:0] = {[str(Path(CHILD).parent.parent / 'src'), str(Path(CHILD).parent.parent)]!r}\n"
+            "from opendata_agent_check import mcpstdio\n"
+            "from opendata_agent_check.fetcher import Fetcher\n"
+            "from opendata_agent_check.mcpclient import McpClient\n"
+            f"command = mcpstdio.command(sys.executable, [{CHILD!r}, json.dumps({{'record': {self.record!r}, 'linger': True, 'ignore_term': True}})])\n"
+            "fetcher = Fetcher('https://portal.test/', mcp_command=command)\n"
+            "channel = fetcher.mcp_channel()\n"
+            "channel._grace = 1.0\n"
+            "McpClient(channel, fetcher.redactor).initialize()\n"
+            "print('stopping', flush=True)\n"
+            "channel.stop()\n"
+            "print('stopped', flush=True)\n"
+            "time.sleep(60)\n")
+        runner = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE)
+        self.addCleanup(runner.kill)
+        self.assertEqual(runner.stdout.readline().strip(), b"stopping")
+        time.sleep(0.3)  # the teardown is inside its first grace period
+        runner.send_signal(signal.SIGTERM)
+        self.assertEqual(runner.wait(timeout=10), -signal.SIGTERM)
+        runner.stdout.close()
+        self.assertTrue(self.gone())  # the teardown was finished first
+
+    def test_programs_with_arguments_are_not_known_to_be_the_same(self):
+        self.run_check()
+        a, b = json.loads(json.dumps(self.document)), json.loads(json.dumps(self.document))
+        self.assertEqual(a["mcp"]["command"]["id"], b["mcp"]["command"]["id"])
+        # The id holds no argument: two scripts run by one interpreter share it.
+        self.assertIn("an MCP program's arguments are not recorded: the programs are not known to be the same",
+                      compare.compare(a, b)["notes"])
+        a["mcp"]["command"]["args"] = b["mcp"]["command"]["args"] = 0
+        self.assertEqual([note for note in compare.compare(a, b)["notes"] if "MCP" in note], [])
+
+    def test_the_last_message_the_budget_allows_ends_the_writing(self):
+        fetcher = Fetcher(BASE + "/", limits=QUICK, mcp_limits=McpLimits(max_messages=1), mcp_command=self.command())
+        client = McpClient(fetcher.mcp_channel(), fetcher.redactor)
+        self.addCleanup(fetcher.mcp_stop)
+        client.initialize()
+        self.assertEqual(self.methods(), ["initialize"])  # its answer used the budget: nothing more was written
+        self.assertEqual(fetcher.log.entries[-1]["detail"], "message-budget")
+
+    def test_a_frame_is_measured_before_its_padding_is_trimmed(self):
+        padded = " " * 3000 + json.dumps({"jsonrpc": "2.0", "id": 2, "result": {"tools": []}}) + "\n"
+        fetcher = Fetcher(BASE + "/", limits=QUICK, mcp_limits=McpLimits(max_message_bytes=2000),
+                          mcp_command=self.command(garbage="tools/list", garbage_bytes=padded))
+        client = McpClient(fetcher.mcp_channel(), fetcher.redactor)
+        self.addCleanup(fetcher.mcp_stop)
+        client.initialize()
+        client.list_tools()
+        self.assertEqual(client.status, "too-large")
 
 
 class Options_(unittest.TestCase):

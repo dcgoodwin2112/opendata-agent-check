@@ -64,7 +64,7 @@ Declined (1): mapping every stdio cap to `not-tested (budget)` in `mcp.connect`.
 - **The lock orders three things:** the reader's lapse on a list-change notice, the issue of a ticket (`authorise`), and its redemption at the gate **together with the write of the call**. A notice is published before a ticket is redeemed (the call is then a denial, `list-changed`, not an error) or after the call is on its way, never between.
 - **The gate is the fetcher's own** (`Fetcher._mcp_gate`), called by `StdioChannel.post`: one function, not a copy.
 - **`mcp.transport.kind`** is `stdio` for a program and absent for HTTP; `stderr_bytes` is beside it.
-- **A command's id** is over the program's absolute path and the number of its arguments, never their text (an argument can be a code, and a digest of one can be guessed against). Two runs of one program with as many arguments are taken as the same server.
+- **A command's id** is over the program's absolute path and the number of its arguments, never their text (an argument can be a code, and a digest of one can be guessed against). `compare` takes two runs as the same server only when the ids match and neither program had an argument; otherwise the difference is one of coverage ("not known to be the same").
 - **A latch set by the reader between calls stops the program** at the next message, which is logged as `closed` and not written.
 - `--mcp-env` has no separate name-shape check: a name that is not set is refused, which covers `A=B`.
 - `subprocess` is imported by `mcpstdio.py` alone; the package test that keeps network and process modules out of the rest allows it there and nowhere else.
@@ -73,6 +73,8 @@ Declined (1): mapping every stdio cap to `not-tested (budget)` in `mcp.connect`.
 ## Stage review
 
 Codex, security profile: 7 received, 7 reproduced by failing test, 7 fixed: the lock is held from the gate to the end of the write, and a ticket revoked before its use is a denial; the reader decodes a line as the client does, so a notice written with escapes is the same notice; the command id takes in no argument text; a `SIGTERM` to this process while a program runs stops the program's group first and then ends this process as terminated; the readers are told to end and the pipes closed at teardown, whoever still holds them; a read is bounded by the I/O timeout as well as the deadline, and nothing queued is taken after the deadline; a results file must name its MCP server by exactly one of endpoint and command.
+
+Confirmation 1: 5 received, 5 reproduced by failing test, 5 fixed: the value of a `--name=value` argument is registered and withheld on its own; a `SIGTERM` that arrives while the program is being stopped lets the teardown finish and then ends this process as terminated (it deadlocked); programs with arguments are not taken as the same server by `compare`; the frame that uses up the message budget is the last one, and nothing is written after it; a frame is measured before its padding is trimmed.
 
 ## Tests
 

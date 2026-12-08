@@ -441,6 +441,8 @@ class Fetcher:
         if mcp_command is not None:
             # What the operator supplied is not written: the arguments, and the values of the variables passed by name.
             supplied = list(mcp_command.argv[1:]) + [mcp_command.env[name] for name in mcp_command.passed]
+            # ... and the value of a flag written `--name=value`, which a program may hand back on its own.
+            supplied += [arg.split("=", 1)[1] for arg in mcp_command.argv[1:] if "=" in arg]
             for value in supplied:
                 self.redactor.register_secret(value)
             # ... nor repeated by the program as a tool's name, however short.
