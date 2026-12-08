@@ -695,6 +695,24 @@ class LastRound(Base):
         self.assertEqual((self.rows(ROWS)[R1], self.detail(ROWS)), (("pass", None), "0 row(s) are the same"))
 
 
+class PhaseEnd(Base):
+    """Findings of the phase-end passes."""
+
+    def test_row_columns_are_not_compared_on_a_page_the_api_cut_short(self):
+        table = AIR["resources"][0]["table"]
+
+        def capped(handler):
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": c} for c in table["fields"]], "records": table["rows"][:1],
+                                                       "total": 7, "limit": 1}))
+
+        def one(document):
+            document["results"] = document["results"][:1]
+        doc = rule(profile(), "get_schema", "get_schema")  # no described names: only the rows could say
+        self.go(doc=doc, hook=nth(R1, 2, capped), tools=altered("query_rows", payload(one)))
+        self.assertEqual(self.rows(FIELDS), {R1: UNTESTED, R2: ("pass", None)})
+        self.assertEqual(self.rows(ROWS)[R1], UNTESTED)
+
+
 class Quiet(Base):
     def test_nothing_of_an_answer_reaches_the_api_or_the_files(self):
         def planted(document):

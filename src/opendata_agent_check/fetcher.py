@@ -1413,14 +1413,14 @@ class Fetcher:
                     return
                 if done is True:
                     hop.outcome = "answered"
-                    self._mcp_drain(raw, parser, parser_events, hop)
+                    self._mcp_drain(raw, parser, parser_events, hop, m)
                     return
                 if done is not False:
                     hop.outcome, hop.detail = "budget", "client-stopped"
                     return
 
     @staticmethod
-    def _mcp_drain(raw, parser, pending, hop) -> None:
+    def _mcp_drain(raw, parser, pending, hop, session) -> None:
         """After the answer: read what is left of the stream, briefly, and keep its events for the client
         to look through (a notice that the tool list changed). Nothing here answers anything, and the answer
         stands whatever happens. If the stream does not end cleanly within the bounds, `trailing_cut` says so:
@@ -1428,6 +1428,8 @@ class Fetcher:
 
         def keep(events):
             for later in events:
+                if later:
+                    session.messages += 1  # a message received like any other: charged to the session's budget
                 if later and len(hop.trailing) < MCP_TRAILING_MAX:
                     hop.trailing.append(later)
                 elif later:

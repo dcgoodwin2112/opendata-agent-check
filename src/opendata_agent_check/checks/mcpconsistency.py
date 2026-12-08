@@ -188,8 +188,9 @@ def findings(run, walked, summary, channel) -> None:
         parts = []
         if names is not None and api.fields_whole:
             parts.append(("described", set(names) - internal, set(api.fields) - internal))
-        # Row keys are set against row keys only over pages of one length: a column may be in one row alone.
-        if page is not None and whole and len(page) == len(api.rows):
+        # Row keys are set against row keys only over pages of one length, and not over a page the API itself cut
+        # short: a column may be in one row alone.
+        if page is not None and whole and not short and len(page) == len(api.rows):
             parts.append(("in the rows", _keys(page, internal), _keys(api.rows, internal)))
         faults = [f"{len(theirs - mine)} name(s) {where} only from the API, {len(mine - theirs)} only from the MCP server"
                   for where, mine, theirs in parts if mine != theirs]

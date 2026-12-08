@@ -1220,5 +1220,40 @@ class LaterReview(Base):
         self.assertEqual(self.fetcher.state_summary()["https://portal.test"]["stopped"], None)
 
 
+
+class PhaseEnd(Base):
+    """Findings of the phase-end passes."""
+
+    def test_what_follows_an_answer_on_its_stream_is_charged_to_the_message_budget(self):
+        notice = {"jsonrpc": "2.0", "method": "notifications/message", "params": {}}
+        stream = {"Content-Type": "text/event-stream"}
+        seen = []
+
+        def answer(message):
+            seen.append(message.get("method"))
+            if message.get("method") == "initialize":
+                return 200, stream, events(ok(message, INIT), notice, notice)
+            return 202, {}, None
+        client = self.start(route=scripted(answer), mcp_limits=McpLimits(max_messages=2))
+        self.assertFalse(client.initialize())
+        self.assertEqual((client.status, seen, self.fetcher.mcp_summary()["messages"]), ("budget", ["initialize"], 3))
+
+    def test_a_second_session_id_on_a_later_answer_is_not_written(self):
+        first, second = "FIRSTSESSION-0123456789", "SECONDSESSION-0123456789"
+
+        def answer(message):
+            method = message.get("method")
+            if method == "initialize":
+                return 200, {"Mcp-Session-Id": first}, ok(message, INIT)
+            if method == "tools/list":
+                return 200, {"Mcp-Session-Id": second}, ok(message, {"tools": [{"name": second, "inputSchema": {"type": "object"}}]})
+            return 202, {}, None
+        client = self.start(route=scripted(answer))
+        client.initialize()
+        listed = client.list_tools()
+        self.assertEqual(len(listed.tools), 1)
+        self.assertNotIn("SESSION", client.text(listed.tools[0]["name"]))
+        self.assertNotIn("SESSION", client.text(f"{first} {second}"))
+
 if __name__ == "__main__":
     unittest.main()

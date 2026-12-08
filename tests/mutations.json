@@ -8960,8 +8960,8 @@
   {
     "id": "s5l-columns-one-length",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "        if page is not None and whole and len(page) == len(api.rows):",
-    "new": "        if page is not None and whole:",
+    "old": "        if page is not None and whole and not short and len(page) == len(api.rows):",
+    "new": "        if page is not None and whole and not short:",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -10313,6 +10313,33 @@
     "new": "    if False:",
     "tests": [
       "tests.test_mcp_stateless"
+    ]
+  },
+  {
+    "id": "pe-trailing-charged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                    session.messages += 1  # a message received like any other",
+    "new": "                    pass  # a message received like any other",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "pe-later-session-id",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        if hop.session is not None and _SESSION.match(hop.session):\n            # Whatever id an answer carries",
+    "new": "        if False:\n            # Whatever id an answer carries",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "pe-short-page-columns",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if page is not None and whole and not short and len(page) == len(api.rows):",
+    "new": "        if page is not None and whole and len(page) == len(api.rows):",
+    "tests": [
+      "tests.test_mcp_consistency"
     ]
   }
 ]

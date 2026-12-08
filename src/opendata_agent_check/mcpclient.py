@@ -411,6 +411,10 @@ class McpClient:
         if self.stateless and not self._unsessioned(hop):
             self._fail("protocol-error")
             return None
+        if hop.session is not None and _SESSION.match(hop.session):
+            # Whatever id an answer carries, beside the session's own, is kept out of what is written: a server
+            # may give another on a later answer and repeat it as a tool's name.
+            self._remember(hop.session)
         self._after(hop)
         if self._expired(hop, carried):
             return None
