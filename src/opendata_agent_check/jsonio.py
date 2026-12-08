@@ -9,7 +9,8 @@ INVALID = object()
 
 class Written(float):
     """A decimal that keeps how the portal wrote it: a float alone cannot tell
-    0.1 from 0.10000000000000001. It is a float everywhere else."""
+    0.1 from 0.10000000000000001. It is a float everywhere else. Made only by
+    `loads(..., exact=True)`."""
 
     def __new__(cls, text):
         value = super().__new__(cls, text)
@@ -21,12 +22,14 @@ _CONTROL = {code: " " for code in list(range(0, 32)) + list(range(127, 160))}
 _CONTROL.update({code: None for code in [0x61C, 0xFEFF, *range(0x200B, 0x2010), *range(0x202A, 0x202F), *range(0x2060, 0x206A)]})
 
 
-def loads(body: bytes, limit: int = 8 * 1024 * 1024):
-    """Parse a JSON body, or return INVALID. Never raises on portal content."""
+def loads(body: bytes, limit: int = 8 * 1024 * 1024, exact: bool = False):
+    """Parse a JSON body, or return INVALID. Never raises on portal content.
+    `exact` keeps each decimal's text (`Written`), at about four times the memory:
+    it is for the one small answer that is compared with another."""
     if not isinstance(body, (bytes, bytearray)) or len(body) > limit:
         return INVALID
     try:
-        return json.loads(bytes(body).decode("utf-8-sig"), parse_float=Written)
+        return json.loads(bytes(body).decode("utf-8-sig"), parse_float=Written if exact else None)
     except (ValueError, RecursionError):
         return INVALID
 

@@ -21,6 +21,9 @@ class Answer:
     response: object
 
 
+EXACT_BYTES = 1024 * 1024  # the largest answer parsed with its decimals' text kept
+
+
 class Adapter:
     """The contract: detect, capabilities, enumerate, dataset_page_url, metadata,
     distributions, query, data_dictionary, api_description. Plus `sql_probe` and
@@ -52,7 +55,7 @@ class Adapter:
         return self.fetcher.fetch(url, purpose=purpose, accept=accept, extra_safe=extra_safe,
                                   auth_answer=self.auth_answer if marked else None, **kwargs)
 
-    def get_json(self, url, *, purpose, marked=False, extra_safe=()):
+    def get_json(self, url, *, purpose, marked=False, extra_safe=(), exact=False):
         """Fetch and parse. Returns (failure, answer): a Got when there was no
         usable response, otherwise an Answer whose document may be jsonio.INVALID."""
         result = self.get(url, purpose=purpose, marked=marked, extra_safe=extra_safe)
@@ -64,7 +67,10 @@ class Adapter:
         if response.truncated or response.undecoded:
             return Got("error", detail="the response was larger than the size limit or could not be decoded",
                        seqs=seqs, status=response.status), None
-        return None, Answer(response.status, jsonio.loads(response.body), seqs, response)
+        if exact and len(response.body) > EXACT_BYTES:
+            return Got("error", detail="the response is larger than can be compared value for value", seqs=seqs,
+                       status=response.status), None
+        return None, Answer(response.status, jsonio.loads(response.body, exact=exact), seqs, response)
 
     def portal_text(self, value, bound: int = 240) -> str:
         """Free text from the portal that will be written (an error message):

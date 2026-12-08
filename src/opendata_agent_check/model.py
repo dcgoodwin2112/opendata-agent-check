@@ -70,6 +70,7 @@ class Query:
     filters: tuple = ()  # (column, value) pairs, equality only
     limit: int = 5
     offset: int = 0
+    exact: bool = False  # keep decimals as written, for a comparison; the answer must then be small
 
 
 @dataclass(frozen=True)

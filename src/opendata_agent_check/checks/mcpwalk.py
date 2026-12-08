@@ -52,6 +52,7 @@ class Outcome:
     reading: object = None
     seq: int = None
     members: frozenset = None  # what the capability's result rule reads, or None with no rule
+    inputs: dict = None  # the run inputs the call was made with
 
 
 @dataclass
@@ -172,6 +173,12 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
                 walked.pages += 1  # charged before the call, whatever comes back
             inputs = {name: value for name, value in step.inputs.items() if name in shape["takes"]}
             result = client.call(step.capability, **inputs)
+            if client.denied == "arguments" and inputs.get("offset") == 0 and step.kind == "plain":
+                # A tool whose schema does not take 0 as an offset (one that counts from 1): the first page is asked
+                # for as before stage 5, without one. No call was sent or charged for the refusal.
+                del inputs["offset"]
+                result = client.call(step.capability, **inputs)
+            outcome.inputs = inputs
             if client.denied is None:
                 walked.tickets += 1
                 outcome.seq = client.last_seq

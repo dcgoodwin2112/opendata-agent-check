@@ -76,12 +76,12 @@ def _keys(rows, internal) -> set:
     return {name for row in rows for name in row if isinstance(name, str)} - internal
 
 
-def _rows_differ(mine, theirs):
+def _rows_differ(mine, theirs, internal):
     """(how many row pairs differ, how many of those only in type) over the columns both pages hold."""
     ours, others = _keys(mine, set()), _keys(theirs, set())
     shared = ours & others
-    if not shared and (ours or others):
-        return None  # no column in common
+    if not (shared - internal) and ((ours | others) - internal):
+        return None  # no column of the table in common: a platform row number alone compares nothing
     differ = typed = 0
     for a, b in zip(mine, theirs):
         # A column both pages hold must be in both rows of a pair, or in neither.
@@ -100,11 +100,13 @@ def _reading(walked, finding_id, target):
     return outcome, reading
 
 
-def _shaped(shape, needs_offset) -> bool:
-    """Whether the call the bindings make is known to have the API query's shape:
-    every argument comes from the run (the offset among them, where one matters),
-    or the profile states it."""
-    return shape["comparable"] or (shape["fixed"] == 0 and (not needs_offset or "offset" in shape["takes"]))
+def _shaped(shape, outcome, needs_offset) -> bool:
+    """Whether the call made is known to have the API query's shape: the profile
+    states it, or every property of the tool's schema is bound to a run input
+    (none fixed, none left to the server's default) and, where one matters, the
+    call said its offset."""
+    return shape["comparable"] or (shape["fixed"] == 0 and shape["unbound"] == 0
+                                   and (not needs_offset or "offset" in (outcome.inputs or ())))
 
 
 def findings(run, walked, summary, channel) -> None:
@@ -141,8 +143,8 @@ def findings(run, walked, summary, channel) -> None:
         rows_outcome, rows_read = _reading(walked, "mcp.rows", target)
         schema_outcome, schema_read = _reading(walked, "mcp.schema", target)
         seqs = tuple(o.seq for o in (schema_outcome, rows_outcome) if o is not None and o.seq is not None)
-        rows_ok = rows_read is not None and _shaped(rows_shape, needs_offset=True)
-        schema_ok = schema_read is not None and _shaped(schema_shape, needs_offset=False)
+        rows_ok = rows_read is not None and _shaped(rows_shape, rows_outcome, needs_offset=True)
+        schema_ok = schema_read is not None and _shaped(schema_shape, schema_outcome, needs_offset=False)
         # What of the MCP side can be compared at all.
         total = rows_read.total if rows_ok else None
         page = rows_read.rows if rows_ok and isinstance(rows_read.rows, list) and not rows_read.truncated \
@@ -151,7 +153,7 @@ def findings(run, walked, summary, channel) -> None:
         if total is None and page is None and names is None:
             shapeless = (rows_read is not None and not rows_ok) or (schema_read is not None and not schema_ok)
             every(key, "not-tested", "the profile does not establish that the tool's call has the shape of the API query "
-                  "(it fixes an argument, or takes no offset, and does not say `comparable`)" if shapeless else
+                  "(it fixes an argument, leaves one to the server's default or sends no offset, and does not say `comparable`)" if shapeless else
                   "the MCP server gave nothing that can be compared (no answer, an error, a partial answer, or no rule to read it by)",
                   "error", seqs)
             continue
@@ -159,7 +161,7 @@ def findings(run, walked, summary, channel) -> None:
             every(key, "not-tested", "the portal's metadata says this resource is not in the datastore: the API was not asked",
                   "error", seqs)
             continue
-        got = run.adapter.query(Query(distribution.ref, limit=LIMIT, offset=0))
+        got = run.adapter.query(Query(distribution.ref, limit=LIMIT, offset=0, exact=True))
         queries += 1
         seqs += tuple(got.seqs)
         if not got.ok:
@@ -175,10 +177,13 @@ def findings(run, walked, summary, channel) -> None:
                   "error read as an empty table)", "error", seqs)
             continue
         compared += 1
-        fixed = rows_shape["fixed"] if rows_ok else 0
-        blame = (f"; the profile fixes {fixed} argument(s) of this tool: if one filters or sorts, the difference is the profile's"
-                 if fixed else "")
+        fixed, unbound = (rows_shape["fixed"], rows_shape["unbound"]) if rows_ok else (0, 0)
+        blame = (f"; the profile fixes {fixed} argument(s) of this tool and leaves {unbound} to the server's defaults: if one "
+                 "filters or sorts, the difference is the profile's" if fixed or unbound else "")
         whole = len(api.rows) == api.returned  # every row sent was kept: no more than asked, and each an object
+        # A page shorter than what the API says exists (a cap below the five asked for) is not the first five rows.
+        short = (api.total is not None and len(api.rows) < min(LIMIT, api.total)) or (
+            api.limit_applied is not None and api.limit_applied < LIMIT)
 
         # Totals.
         if total is None or api.total is None:
@@ -194,7 +199,7 @@ def findings(run, walked, summary, channel) -> None:
         parts = []
         if names is not None and api.fields and api.fields_from_schema:
             parts.append(("described", set(names) - internal, set(api.fields) - internal))
-        if page is not None and whole:
+        if page is not None and whole and not short:
             parts.append(("in the rows", _keys(page, internal), _keys(api.rows, internal)))
         faults = [f"{len(theirs - mine)} name(s) {where} only from the API, {len(mine - theirs)} only from the MCP server"
                   for where, mine, theirs in parts if mine != theirs]
@@ -205,14 +210,15 @@ def findings(run, walked, summary, channel) -> None:
         items["mcp.consistent-fields"].append(item)
 
         # Rows.
-        if page is None or not whole:
+        if page is None or not whole or short:
             item = Item(key, "not-tested", "the MCP server's rows are missing, partial or more than were asked for" if page is None
-                        else "the API sent more rows than were asked for, or rows that are not objects", "error", seqs)
+                        else "the API sent more rows than were asked for, or rows that are not objects" if not whole
+                        else "the API returned fewer rows than it says exist", "error", seqs)
         elif len(page) != len(api.rows):
             item = Item(key, "fail", f"the MCP server returned {len(page)} row(s) and the API {len(api.rows)}{blame}", seqs=seqs)
         else:
             try:
-                differ = _rows_differ(page, api.rows)
+                differ = _rows_differ(page, api.rows, internal)
             except (_TooDeep, RecursionError):
                 differ = "deep"
             if differ == "deep":
@@ -227,7 +233,8 @@ def findings(run, walked, summary, channel) -> None:
         items["mcp.consistent-rows"].append(item)
 
     evidence = {"api_queries": queries, "resources_compared": compared,
-                "fixed_arguments_rows": rows_shape["fixed"], "fixed_arguments_schema": schema_shape["fixed"]}
+                "fixed_arguments_rows": rows_shape["fixed"], "fixed_arguments_schema": schema_shape["fixed"],
+                "unbound_arguments_rows": rows_shape["unbound"], "unbound_arguments_schema": schema_shape["unbound"]}
     for finding_id in FINDINGS:
         judged = sum(1 for item in items[finding_id] if item.status in ("pass", "fail"))
         passed = sum(1 for item in items[finding_id] if item.status == "pass")

@@ -52,11 +52,11 @@ class CkanAdapter(Adapter):
         return {"search": True, "datastore": "extension", "sql": "extension", "dictionary": "datastore",
                 "dcat_us": "extension", "api_description": False}
 
-    def action(self, name: str, params=None, *, purpose, marked=False, extra_safe=()):
+    def action(self, name: str, params=None, *, purpose, marked=False, extra_safe=(), exact=False):
         """Call an action. Returns (failure, answer, result): `result` is the
         action's result when the call succeeded, otherwise None."""
         failure, answer = self.get_json(self.url(f"/api/3/action/{name}", params), purpose=purpose, marked=marked,
-                                        extra_safe=extra_safe)
+                                        extra_safe=extra_safe, exact=exact)
         if failure is not None:
             return failure, None, None
         document = answer.document
@@ -151,7 +151,7 @@ class CkanAdapter(Adapter):
         if query.filters:
             params["filters"] = json.dumps(dict(query.filters), sort_keys=True)
         failure, answer, result = self.action("datastore_search", params, purpose="datastore-query", marked=True,
-                                              extra_safe=("resource_id", "include_total"))
+                                              extra_safe=("resource_id", "include_total"), exact=query.exact)
         if failure is not None:
             return failure
         if not isinstance(result, dict):

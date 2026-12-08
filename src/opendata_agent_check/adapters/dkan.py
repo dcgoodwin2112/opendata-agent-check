@@ -161,7 +161,7 @@ class DkanAdapter(Adapter):
             params += [(f"conditions[{n}][property]", column), (f"conditions[{n}][value]", value),
                        (f"conditions[{n}][operator]", "=")]
         url = self.url(f"/api/1/datastore/query/{self.segment(key)}", params)
-        failure, answer = self.get_json(url, purpose="datastore-query", marked=True)
+        failure, answer = self.get_json(url, purpose="datastore-query", marked=True, exact=query.exact)
         if failure is not None:
             return failure
         document = answer.document

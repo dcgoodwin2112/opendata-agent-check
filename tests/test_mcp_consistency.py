@@ -69,7 +69,8 @@ class Base(unittest.TestCase):
         loaded = Profile.load(json.dumps(doc if doc is not None else profile()).encode()) if paired else None
         self.fetcher = make_fetcher(self.portal, mcp_endpoint=BASE + "/mcp", mcp_profile=loaded)
         self.results = Results(self.fetcher, target=BASE + "/")
-        Run(self.fetcher, self.results, BASE + "/", Options(sample_size=2, saved_sample=sample)).run()
+        self.run_ = Run(self.fetcher, self.results, BASE + "/", Options(sample_size=2, saved_sample=sample))
+        self.run_.run()
         self.document = json.loads(json.dumps(self.results.document()))
         self.assertEqual(validate(self.document, load_schema()), [])
         self.findings = {f["id"]: f for f in self.document["findings"]}
@@ -120,7 +121,8 @@ class Agreement(Base):
         self.assertGreater(min(e["seq"] for e in cited if e["purpose"] == "datastore-query"),
                            max(e["seq"] for e in log if e["purpose"].startswith("mcp:")))
         self.assertEqual(self.findings[TOTAL]["evidence"], {"api_queries": 2, "resources_compared": 2,
-                                                             "fixed_arguments_rows": 0, "fixed_arguments_schema": 0})
+                                                             "fixed_arguments_rows": 0, "fixed_arguments_schema": 0,
+                                                             "unbound_arguments_rows": 0, "unbound_arguments_schema": 0})
         self.assertEqual(self.detail(TOTAL), "both give 7")
         self.assertIn("2 of 2 sampled resources returned the same first rows", self.findings[ROWS]["summary"])
         # No tool call was added: the walk's sixteen.
@@ -258,13 +260,13 @@ class Rows(Base):
 
     def test_decimals_are_compared_as_they_were_written(self):
         def both(text):
-            return jsonio.loads(text), mcpbroker.loads(text)
+            return jsonio.loads(text, exact=True), mcpbroker.loads(text)
         api, mcp = both(b'{"a": [0.10000000000000001, {"b": 1e2}], "c": 1.50}')
         self.assertTrue(alike(api, mcp))
         self.assertTrue(alike(mcp, mcpbroker.loads(b'{"a": [0.10000000000000001, {"b": 100}], "c": 1.5}')))
         # Two numbers one float cannot tell apart are still two numbers, at any depth.
-        self.assertFalse(alike(jsonio.loads(b'{"a": [{"b": 0.1}]}'), mcpbroker.loads(b'{"a": [{"b": 0.10000000000000001}]}')))
-        self.assertEqual(float(jsonio.loads(b"0.10000000000000001")), 0.1)
+        self.assertFalse(alike(jsonio.loads(b'{"a": [{"b": 0.1}]}', exact=True), mcpbroker.loads(b'{"a": [{"b": 0.10000000000000001}]}')))
+        self.assertEqual(float(jsonio.loads(b"0.10000000000000001", exact=True)), 0.1)
         for a, b in ((True, 1), (False, 0), (None, 0), ("1", 1), ([1], 1), ({"a": 1}, {"a": 1, "b": None}), ([1, 2], [1]), (None, "")):
             self.assertFalse(alike(a, b), (a, b))
             self.assertFalse(alike(b, a), (a, b))
@@ -273,10 +275,11 @@ class Rows(Base):
         self.assertFalse(alike("2", 1, loose=True))
         self.assertFalse(alike(None, "None", loose=True))
         # A number too large to write out is compared, not expanded.
-        self.assertFalse(alike(jsonio.loads(b"1e999999999"), "1", loose=True))
+        exact = lambda text: jsonio.loads(text, exact=True)
+        self.assertFalse(alike(exact(b"1e999999999"), "1", loose=True))
         self.assertFalse(alike("1e999999999", 1, loose=True))
-        self.assertTrue(alike(jsonio.loads(b"1e400"), jsonio.loads(b"10e399")))
-        self.assertFalse(alike(jsonio.loads(b"1e400"), jsonio.loads(b"1e401")))
+        self.assertTrue(alike(exact(b"1e400"), exact(b"10e399")))
+        self.assertFalse(alike(exact(b"1e400"), exact(b"1e401")))
         deep = current = []
         for _ in range(100):
             current.append([])
@@ -476,8 +479,8 @@ class Shape(Base):
         def changed(table):
             table["rows"][0]["reading"] = "another-value"
         self.go(doc=self.sorted_profile(comparable=True), tools=self.sorted_tools(), datasets=api_datasets(changed))
-        self.assertEqual(self.detail(ROWS), "1 of 5 rows differ; the profile fixes 1 argument(s) of this tool: if one filters or "
-                                            "sorts, the difference is the profile's")
+        self.assertEqual(self.detail(ROWS), "1 of 5 rows differ; the profile fixes 1 argument(s) of this tool and leaves 0 to the "
+                                            "server's defaults: if one filters or sorts, the difference is the profile's")
         with self.assertRaises(ProfileError):
             Profile.load(json.dumps(self.sorted_profile(comparable="yes")).encode())
 
@@ -498,6 +501,116 @@ class Shape(Base):
             table = AIR["resources"][0]["table"]
             document["results"] = table["rows"][1:6]
         self.assertEqual(self.go(tools=altered("query_rows", payload(shifted)))[ROWS], ("fail", None))
+
+
+class StageReview(Base):
+    """Findings of the stage's security review, each reproduced here."""
+
+    def test_only_the_comparison_query_keeps_decimal_text(self):
+        # Ordinary portal traffic is parsed as before: a decimal is a plain float, with no text held beside it.
+        self.assertIs(type(jsonio.loads(b"[0.5]")[0]), float)
+        self.assertEqual(jsonio.loads(b"[0.10000000000000001]", exact=True)[0].text, "0.10000000000000001")
+        self.go()
+        kept = [value for got in self.run_.queries.values() for row in got.value.rows for value in row.values()]
+        self.assertFalse([value for value in kept if isinstance(value, jsonio.Written)])
+
+        # An answer too large to hold with its decimals' text is not compared.
+        def large(handler):
+            table = AIR["resources"][0]["table"]
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": c} for c in table["fields"]], "total": 7,
+                                                       "records": table["rows"][:5], "padding": "x" * (1024 * 1024)}))
+        self.go(hook=nth(R1, 2, large))
+        for finding_id in mcpconsistency.FINDINGS:
+            self.assertEqual(self.rows(finding_id), {R1: UNTESTED, R2: ("pass", None)}, finding_id)
+
+    def test_an_argument_left_to_the_servers_default(self):
+        tools = walk_tools()
+        tools[3]["inputSchema"]["properties"]["sort"] = dict(STRING, default="taken desc")
+        doc = profile()
+        doc["tools"]["query_rows"]["input_schema"]["properties"]["sort"] = dict(STRING, default="taken desc")
+        statuses = self.go(doc=doc, tools=tools)
+        self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
+        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
+        self.assertEqual(self.findings[ROWS]["evidence"]["unbound_arguments_rows"], 1)
+        doc["tools"]["query_rows"]["capabilities"]["query_rows"]["comparable"] = True
+        self.assertEqual(set(self.go(doc=doc, tools=tools).values()), {("pass", None)})
+
+        def changed(table):
+            table["rows"][0]["reading"] = "another-value"
+        self.go(doc=doc, tools=tools, datasets=api_datasets(changed))
+        self.assertIn("leaves 1 to the server's defaults", self.detail(ROWS))
+
+    def test_an_offset_the_tool_does_not_take_as_zero(self):
+        from_one = {"type": "integer", "minimum": 1}
+        tools = walk_tools()
+        tools[3]["inputSchema"]["properties"]["offset"] = dict(from_one)
+        doc = profile()
+        doc["tools"]["query_rows"]["input_schema"]["properties"]["offset"] = dict(from_one)
+        statuses = self.go(doc=doc, tools=tools)
+        # The first page is still asked for, without the offset; what it starts from is then the server's default.
+        self.assertIn(("query_rows", {"resource_id": R1, "limit": 5}), self.fake.calls())
+        self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
+        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
+        self.assertEqual(self.document["mcp"]["walk"]["calls_sent"], 16)
+
+    def test_only_false_clears_a_truncation_marker(self):
+        doc = rule(profile(), "query_rows", "query_rows", rows="results", truncated="meta.partial")
+        read = lambda meta: mcpbroker.read_result({"structuredContent": {"results": [], "meta": meta}},
+                                                  Profile.load(json.dumps(doc).encode()).tools["query_rows"].results["query_rows"])
+        for marker in (None, 0, 0.0, "", [], True, "false"):
+            self.assertTrue(read({"partial": marker}).truncated, repr(marker))
+        self.assertFalse(read({"partial": False}).truncated)
+        self.assertFalse(read({}).truncated)
+        self.assertFalse(read("no such object").truncated)
+
+    def test_an_api_page_shorter_than_what_exists(self):
+        table = AIR["resources"][0]["table"]
+        sparse = {name: value for name, value in table["rows"][0].items() if name != "taken"}  # one row need not hold every column
+
+        def capped(**said):
+            def answer(handler):
+                fixtures.send(handler, *fixtures._ckan_ok(dict({"fields": [{"id": c} for c in table["fields"]], "records": [sparse]},
+                                                               **said)))
+            return answer
+        # By the total it gives, and by the limit it says it applied.
+        for said in ({"total": 7}, {"limit": 1}):
+            statuses = self.go(hook=nth(R1, 2, capped(**said)))
+            self.assertEqual(self.rows(ROWS), {R1: UNTESTED, R2: ("pass", None)}, said)
+            self.assertIn("fewer rows than it says exist", self.detail(ROWS))
+            # The described names are still compared; the columns of one sparse row are not set against five rows'.
+            self.assertEqual(self.rows(FIELDS)[R1], ("pass", None), said)
+        self.assertEqual(self.go(hook=nth(R1, 2, capped(total=7)))[TOTAL], ("pass", None))
+
+        def one(document):
+            document["results"] = document["results"][:1]
+        self.go(hook=nth(R1, 2, capped(total=7)), tools=altered("query_rows", payload(one)))
+        self.assertEqual(self.rows(ROWS)[R1], UNTESTED)  # one matching row is not five
+
+    def test_the_dkan_comparison_query_is_exact_and_bounded(self):
+        table = AIR["resources"][0]["table"]
+        seen = []
+
+        def padded(routes):
+            path = f"/api/1/datastore/query/{R1}"
+            inner = routes[path]
+
+            def serve(handler):
+                if "limit=5" in handler.path:
+                    seen.append(1)
+                    if len(seen) == 2:
+                        return fixtures.send(handler, 200, {"results": table["rows"][:5], "count": 7, "padding": "x" * (1024 * 1024)})
+                return inner(handler)
+            routes[path] = serve
+        self.go(routes=fixtures.dkan_routes(BASE), hook=padded)
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(self.rows(ROWS), {R1: UNTESTED, R2: ("pass", None)})
+
+    def test_a_platform_row_number_alone_is_not_a_shared_column(self):
+        def numbers_only(document):
+            document["results"] = [{"_id": n} for n in range(1, 6)]
+        self.go(tools=altered("query_rows", payload(numbers_only)))
+        self.assertEqual(self.rows(ROWS)[R1], ("fail", None))
+        self.assertEqual(self.detail(ROWS), "the two sides' rows have no column in common")
 
 
 class Quiet(Base):

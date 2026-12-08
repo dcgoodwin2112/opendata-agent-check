@@ -218,20 +218,29 @@ class Reading:
     truncated: bool = False
 
 
-def _follow(value, segments):
-    """The value at a path, or a list of values where the path maps over a list. None when it does not resolve."""
+_ABSENT = object()
+
+
+def _follow(value, segments, absent=None):
+    """The value at a path, or a list of values where the path maps over a list. `absent` when it does not resolve."""
     for index, segment in enumerate(segments):
         mapped = segment.endswith("[]")
         key = segment[:-2] if mapped else segment
         if not isinstance(value, dict) or key not in value:
-            return None
+            return absent
         value = value[key]
         if mapped:
             if not isinstance(value, list) or len(value) > MAX_ROWS:
-                return None
+                return absent
             rest = segments[index + 1:]
             return [_follow(item, rest) if rest else item for item in value]
     return value
+
+
+def _marked(value) -> bool:
+    """Whether the value where a truncation marker would be says the answer is partial. Only its absence and the
+    boolean `false` say it is whole: `null`, 0 and "" are something a server put there."""
+    return value is not _ABSENT and value is not False
 
 
 def _names(value):
@@ -269,8 +278,7 @@ def read_result(result, rule) -> Reading:
         return Reading("error" if failed else "ok", rows, total,
                        _names(_follow(document, paths["fields"])) if "fields" in paths else None,
                        _names(_follow(document, paths["error_columns"])) if "error_columns" in paths else None,
-                       # Anything there but `false` is taken as the marker: a partial answer is never read as a whole one.
-                       "truncated" in paths and _follow(document, paths["truncated"]) not in (None, False))
+                       "truncated" in paths and _marked(_follow(document, paths["truncated"], _ABSENT)))
     except (ValueError, RecursionError, UnicodeError):
         return Reading("error" if failed else "unreadable")
 
@@ -436,11 +444,13 @@ class Grant:
         call has the shape of the plain API query, and its result rule."""
         tool = self.profile.provides.get(capability) if isinstance(capability, str) else None
         if tool is None:
-            return {"state": "no-capability", "takes": frozenset(), "rule": None, "fixed": 0, "comparable": False}
+            return {"state": "no-capability", "takes": frozenset(), "rule": None, "fixed": 0, "unbound": 0, "comparable": False}
         spec = self.profile.tools[tool]
         state = self._lapsed or ("no-listing" if self._decisions is None else self._decisions[tool])
         return {"state": state, "rule": spec.results[capability], "comparable": capability in spec.comparable,
                 "fixed": sum(1 for source in spec.capabilities[capability].values() if source[0] == "const"),
+                # Properties of the tool's schema this capability gives no value: the server's defaults decide them.
+                "unbound": len(set(spec.input_schema["properties"]) - set(spec.capabilities[capability])),
                 "takes": frozenset(source[1] for source in spec.capabilities[capability].values() if source[0] == "from")}
 
     def authorise(self, capability, inputs) -> dict:

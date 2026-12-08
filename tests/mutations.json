@@ -1708,8 +1708,8 @@
   {
     "id": "dkan-query-not-marked",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "purpose=\"datastore-query\", marked=True)",
-    "new": "purpose=\"datastore-query\")",
+    "old": "purpose=\"datastore-query\", marked=True, exact=query.exact)",
+    "new": "purpose=\"datastore-query\", exact=query.exact)",
     "tests": [
       "tests.test_adapters"
     ]
@@ -8085,8 +8085,8 @@
   {
     "id": "s4-follow-map-cap",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "            if not isinstance(value, list) or len(value) > MAX_ROWS:\n                return None",
-    "new": "            if not isinstance(value, list):\n                return None",
+    "old": "            if not isinstance(value, list) or len(value) > MAX_ROWS:\n                return absent",
+    "new": "            if not isinstance(value, list):\n                return absent",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8445,8 +8445,8 @@
   {
     "id": "s5-no-shared-column",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "    if not shared and (ours or others):",
-    "new": "    if False and (ours or others):",
+    "old": "    if not (shared - internal) and ((ours | others) - internal):",
+    "new": "    if False:",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8490,8 +8490,8 @@
   {
     "id": "s5-shape-fixed",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "(shape[\"fixed\"] == 0 and (not needs_offset",
-    "new": "(True and (not needs_offset",
+    "old": "(shape[\"fixed\"] == 0 and shape[\"unbound\"] == 0",
+    "new": "(True and shape[\"unbound\"] == 0",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8499,7 +8499,7 @@
   {
     "id": "s5-shape-offset",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "(not needs_offset or \"offset\" in shape[\"takes\"])",
+    "old": "(not needs_offset or \"offset\" in (outcome.inputs or ()))",
     "new": "True",
     "tests": [
       "tests.test_mcp_consistency"
@@ -8670,8 +8670,8 @@
   {
     "id": "s5-blame",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "                 if fixed else \"\")",
-    "new": "                 if False else \"\")",
+    "old": "if fixed or unbound else \"\")",
+    "new": "if False else \"\")",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8697,8 +8697,8 @@
   {
     "id": "s5-api-query-limit",
     "file": "src/opendata_agent_check/checks/mcpconsistency.py",
-    "old": "Query(distribution.ref, limit=LIMIT, offset=0)",
-    "new": "Query(distribution.ref, limit=LIMIT + 1, offset=0)",
+    "old": "Query(distribution.ref, limit=LIMIT, offset=0, exact=True)",
+    "new": "Query(distribution.ref, limit=LIMIT + 1, offset=0, exact=True)",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8706,8 +8706,8 @@
   {
     "id": "s5-truncated-false",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "not in (None, False))",
-    "new": "not in (None,))",
+    "old": "    return value is not _ABSENT and value is not False",
+    "new": "    return value is not _ABSENT",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8715,8 +8715,8 @@
   {
     "id": "s5-truncated-only-true",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "and _follow(document, paths[\"truncated\"]) not in (None, False))",
-    "new": "and _follow(document, paths[\"truncated\"]) is True)",
+    "old": "    return value is not _ABSENT and value is not False",
+    "new": "    return value is True",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8751,8 +8751,8 @@
   {
     "id": "s5-jsonio-as-written",
     "file": "src/opendata_agent_check/jsonio.py",
-    "old": ", parse_float=Written)",
-    "new": ")",
+    "old": "parse_float=Written if exact else None)",
+    "new": "parse_float=None)",
     "tests": [
       "tests.test_mcp_consistency"
     ]
@@ -8799,6 +8799,141 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "\"mcp.error-names-columns\", \"mcp.consistent-total\", \"mcp.consistent-fields\", \"mcp.consistent-rows\"})",
     "new": "\"mcp.error-names-columns\"})",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-exact-everywhere",
+    "file": "src/opendata_agent_check/jsonio.py",
+    "old": "parse_float=Written if exact else None)",
+    "new": "parse_float=Written)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-exact-not-asked",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "Query(distribution.ref, limit=LIMIT, offset=0, exact=True)",
+    "new": "Query(distribution.ref, limit=LIMIT, offset=0)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-exact-size",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "        if exact and len(response.body) > EXACT_BYTES:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-exact-ckan",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "\"include_total\"), exact=query.exact)",
+    "new": "\"include_total\"))",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-exact-dkan",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "marked=True, exact=query.exact)",
+    "new": "marked=True)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-unbound",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "and shape[\"unbound\"] == 0\n",
+    "new": "and True\n",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-unbound-count",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "len(set(spec.input_schema[\"properties\"]) - set(spec.capabilities[capability])),",
+    "new": "0,",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-offset-retry",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "            if client.denied == \"arguments\" and inputs.get(\"offset\") == 0 and step.kind == \"plain\":",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-truncated-null",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return value is not _ABSENT and value is not False",
+    "new": "    return value is not _ABSENT and value is not None and value is not False",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-truncated-zero",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return value is not _ABSENT and value is not False",
+    "new": "    return value is not _ABSENT and value != False",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-short-total",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "short = (api.total is not None and len(api.rows) < min(LIMIT, api.total)) or (",
+    "new": "short = False or (",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-short-rows",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if page is None or not whole or short:",
+    "new": "        if page is None or not whole:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-short-columns",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if page is not None and whole and not short:",
+    "new": "        if page is not None and whole:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-shared-internal-only",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "    if not (shared - internal) and ((ours | others) - internal):",
+    "new": "    if not shared and ((ours | others) - internal):",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5r-short-limit",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "            api.limit_applied is not None and api.limit_applied < LIMIT)",
+    "new": "            False)",
     "tests": [
       "tests.test_mcp_consistency"
     ]
