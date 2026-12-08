@@ -1,0 +1,538 @@
+"""Phase 2, stage 5: the walk's answers against the portal API's (C12)."""
+
+import copy
+import json
+import unittest
+
+from opendata_agent_check import compare, jsonio, mcpbroker
+from opendata_agent_check.checks import mcpconsistency
+from opendata_agent_check.checks.mcpconsistency import alike
+from opendata_agent_check.mcpbroker import Profile, ProfileError
+from opendata_agent_check.results import Results, load_schema, validate
+from opendata_agent_check.run import Options, Run
+
+from . import fixtures
+from .mcp_fake import McpFake, _text
+from .support import Portal, make_fetcher
+from .test_mcp_walk import AIR, BASE, BUDGET, BY_NAME, R1, R2, SAMPLE, STRING, profile, scripted, walk_tools
+
+TOTAL, FIELDS, ROWS = mcpconsistency.FINDINGS
+PASS = {R1: ("pass", None), R2: ("pass", None)}
+SEARCH = "/api/3/action/datastore_search"
+UNTESTED = ("not-tested", "error")
+
+
+def altered(name, change, only=R1, **faults):
+    """The walk's tools, with one tool's successful answers for one resource put through `change`."""
+    tools = walk_tools(**faults)
+    for tool in tools:
+        if tool["name"] == name:
+            def handler(args, inner=tool["handler"]):
+                result = inner(args)
+                plain = name != "query_rows" or (args.get("limit") == 5 and "columns" not in args)
+                if args.get("resource_id") != only or result.get("isError") or not plain:
+                    return result
+                return change(copy.deepcopy(result["structuredContent"]))
+            tool["handler"] = handler
+    return tools
+
+
+def payload(change):
+    def wrapped(document):
+        change(document)
+        return _text(document)
+    return wrapped
+
+
+def api_datasets(change, name="air-quality"):
+    """The portal fixture with one dataset's first table changed: the API's side of a difference."""
+    datasets = copy.deepcopy(fixtures.DATASETS)
+    change(next(d for d in datasets if d["name"] == name)["resources"][0]["table"])
+    return datasets
+
+
+def rule(doc, tool, capability, **members):
+    """A profile with one capability's result rule replaced."""
+    doc["tools"][tool]["capabilities"][capability]["result"] = dict({"source": "structured"}, **members)
+    return doc
+
+
+class Base(unittest.TestCase):
+    def go(self, doc=None, sample=SAMPLE, datasets=fixtures.DATASETS, tools=None, hook=None, routes=None, paired=True, route=None,
+           **faults):
+        self.fake = McpFake(tools=tools if tools is not None else walk_tools(**faults))
+        self.portal = Portal(routes=routes if routes is not None else fixtures.ckan_routes(BASE, datasets=datasets))
+        self.addCleanup(self.portal.close)
+        self.portal.routes["/mcp"] = route or self.fake.route
+        if hook is not None:
+            hook(self.portal.routes)
+        loaded = Profile.load(json.dumps(doc if doc is not None else profile()).encode()) if paired else None
+        self.fetcher = make_fetcher(self.portal, mcp_endpoint=BASE + "/mcp", mcp_profile=loaded)
+        self.results = Results(self.fetcher, target=BASE + "/")
+        Run(self.fetcher, self.results, BASE + "/", Options(sample_size=2, saved_sample=sample)).run()
+        self.document = json.loads(json.dumps(self.results.document()))
+        self.assertEqual(validate(self.document, load_schema()), [])
+        self.findings = {f["id"]: f for f in self.document["findings"]}
+        return {name: (self.findings[name]["status"], self.findings[name]["reason"]) for name in mcpconsistency.FINDINGS}
+
+    def rows(self, finding_id):
+        return {item["key"]: (item["status"], item["reason"]) for item in self.findings[finding_id]["items"]}
+
+    def detail(self, finding_id, key=R1):
+        return next(item["detail"] for item in self.findings[finding_id]["items"] if item["key"] == key)
+
+    def written(self):
+        return json.dumps(self.document) + self.results.report(self.document) + self.fetcher.log.dumps()
+
+    def asked(self, resource=R1):
+        """How many times the API was asked for the first five rows of a resource (once by `api.datastore`)."""
+        return sum(1 for path in self.portal.paths() if path.startswith(SEARCH) and resource in path and "limit=5" in path
+                   and "offset=0" in path and "fields=" not in path)
+
+
+def nth(path_part, number, answer):
+    """A hook: the `number`th plain first-page query for a resource is answered by `answer(handler)`."""
+    def hook(routes):
+        inner, seen = routes[SEARCH], []
+
+        def serve(handler):
+            if path_part in handler.path and "limit=5" in handler.path and "fields=" not in handler.path:
+                seen.append(1)
+                if len(seen) == number:
+                    return answer(handler)
+            return inner(handler)
+        routes[SEARCH] = serve
+    return hook
+
+
+class Agreement(Base):
+    def test_a_server_that_agrees_with_the_api(self):
+        statuses = self.go()
+        self.assertEqual(set(statuses.values()), {("pass", None)})
+        for finding_id in mcpconsistency.FINDINGS:
+            self.assertEqual(self.rows(finding_id), PASS, finding_id)
+        # One API query per resource for the purpose, of the walk's first-page shape, beside the one `api.datastore` made.
+        self.assertEqual((self.asked(R1), self.asked(R2)), (2, 2))
+        log = self.fetcher.log.entries
+        cited = [entry for entry in log if entry["seq"] in self.findings[ROWS]["requests"]]
+        self.assertEqual([entry["purpose"] for entry in cited], ["mcp:tools/call"] * 4 + ["datastore-query"] * 2)
+        # ... after everything sent to the MCP endpoint.
+        self.assertGreater(min(e["seq"] for e in cited if e["purpose"] == "datastore-query"),
+                           max(e["seq"] for e in log if e["purpose"].startswith("mcp:")))
+        self.assertEqual(self.findings[TOTAL]["evidence"], {"api_queries": 2, "resources_compared": 2,
+                                                             "fixed_arguments_rows": 0, "fixed_arguments_schema": 0})
+        self.assertEqual(self.detail(TOTAL), "both give 7")
+        self.assertIn("2 of 2 sampled resources returned the same first rows", self.findings[ROWS]["summary"])
+        # No tool call was added: the walk's sixteen.
+        self.assertEqual(len(self.fake.calls()), 16)
+
+    def test_the_platform_row_number_is_not_a_column_of_the_table(self):
+        # The CKAN API adds `_id` to every row. A server that passes it on agrees; so does one that leaves it out.
+        def numbered(document):
+            document["results"] = [dict(row, _id=n) for n, row in enumerate(document["results"], 1)]
+        self.assertEqual(set(self.go(tools=altered("query_rows", payload(numbered))).values()), {("pass", None)})
+
+        def described(document):
+            document["columns"].insert(0, {"name": "_id"})
+        self.assertEqual(set(self.go(tools=altered("get_schema", payload(described))).values()), {("pass", None)})
+        # Passed on with other numbers, it is a value that differs.
+        def renumbered(document):
+            document["results"] = [dict(row, _id=n + 10) for n, row in enumerate(document["results"], 1)]
+        statuses = self.go(tools=altered("query_rows", payload(renumbered)))
+        self.assertEqual((statuses[ROWS], statuses[FIELDS]), (("fail", None), ("pass", None)))
+
+
+class Totals(Base):
+    def test_a_total_that_differs_names_the_resource(self):
+        def more(document):
+            document["total_rows"] += 1
+        statuses = self.go(tools=altered("query_rows", payload(more)))
+        self.assertEqual(statuses, {TOTAL: ("fail", None), FIELDS: ("pass", None), ROWS: ("pass", None)})
+        self.assertEqual(self.rows(TOTAL), {R1: ("fail", None), R2: ("pass", None)})
+        self.assertEqual(self.detail(TOTAL), "the MCP server gives a total of 8 and the API 7")
+
+    def test_totals_are_compared_only_when_both_sides_give_one(self):
+        self.assertEqual(self.go(no_total=True)[TOTAL], UNTESTED)
+        self.assertEqual(self.go(doc=rule(profile(), "query_rows", "query_rows", rows="results"))[TOTAL], UNTESTED)
+        self.assertEqual(self.rows(ROWS), PASS)
+
+        def no_total(handler):
+            table = AIR["resources"][0]["table"]
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": c} for c in table["fields"]], "records": table["rows"][:5]}))
+        statuses = self.go(hook=nth(R1, 2, no_total))
+        self.assertEqual(self.rows(TOTAL), {R1: UNTESTED, R2: ("pass", None)})
+        self.assertEqual((self.detail(TOTAL), statuses[ROWS]), ("the API gave no total", ("pass", None)))
+
+
+class Fields(Base):
+    def test_described_names_that_differ(self):
+        def added(document):
+            document["columns"].append({"name": "planted_extra_column"})
+        statuses = self.go(tools=altered("get_schema", payload(added)))
+        self.assertEqual(statuses, {TOTAL: ("pass", None), FIELDS: ("fail", None), ROWS: ("pass", None)})
+        self.assertEqual(self.rows(FIELDS), {R1: ("fail", None), R2: ("pass", None)})
+        self.assertEqual(self.detail(FIELDS), "0 name(s) described only from the API, 1 only from the MCP server")
+        self.assertNotIn("planted_extra_column", self.written())
+
+        def dropped(document):
+            document["columns"].pop()
+        self.go(tools=altered("get_schema", payload(dropped)))
+        self.assertEqual(self.detail(FIELDS), "1 name(s) described only from the API, 0 only from the MCP server")
+
+    def test_a_column_one_side_leaves_out_of_its_rows(self):
+        # Every MCP row lacks a column the schemas both name: the rows agree on what both hold, the fields do not.
+        def narrower(document):
+            for row in document["results"]:
+                del row["taken"]
+        statuses = self.go(tools=altered("query_rows", payload(narrower)))
+        self.assertEqual((statuses[ROWS], statuses[FIELDS]), (("pass", None), ("fail", None)))
+        self.assertEqual(self.detail(FIELDS), "1 name(s) in the rows only from the API, 0 only from the MCP server")
+
+    def test_a_column_missing_from_one_row_is_a_row_that_differs(self):
+        def holed(document):
+            del document["results"][1]["taken"]
+        statuses = self.go(tools=altered("query_rows", payload(holed)))
+        self.assertEqual((statuses[ROWS], statuses[FIELDS]), (("fail", None), ("pass", None)))
+        self.assertEqual(self.detail(ROWS), "1 of 5 rows differ")
+
+    def test_without_a_schema_answer_the_rows_columns_are_compared(self):
+        doc = rule(profile(), "get_schema", "get_schema")
+        self.assertEqual(self.go(doc=doc)[FIELDS], ("pass", None))
+
+        def narrower(document):
+            for row in document["results"]:
+                del row["taken"]
+        self.assertEqual(self.go(doc=doc, tools=altered("query_rows", payload(narrower)))[FIELDS], ("fail", None))
+        # Neither a schema nor rows to read names from.
+        doc = rule(doc, "query_rows", "query_rows", total="total_rows")
+        self.assertEqual(self.go(doc=doc), {TOTAL: ("pass", None), FIELDS: UNTESTED, ROWS: UNTESTED})
+
+
+class Rows(Base):
+    def test_rows_that_differ(self):
+        def changed(table):
+            table["rows"][2]["reading"] = "another-value"
+        statuses = self.go(datasets=api_datasets(changed))
+        self.assertEqual(statuses, {TOTAL: ("pass", None), FIELDS: ("pass", None), ROWS: ("fail", None)})
+        self.assertEqual(self.rows(ROWS), {R1: ("fail", None), R2: ("pass", None)})
+        self.assertEqual(self.detail(ROWS), "1 of 5 rows differ")
+        self.assertNotIn("another-value", self.written())
+
+        def reordered(document):
+            document["results"].reverse()
+        self.go(tools=altered("query_rows", payload(reordered)))
+        self.assertEqual(self.detail(ROWS), "4 of 5 rows differ")
+
+        def fewer(document):
+            document["results"].pop()
+        self.go(tools=altered("query_rows", payload(fewer)))
+        self.assertEqual((self.rows(ROWS)[R1], self.detail(ROWS)), (("fail", None), "the MCP server returned 4 row(s) and the API 5"))
+
+        def strangers(document):
+            document["results"] = [{"other": 1} for _ in document["results"]]
+        self.go(tools=altered("query_rows", payload(strangers)))
+        self.assertEqual(self.detail(ROWS), "the two sides' rows have no column in common")
+
+    def test_numbers_are_compared_by_value_and_text_is_not_a_number(self):
+        def numbers(table):
+            for n, row in enumerate(table["rows"]):
+                row["reading"] = n + 0.5 if n else 1
+        api = api_datasets(numbers)
+
+        def whole(document):
+            for n, row in enumerate(document["results"]):
+                row["reading"] = n + 0.5 if n else 1.0  # 1.0 where the API writes 1
+        self.assertEqual(self.go(datasets=api, tools=altered("query_rows", payload(whole)))[ROWS], ("pass", None))
+
+        def texts(document):
+            for n, row in enumerate(document["results"]):
+                row["reading"] = str(n + 0.5) if n else "1"
+        self.assertEqual(self.go(datasets=api, tools=altered("query_rows", payload(texts)))[ROWS], ("fail", None))
+        self.assertEqual(self.detail(ROWS), "5 of 5 rows differ in type only (text on one side, a number or a boolean on the other)")
+
+        def off(document):
+            texts(document)
+            document["results"][0]["reading"] = "2"
+        self.go(datasets=api, tools=altered("query_rows", payload(off)))
+        self.assertEqual(self.detail(ROWS), "5 of 5 rows differ")
+
+    def test_decimals_are_compared_as_they_were_written(self):
+        def both(text):
+            return jsonio.loads(text), mcpbroker.loads(text)
+        api, mcp = both(b'{"a": [0.10000000000000001, {"b": 1e2}], "c": 1.50}')
+        self.assertTrue(alike(api, mcp))
+        self.assertTrue(alike(mcp, mcpbroker.loads(b'{"a": [0.10000000000000001, {"b": 100}], "c": 1.5}')))
+        # Two numbers one float cannot tell apart are still two numbers, at any depth.
+        self.assertFalse(alike(jsonio.loads(b'{"a": [{"b": 0.1}]}'), mcpbroker.loads(b'{"a": [{"b": 0.10000000000000001}]}')))
+        self.assertEqual(float(jsonio.loads(b"0.10000000000000001")), 0.1)
+        for a, b in ((True, 1), (False, 0), (None, 0), ("1", 1), ([1], 1), ({"a": 1}, {"a": 1, "b": None}), ([1, 2], [1]), (None, "")):
+            self.assertFalse(alike(a, b), (a, b))
+            self.assertFalse(alike(b, a), (a, b))
+        self.assertTrue(alike("1.0", 1, loose=True))
+        self.assertTrue(alike(True, "true", loose=True))
+        self.assertFalse(alike("2", 1, loose=True))
+        self.assertFalse(alike(None, "None", loose=True))
+        # A number too large to write out is compared, not expanded.
+        self.assertFalse(alike(jsonio.loads(b"1e999999999"), "1", loose=True))
+        self.assertFalse(alike("1e999999999", 1, loose=True))
+        self.assertTrue(alike(jsonio.loads(b"1e400"), jsonio.loads(b"10e399")))
+        self.assertFalse(alike(jsonio.loads(b"1e400"), jsonio.loads(b"1e401")))
+        deep = current = []
+        for _ in range(100):
+            current.append([])
+            current = current[0]
+        with self.assertRaises(mcpconsistency._TooDeep):
+            alike(deep, copy.deepcopy(deep))
+
+
+class Evidence(Base):
+    """Missing or truncated evidence is not judged."""
+
+    def test_more_rows_than_were_asked_for(self):
+        def extra(document):
+            document["results"].append(dict(document["results"][0]))
+        statuses = self.go(tools=altered("query_rows", payload(extra)))
+        self.assertEqual(self.rows(ROWS), {R1: UNTESTED, R2: ("pass", None)})
+        self.assertEqual((statuses[TOTAL], statuses[FIELDS]), (("pass", None), ("pass", None)))
+
+        def seven(handler):
+            table = AIR["resources"][0]["table"]
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": c} for c in table["fields"]], "records": table["rows"],
+                                                       "total": 7}))
+        self.go(hook=nth(R1, 2, seven))
+        self.assertEqual(self.rows(ROWS), {R1: UNTESTED, R2: ("pass", None)})
+        self.assertIn("the API sent more rows than were asked for", self.detail(ROWS))
+        self.assertEqual(self.rows(FIELDS)[R1], ("pass", None))  # the described names are still compared
+
+        def odd(handler):
+            table = AIR["resources"][0]["table"]
+            fixtures.send(handler, *fixtures._ckan_ok({"fields": [{"id": c} for c in table["fields"]], "total": 7,
+                                                       "records": table["rows"][:4] + ["not a row"]}))
+        self.go(hook=nth(R1, 2, odd))
+        self.assertEqual(self.rows(ROWS), {R1: UNTESTED, R2: ("pass", None)})
+
+    def test_a_resource_the_portal_says_is_not_in_its_datastore(self):
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        next(d for d in datasets if d["name"] == "budget")["resources"][0]["kind"] = "file"
+        self.go(datasets=datasets)
+        self.assertEqual(self.findings["mcp.rows"]["status"], "pass")  # the MCP server answers for it all the same
+        for finding_id in mcpconsistency.FINDINGS:
+            self.assertEqual(self.rows(finding_id), {R1: ("pass", None), R2: UNTESTED}, finding_id)
+        self.assertEqual((self.asked(R2), self.findings[ROWS]["evidence"]["api_queries"]), (0, 1))
+
+    def test_an_answer_that_says_it_is_partial(self):
+        doc = rule(profile(), "query_rows", "query_rows", rows="results", total="total_rows", truncated="_truncated")
+
+        def partial(document):
+            document["results"] = document["results"][:3]
+            document["_truncated"] = True
+        statuses = self.go(doc=doc, tools=altered("query_rows", payload(partial)))
+        self.assertEqual(self.rows(ROWS), {R1: UNTESTED, R2: ("pass", None)})
+        self.assertEqual((statuses[TOTAL], self.rows(FIELDS)[R1]), (("pass", None), ("pass", None)))
+
+        def whole(document):
+            document["_truncated"] = False
+        self.go(doc=doc, tools=altered("query_rows", payload(whole)))
+        self.assertEqual(self.rows(ROWS), PASS)
+        # Anything there but false is taken as the marker.
+        reading = mcpbroker.read_result({"structuredContent": {"results": [], "_truncated": "yes"}},
+                                        Profile.load(json.dumps(doc).encode()).tools["query_rows"].results["query_rows"])
+        self.assertTrue(reading.truncated)
+        with self.assertRaises(ProfileError):
+            Profile.load(json.dumps(rule(profile(), "query_rows", "query_rows", truncated=5)).encode())
+
+    def test_nothing_on_the_mcp_side_means_no_api_query(self):
+        def failed(document):
+            # An error that carries what a success would: it is still no evidence.
+            return _text(dict(document, error="no"), error=True)
+        tools = altered("query_rows", failed)
+        for tool, inner in zip(tools, altered("get_schema", failed)):
+            if tool["name"] == "get_schema":
+                tool["handler"] = inner["handler"]
+        self.go(tools=tools)
+        for finding_id in mcpconsistency.FINDINGS:
+            self.assertEqual(self.rows(finding_id), {R1: UNTESTED, R2: ("pass", None)}, finding_id)
+        self.assertEqual((self.asked(R1), self.asked(R2), self.findings[ROWS]["evidence"]["api_queries"]), (1, 2, 1))
+        # Answers that can be read and hold nothing the rules point to.
+        doc = rule(rule(profile(), "query_rows", "query_rows"), "get_schema", "get_schema")
+        self.assertEqual(set(self.go(doc=doc).values()), {UNTESTED})
+        self.assertEqual((self.asked(R1), self.asked(R2)), (1, 1))
+        # A schema alone is worth one query.
+        doc = rule(profile(), "query_rows", "query_rows")
+        self.assertEqual(self.go(doc=doc), {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
+        self.assertEqual(self.asked(R1), 2)
+
+    def test_an_api_query_that_was_refused(self):
+        def refuse(handler):
+            fixtures.send(handler, 403, b"no", "text/plain")
+        statuses = self.go(hook=nth(R1, 2, refuse))
+        self.assertEqual(set(statuses.values()), {("not-tested", "refused-earlier")})
+        for finding_id in mcpconsistency.FINDINGS:
+            self.assertEqual(self.rows(finding_id), {R1: ("not-tested", "refused-earlier"), R2: ("not-tested", "refused-earlier")})
+        self.assertEqual(self.asked(R2), 1)  # the origin had refused: nothing more was sent
+
+    def test_an_api_query_that_was_redirected(self):
+        def elsewhere(handler):
+            fixtures.send(handler, 302, b"", "text/plain", {"Location": f"{SEARCH}?resource_id={R2}&limit=5&offset=0&include_total=true"})
+        self.go(hook=nth(R1, 2, elsewhere))
+        for finding_id in mcpconsistency.FINDINGS:
+            self.assertEqual(self.rows(finding_id), {R1: UNTESTED, R2: ("pass", None)}, finding_id)
+        self.assertIn("not one plain answer", self.detail(ROWS))
+
+    def test_an_api_error_read_as_an_empty_table(self):
+        parks = BY_NAME["parks"]
+        empty = parks["resources"][0]["id"]
+        statuses = self.go(routes=fixtures.dkan_routes(BASE), sample=[{"key": parks["id"], "distributions": [empty]}])
+        # The MCP server says 0 rows; DKAN's API said only that the table holds no data.
+        self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
+        self.assertEqual(set(statuses.values()), {UNTESTED})
+        self.assertIn("an error read as an empty table", self.detail(TOTAL, empty))
+
+    def test_names_taken_from_a_first_row_are_not_a_schema(self):
+        table = AIR["resources"][0]["table"]
+        sparse = [dict(row) for row in table["rows"]]
+        del sparse[0]["taken"]
+
+        def unschemed(routes):
+            routes[f"/api/1/datastore/query/{R1}"] = fixtures.route(lambda query: (200, {
+                "results": sparse[int(query.get("offset", [0])[0]):][:int(query.get("limit", [5])[0])], "count": len(sparse)}))
+
+        def same(document):
+            del document["results"][0]["taken"]
+        statuses = self.go(routes=fixtures.dkan_routes(BASE), hook=unschemed, tools=altered("query_rows", payload(same)))
+        self.assertEqual(self.rows(FIELDS)[R1], ("pass", None))
+        self.assertEqual(statuses[ROWS], ("pass", None))
+
+
+class Unmatched(Base):
+    def test_a_resource_with_no_identifier_is_unmatched_and_not_asked_about(self):
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        only = [d for d in datasets if d["name"] == "air-quality"]
+        routes = fixtures.ckan_routes(BASE, datasets=only)
+        served = fixtures._local(BASE, {}, only)[0][0]
+
+        def nameless(query):
+            # The portal's metadata with the resources' identifiers taken out.
+            package = fixtures._ckan_package(served)
+            for resource in package["resources"]:
+                del resource["id"]
+            return fixtures._ckan_ok(package)
+        routes["/api/3/action/package_show"] = fixtures.route(nameless)
+        statuses = self.go(routes=routes, sample=None)
+        self.assertEqual(set(statuses.values()), {("not-tested", "unmatched")})
+        (key, row), = self.rows(ROWS).items()
+        self.assertTrue(key.endswith("(unmatched)"))
+        self.assertEqual((row, self.findings[ROWS]["evidence"]["api_queries"]), (("not-tested", "unmatched"), 0))
+        self.assertEqual([name for name, _ in self.fake.calls() if name == "query_rows"], [])
+
+    def test_a_distribution_the_saved_sample_named_that_is_gone(self):
+        gone = "0000ffff-0000-4000-8000-00000000ffff"
+        statuses = self.go(sample=[{"key": AIR["id"], "distributions": [gone]}, SAMPLE[1]])
+        self.assertEqual(self.rows(ROWS), {gone: ("not-tested", "missing"), R2: ("pass", None)})
+        self.assertEqual(statuses[ROWS], ("pass", None))
+
+    def test_no_walk_and_no_sample(self):
+        statuses = self.go(paired=False)
+        self.assertEqual(set(statuses.values()), {("not-applicable", None)})
+        self.assertEqual(self.asked(R1), 1)
+        statuses = self.go(route=scripted(lambda m: (500, {}, None)))
+        self.assertEqual(set(statuses.values()), {("not-tested", "mcp-not-ready")})
+        self.assertEqual(self.asked(R1), 1)
+        statuses = self.go(routes={}, sample=None)
+        self.assertEqual(set(statuses.values()), {("not-tested", "no-sample")})
+
+
+class Shape(Base):
+    """Like with like: the call must be known to have the API query's shape."""
+
+    def sorted_tools(self):
+        tools = walk_tools()
+        tools[3]["inputSchema"]["properties"]["sort"] = dict(STRING)
+        return tools
+
+    def sorted_profile(self, **more):
+        doc = profile()
+        entry = doc["tools"]["query_rows"]
+        entry["input_schema"]["properties"]["sort"] = dict(STRING)
+        entry["capabilities"]["query_rows"]["arguments"]["sort"] = {"const": "taken desc"}
+        entry["capabilities"]["query_rows"].update(more)
+        return doc
+
+    def test_a_call_with_a_fixed_argument_is_compared_only_when_the_profile_says_so(self):
+        statuses = self.go(doc=self.sorted_profile(), tools=self.sorted_tools())
+        self.assertEqual(self.findings["mcp.rows"]["status"], "pass")
+        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
+        evidence = self.findings[ROWS]["evidence"]
+        self.assertEqual((evidence["fixed_arguments_rows"], evidence["fixed_arguments_schema"]), (1, 0))
+        # With nothing else to compare, the API is not asked at all.
+        doc = rule(self.sorted_profile(), "get_schema", "get_schema")
+        self.assertEqual(set(self.go(doc=doc, tools=self.sorted_tools()).values()), {UNTESTED})
+        self.assertIn("does not establish that the tool's call has the shape of the API query", self.detail(ROWS))
+        self.assertEqual(self.asked(R1), 1)
+        # The operator's statement that the constant keeps the shape.
+        statuses = self.go(doc=self.sorted_profile(comparable=True), tools=self.sorted_tools())
+        self.assertEqual(set(statuses.values()), {("pass", None)})
+
+        def changed(table):
+            table["rows"][0]["reading"] = "another-value"
+        self.go(doc=self.sorted_profile(comparable=True), tools=self.sorted_tools(), datasets=api_datasets(changed))
+        self.assertEqual(self.detail(ROWS), "1 of 5 rows differ; the profile fixes 1 argument(s) of this tool: if one filters or "
+                                            "sorts, the difference is the profile's")
+        with self.assertRaises(ProfileError):
+            Profile.load(json.dumps(self.sorted_profile(comparable="yes")).encode())
+
+    def test_a_call_that_cannot_say_its_offset_is_not_compared(self):
+        doc = profile()
+        del doc["tools"]["query_rows"]["capabilities"]["query_rows"]["arguments"]["offset"]
+        statuses = self.go(doc=doc)
+        self.assertEqual(statuses, {TOTAL: UNTESTED, FIELDS: ("pass", None), ROWS: UNTESTED})
+        self.assertIn(("query_rows", {"resource_id": R1, "limit": 5}), self.fake.calls())
+        doc["tools"]["query_rows"]["capabilities"]["query_rows"]["comparable"] = True
+        self.assertEqual(set(self.go(doc=doc).values()), {("pass", None)})
+
+    def test_the_first_page_is_asked_for_from_offset_zero(self):
+        self.go()
+        self.assertIn(("query_rows", {"resource_id": R1, "limit": 5, "offset": 0}), self.fake.calls())
+        # A server that starts elsewhere when asked for offset 0 is a difference, not a pass.
+        def shifted(document):
+            table = AIR["resources"][0]["table"]
+            document["results"] = table["rows"][1:6]
+        self.assertEqual(self.go(tools=altered("query_rows", payload(shifted)))[ROWS], ("fail", None))
+
+
+class Quiet(Base):
+    def test_nothing_of_an_answer_reaches_the_api_or_the_files(self):
+        def planted(document):
+            for row in document["results"]:
+                row["reading"] = "PLANTED-ROW-VALUE"
+            document["results"][0]["PLANTED-COLUMN"] = "x"
+        self.go(tools=altered("query_rows", payload(planted)))
+        self.assertEqual(self.rows(ROWS)[R1], ("fail", None))
+        self.assertNotIn("PLANTED", " ".join(self.portal.paths()))
+        self.assertNotIn("PLANTED", self.written())
+        self.assertNotIn("station-1", self.written())
+
+
+class Compared(Base):
+    def test_consistency_is_compared_like_the_walk(self):
+        self.go()
+        before = self.document
+
+        def changed(table):
+            table["rows"][2]["reading"] = "another-value"
+        self.go(datasets=api_datasets(changed))
+        result = compare.compare(before, self.document)
+        self.assertEqual([(e["id"], e["before"], e["after"]) for e in result["changed"]], [(ROWS, "pass", "fail")])
+        # A listing against a walk, and another sample: coverage.
+        self.go(tools=[dict(tool, inputSchema=dict(tool["inputSchema"], title="changed")) for tool in walk_tools()])
+        result = compare.compare(before, self.document)
+        self.assertEqual({e["id"] for e in result["changed"]}, {"mcp.profile"})
+        self.assertTrue(set(mcpconsistency.FINDINGS) <= {e["id"] for e in result["coverage"]})
+        self.go(sample=[SAMPLE[1]], datasets=api_datasets(changed, "budget"))
+        result = compare.compare(before, self.document)
+        self.assertEqual([e["id"] for e in result["changed"] if e["id"].startswith("mcp.")], [])
+        self.assertIn("the runs sampled different datasets", {e["why"] for e in result["coverage"] if e["id"] == ROWS})
+
+
+if __name__ == "__main__":
+    unittest.main()

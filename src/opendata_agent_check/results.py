@@ -252,9 +252,10 @@ class Results:
                              f"{_cell(mcp['profile']['version'])} ({mcp['profile']['tools']} tools). `mcp.profile` says which of "
                              "them the server lists as the profile expects; only those can be called.")
             if mcp["mode"] == "walk":
-                lines.append("- The walk's answers are the MCP server's own: this run does not check them against the portal's "
-                             "API. A tool call can change a server; that the profile's tools only read is the operator's "
-                             "statement, which this tool cannot verify.")
+                lines.append("- The walk's answers are the MCP server's own. The `mcp.consistent-*` findings compare the "
+                             "first rows, the total and the field names of each sampled resource with the portal API's, asked "
+                             "moments apart in this run; nothing else of an answer is checked. A tool call can change a server; "
+                             "that the profile's tools only read is the operator's statement, which this tool cannot verify.")
         platform, sample = document["platform"], document["sample"]
         if platform:
             lines.append(f"- Platform: {_cell(platform['name'])}, version {_cell(platform['version'] or 'not exposed')} "

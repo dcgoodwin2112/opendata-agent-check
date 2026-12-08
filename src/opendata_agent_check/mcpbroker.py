@@ -172,9 +172,10 @@ class ToolSpec:
     input_schema: dict
     capabilities: dict  # capability -> {argument: ("const", value) | ("origin",) | ("from", input)}
     results: dict = None  # capability -> its result rule, or None
+    comparable: frozenset = frozenset()  # capabilities the profile states have the shape of the plain API query
 
 
-RESULT_MEMBERS = ("rows", "total", "fields", "error_columns")
+RESULT_MEMBERS = ("rows", "total", "fields", "error_columns", "truncated")
 MAX_RESULT_TEXT = 1024 * 1024
 MAX_ROWS = 1000
 MAX_NAMES = 500
@@ -205,13 +206,16 @@ class Reading:
     """What a tool's answer came to under a result rule. Held in memory only.
     `kind`: ok, error (the tool or the server said so), unreadable. A member is
     None when the rule does not ask for it or the answer does not hold it in the
-    expected type; `rows` is the string "too-many" past the cap."""
+    expected type; `rows` is the string "too-many" past the cap. `truncated`:
+    the answer says, where the rule points, that it is not the whole of what
+    was asked for."""
 
     kind: str
     rows: object = None
     total: int = None
     fields: tuple = None
     error_columns: tuple = None
+    truncated: bool = False
 
 
 def _follow(value, segments):
@@ -264,7 +268,9 @@ def read_result(result, rule) -> Reading:
         total = total if type(total) is int and 0 <= total <= 10 ** 12 else None
         return Reading("error" if failed else "ok", rows, total,
                        _names(_follow(document, paths["fields"])) if "fields" in paths else None,
-                       _names(_follow(document, paths["error_columns"])) if "error_columns" in paths else None)
+                       _names(_follow(document, paths["error_columns"])) if "error_columns" in paths else None,
+                       # Anything there but `false` is taken as the marker: a partial answer is never read as a whole one.
+                       "truncated" in paths and _follow(document, paths["truncated"]) not in (None, False))
     except (ValueError, RecursionError, UnicodeError):
         return Reading("error" if failed else "unreadable")
 
@@ -315,14 +321,18 @@ class Profile:
                 raise ProfileError(f"{where}: it must provide at least one capability")
             properties = schema["properties"]
             destinations = {prop for prop, sub in properties.items() if is_destination(prop, sub)}
-            bound, rules = {}, {}
+            bound, rules, stated = {}, {}, set()
             for capability, detail in capabilities.items():
                 if capability not in CAPABILITIES:
                     raise ProfileError(f"{where}: an unknown capability")
                 if capability in provides:
                     raise ProfileError(f"{where}: a capability another tool already provides")
-                if not isinstance(detail, dict) or set(detail) - {"arguments", "result", "notes"} or not isinstance(detail.get("arguments"), dict):
+                if not isinstance(detail, dict) or set(detail) - {"arguments", "result", "notes", "comparable"} or not isinstance(detail.get("arguments"), dict):
                     raise ProfileError(f"{where}: a capability needs an arguments object")
+                if not isinstance(detail.get("comparable", False), bool):
+                    raise ProfileError(f"{where}: comparable must be true or false")
+                if detail.get("comparable"):
+                    stated.add(capability)
                 bindings = {}
                 for argument, source in detail["arguments"].items():
                     if argument not in properties:
@@ -362,7 +372,7 @@ class Profile:
                     raise ProfileError(f"{where}: a result rule this version does not read") from None
                 bound[capability] = bindings
                 provides[capability] = tool
-            specs[tool] = ToolSpec(schema, bound, rules)
+            specs[tool] = ToolSpec(schema, bound, rules, frozenset(stated))
         return cls(name, version, hashlib.sha256(bytes(data)).hexdigest(), specs, provides)
 
 
@@ -422,13 +432,15 @@ class Grant:
     def capability(self, capability) -> dict:
         """What the pairing came to for a capability, and the shape of call its
         bindings can express: `state` (approved, or why not), the run inputs the
-        bindings take, and its result rule."""
+        bindings take, how many arguments it fixes, whether the profile states the
+        call has the shape of the plain API query, and its result rule."""
         tool = self.profile.provides.get(capability) if isinstance(capability, str) else None
         if tool is None:
-            return {"state": "no-capability", "takes": frozenset(), "rule": None}
+            return {"state": "no-capability", "takes": frozenset(), "rule": None, "fixed": 0, "comparable": False}
         spec = self.profile.tools[tool]
         state = self._lapsed or ("no-listing" if self._decisions is None else self._decisions[tool])
-        return {"state": state, "rule": spec.results[capability],
+        return {"state": state, "rule": spec.results[capability], "comparable": capability in spec.comparable,
+                "fixed": sum(1 for source in spec.capabilities[capability].values() if source[0] == "const"),
                 "takes": frozenset(source[1] for source in spec.capabilities[capability].values() if source[0] == "from")}
 
     def authorise(self, capability, inputs) -> dict:

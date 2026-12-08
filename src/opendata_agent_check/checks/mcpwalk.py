@@ -67,14 +67,18 @@ def _probe_for(key, known):
     return None if probe in known else probe
 
 
+def targets(run) -> list:
+    """What the walk asks about: the first two sampled datasets whose metadata was
+    read, each with its first sampled distribution that has a usable key, or None."""
+    read = [sampled for sampled in run.sampled if sampled.dataset is not None and valid_key(sampled.dataset.ref.key)][:2]
+    return [(sampled, next((d for d in sampled.distributions if valid_key(d.ref.key)), None)) for sampled in read]
+
+
 def _steps(run):
     """The schedule, from the run's own sample."""
-    read = [sampled for sampled in run.sampled if sampled.dataset is not None and valid_key(sampled.dataset.ref.key)][:2]
-    datasets = [sampled.dataset.ref.key for sampled in read]
-    resources = []
-    for sampled in read:
-        resources.append(next((d.ref.key for d in sampled.distributions if valid_key(d.ref.key)), None))
-    resources = [key for key in resources if key is not None]
+    chosen = targets(run)
+    datasets = [sampled.dataset.ref.key for sampled, _ in chosen]
+    resources = [distribution.ref.key for _, distribution in chosen if distribution is not None]
     # Every identifier the run has seen for a sampled item: a tool may take a dataset's name as readily as its id.
     known = {key for sampled in run.sampled for key in
              [sampled.label, sampled.handle] + ([sampled.dataset.ref.name] if sampled.dataset is not None else [])
@@ -106,8 +110,9 @@ def _steps(run):
                  Step("mcp.schema", "resource", "get_schema", {}, frozenset({"resource"}), unmade=no_sample))
     steps.append(probe("mcp.errors", "missing resource (schema)", "get_schema", first_resource, {}))
     rows = frozenset({"resource", "limit"})
-    steps += per(resources, lambda i, key: Step("mcp.rows", key, "query_rows", {"resource": key, "limit": 5}, rows, target=i, page=True),
+    steps += per(resources, lambda i, key: Step("mcp.rows", key, "query_rows", {"resource": key, "limit": 5, "offset": 0}, rows, target=i, page=True),
                  Step("mcp.rows", "resource", "query_rows", {}, rows, unmade=no_sample))
+    # Offset 0 is said where the bindings take one: stage 5 compares this page with the API's first.
     steps += per(resources, lambda i, key: Step("mcp.paging", key, "query_rows", {"resource": key, "limit": 2, "offset": 3},
                                                 rows | {"offset"}, "paging", target=i, page=True),
                  Step("mcp.paging", "resource", "query_rows", {}, rows | {"offset"}, "paging", unmade=no_sample))

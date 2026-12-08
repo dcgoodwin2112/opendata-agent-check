@@ -13,7 +13,7 @@ _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
 _OF_TARGET = frozenset({"access.home", "access.markdown"})
 # The walk's findings are over the run's sample, like those of layers 2 to 4.
 _MCP_WALK = frozenset({"mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.sample", "mcp.paging", "mcp.errors",
-                       "mcp.error-names-columns"})
+                       "mcp.error-names-columns", "mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows"})
 _MCP_WHOLE = frozenset({"mcp.connect", "mcp.robots"}) | _MCP_WALK  # MCP findings that do not turn on the tool list
 _UNMATCHED = "(unmatched)"  # how a results row names a resource that has no identifier
 

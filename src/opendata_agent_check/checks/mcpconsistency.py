@@ -1,0 +1,235 @@
+"""Layer 5, consistency: the walk's answers against the portal API's.
+
+No tool is called here. For each resource the walk asked about, one API query
+of the shape of the walk's first-page call is made for the purpose, and totals,
+field names and rows are compared in memory. Nothing of either answer is
+written but counts and the two totals.
+"""
+
+from decimal import Decimal, InvalidOperation
+
+from ..model import Query
+from . import Item, add
+from .mcpwalk import targets
+
+LAYER = 5
+LIMIT = 5  # the walk's first page: `mcp.rows` asks for this many from offset 0
+FINDINGS = ("mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows")
+_WORDS = {
+    "mcp.consistent-total": "sampled resources have the same total from the MCP server and from the portal's API.",
+    "mcp.consistent-fields": "sampled resources have the same field names from the MCP server and from the portal's API.",
+    "mcp.consistent-rows": "sampled resources returned the same first rows from the MCP server and from the portal's API, "
+                           "in the order each returned them.",
+}
+
+
+class _TooDeep(Exception):
+    pass
+
+
+def _number(value):
+    """A JSON number as an exact decimal, by how it was written where that is known. None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return Decimal(getattr(value, "text", None) or (value if isinstance(value, int) else repr(value)))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def alike(a, b, loose=False, depth=0) -> bool:
+    """Whether two JSON values are the same value. Numbers are compared by value
+    (1 and 1.0 are one number; a boolean is not a number); anything else must
+    have the same type. `loose` also takes a scalar and its text as the same."""
+    if depth > 64:
+        raise _TooDeep
+    x, y = _number(a), _number(b)
+    if x is not None and y is not None:
+        return x == y
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(alike(a[key], b[key], loose, depth + 1) for key in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(alike(p, q, loose, depth + 1) for p, q in zip(a, b))
+    if loose and not isinstance(a, (dict, list)) and not isinstance(b, (dict, list)) and a is not None and b is not None:
+        return _text(a) == _text(b)
+    return type(a) is type(b) and a == b
+
+
+def _plain(number) -> str:
+    # Never written out in full past 40 digits: "1e999999999" is a short text and a very long number.
+    return format(number.normalize(), "f") if number.is_finite() and abs(number.adjusted()) <= 40 else str(number)
+
+
+def _text(value) -> str:
+    number = _number(value)
+    if number is not None:
+        return _plain(number)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    try:
+        return _plain(Decimal(value.strip())) if isinstance(value, str) and len(value) <= 64 else str(value)
+    except (InvalidOperation, ValueError):
+        return value
+
+
+def _keys(rows, internal) -> set:
+    return {name for row in rows for name in row if isinstance(name, str)} - internal
+
+
+def _rows_differ(mine, theirs):
+    """(how many row pairs differ, how many of those only in type) over the columns both pages hold."""
+    ours, others = _keys(mine, set()), _keys(theirs, set())
+    shared = ours & others
+    if not shared and (ours or others):
+        return None  # no column in common
+    differ = typed = 0
+    for a, b in zip(mine, theirs):
+        # A column both pages hold must be in both rows of a pair, or in neither.
+        if all((name in a) == (name in b) and (name not in a or alike(a[name], b[name])) for name in shared):
+            continue
+        differ += 1
+        typed += all((name in a) == (name in b) and (name not in a or alike(a[name], b[name], loose=True)) for name in shared)
+    return differ, typed
+
+
+def _reading(walked, finding_id, target):
+    """The walk's answer for a resource under one finding: (outcome, its usable reading or None)."""
+    outcome = next((o for o in walked.outcomes if o.step.finding == finding_id and o.step.target == target
+                    and o.step.kind == "plain"), None)
+    reading = outcome.reading if outcome is not None and outcome.reading is not None and outcome.reading.kind == "ok" else None
+    return outcome, reading
+
+
+def _shaped(shape, needs_offset) -> bool:
+    """Whether the call the bindings make is known to have the API query's shape:
+    every argument comes from the run (the offset among them, where one matters),
+    or the profile states it."""
+    return shape["comparable"] or (shape["fixed"] == 0 and (not needs_offset or "offset" in shape["takes"]))
+
+
+def findings(run, walked, summary, channel) -> None:
+    results = run.results
+    if walked is None:
+        status, reason, why = (("not-applicable", None, "No profile was paired with this endpoint: no tool was called.")
+                               if summary is None else
+                               ("not-tested", "mcp-not-ready", "Not run: the paired profile could not be judged, so no tool was called."))
+        for finding_id in FINDINGS:
+            results.add_finding(finding_id, LAYER, status, why, reason=reason)
+        return
+    rows_shape, schema_shape = channel.capability("query_rows"), channel.capability("get_schema")
+    internal = set(run.adapter.internal_columns) if run.adapter is not None else set()
+    items = {finding_id: [] for finding_id in FINDINGS}
+    queries = compared = 0
+
+    def every(key, status, detail, reason=None, seqs=()):
+        for finding_id in FINDINGS:
+            items[finding_id].append(Item(key, status, detail, reason, seqs))
+
+    target = -1
+    for sampled, distribution in targets(run):
+        if distribution is None:
+            if sampled.distributions:
+                # Neither side can be asked about it by a reference they share.
+                every(sampled.distributions[0].ref.label, "not-tested", "the resource has no identifier both sides can be asked by",
+                      "unmatched")
+            elif sampled.missing_distributions:
+                every(sampled.missing_distributions[0], "not-tested", "the distribution saved in the earlier sample was not found",
+                      "missing")
+            continue
+        target += 1
+        key = distribution.ref.key
+        rows_outcome, rows_read = _reading(walked, "mcp.rows", target)
+        schema_outcome, schema_read = _reading(walked, "mcp.schema", target)
+        seqs = tuple(o.seq for o in (schema_outcome, rows_outcome) if o is not None and o.seq is not None)
+        rows_ok = rows_read is not None and _shaped(rows_shape, needs_offset=True)
+        schema_ok = schema_read is not None and _shaped(schema_shape, needs_offset=False)
+        # What of the MCP side can be compared at all.
+        total = rows_read.total if rows_ok else None
+        page = rows_read.rows if rows_ok and isinstance(rows_read.rows, list) and not rows_read.truncated \
+            and len(rows_read.rows) <= LIMIT else None
+        names = schema_read.fields if schema_ok and schema_read.fields and not schema_read.truncated else None
+        if total is None and page is None and names is None:
+            shapeless = (rows_read is not None and not rows_ok) or (schema_read is not None and not schema_ok)
+            every(key, "not-tested", "the profile does not establish that the tool's call has the shape of the API query "
+                  "(it fixes an argument, or takes no offset, and does not say `comparable`)" if shapeless else
+                  "the MCP server gave nothing that can be compared (no answer, an error, a partial answer, or no rule to read it by)",
+                  "error", seqs)
+            continue
+        if distribution.datastore_hint is False:
+            every(key, "not-tested", "the portal's metadata says this resource is not in the datastore: the API was not asked",
+                  "error", seqs)
+            continue
+        got = run.adapter.query(Query(distribution.ref, limit=LIMIT, offset=0))
+        queries += 1
+        seqs += tuple(got.seqs)
+        if not got.ok:
+            status = "not-tested"
+            reason = got.reason if got.outcome == "not-tested" else "refused-earlier" if got.outcome == "refused" else "error"
+            every(key, status, f"the API gave nothing to compare with ({got.outcome})", reason, seqs)
+            continue
+        api = got.value
+        answered = [entry["status"] for entry in run.fetcher.log.entries if entry["seq"] in got.seqs]
+        if answered != [200]:
+            # A redirect or a retry may have answered another question; an error the adapter reads as an empty table is no evidence.
+            every(key, "not-tested", "the API's answer is not one plain answer to the query asked (redirected, retried, or an "
+                  "error read as an empty table)", "error", seqs)
+            continue
+        compared += 1
+        fixed = rows_shape["fixed"] if rows_ok else 0
+        blame = (f"; the profile fixes {fixed} argument(s) of this tool: if one filters or sorts, the difference is the profile's"
+                 if fixed else "")
+        whole = len(api.rows) == api.returned  # every row sent was kept: no more than asked, and each an object
+
+        # Totals.
+        if total is None or api.total is None:
+            item = Item(key, "not-tested", "the MCP server gave no total to compare" if total is None else "the API gave no total",
+                        "error", seqs)
+        elif total == api.total:
+            item = Item(key, "pass", f"both give {total}", seqs=seqs)
+        else:
+            item = Item(key, "fail", f"the MCP server gives a total of {total} and the API {api.total}{blame}", seqs=seqs)
+        items["mcp.consistent-total"].append(item)
+
+        # Field names: the schema's against the API's, and the columns of the two pages.
+        parts = []
+        if names is not None and api.fields and api.fields_from_schema:
+            parts.append(("described", set(names) - internal, set(api.fields) - internal))
+        if page is not None and whole:
+            parts.append(("in the rows", _keys(page, internal), _keys(api.rows, internal)))
+        faults = [f"{len(theirs - mine)} name(s) {where} only from the API, {len(mine - theirs)} only from the MCP server"
+                  for where, mine, theirs in parts if mine != theirs]
+        if not parts:
+            item = Item(key, "not-tested", "neither side's field names could be read whole", "error", seqs)
+        else:
+            item = Item(key, "fail" if faults else "pass", "; ".join(faults), seqs=seqs)
+        items["mcp.consistent-fields"].append(item)
+
+        # Rows.
+        if page is None or not whole:
+            item = Item(key, "not-tested", "the MCP server's rows are missing, partial or more than were asked for" if page is None
+                        else "the API sent more rows than were asked for, or rows that are not objects", "error", seqs)
+        elif len(page) != len(api.rows):
+            item = Item(key, "fail", f"the MCP server returned {len(page)} row(s) and the API {len(api.rows)}{blame}", seqs=seqs)
+        else:
+            try:
+                differ = _rows_differ(page, api.rows)
+            except (_TooDeep, RecursionError):
+                differ = "deep"
+            if differ == "deep":
+                item = Item(key, "not-tested", "the rows are nested too deep to compare", "error", seqs)
+            elif differ is None:
+                item = Item(key, "fail", f"the two sides' rows have no column in common{blame}", seqs=seqs)
+            elif differ[0]:
+                only = " in type only (text on one side, a number or a boolean on the other)" if differ[1] == differ[0] else ""
+                item = Item(key, "fail", f"{differ[0]} of {len(page)} rows differ{only}{blame}", seqs=seqs)
+            else:
+                item = Item(key, "pass", f"{len(page)} row(s) are the same", seqs=seqs)
+        items["mcp.consistent-rows"].append(item)
+
+    evidence = {"api_queries": queries, "resources_compared": compared,
+                "fixed_arguments_rows": rows_shape["fixed"], "fixed_arguments_schema": schema_shape["fixed"]}
+    for finding_id in FINDINGS:
+        judged = sum(1 for item in items[finding_id] if item.status in ("pass", "fail"))
+        passed = sum(1 for item in items[finding_id] if item.status == "pass")
+        add(run, finding_id, LAYER, items[finding_id], f"{passed} of {judged} {_WORDS[finding_id]}", evidence=evidence,
+            empty="no sampled resource was asked about on both sides")

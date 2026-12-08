@@ -10,7 +10,7 @@ from dataclasses import asdict
 
 from ..mcpbroker import FORMAT
 from ..mcpclient import McpClient
-from . import Item, add, mcpwalk, share
+from . import Item, add, mcpconsistency, mcpwalk, share
 
 LAYER = 5
 PER_TOOL = ("mcp.descriptions", "mcp.input-schemas", "mcp.annotations", "mcp.write-tools")
@@ -91,6 +91,8 @@ def static(run) -> None:
         tools_summary = _tools(run, client, listed, list_seqs)
     profile = _profile(run, client, listed)
     walk = mcpwalk.findings(run, walked, fetcher.mcp_grant_summary())
+    # After the session is closed: no tool is called, the portal's API is asked the same questions.
+    mcpconsistency.findings(run, walked, fetcher.mcp_grant_summary(), channel)
     _robots(run)
     results.set_mcp(endpoint=fetcher.mcp_identity(), client=connect, transport=fetcher.mcp_summary(), teardown=teardown,
                     tools=tools_summary, limits=asdict(fetcher.mcp_limits), profile=profile, walk=walk)

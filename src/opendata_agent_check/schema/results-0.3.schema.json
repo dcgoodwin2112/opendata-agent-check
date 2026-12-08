@@ -235,7 +235,8 @@
               "missing",
               "no-platform",
               "no-sample",
-              "mcp-not-ready"
+              "mcp-not-ready",
+              "unmatched"
             ]
           },
           "summary": {
@@ -301,7 +302,8 @@
                     "missing",
                     "no-platform",
                     "no-sample",
-                    "mcp-not-ready"
+                    "mcp-not-ready",
+              "unmatched"
                   ]
                 },
                 "detail": {

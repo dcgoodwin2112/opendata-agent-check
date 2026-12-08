@@ -116,7 +116,7 @@ EXPECTED_CALLS = [
     ("search_datasets", {"keyword": "data"}),
     ("get_dataset", {"id": AIR["id"]}), ("get_dataset", {"id": BUDGET["id"]}), ("get_dataset", {"id": NIL}),
     ("get_schema", {"resource_id": R1}), ("get_schema", {"resource_id": R2}), ("get_schema", {"resource_id": NIL}),
-    ("query_rows", {"resource_id": R1, "limit": 5}), ("query_rows", {"resource_id": R2, "limit": 5}),
+    ("query_rows", {"resource_id": R1, "limit": 5, "offset": 0}), ("query_rows", {"resource_id": R2, "limit": 5, "offset": 0}),
     ("query_rows", {"resource_id": R1, "limit": 2, "offset": 3}), ("query_rows", {"resource_id": R2, "limit": 2, "offset": 3}),
     ("query_rows", {"resource_id": R1, "limit": 5, "columns": ["oac_no_such_column"]}),
     ("query_rows", {"resource_id": NIL, "limit": 5}),
@@ -179,7 +179,7 @@ class Table(Base):
         self.assertIn("2 of 2 sampled resources returned exactly the rows an offset asked for.", self.findings["mcp.paging"]["summary"])
         report = self.results.report(self.document)
         self.assertIn("Walk: 5 tools were listed and **16 tool calls were made**, each one the paired profile permits.", report)
-        self.assertIn("this run does not check them against the portal's API", report)
+        self.assertIn("The `mcp.consistent-*` findings compare the first rows, the total and the field names", report)
         self.assertEqual(self.document["mcp"]["teardown"], None)
 
     def test_only_the_first_two_sampled_datasets_are_asked_about(self):

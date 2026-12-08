@@ -181,6 +181,7 @@ class DkanAdapter(Adapter):
         for schema in as_dict(document.get("schema")).values():
             fields = field_names(as_dict(as_dict(schema).get("fields")))
             break
+        described = bool(fields)
         if not fields and rows:
             fields = field_names(rows[0])
         total = as_int(document.get("count"))
@@ -188,7 +189,8 @@ class DkanAdapter(Adapter):
         return self.got("ok", answer, value=Rows(
             fields=fields, rows=rows, total=total,
             next_offset=after if rows and total is not None and after < total else None,
-            limit_applied=as_int(as_dict(document.get("query")).get("limit")), returned=len(document["results"])))
+            limit_applied=as_int(as_dict(document.get("query")).get("limit")), returned=len(document["results"]),
+            fields_from_schema=described))
 
     def sql_probe(self, resource) -> Got:
         """One row through the SQL endpoint, by a fixed template."""

@@ -81,6 +81,7 @@ class Rows:
     limit_applied: int = None
     dictionary_fields: int = None  # fields that carry dictionary information, where the answer shows it
     returned: int = 0  # rows the portal sent, which may be more than were asked for and kept
+    fields_from_schema: bool = True  # False: the answer described no field and the names are the first row's keys
 
 
 @dataclass(frozen=True)

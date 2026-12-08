@@ -95,6 +95,12 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **2026-12-07. `"nextCursor": null` ends a tool list, like an absent cursor.** A plan reviewer asked for it to count as a broken list. Kept lenient: the field is optional and some serialisers write null for "none"; calling it invalid would fail `mcp.tools` on a harmless server. Reverse: `list_tools` in `mcpclient.py`.
 - **2026-12-07. The method gate is in the fetcher:** `McpChannel.post` sends only `initialize`, `notifications/initialized`, `tools/list` and a response to a server request. Stage 3 adds `tools/call` behind the broker's authorisation at that gate.
 - **2026-12-07. The MCP budget is separate from the portal's:** 80 requests, 100 dial attempts, 200 messages, 1 MiB a message, 4 MiB a response, 300 s a session. Pacing and refusals are shared with GET traffic on the same origin. Reverse: `McpLimits`.
+- **2026-12-07. Stage 5: an MCP answer is compared with the API's only when the call's shape is established:** every argument from the run (offset 0 among them for rows), or `"comparable": true` on the profile's capability. The walk's first-page call now sends `offset: 0` where the bindings take one. Reason: a fixed or defaulted argument can filter, sort or move the page, and a comparison of two different questions is a false result either way. Reverse: `_shaped` in `checks/mcpconsistency.py`.
+- **2026-12-07. Rows are compared in the order returned, numbers by exact value, text against a number as a difference.** `jsonio.loads` keeps each decimal's text (`Written`, a float everywhere else) so the API side is not rounded before the comparison. Reverse: `alike`.
+- **2026-12-07. Platform row keys are named by the adapter** (`internal_columns`; CKAN `_id`) and left out of field-name comparison. A server that hides `_id` agrees with the API; one that returns other `_id` values does not.
+- **2026-12-07. Result rules may point to a truncation marker** (`"truncated": path`); anything there but `false` makes the rows partial evidence. Added for the CKAN server's `_truncated`.
+- **2026-12-07. An API answer that took more than one request, or was not a 200, is not compared.** Covers redirects and DKAN's "contains no data" error.
+- **2026-12-07. Stage 5 smoke.** Local `dkan_mcp_server`: totals, rows and row columns equal for both sampled resources; 2 API queries added, no tool call.
 
 ## Parked for the owner
 

@@ -30,6 +30,7 @@ class Adapter:
     """
 
     platform = ""
+    internal_columns = frozenset()  # row keys the platform adds that are not columns of the table
     auth_answer = staticmethod(www_authenticate_only)
 
     def __init__(self, fetcher):

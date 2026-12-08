@@ -5092,8 +5092,8 @@
   {
     "id": "s2-robots-skipped-when-not-ready",
     "file": "src/opendata_agent_check/checks/mcp.py",
-    "old": "    walk = mcpwalk.findings(run, walked, fetcher.mcp_grant_summary())\n    _robots(run)",
-    "new": "    walk = mcpwalk.findings(run, walked, fetcher.mcp_grant_summary())\n    if listed is not None:\n        _robots(run)",
+    "old": "    mcpconsistency.findings(run, walked, fetcher.mcp_grant_summary(), channel)\n    _robots(run)",
+    "new": "    mcpconsistency.findings(run, walked, fetcher.mcp_grant_summary(), channel)\n    if listed is not None:\n        _robots(run)",
     "tests": [
       "tests.test_mcp_static"
     ]
@@ -7400,8 +7400,8 @@
   {
     "id": "s4-rows-limit",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "Step(\"mcp.rows\", key, \"query_rows\", {\"resource\": key, \"limit\": 5}, rows, target=i, page=True)",
-    "new": "Step(\"mcp.rows\", key, \"query_rows\", {\"resource\": key, \"limit\": 6}, rows, target=i, page=True)",
+    "old": "Step(\"mcp.rows\", key, \"query_rows\", {\"resource\": key, \"limit\": 5, \"offset\": 0}, rows, target=i, page=True)",
+    "new": "Step(\"mcp.rows\", key, \"query_rows\", {\"resource\": key, \"limit\": 6, \"offset\": 0}, rows, target=i, page=True)",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -8377,6 +8377,430 @@
     "new": "MCP_DRAIN_MAX = 56 * 1024",
     "tests": [
       "tests.test_mcp_broker"
+    ]
+  },
+  {
+    "id": "s5-number-bool",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "    if isinstance(value, bool) or not isinstance(value, (int, float)):",
+    "new": "    if not isinstance(value, (int, float)):",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-number-as-written",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "getattr(value, \"text\", None) or (value",
+    "new": "None or (value",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-depth",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "if depth > 64:",
+    "new": "if depth > 6400:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-dict-keys",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "return a.keys() == b.keys() and all(alike(a[key]",
+    "new": "return all(alike(a[key]",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-list-length",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "return len(a) == len(b) and all(alike(p, q",
+    "new": "return all(alike(p, q",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-loose-none",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": " and a is not None and b is not None:",
+    "new": ":",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-strict-type",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "    return type(a) is type(b) and a == b",
+    "new": "    return a == b",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-no-shared-column",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "    if not shared and (ours or others):",
+    "new": "    if False and (ours or others):",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-row-presence",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "(name in a) == (name in b) and (name not in a or alike(a[name], b[name])) for",
+    "new": "(name not in a or name not in b or alike(a[name], b[name])) for",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-typed-any",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "typed += all(",
+    "new": "typed += any(",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-type-only-wording",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "if differ[1] == differ[0] else \"\"",
+    "new": "if differ[1] else \"\"",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-error-answer-is-evidence",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "outcome.reading is not None and outcome.reading.kind == \"ok\" else None",
+    "new": "outcome.reading is not None else None",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-shape-fixed",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "(shape[\"fixed\"] == 0 and (not needs_offset",
+    "new": "(True and (not needs_offset",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-shape-offset",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "(not needs_offset or \"offset\" in shape[\"takes\"])",
+    "new": "True",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-shape-comparable",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "return shape[\"comparable\"] or (",
+    "new": "return False or (",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-unmatched-reason",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "                      \"unmatched\")",
+    "new": "                      \"error\")",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-missing-row",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "            elif sampled.missing_distributions:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-truncated-rows",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "isinstance(rows_read.rows, list) and not rows_read.truncated",
+    "new": "isinstance(rows_read.rows, list)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-page-over-limit",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "            and len(rows_read.rows) <= LIMIT else None",
+    "new": "            else None",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-query-with-nothing-to-compare",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if total is None and page is None and names is None:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-datastore-hint",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if distribution.datastore_hint is False:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-refused-reason",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "\"refused-earlier\" if got.outcome == \"refused\" else \"error\"",
+    "new": "\"error\"",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-one-plain-answer",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if answered != [200]:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-api-whole",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "whole = len(api.rows) == api.returned",
+    "new": "whole = True",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-total-missing",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        if total is None or api.total is None:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-total-equal",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        elif total == api.total:",
+    "new": "        elif True:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-described-needs-a-schema",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "if names is not None and api.fields and api.fields_from_schema:",
+    "new": "if names is not None and api.fields:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-described-internal",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "set(names) - internal, set(api.fields) - internal",
+    "new": "set(names), set(api.fields) - internal",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-row-keys-internal",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "_keys(page, internal), _keys(api.rows, internal)",
+    "new": "_keys(page, set()), _keys(api.rows, set())",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-fields-fail",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "\"fail\" if faults else \"pass\"",
+    "new": "\"pass\"",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-row-count",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "        elif len(page) != len(api.rows):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-rows-differ",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "            elif differ[0]:",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-blame",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "                 if fixed else \"\")",
+    "new": "                 if False else \"\")",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-not-ready-reason",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "(\"not-tested\", \"mcp-not-ready\", \"Not run:",
+    "new": "(\"not-tested\", \"error\", \"Not run:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-empty-is-no-sample",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": ", evidence=evidence,\n            empty=\"no sampled resource was asked about on both sides\")",
+    "new": ", evidence=evidence)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-api-query-limit",
+    "file": "src/opendata_agent_check/checks/mcpconsistency.py",
+    "old": "Query(distribution.ref, limit=LIMIT, offset=0)",
+    "new": "Query(distribution.ref, limit=LIMIT + 1, offset=0)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-truncated-false",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "not in (None, False))",
+    "new": "not in (None,))",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-truncated-only-true",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "and _follow(document, paths[\"truncated\"]) not in (None, False))",
+    "new": "and _follow(document, paths[\"truncated\"]) is True)",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-comparable-type",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "                if not isinstance(detail.get(\"comparable\", False), bool):",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-comparable-read",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"comparable\": capability in spec.comparable,",
+    "new": "\"comparable\": False,",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-fixed-count",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if source[0] == \"const\"),",
+    "new": "if source[0] == \"from\"),",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-jsonio-as-written",
+    "file": "src/opendata_agent_check/jsonio.py",
+    "old": ", parse_float=Written)",
+    "new": ")",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-dkan-fields-described",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "fields_from_schema=described))",
+    "new": "fields_from_schema=True))",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-ckan-internal",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "internal_columns = frozenset({\"_id\"})",
+    "new": "internal_columns = frozenset()",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-rows-offset-zero",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "\"limit\": 5, \"offset\": 0}, rows, target=i",
+    "new": "\"limit\": 5}, rows, target=i",
+    "tests": [
+      "tests.test_mcp_consistency",
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "s5-wired",
+    "file": "src/opendata_agent_check/checks/mcp.py",
+    "old": "    mcpconsistency.findings(run, walked, fetcher.mcp_grant_summary(), channel)\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_consistency"
+    ]
+  },
+  {
+    "id": "s5-compare-ids",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"mcp.error-names-columns\", \"mcp.consistent-total\", \"mcp.consistent-fields\", \"mcp.consistent-rows\"})",
+    "new": "\"mcp.error-names-columns\"})",
+    "tests": [
+      "tests.test_mcp_consistency"
     ]
   }
 ]
