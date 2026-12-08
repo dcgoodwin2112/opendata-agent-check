@@ -16,6 +16,7 @@ HOSTED = {"anthropic": ("https://api.anthropic.com/v1", "/messages", "ANTHROPIC_
           "openai": ("https://api.openai.com/v1", "/chat/completions", "OPENAI_API_KEY")}
 ANTHROPIC_VERSION = "2023-06-01"
 RETRIES = 2
+MAX_DEPTH = 16  # of a tool call's arguments
 MAX_RETRIES = 5
 _NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 _ID = re.compile(r"[!-~]{1,128}\Z")
@@ -85,17 +86,31 @@ def _again(hop) -> bool:
     return hop.outcome == "error" and not hop.sent and hop.detail in _UNSENT
 
 
+def _strings(value, found, depth=MAX_DEPTH) -> bool:
+    """Every string in a decoded value, keys included, added to `found`. False when it nests too deep to walk."""
+    if isinstance(value, str):
+        found.append(value)
+    elif isinstance(value, (dict, list)):
+        if depth <= 0:
+            return False
+        for item in (value.items() if isinstance(value, dict) else value):
+            for part in (item if isinstance(value, dict) else (item,)):
+                if not _strings(part, found, depth - 1):
+                    return False
+    return True
+
+
 def _count(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 10 ** 9 else None
 
 
 class _Http(Model):
-    def __init__(self, channel, name, key=None, retries=RETRIES):
+    def __init__(self, channel, name, retries=RETRIES):
         if not (isinstance(name, str) and 0 < len(name) <= 200 and name.isprintable()):
             raise UrlError("the model's name is 1 to 200 printable characters")
         if not 0 <= retries <= MAX_RETRIES:
             raise UrlError(f"retries are 0 to {MAX_RETRIES}")
-        self._channel, self.name, self._key, self.retries = channel, name, key, retries
+        self._channel, self.name, self.retries = channel, name, retries
 
     def complete(self, system, messages, tools, max_tokens, before=None, until=None) -> Reply:
         body = json.dumps(self._request(system, messages, tools, max_tokens), ensure_ascii=False,
@@ -116,10 +131,6 @@ class _Http(Model):
         document = jsonio.loads(body)
         if not isinstance(document, dict):
             raise ProviderError("malformed", attempts)
-        if self._key and (self._key.encode("utf-8") in body or self._key in json.dumps(document, ensure_ascii=False)):
-            # A provider, or something in front of it, sent the credential back. None of the reply is used:
-            # it must not ride on into a tool call, a log or a report.
-            raise ProviderError("malformed", attempts)
         try:
             text, calls, stop, usage = self._reply(document)
         except (LookupError, TypeError, ValueError, AttributeError):
@@ -129,6 +140,20 @@ class _Http(Model):
         for call in calls:
             if not (isinstance(call.id, str) and _ID.match(call.id) and isinstance(call.name, str) and _NAME.match(call.name)):
                 raise ProviderError("malformed", attempts)
+        # What will be used is looked at as it will be used: the text as joined, the arguments as decoded.
+        strings = [text]
+        for call in calls:
+            if not _strings(call.arguments, strings):
+                raise ProviderError("malformed", attempts)
+        for value in strings:
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:  # half of a surrogate pair: it could not be sent back as history
+                raise ProviderError("malformed", attempts) from None
+        if self._channel.holds_key(body) or any(self._channel.holds_key(value) for value in strings):
+            # A provider, or something in front of it, sent the credential back. None of the reply is used:
+            # it must not ride on into a tool call, a log or a report.
+            raise ProviderError("malformed", attempts)
         return Reply(text=text, calls=tuple(calls), usage=usage, stop=stop)
 
 

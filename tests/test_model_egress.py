@@ -117,6 +117,14 @@ class Target(Base):
         self.refused(ModelTarget("https://files.test:444/v1"), allow_origins=["https://files.test"])
         self.refused(ModelTarget("https://internal.test/v1"), mcp_endpoint="https://internal.test/mcp")
         self.refused(ModelTarget("https://internal.test:9443/v1"), mcp_endpoint="https://internal.test/mcp")
+        # "localhost", 127.0.0.1 and ::1 are one machine: the same port is the same service, whatever it is called.
+        spare = Portal(tls=False, routes={})
+        self.addCleanup(spare.close)
+        for mine, theirs in (("127.0.0.1", "localhost"), ("localhost", "127.0.0.1"), ("127.0.0.1", "[::1]"),
+                             ("127.0.0.1", "[::ffff:127.0.0.1]"), ("localhost", "127.0.0.2")):
+            with self.subTest(mine=mine, theirs=theirs), self.assertRaises(UrlError):
+                make_fetcher(spare, Wiring(), url=f"http://{mine}:8080/", allow_private=True,
+                             model=ModelTarget(f"http://{theirs}:8080/v1", local=True))
         # Two services on this machine are told apart by their ports.
         portal = Portal(tls=False, routes={})
         self.addCleanup(portal.close)
@@ -242,6 +250,13 @@ class Terminal(Base):
         self.closed({"status": 401, "body": b"x" * 300_000}, "auth", "authentication")
         self.closed({"status": 302, "headers": [("Location", "https://files.test/")], "body": b"x", "declared": 5000},
                     "redirect-refused", "redirected")
+
+    def test_a_status_line_stands_when_its_headers_cannot_be_read(self):
+        pad = ("X-Pad", "p" * 70_000)
+        self.assertEqual(self.closed({"status": 401, "headers": [pad]}, "auth", "authentication").status, 401)
+        self.closed({"status": 403, "headers": [pad]}, "auth", "authentication")
+        self.closed({"status": 307, "headers": [pad]}, "redirect-refused", "redirected")
+        self.assertEqual(self.wiring.sleeps, [])
 
 
 class Timing(Base):
@@ -454,7 +469,7 @@ TALK = [
 class Adapters(Base):
     def model(self, script=(), provider="anthropic", retries=2, **kwargs):
         self.start(script, provider=provider, **kwargs)
-        return providers.PROVIDERS[provider](self.channel, "model-1", key=KEY, retries=retries)
+        return providers.PROVIDERS[provider](self.channel, "model-1", retries=retries)
 
     def sent(self, index=-1):
         return json.loads(self.fake.requests[index][2])
@@ -566,8 +581,33 @@ class Adapters(Base):
         escaped = "".join(f"\\u{ord(c):04x}" for c in KEY)
         self.malformed(json.dumps(anthropic_reply("K")).replace('"K"', f'"{escaped}"').encode())
         self.malformed(openai_reply(None, [("t1", "fetch", {"url": KEY})]), provider="openai")
-        self.start([anthropic_reply("the word sk-test alone")])  # without a key there is nothing to look for
-        self.assertEqual(providers.Anthropic(self.channel, "m").complete(SYSTEM, TALK[:1], [], 9).text, "the word sk-test alone")
+        # Split over two blocks, it is whole in the text that would be used.
+        split = anthropic_reply("x")
+        split["content"] = [{"type": "text", "text": KEY[:9]}, {"type": "text", "text": KEY[9:]}]
+        self.malformed(split)
+        # Escaped inside the string that holds a call's arguments, it is whole once they are decoded.
+        hidden = json.dumps({"url": "K"}).replace("K", "".join(f"\\u{ord(c):04x}" for c in KEY))
+        self.assertNotIn(KEY, json.dumps(openai_reply(None, [("t1", "fetch", hidden)])))
+        self.malformed(openai_reply(None, [("t1", "fetch", hidden)]), provider="openai")
+        self.malformed(anthropic_reply("", [("t1", "fetch", {KEY: 1})]))
+        named = json.dumps(anthropic_reply("", [("t1", "fetch", {"K": 1})])).replace('"K"', f'"{escaped}"')
+        self.assertNotIn(KEY, named)
+        self.malformed(named.encode())  # as the name of an argument, escaped
+        self.malformed(anthropic_reply("", [("t1", "fetch", {"a": [{"b": [KEY[:9] + KEY[9:]]}]})]))
+        self.assertTrue(self.channel.holds_key(f"x{KEY}x") and self.channel.holds_key(KEY.encode()))
+        self.assertFalse(self.channel.holds_key("sk-test") or self.channel.holds_key(None) or self.channel.holds_key(7))
+        self.start([anthropic_reply(f"no key was sent, so {KEY} is only a word")], key=None)
+        self.assertIn(KEY, providers.Anthropic(self.channel, "m").complete(SYSTEM, TALK[:1], [], 9).text)
+
+    def test_a_reply_that_could_not_be_sent_back_is_not_used(self):
+        lone = json.dumps(anthropic_reply("K")).replace('"K"', '"half \\ud800 of a pair"').encode()
+        self.malformed(lone)
+        self.malformed(json.dumps(anthropic_reply("", [("t1", "fetch", {"a": "K"})])).replace('"K"', '"\\udfff"').encode())
+        deep = "x"
+        for _ in range(17):
+            deep = [deep]
+        self.malformed(anthropic_reply("", [("t1", "fetch", {"a": deep})]))
+        self.model([anthropic_reply("", [("t1", "fetch", {"a": deep[0][0]})])]).complete(SYSTEM, TALK[:1], TOOLS, 9)
 
     def failing(self, script, category, requests, attempts=None, **kwargs):
         model = self.model(script, **kwargs)

@@ -11504,33 +11504,6 @@
     ]
   },
   {
-    "id": "me-host-shared",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if other.host == origin.host and not (_local_host(origin.host) and other.port != origin.port):",
-    "new": "if False:",
-    "tests": [
-      "tests.test_model_egress"
-    ]
-  },
-  {
-    "id": "me-host-not-origin",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if other.host == origin.host and not (_local_host(origin.host) and other.port != origin.port):",
-    "new": "if other == origin:",
-    "tests": [
-      "tests.test_model_egress"
-    ]
-  },
-  {
-    "id": "me-local-ports",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "and not (_local_host(origin.host) and other.port != origin.port):",
-    "new": "and not (_local_host(origin.host)):",
-    "tests": [
-      "tests.test_model_egress"
-    ]
-  },
-  {
     "id": "me-mcp-host",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "others = list(self.allowed) + ([self._mcp.origin] if self._mcp is not None else [])",
@@ -12143,24 +12116,6 @@
     ]
   },
   {
-    "id": "pv-key-echo",
-    "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "        if self._key and (self._key.encode(\"utf-8\") in body or self._key in json.dumps(document, ensure_ascii=False)):",
-    "new": "        if False:",
-    "tests": [
-      "tests.test_model_egress"
-    ]
-  },
-  {
-    "id": "pv-key-echo-escaped",
-    "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "(self._key.encode(\"utf-8\") in body or self._key in json.dumps(document, ensure_ascii=False))",
-    "new": "(self._key.encode(\"utf-8\") in body)",
-    "tests": [
-      "tests.test_model_egress"
-    ]
-  },
-  {
     "id": "pv-reply-text-bound",
     "file": "src/opendata_agent_check/tasks/providers.py",
     "old": "if not isinstance(text, str) or len(text) > MAX_TEXT or len(calls) > MAX_CALLS:",
@@ -12237,6 +12192,114 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "        self.redactor.register_secret(model.key)  # alone",
     "new": "        pass  # alone",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-host-shared",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if (other.host == origin.host or local) and not (local and other.port != origin.port):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-host-not-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if (other.host == origin.host or local) and not (local and other.port != origin.port):",
+    "new": "if other == origin:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-local-ports",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "and not (local and other.port != origin.port):",
+    "new": "and not local:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-local-aliases",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "local = _local_host(origin.host) and _local_host(other.host)",
+    "new": "local = _local_host(origin.host) and other.host == origin.host",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-status-line-latch",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if failed in AUTH_STATUSES or (failed is not None and 300 <= failed < 400):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-status-line-redirect",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if failed in AUTH_STATUSES or (failed is not None and 300 <= failed < 400):",
+    "new": "            if failed in AUTH_STATUSES:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-holds-key",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return key is not None and isinstance(text, (str, bytes)) and (key if isinstance(text, str) else key.encode()) in text",
+    "new": "        return False",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-echo-body",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if self._channel.holds_key(body) or any(",
+    "new": "if any(",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-key-echo-assembled",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "if self._channel.holds_key(body) or any(self._channel.holds_key(value) for value in strings):",
+    "new": "if self._channel.holds_key(body):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-reply-unicode",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            except UnicodeEncodeError:  # half of a surrogate pair: it could not be sent back as history\n                raise ProviderError(\"malformed\", attempts) from None",
+    "new": "            except UnicodeEncodeError:  # half of a surrogate pair: it could not be sent back as history\n                pass",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-arguments-depth",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "        if depth <= 0:\n            return False\n        for item in (value.items()",
+    "new": "        for item in (value.items()",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-argument-keys",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            for part in (item if isinstance(value, dict) else (item,)):",
+    "new": "            for part in ((item[1],) if isinstance(value, dict) else (item,)):",
     "tests": [
       "tests.test_model_egress"
     ]

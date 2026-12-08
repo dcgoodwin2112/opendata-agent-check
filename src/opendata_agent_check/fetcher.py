@@ -196,6 +196,7 @@ class _ModelState:
     logged_url: str
     headers: tuple
     local: bool
+    key: str = None
     taken: bool = False
     closed: str = None  # why the channel sends nothing more
     used: int = 0
@@ -210,10 +211,15 @@ class ModelChannel:
 
     def __init__(self, fetcher):
         self._post = fetcher._model_post
+        self._holds = fetcher._model_holds_key
 
     def post(self, body, until=None) -> ModelHop:
         """`until` is an absolute time (the fetcher's clock) this request must not outlive."""
         return self._post(body, until)
+
+    def holds_key(self, text) -> bool:
+        """Whether a text holds the key this channel sends. The key itself is not given out."""
+        return self._holds(text)
 
 
 def _local_host(host) -> bool:
@@ -611,7 +617,9 @@ class Fetcher:
         for other in others:
             # A key is not sent to a host this run also treats as untrusted, whatever the scheme or port.
             # Two services on this machine are told apart by their ports.
-            if other.host == origin.host and not (_local_host(origin.host) and other.port != origin.port):
+            # "localhost", 127.0.0.1 and ::1 are one machine under three names.
+            local = _local_host(origin.host) and _local_host(other.host)
+            if (other.host == origin.host or local) and not (local and other.port != origin.port):
                 raise UrlError("the model endpoint is on a host this run also requests as a portal or an MCP server")
         names = [name.lower() if isinstance(name, str) else None for name, _ in model.headers]
         if len(set(names)) != len(names) or any(name not in MODEL_HEADERS for name in names):
@@ -627,7 +635,7 @@ class Fetcher:
             raise UrlError(f"a model key is at least {MODEL_KEY_MIN} characters and is carried in a credential header")
         self.redactor.register_secret(model.key)  # alone: "Bearer <key>" is then covered wherever the key turns up
         return _ModelState(origin, target, f"{origin}/{MODEL_ENDPOINT_LABEL}",
-                           tuple((name.lower(), value) for name, value in model.headers), bool(model.local))
+                           tuple((name.lower(), value) for name, value in model.headers), bool(model.local), model.key)
 
     # -- public -----------------------------------------------------------
 
@@ -1231,6 +1239,10 @@ class Fetcher:
             detail=hop.detail, headers=hop.logged)
         return hop
 
+    def _model_holds_key(self, text) -> bool:
+        key = self._model.key
+        return key is not None and isinstance(text, (str, bytes)) and (key if isinstance(text, str) else key.encode()) in text
+
     def _model_backoff(self, seconds) -> None:
         """No request before a time: the provider's, or 1 s doubling for each failure in a row."""
         m = self._model
@@ -1332,7 +1344,13 @@ class Fetcher:
                 hop.outcome = "error"
                 hop.detail = ("malformed-header" if conn.header_failure else "response" if hop.status is not None else
                               "request-unanswered" if hop.sent else "connection")
-            if hop.status is None or conn.header_failure:
+            failed = conn.header_failure[0] if conn.header_failure else None
+            if failed in AUTH_STATUSES or (failed is not None and 300 <= failed < 400):
+                # The status line was read and the headers were not: what it said still ends the channel.
+                refused = failed in AUTH_STATUSES
+                hop.status, hop.outcome = failed, "auth" if refused else "redirect-refused"
+                hop.detail = m.closed = "authentication" if refused else "redirected"
+            elif hop.status is None or conn.header_failure:
                 self._model_backoff(None)  # no status to say when: the next request waits
         finally:
             watchdog.cancel()
