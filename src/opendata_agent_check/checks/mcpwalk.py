@@ -232,6 +232,9 @@ def _judge(outcome, walked):
             return "fail", "the answer names no field"
     elif step.finding in ("mcp.rows", "mcp.sample", "mcp.paging"):
         asked = step.inputs["limit"]
+        if reading.truncated:
+            # The server says this is not all it was asked for: its rows are judged neither for their number nor their place.
+            return "not-tested", "the answer says it is partial"
         if "rows" not in members:
             # Nothing says where the rows are: beyond a total, only that the call succeeded can be said.
             if step.finding == "mcp.paging":
@@ -245,7 +248,8 @@ def _judge(outcome, walked):
             return "fail", "the answer gives no total"
         if step.finding == "mcp.paging":
             first = next((o.reading for o in walked.outcomes if o.step.finding == "mcp.rows" and o.step.target == step.target
-                          and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)), None)
+                          and o.reading is not None and o.reading.kind == "ok" and isinstance(o.reading.rows, list)
+                          and not o.reading.truncated), None)
             try:
                 if first is None or len(first.rows) < 5 or same(first.rows[3:5], first.rows[0:2]):
                     return "not-tested", "paging cannot be shown on this table (too few rows, or rows that repeat)"

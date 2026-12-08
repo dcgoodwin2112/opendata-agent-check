@@ -1,0 +1,1520 @@
+[
+ {
+  "name": "get_dataset",
+  "title": "Get dataset",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "identifier": {
+     "type": "string",
+     "description": "Dataset UUID."
+    }
+   },
+   "required": [
+    "identifier"
+   ]
+  },
+  "description": "Fetch the full DCAT metadata of one dataset by UUID, including title, description, keywords, publisher, contact point, and distributions. Use it after search_datasets or list_datasets, which return summaries only. For import status and resource IDs use get_dataset_info or list_distributions.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "dataset": {
+     "type": "object",
+     "description": "Full DCAT dataset metadata."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_data_dictionary",
+  "title": "Get data dictionary",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "datasetOrResourceId": {
+     "type": "string",
+     "description": "Dataset UUID or resource ID in identifier__version format."
+    }
+   },
+   "required": [
+    "datasetOrResourceId"
+   ]
+  },
+  "description": "Resolve a dataset UUID or resource ID to its linked data-dictionary item(s) and return their field definitions (name, title, type, format, description). Use it to learn what columns mean. For the column names and types actually present in the imported table use get_datastore_schema.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "dictionaries": {
+     "type": "object",
+     "description": "Dictionary entries (identifier, url, title, fields) keyed by resource id."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "distinct_values",
+  "title": "Distinct column values",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Resource ID in identifier__version format (from list_distributions)."
+    },
+    "column": {
+     "type": "string",
+     "description": "Column name to enumerate."
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum distinct values to return (1-500).",
+     "default": 50,
+     "minimum": 1,
+     "maximum": 500
+    }
+   },
+   "required": [
+    "resourceId",
+    "column"
+   ]
+  },
+  "description": "Return the distinct values of one datastore column, for discovering code lists and exact spellings before filtering in query_datastore. Results are capped (default 50, max 500) and the response flags truncation. For counts and ranges across columns use get_datastore_stats instead.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "resource_id": {
+     "type": "string"
+    },
+    "column": {
+     "type": "string"
+    },
+    "values": {
+     "type": "array"
+    },
+    "value_count": {
+     "type": "integer"
+    },
+    "truncated": {
+     "type": "boolean"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "sample_rows",
+  "title": "Sample datastore rows",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Resource ID in identifier__version format (from list_distributions)."
+    },
+    "n": {
+     "type": "integer",
+     "description": "Number of rows to return (1-50).",
+     "default": 5,
+     "minimum": 1,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "resourceId"
+   ]
+  },
+  "description": "Return the first N rows (default 5, max 50) of an imported datastore resource in deterministic order. Use it to see real cell values and formats before composing filters. It is not a random sample; for filtered or sorted rows use query_datastore.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "resource_id": {
+     "type": "string"
+    },
+    "rows": {
+     "type": "array"
+    },
+    "row_count": {
+     "type": "integer"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_harvest_plan",
+  "title": "Get harvest plan",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "planId": {
+     "type": "string",
+     "description": "Harvest plan ID."
+    }
+   },
+   "required": [
+    "planId"
+   ]
+  },
+  "description": "Get the stored configuration of one harvest plan: its extract source and load definitions. Use it to see where a plan pulls from before running or debugging it. Use list_harvest_plans to find plan IDs and get_harvest_runs for what happened when it ran.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "plan": {
+     "type": "object",
+     "description": "The harvest plan configuration."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "list_harvest_plans",
+  "title": "List harvest plans",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  },
+  "description": "List the IDs of all registered harvest plans. Use the IDs with get_harvest_plan, get_harvest_runs, run_harvest, or deregister_harvest. It takes no arguments.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "plans": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "total": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "get_harvest_run_result",
+  "title": "Get harvest run result",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "planId": {
+     "type": "string",
+     "description": "Harvest plan ID."
+    },
+    "runId": {
+     "type": "string",
+     "description": "Run ID/timestamp. Omit for the latest run."
+    }
+   },
+   "required": [
+    "planId"
+   ]
+  },
+  "description": "Get the detailed stored result of one harvest run. Omit runId for the latest run; get run IDs from get_harvest_runs. Use it to diagnose what a run extracted and loaded and where it failed.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "result": {
+     "type": "object",
+     "description": "Raw harvest run result (plan config stripped)."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_distribution",
+  "title": "Get distribution",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "identifier": {
+     "type": "string",
+     "description": "Distribution UUID."
+    }
+   },
+   "required": [
+    "identifier"
+   ]
+  },
+  "description": "Fetch the full metadata of one distribution by UUID, including its title, format, media type, and download URL. Use list_distributions first to find the distributions of a dataset. To follow a distribution to its datastore table and import status use resolve_resource.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "distribution": {
+     "type": "object",
+     "description": "Full distribution metadata."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_site_status",
+  "title": "Get site status",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  },
+  "description": "Get a high-level overview of the DKAN site: dataset and distribution counts, distribution formats, datastore import status, registered harvest plans, and DKAN and Drupal versions. Use it first to orient on an unfamiliar site or as a health check. It takes no arguments.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "datasets": {
+     "type": "object",
+     "properties": {
+      "total": {
+       "type": "integer"
+      },
+      "retrievable": {
+       "type": "integer"
+      },
+      "invalid": {
+       "type": "integer"
+      }
+     }
+    },
+    "distributions": {
+     "type": "object",
+     "properties": {
+      "total": {
+       "type": "integer"
+      },
+      "by_format": {
+       "type": "object"
+      }
+     }
+    },
+    "imports": {
+     "type": "object",
+     "description": "Import-job states, one per unique datastore-backed resource. Distributions can lack a resource or share one (an import job belongs to a resource, not a distribution), so the buckets can sum below distributions.total.",
+     "properties": {
+      "done": {
+       "type": "integer"
+      },
+      "pending": {
+       "type": "integer"
+      },
+      "error": {
+       "type": "integer"
+      }
+     }
+    },
+    "harvest": {
+     "type": "object",
+     "properties": {
+      "plans": {
+       "type": "integer"
+      }
+     }
+    },
+    "dkan": {
+     "type": "object",
+     "properties": {
+      "version": {
+       "type": "string"
+      },
+      "modules": {
+       "type": "object"
+      }
+     }
+    },
+    "drupal": {
+     "type": "object",
+     "properties": {
+      "version": {
+       "type": "string"
+      }
+     }
+    },
+    "sampled": {
+     "type": "boolean",
+     "description": "Set when the import-status scan hit its resource cap."
+    },
+    "sample_size": {
+     "type": "integer"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_dataset_info",
+  "title": "Get dataset info",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "uuid": {
+     "type": "string",
+     "description": "Dataset UUID."
+    }
+   },
+   "required": [
+    "uuid"
+   ]
+  },
+  "description": "Get an operational summary of one dataset by UUID: its distributions, their resource IDs, and the datastore import status of each. Use it to check whether a dataset is queryable and to pick a resource ID. For the descriptive DCAT metadata use get_dataset instead.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "dataset_info": {
+     "type": "object",
+     "description": "Aggregated per-revision distribution and import info."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_datastore_schema",
+  "title": "Get datastore schema",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Resource ID in identifier__version format (from list_distributions)."
+    },
+    "includeDictionary": {
+     "type": "boolean",
+     "description": "Enrich columns with linked data-dictionary metadata.",
+     "default": true
+    }
+   },
+   "required": [
+    "resourceId"
+   ]
+  },
+  "description": "Get the column names and types of an imported datastore resource. When a data dictionary is linked, columns are enriched with dictionary titles, descriptions, and types. Call this before query_datastore so filters and sorts use real column names; the resource must already be imported (check get_import_status).",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "resource_id": {
+     "type": "string"
+    },
+    "columns": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string"
+       },
+       "description": {
+        "type": "string"
+       },
+       "dictionary_title": {
+        "type": "string"
+       },
+       "dictionary_description": {
+        "type": "string"
+       },
+       "dictionary_type": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "dictionary_identifier": {
+     "type": "string",
+     "description": "Set when a data dictionary is linked."
+    },
+    "dictionary_url": {
+     "type": "string",
+     "description": "Set when a data dictionary is linked."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "list_schemas",
+  "title": "List schemas",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  },
+  "description": "List the metastore schema IDs available on this site (dataset, distribution, data-dictionary, theme, keyword, and so on). Use an ID with get_schema to read its definition or with the metastore item tools to create, patch, or delete items of that type.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "schemas": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "query_datastore",
+  "title": "Query datastore",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Resource ID in identifier__version format (from list_distributions)."
+    },
+    "columns": {
+     "type": "string",
+     "description": "Comma-separated column names to return (omit for all)."
+    },
+    "conditions": {
+     "type": "string",
+     "description": "JSON array of condition objects: [{\"property\":\"col\",\"value\":\"val\",\"operator\":\"=\"}]. Operators: =, <>, <, <=, >, >=, like, contains, starts with, in, not in, between. Supports conditionGroup for OR logic: [{\"groupOperator\":\"or\",\"conditions\":[...]}]"
+    },
+    "sortField": {
+     "type": "string",
+     "description": "Column name to sort by."
+    },
+    "sortDirection": {
+     "type": "string",
+     "enum": [
+      "asc",
+      "desc"
+     ],
+     "default": "asc"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Max rows to return (1-500).",
+     "default": 100,
+     "minimum": 1,
+     "maximum": 500
+    },
+    "offset": {
+     "type": "integer",
+     "description": "Number of rows to skip.",
+     "default": 0,
+     "minimum": 0
+    },
+    "expressions": {
+     "type": "string",
+     "description": "JSON array of expressions: [{\"operator\":\"sum\",\"operands\":[\"column\"],\"alias\":\"total\"}]. Aggregate operators: sum, count, avg, max, min (1 operand, use with groupings). Arithmetic operators: +, -, *, /, % (2 operands, row-level computed columns). Cannot mix aggregate and arithmetic in one query."
+    },
+    "groupings": {
+     "type": "string",
+     "description": "Comma-separated column names to GROUP BY. Required when using aggregate expressions. All non-aggregated columns must be listed here."
+    }
+   },
+   "required": [
+    "resourceId"
+   ]
+  },
+  "description": "Query the rows of one imported datastore resource with optional column selection, filters, sorting, pagination (max 500 rows per call), aggregation (sum, count, avg, max, min with groupings), and arithmetic expressions. Call get_datastore_schema first for column names, and distinct_values or sample_rows for exact cell values. To combine two resources use query_datastore_join.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "results": {
+     "type": "array"
+    },
+    "result_count": {
+     "type": "integer"
+    },
+    "total_rows": {
+     "type": "integer"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "sanity_flags": {
+     "type": "object",
+     "properties": {
+      "zero_rows": {
+       "type": "boolean"
+      },
+      "all_null_columns": {
+       "type": "array"
+      },
+      "row_cap_hit": {
+       "type": "boolean"
+      },
+      "coverage_warning": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "column": {
+     "type": "string",
+     "description": "Set on unknown_column errors."
+    },
+    "available_columns": {
+     "type": "array",
+     "description": "Set on unknown_column errors."
+    },
+    "resource_id": {
+     "type": "string",
+     "description": "Set on errors."
+    },
+    "message": {
+     "type": "string",
+     "description": "Set on unknown_column errors."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_import_status",
+  "title": "Get import status",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Resource ID in identifier__version format (from list_distributions)."
+    }
+   },
+   "required": [
+    "resourceId"
+   ]
+  },
+  "description": "Get the datastore import status (done, pending, or not_imported) and the row and column counts of one resource. Use it to confirm a resource is queryable before query_datastore, or to check progress after import_resource. For all resources of a dataset at once use get_dataset_info.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "resource_id": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "done",
+      "pending",
+      "error",
+      "not_imported"
+     ]
+    },
+    "num_of_rows": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "num_of_columns": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "error": {
+     "type": "string",
+     "description": "Import error detail; accompanies the status payload."
+    }
+   }
+  }
+ },
+ {
+  "name": "list_distributions",
+  "title": "List distributions",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "datasetId": {
+     "type": "string",
+     "description": "Dataset UUID."
+    }
+   },
+   "required": [
+    "datasetId"
+   ]
+  },
+  "description": "List every distribution of a dataset with its resource_id (identifier__version), title, media type, and download URL. This is the usual way to get the resource ID that the datastore tools (get_datastore_schema, query_datastore, sample_rows) require.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "distributions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "identifier": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "resource_id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "title": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "mediaType": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "downloadURL": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "describedBy": {
+        "type": "string"
+       },
+       "describedByType": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "search_columns",
+  "title": "Search columns",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "searchTerm": {
+     "type": "string",
+     "description": "Text to search for in column names/descriptions."
+    },
+    "searchIn": {
+     "type": "string",
+     "enum": [
+      "name",
+      "description",
+      "both"
+     ],
+     "default": "name"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum matches to return.",
+     "default": 100,
+     "minimum": 1,
+     "maximum": 500
+    }
+   },
+   "required": [
+    "searchTerm"
+   ]
+  },
+  "description": "Search datastore column names, descriptions, or both across every imported resource in the catalog. Use it to find which datasets contain a field (for example a zip code or date column) when the dataset is not yet known. Results are capped (default 100, max 500) and flag truncation.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "matches": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "dataset_title": {
+        "type": "string"
+       },
+       "dataset_uuid": {
+        "type": "string"
+       },
+       "resource_id": {
+        "type": "string"
+       },
+       "column_name": {
+        "type": "string"
+       },
+       "column_type": {
+        "type": "string"
+       },
+       "matched_in": {
+        "type": "string"
+       },
+       "column_description": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "total_matches": {
+     "type": "integer"
+    },
+    "resources_searched": {
+     "type": "integer"
+    },
+    "matches_truncated": {
+     "type": "boolean",
+     "description": "Set when the match limit was hit."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_schema",
+  "title": "Get schema",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "schemaId": {
+     "type": "string",
+     "description": "Metastore schema ID (e.g. dataset, distribution, data-dictionary)."
+    }
+   },
+   "required": [
+    "schemaId"
+   ]
+  },
+  "description": "Get the JSON Schema definition for one metastore schema ID (from list_schemas). Read it before post_metastore_item, update_dataset, or the patch tools to learn the required fields and allowed values, since writes are validated against it.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "schema_id": {
+     "type": "string"
+    },
+    "schema": {
+     "type": "object",
+     "description": "The JSON Schema definition."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_harvest_runs",
+  "title": "Get harvest runs",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "planId": {
+     "type": "string",
+     "description": "Harvest plan ID."
+    }
+   },
+   "required": [
+    "planId"
+   ]
+  },
+  "description": "Get the run history of a harvest plan: per-run extract and load status and counts, including each run ID. Use it to see whether recent runs succeeded and to find a run ID for get_harvest_run_result.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "runs": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "description": "Raw run results (plan config stripped) plus run_id, newest first."
+    },
+    "total": {
+     "type": "integer"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "list_datasets",
+  "title": "List datasets",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "offset": {
+     "type": "integer",
+     "description": "Number of datasets to skip.",
+     "default": 0,
+     "minimum": 0
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Maximum datasets to return.",
+     "default": 25,
+     "minimum": 1,
+     "maximum": 100
+    }
+   }
+  },
+  "description": "List dataset summaries (identifier, title, truncated description, distribution count) with offset and limit pagination (default 25, max 100). Use it to browse the catalog when there is no search term; use search_datasets to find datasets by keyword and get_dataset for the full metadata of one.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "datasets": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "identifier": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "title": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "description": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "distributions": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "total": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "limit": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "query_datastore_join",
+  "title": "Query datastore (join)",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Primary resource ID in identifier__version format (alias \"t\")."
+    },
+    "joinResourceId": {
+     "type": "string",
+     "description": "Resource ID to join in identifier__version format (alias \"j\")."
+    },
+    "joinOn": {
+     "type": "string",
+     "description": "Join condition as \"col1=col2\" shorthand or a JSON object."
+    },
+    "columns": {
+     "type": "string",
+     "description": "Comma-separated (optionally resource-qualified, e.g. t.col,j.col) columns to return (omit for all)."
+    },
+    "conditions": {
+     "type": "string",
+     "description": "JSON array of condition objects: [{\"property\":\"col\",\"value\":\"val\",\"operator\":\"=\"}]."
+    },
+    "sortField": {
+     "type": "string",
+     "description": "Column name to sort by."
+    },
+    "sortDirection": {
+     "type": "string",
+     "enum": [
+      "asc",
+      "desc"
+     ],
+     "default": "asc"
+    },
+    "limit": {
+     "type": "integer",
+     "description": "Max rows to return (1-500).",
+     "default": 100,
+     "minimum": 1,
+     "maximum": 500
+    },
+    "offset": {
+     "type": "integer",
+     "description": "Number of rows to skip.",
+     "default": 0,
+     "minimum": 0
+    },
+    "expressions": {
+     "type": "string",
+     "description": "JSON array of aggregate or arithmetic expressions (see query_datastore)."
+    },
+    "groupings": {
+     "type": "string",
+     "description": "Comma-separated columns to GROUP BY (required with aggregate expressions)."
+    }
+   },
+   "required": [
+    "resourceId",
+    "joinResourceId",
+    "joinOn"
+   ]
+  },
+  "description": "Join two imported datastore resources on a column and query the combined rows with filters, sorting, pagination, aggregation, and expressions. Qualify every column with its resource alias (t.col for the primary, j.col for the joined). Check both schemas with get_datastore_schema first; for a single resource use query_datastore.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "results": {
+     "type": "array"
+    },
+    "result_count": {
+     "type": "integer"
+    },
+    "total_rows": {
+     "type": "integer"
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "sanity_flags": {
+     "type": "object",
+     "properties": {
+      "zero_rows": {
+       "type": "boolean"
+      },
+      "all_null_columns": {
+       "type": "array"
+      },
+      "row_cap_hit": {
+       "type": "boolean"
+      },
+      "coverage_warning": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "column": {
+     "type": "string",
+     "description": "Set on unknown_column errors."
+    },
+    "available_columns": {
+     "type": "array",
+     "description": "Set on unknown_column errors."
+    },
+    "resource_id": {
+     "type": "string",
+     "description": "Set on errors."
+    },
+    "message": {
+     "type": "string",
+     "description": "Set on unknown_column errors."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_datastore_stats",
+  "title": "Get datastore stats",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "resourceId": {
+     "type": "string",
+     "description": "Resource ID in identifier__version format (from list_distributions)."
+    },
+    "columns": {
+     "type": "string",
+     "description": "Comma-separated column names to limit stats to (omit for all)."
+    }
+   },
+   "required": [
+    "resourceId"
+   ]
+  },
+  "description": "Get per-column statistics (null count, distinct count, min, max) for an imported datastore resource, optionally limited to named columns. Use it to profile data quality or find value ranges before querying. For the actual list of values in one column use distinct_values.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "resource_id": {
+     "type": "string"
+    },
+    "total_rows": {
+     "type": "integer"
+    },
+    "columns": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string"
+       },
+       "null_count": {
+        "type": "integer"
+       },
+       "distinct_count": {
+        "type": "integer"
+       },
+       "min": {
+        "type": [
+         "string",
+         "number",
+         "null"
+        ]
+       },
+       "max": {
+        "type": [
+         "string",
+         "number",
+         "null"
+        ]
+       }
+      }
+     }
+    },
+    "columns_truncated": {
+     "type": "boolean",
+     "description": "Set when the column cap was hit."
+    },
+    "columns_analyzed": {
+     "type": "integer"
+    },
+    "total_columns": {
+     "type": "integer"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_catalog",
+  "title": "Get catalog",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  },
+  "description": "Get the whole DCAT data catalog as one document, with descriptions truncated and spatial fields removed to limit size. Use it for a one-shot overview of a small catalog; on larger catalogs prefer list_datasets (paginated) or search_datasets (by keyword), then get_dataset for full metadata.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "catalog": {
+     "type": "object",
+     "description": "The shaped DCAT catalog."
+    },
+    "dataset_count": {
+     "type": "integer",
+     "description": "Only on the catalog-too-large error branch."
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "get_queue_status",
+  "title": "Get queue status",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "queueName": {
+     "type": "string",
+     "description": "Specific queue worker name (e.g. datastore_import). Omit for all DKAN queues."
+    }
+   }
+  },
+  "description": "Get item counts for the DKAN background queues (datastore imports, harvest, cleanup, and similar). Omit queueName for all DKAN queues. Use it to see whether deferred imports or other queued work is still pending.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "queues": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "items": {
+        "type": "integer"
+       },
+       "title": {
+        "type": "string"
+       },
+       "cron_time": {
+        "type": "integer"
+       },
+       "lease_time": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "search_datasets",
+  "title": "Search datasets",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "keyword": {
+     "type": "string"
+    },
+    "page": {
+     "type": "integer",
+     "description": "Result page (1-based).",
+     "default": 1,
+     "minimum": 1
+    },
+    "pageSize": {
+     "type": "integer",
+     "description": "Results per page (1-50).",
+     "default": 10,
+     "minimum": 1,
+     "maximum": 50
+    }
+   },
+   "required": [
+    "keyword"
+   ]
+  },
+  "description": "Search datasets by keyword using the DKAN search index, with page-based pagination (default 10 per page, max 50). Returns summaries; follow up with get_dataset for full metadata. Use list_datasets to browse without a term, or search_columns to search by column name instead.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "results": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "identifier": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "title": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "description": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "distributions": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "total": {
+     "type": "integer"
+    },
+    "page": {
+     "type": "integer"
+    },
+    "page_size": {
+     "type": "integer"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ },
+ {
+  "name": "resolve_resource",
+  "title": "Resolve resource",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "Distribution UUID or resource ID in identifier__version format."
+    }
+   },
+   "required": [
+    "id"
+   ]
+  },
+  "description": "Trace a resource end to end: from a distribution UUID or resource ID to its file perspectives, datastore table, import status, and owning dataset. Use it to debug why a resource cannot be queried or to find which dataset a resource belongs to. For routine lookups list_distributions is lighter.",
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": false
+  },
+  "outputSchema": {
+   "type": "object",
+   "properties": {
+    "distribution_uuid": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "resource_identifier": {
+     "type": "string"
+    },
+    "resource_version": {
+     "type": "string"
+    },
+    "resource_id": {
+     "type": "string"
+    },
+    "dataset_uuid": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "perspectives": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "perspective": {
+        "type": "string"
+       },
+       "file_path": {
+        "type": "string"
+       },
+       "mime_type": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     }
+    },
+    "datastore_table": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "import_status": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string",
+     "description": "Only on failure."
+    }
+   }
+  }
+ }
+]

@@ -11,7 +11,7 @@ from . import compare as compare_runs
 from . import jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
 from . import mcpstdio
-from .mcpbroker import MAX_PROFILE_BYTES, Profile, ProfileError
+from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shipped
 from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
@@ -67,8 +67,9 @@ def build_parser():
                        help="the name of one environment variable to pass to --mcp-command (repeat). The program otherwise "
                             "gets PATH, HOME, LANG, LC_ALL, LC_CTYPE, TZ and TMPDIR only")
     check.add_argument("--profile", default=None, metavar="FILE",
-                       help="a profile (JSON) paired with the --mcp endpoint or --mcp-command: which of its tools may be "
-                            "called, and how")
+                       help="a profile paired with the --mcp endpoint or --mcp-command: which of its tools may be called, "
+                            "and how. The name of a shipped profile (" + ", ".join(SHIPPED) + "), or a JSON file; a file "
+                            "with a shipped profile's name is given as ./NAME")
     check.add_argument("--ca-file", default=None, help="a PEM file of authorities to trust in addition to the system's")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
@@ -77,12 +78,17 @@ def build_parser():
 
 
 def _profile(path):
-    """The profile the operator paired with the endpoint. Nothing of the file is echoed."""
-    try:
-        with open(path, "rb") as handle:
-            data = handle.read(MAX_PROFILE_BYTES + 1)
-    except OSError:
-        raise UrlError("--profile: the file could not be read") from None
+    """The profile the operator paired with the endpoint: one shipped with this
+    tool, when the value is exactly its name, else a file. Nothing of it is echoed."""
+    if path in SHIPPED:
+        data = shipped(path)
+    else:
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read(MAX_PROFILE_BYTES + 1)
+        except OSError:
+            raise UrlError("--profile: the file could not be read, and the value is not the name of a shipped profile ("
+                           + ", ".join(SHIPPED) + ")") from None
     try:
         return Profile.load(data)
     except ProfileError as exc:

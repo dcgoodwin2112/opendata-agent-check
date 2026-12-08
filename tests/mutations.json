@@ -8152,8 +8152,8 @@
   {
     "id": "s4-read-error-lost-when-unreadable",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "        return Reading(\"error\" if failed else \"unreadable\")\n\n\n@dataclass(frozen=True)\nclass Profile",
-    "new": "        return Reading(\"unreadable\")\n\n\n@dataclass(frozen=True)\nclass Profile",
+    "old": "        return Reading(\"error\" if failed else \"unreadable\")\n\n\nSHIPPED",
+    "new": "        return Reading(\"unreadable\")\n\n\nSHIPPED",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -9620,6 +9620,42 @@
     "new": "\"passed\": 0,",
     "tests": [
       "tests.test_mcp_stdio"
+    ]
+  },
+  {
+    "id": "s7-shipped-is-a-fixed-list",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if name not in SHIPPED:\n        raise KeyError(name)\n    return resources.files(\"opendata_agent_check\").joinpath(\"profiles\", SHIPPED[SHIPPED.index(name)] + \".json\").read_bytes()",
+    "new": "    return resources.files(\"opendata_agent_check\").joinpath(\"profiles\", str(name) + \".json\").read_bytes()",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7-cli-shipped-name",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    if path in SHIPPED:\n        data = shipped(path)",
+    "new": "    if False:\n        data = shipped(path)",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7-partial-rows-not-judged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if reading.truncated:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "s7-partial-first-page",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "\n                          and not o.reading.truncated), None)",
+    "new": "), None)",
+    "tests": [
+      "tests.test_mcp_profiles"
     ]
   }
 ]

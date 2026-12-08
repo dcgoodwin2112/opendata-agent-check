@@ -14,6 +14,7 @@ from decimal import Decimal
 import json
 import re
 from dataclasses import dataclass
+from importlib import resources
 
 from .model import valid_key
 
@@ -281,6 +282,16 @@ def read_result(result, rule) -> Reading:
                        "truncated" in paths and _marked(_follow(document, paths["truncated"], _ABSENT)))
     except (ValueError, RecursionError, UnicodeError):
         return Reading("error" if failed else "unreadable")
+
+
+SHIPPED = ("dkan_mcp_server",)  # the profiles in this package, by name: a fixed list, never a path built from input
+
+
+def shipped(name) -> bytes:
+    """The bytes of a shipped profile. KeyError for any other word."""
+    if name not in SHIPPED:
+        raise KeyError(name)
+    return resources.files("opendata_agent_check").joinpath("profiles", SHIPPED[SHIPPED.index(name)] + ".json").read_bytes()
 
 
 @dataclass(frozen=True)
