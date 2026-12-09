@@ -5,6 +5,7 @@ Shapes were read from CKAN's source; see phases/phase-1.md, "Platform facts".
 
 import json
 import re
+from urllib.parse import parse_qsl
 from dataclasses import replace
 
 from ..jsonio import as_dict, as_int, as_list, field_names, text, url_text
@@ -45,6 +46,27 @@ def _unknown_action(answer) -> bool:
 
 class CkanAdapter(Adapter):
     internal_columns = frozenset({"_id"})
+    row_numbers = internal_columns
+    marked_routes = re.compile(r"/api/3/action/(?:package_show|datastore_search|datastore_search_sql)\Z")
+    api_root = "/api"
+
+    def named(self, target) -> tuple:
+        # By the action asked: a dataset's `id`, a table's `resource_id`. A SQL query names its table inside
+        # itself, so a refusal of one is put to no identifier, whatever else the URL carries.
+        wanted = {"package_show": "id", "datastore_search": "resource_id"}.get(target.split("?", 1)[0].rsplit("/", 1)[-1])
+        values = [value for name, value in parse_qsl(target.partition("?")[2]) if name == wanted]
+        return tuple(value for value in values if valid_key(value))
+
+    api_guide = (
+        "This portal runs CKAN. Its API answers JSON under /api/3/action; what was asked for is under \"result\".\n"
+        "- Search datasets: /api/3/action/package_search?q=WORD&rows=10\n"
+        "- One dataset's metadata: /api/3/action/package_show?id=DATASET_ID "
+        "(each entry of \"resources\" has an \"id\": that is the table's id)\n"
+        "- Rows of a table: /api/3/action/datastore_search?resource_id=TABLE_ID&limit=100&offset=0&include_total=true "
+        "(the result has \"records\", the rows; \"total\", the number of rows in the table; and \"fields\")\n"
+        "- Chosen columns: add fields=COLUMN,OTHER\n"
+        "- Rows where a column equals a value: add filters={\"COLUMN\":\"VALUE\"} (percent-encoded)"
+    )
     platform = "ckan"
     auth_answer = staticmethod(ckan_denied)
 

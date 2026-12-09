@@ -140,6 +140,93 @@ class McpLimits:
     session_seconds: float = 300.0  # from the first request, for everything
 
 
+MODEL_ENDPOINT_LABEL = "model-endpoint"
+MODEL_HEADERS = ("x-api-key", "anthropic-version", "authorization")  # all a target may supply
+MODEL_KEY_HEADERS = ("x-api-key", "authorization")
+MODEL_LOG_MEDIA = ("application/json", "text/event-stream", "text/html", "text/plain")
+MODEL_RETRYABLE = frozenset({429, 500, 502, 503, 504, 529})
+MODEL_RETRY_AFTER_MAX = 60  # seconds a provider may ask this client to wait
+MODEL_BACKOFF_MAX = 30.0
+MODEL_BODY_MAX = 2 * 1024 * 1024  # a request this client sends
+MODEL_ERROR_MAX = 64 * 1024  # the body of an answer that is not a success
+MODEL_KEY_MIN = 8  # the redactor does not hold a shorter value
+MODEL_ADDRESSES = 2  # tried for one request
+_MODEL_HEADER_VALUE = re.compile(r"[ -~]{1,4096}\Z")
+
+
+@dataclass(frozen=True)
+class ModelTarget:
+    """Where model traffic goes and what it carries: one URL, the provider's own headers, and the key
+    inside them. `local` allows a private or loopback address, and plain http to loopback alone."""
+
+    url: str
+    headers: tuple = ()  # (name, value) pairs
+    key: str = None
+    local: bool = False
+
+
+@dataclass(frozen=True)
+class ModelLimits:
+    max_requests: int = 400  # every post that reaches the budget, sent or not
+    max_connects: int = 800  # dial attempts
+    call_seconds: float = 60.0  # one post, from its start: resolution, waiting, connecting, writing, reading
+    max_response_bytes: int = 4 * 1024 * 1024
+
+
+@dataclass
+class ModelHop:
+    """Outcome is one of: answered, http-status, auth, rate-limited, redirect-refused,
+    too-large, deadline, error, blocked-address, budget, closed. `detail` is one of a fixed list."""
+
+    outcome: str
+    status: int = None
+    body: bytes = None  # whole, for `answered` and `http-status`
+    detail: str = ""
+    seq: int = None
+    address: str = None
+    size: int = 0
+    sent: bool = False  # the request was written whole: a provider may have run it
+    logged: dict = field(default_factory=dict)  # what of the response headers is written, derived
+
+
+@dataclass
+class _ModelState:
+    origin: Origin
+    target: str
+    logged_url: str
+    headers: tuple
+    local: bool
+    key: object = None  # a pattern that finds the key, plain or percent-escaped
+    ports: frozenset = frozenset()  # of every other origin this run requests
+    taken: bool = False
+    closed: str = None  # why the channel sends nothing more
+    used: int = 0
+    connects: int = 0
+    failures: int = 0  # in a row
+    not_before: float = None  # no request before this time
+
+
+class ModelChannel:
+    """The one way to the model provider. It takes no URL, method or header: a
+    body is posted to the target the fetcher was built with, and nowhere else."""
+
+    def __init__(self, fetcher):
+        self._post = fetcher._model_post
+        self._holds = fetcher._model_holds_key
+
+    def post(self, body, until=None) -> ModelHop:
+        """`until` is an absolute time (the fetcher's clock) this request must not outlive."""
+        return self._post(body, until)
+
+    def holds_key(self, text) -> bool:
+        """Whether a text holds the key this channel sends. The key itself is not given out."""
+        return self._holds(text)
+
+
+def _local_host(host) -> bool:
+    return host == "localhost" or (netpolicy._as_ip(host) is not None and netpolicy.is_loopback(host))
+
+
 @dataclass
 class McpHop:
     """Outcome is one of: answered, accepted, ended, http-status, auth-required,
@@ -232,7 +319,8 @@ class Response:
 class FetchResult:
     """Outcome is one of: fetched, refused, refused-earlier, robots-disallowed,
     robots-unreachable, off-origin, budget, blocked-address, blocked-url,
-    too-many-redirects, auth-required, error."""
+    too-many-redirects, auth-required, error; and for a task request also
+    robots-unread and deadline."""
 
     outcome: str
     response: Response = None
@@ -434,7 +522,7 @@ class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
                  mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
-                 mcp_generation=None):
+                 mcp_generation=None, model=None, model_limits=None, mcp_max_calls=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -456,6 +544,9 @@ class Fetcher:
         self._mcp_grant = None
         self._mcp_command, self._mcp_stdio = mcp_command, None
         self.portal_api_disallowed = False  # set by the run once robots.txt has stopped one of its own API requests
+        self.mcp_until = None  # an absolute time, set by a task run: nothing is written to the MCP server past it
+        self.run_until = None  # the same for the portal: every request, a check's own included, ends by it
+        calls = {} if mcp_max_calls is None else {"max_calls": mcp_max_calls}
         self.mcp_generation = MCP_GENERATION if mcp_generation is None else mcp_generation
         if self.mcp_generation not in MCP_GENERATIONS:
             raise ValueError("the MCP generation is auto, handshake or stateless")
@@ -473,7 +564,8 @@ class Fetcher:
             # ... nor repeated by the program as a tool's name, however short.
             self._mcp_pieces = frozenset(piece for piece in supplied if piece)
             if mcp_profile is not None:
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested)
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested,
+                                                  **calls)
         if mcp_endpoint is not None:
             origin, target = netpolicy.parse_url(mcp_endpoint)
             if origin.scheme != "https" and not self.allow_private:
@@ -496,7 +588,7 @@ class Fetcher:
             self._mcp_hidden = bool(mcp_hide_path)
             if mcp_profile is not None:
                 # Made here, for this endpoint and this portal origin, and never handed in or replaced.
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested)
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested, **calls)
             # What of the address must not come back as a tool's name, however short: the query's values,
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
@@ -515,15 +607,72 @@ class Fetcher:
                 self.redactor.close_query(path)
             self._mcp_pieces = frozenset(piece for piece in (pieces if mcp_hide_path else set()) | bare | values if piece)
 
+        # Wherever this run's secrets are removed from what is shown on, so are the endpoint's short pieces.
+        self.redactor.also(self.mcp_unpieced)
+        self.model_limits = model_limits or ModelLimits()
+        self._model = self._model_state(model) if model is not None else None
+
+    def _model_state(self, model) -> _ModelState:
+        """The model target, checked whole before anything is requested of anyone."""
+        url = model.url
+        origin, target = netpolicy.parse_url(url)
+        if "@" in url or "?" in url or "#" in url:
+            raise UrlError("the model endpoint takes no user name, query or fragment")
+        if origin.scheme != "https" and not (model.local and (not origin.is_ip or netpolicy.is_loopback(origin.host))):
+            raise UrlError("a plain http model endpoint is only requested on this machine, and only when it was "
+                           "said to be local")
+        others = list(self.allowed) + ([self._mcp.origin] if self._mcp is not None else [])
+        for other in others:
+            # A key is not sent to a host this run also treats as untrusted, whatever the scheme or port.
+            # Two services on this machine are told apart by their ports.
+            # "localhost", 127.0.0.1 and ::1 are one machine under three names.
+            local = _local_host(origin.host) and _local_host(other.host)
+            if (other.host == origin.host or local) and not (local and other.port != origin.port):
+                raise UrlError("the model endpoint is on a host this run also requests as a portal or an MCP server")
+        names = [name.lower() if isinstance(name, str) else None for name, _ in model.headers]
+        if len(set(names)) != len(names) or any(name not in MODEL_HEADERS for name in names):
+            raise UrlError("a model endpoint takes x-api-key, anthropic-version and authorization, each once")
+        if any(not (isinstance(value, str) and _MODEL_HEADER_VALUE.match(value)) for _, value in model.headers):
+            raise UrlError("a model endpoint's header holds a character that cannot be sent")
+        keyed = [value for name, value in model.headers if name.lower() in MODEL_KEY_HEADERS]
+        if model.key is None:
+            if keyed:
+                raise UrlError("a model endpoint's credential header needs its key named beside it")
+        elif not (isinstance(model.key, str) and len(model.key) >= MODEL_KEY_MIN and not any(c.isspace() for c in model.key)
+                  and keyed
+                  and all(model.key in value for value in keyed)):
+            raise UrlError(f"a model key is at least {MODEL_KEY_MIN} characters with no space among them, and is carried "
+                           "in a credential header")
+        self.redactor.register_secret(model.key)  # alone: "Bearer <key>" is then covered wherever the key turns up
+        # The key as it may come back: as it is, or with any of its characters written as a percent escape.
+        pattern = None if model.key is None else re.compile("".join(
+            "(?:" + re.escape(c) + "|" + "".join(f"%(?i:{byte:02x})" for byte in c.encode("utf-8")) + ")" for c in model.key))
+        return _ModelState(origin, target, f"{origin}/{MODEL_ENDPOINT_LABEL}",
+                           tuple((name.lower(), value) for name, value in model.headers), bool(model.local), pattern,
+                           ports=frozenset(other.port for other in others))
+
     # -- public -----------------------------------------------------------
 
+    def model_channel(self):
+        """The channel to the model provider, given out once."""
+        if self._model is None or self._model.taken:
+            raise RuntimeError("there is no model endpoint, or its channel was already taken")
+        self._model.taken = True
+        return ModelChannel(self)
+
     def fetch(self, url, *, purpose, accept=None, max_bytes=None, ranged=False, method="GET",
-              extra_safe=(), auth_answer=None) -> FetchResult:
+              extra_safe=(), auth_answer=None, task=False, until=None) -> FetchResult:
         """Request a URL. GET and HEAD only; nothing is retried.
 
         `extra_safe` names query parameters of `url` that the caller built and
         knows to be public, so the log may show them; it is not applied to
         redirect targets.
+
+        `task` is a request a model asked for. It is one request: to the portal's
+        own origin and no other, with no redirect followed and no robots.txt
+        fetched for it (the rules the run already read are applied; with none
+        read, nothing is sent). What stops every request is reported before what
+        is true of this URL alone. `until` is an absolute time it must not outlive.
 
         `auth_answer` marks a request where the application may answer that
         authentication is required (an API endpoint). It is called with the
@@ -536,13 +685,16 @@ class Fetcher:
         """
         if method not in ("GET", "HEAD"):
             raise ValueError("the fetcher only sends GET and HEAD")
+        if task and method != "GET":
+            raise ValueError("a task request is a GET")
         if accept is not None and not (0 < len(accept) <= 200 and all(" " <= c <= "~" for c in accept)):
             raise ValueError("invalid Accept value")
         cap = self.limits.max_bytes if max_bytes is None else max(0, min(int(max_bytes), self.limits.max_bytes))
         if auth_answer is not None and not callable(auth_answer):
             raise ValueError("auth_answer must be callable")
         return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery_for=None,
-                         auth_answer=auth_answer)
+                         auth_answer=auth_answer, task=bool(task),
+                         until=until if task and until is not None else self.run_until)
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
@@ -563,13 +715,18 @@ class Fetcher:
         self._mcp.taken = True
         return McpChannel(self)
 
-    def _portal_requested(self):
+    def model_summary(self):
+        """How much of the model path's caps was used: every request charged, written or not. None without one."""
+        m = self._model
+        return None if m is None else {"requests": m.used, "connects": m.connects, "closed": m.closed}
+
+    def _portal_requested(self, api=True):
         """Why this tool would not request the portal's origin now, as a fixed word, or None when it would: its
         scheme is one it sends to, nothing (a refusal, robots.txt out of reach) has stopped requests to it, its
         name has not been seen to resolve to an address this tool refuses, and its request budget is not spent.
         The server resolves the name for itself: that much cannot be held to here."""
         state = self._states.get(self.origin)
-        if self.portal_api_disallowed:
+        if api and self.portal_api_disallowed:
             return "portal-robots"  # robots.txt keeps this tool from the portal's API: no server is asked to go there for it
         if not (self.origin.scheme == "https" or self.allow_private):
             return "portal-not-requested"
@@ -578,6 +735,46 @@ class Fetcher:
         if state is not None and state.used >= self.limits.max_requests:
             return "portal-budget"  # a cap, and said as one
         return None
+
+    def portal_stop(self, api=True):
+        """As `_portal_requested`, for a call a model asked for: and a robots.txt that was never read for the
+        portal is no permission either. With `api` unset, what robots.txt says of the API is left out: the
+        question is then whether any path of the portal may be asked for."""
+        state = self._states.get(self.origin)
+        if state is None or not state.robots_started:
+            return "portal-robots"
+        return self._portal_requested(api)
+
+    def mcp_room(self):
+        """Why no further tool call can be made of the MCP server, as a fixed word, or None when one can."""
+        grant, summary = self._mcp_grant, self.mcp_summary()
+        if grant is not None and grant.calls >= grant._max_calls:
+            return "mcp-calls"
+        if summary is not None and (summary["requests"] >= self.mcp_limits.max_requests
+                                    or summary["messages"] >= self.mcp_limits.max_messages
+                                    or summary["connects"] >= self.mcp_limits.max_connects):
+            return "mcp-requests"  # any cap of the path: the next call would be refused before it was written
+        m = self._mcp
+        if m is not None and m.started is not None and self._monotonic() >= m.started + self.mcp_limits.session_seconds:
+            return "mcp-requests"  # and so would one after the session's own time
+        return None
+
+    def mcp_unpieced(self, text) -> str:
+        """A text with every run of token characters that is, alone, a piece of the MCP endpoint's address
+        replaced: a query value of three characters is too short to be held as a secret, and a server can
+        send it back on its own. Shorter pieces are left: they are in too much ordinary text."""
+        pieces = getattr(self, "_mcp_pieces", frozenset())
+        if not pieces:
+            return text
+        if len(text.strip()) >= 2 and text.strip() in pieces:
+            return "REDACTED"  # a value that is nothing but a piece. One character is left: it is in every table
+        def hidden(match):
+            # A piece at the end of a sentence is the piece: the full stop is not part of it.
+            word = match.group(0)
+            core = word.strip(".")
+            return word.replace(core, "REDACTED", 1) if len(core) >= 3 and core in pieces else word
+
+        return _QUERY_WORD.sub(hidden, text)
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""
@@ -723,7 +920,8 @@ class Fetcher:
 
     # -- one call ---------------------------------------------------------
 
-    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for, auth_answer=None) -> FetchResult:
+    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for, auth_answer=None,
+             task=False, until=None) -> FetchResult:
         seqs = []
         redirects = 0
         current = url
@@ -743,12 +941,26 @@ class Fetcher:
                 return blocked("blocked-url", "plain http is only requested with --allow-private", origin)
             if origin not in self.allowed:
                 return blocked("off-origin", "not the portal's origin and not allowed with --allow-origin", origin)
+            if task and origin != self.origin:
+                # What --allow-origin adds is for the checks. A model reaches the portal and nothing else.
+                return blocked("off-origin", "a task request goes to the portal's own origin only", origin)
             st = self._states.setdefault(origin, _OriginState())
+            if task:
+                # What stops every request is said first: a spent budget is not reported as one path's robots rule.
+                if st.stopped:
+                    return blocked(st.stopped[0], st.stopped[1], origin)
+                if self.limits.max_requests <= st.used:
+                    return blocked("budget", "request budget for this origin is used up", origin)
+                if not st.robots_started:
+                    return blocked("robots-unread", "robots.txt was not read for this origin, and a task request does not fetch it",
+                                   origin)
             # A robots.txt request skips the robots check only on the origin it is
             # for; a redirect to another allowed origin obeys that origin's rules.
             judge = origin != discovery_for
             if judge and not st.stopped and not st.robots_started:
-                self._discover_robots(origin, st)
+                self._discover_robots(origin, st, until)  # which asks for nothing past the run's end either
+                if not st.robots_started:
+                    return blocked("deadline", "the run's time was up before robots.txt was read", origin)
             # What robots.txt says is recorded for a request a stopped origin never
             # gets too (None when the file was not read): asking the rules costs no request.
             allowed = self._judge(st, purpose, target) if judge else True
@@ -765,6 +977,10 @@ class Fetcher:
 
             started = self._monotonic()
             deadline = started + self.limits.hop_timeout
+            if until is not None:
+                if started >= until:
+                    return blocked("deadline", "the run's time is up", origin)
+                deadline = min(deadline, until)
             try:
                 addresses = self._vetted_addresses(origin, deadline)
             except AddressBlocked as exc:
@@ -772,18 +988,22 @@ class Fetcher:
                 st.address_refused = True
                 return blocked("blocked-address", str(exc), origin)
             except (OSError, _Deadline) as exc:
+                if until is not None and self._monotonic() >= until:
+                    return blocked("deadline", "the run's time is up", origin)
                 return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)
 
             wait = self._pacing_wait(st, addresses)
             if wait > 0:
+                if until is not None and self._monotonic() + wait >= until:
+                    return blocked("deadline", "the run's time is up before the next request may be made", origin)
                 self._sleep(wait)
-                deadline += wait
+                deadline = deadline + wait if until is None else min(deadline + wait, until)
             st.used += 1
             sent_at = self._monotonic()
 
             # The marking holds for the URL the caller named, not for where a redirect led.
             hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st,
-                             auth_answer if redirects == 0 else None)
+                             auth_answer if redirects == 0 else None, unfollowed=task)
             # Paced from the end of a request: a slow connection does not eat the interval.
             st.last_request = self._monotonic()
             if hop.address is not None:
@@ -793,9 +1013,11 @@ class Fetcher:
             # "sent" means a connection was made; a failed dial still used budget.
             entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
                          elapsed_ms=elapsed, address=hop.address, extra_safe=safe)
+            # The run's time ending a request is the run's limit, not the portal's failure.
+            failed = "deadline" if until is not None and hop.error is not None and self._monotonic() >= until else "error"
             if hop.error is not None and hop.status is None:
-                seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
-                return FetchResult("error", None, self.redactor.text(hop.error), seqs, origin)
+                seqs.append(self.log.record(outcome=failed, detail=hop.error, **entry))
+                return FetchResult(failed, None, self.redactor.text(hop.error), seqs, origin)
 
             response = Response(url_now, hop.status, hop.headers, hop.body, hop.truncated,
                                 range_honoured=hop.status == 206, redirects=redirects, undecoded=hop.undecoded)
@@ -809,11 +1031,12 @@ class Fetcher:
                 seqs.append(self.log.record(outcome="refused", detail=st.stopped[1], **entry))
                 return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs, origin)
             if hop.error is not None:
-                seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
-                return FetchResult("error", response, self.redactor.text(hop.error), seqs, origin)
+                seqs.append(self.log.record(outcome=failed, detail=hop.error, **entry))
+                return FetchResult(failed, response, self.redactor.text(hop.error), seqs, origin)
 
             location = hop.headers.get("location")
-            if hop.status in REDIRECTS and (location or hop.repeated_location):
+            # A task request is one request: a redirect is the answer it got, and is not followed.
+            if not task and hop.status in REDIRECTS and (location or hop.repeated_location):
                 seqs.append(self.log.record(outcome="redirect", **entry))
                 redirects += 1
                 current = "[redirect target]"
@@ -851,11 +1074,14 @@ class Fetcher:
 
     # -- robots -----------------------------------------------------------
 
-    def _discover_robots(self, origin: Origin, st: _OriginState) -> None:
+    def _discover_robots(self, origin: Origin, st: _OriginState, until=None) -> None:
         """Fetch robots.txt for an origin. Rules apply to the origin that asked."""
         st.robots_started = True
         result = self._run(f"{origin}/robots.txt", "robots", "text/plain, */*;q=0.1", robots.MAX_BYTES,
-                           False, "GET", (), discovery_for=origin)
+                           False, "GET", (), discovery_for=origin, until=until)
+        if result.outcome == "deadline":
+            st.robots_started = False  # cut short by the run's end: the file is unread, not unreachable
+            return
         response = result.response
         if result.outcome == "fetched" and 200 <= response.status < 300 and response.undecoded:
             st.robots_status = "unreachable"
@@ -887,9 +1113,11 @@ class Fetcher:
 
     # -- one hop ----------------------------------------------------------
 
-    def _vetted_addresses(self, origin: Origin, deadline: float) -> list:
+    def _vetted_addresses(self, origin: Origin, deadline: float, allow_private=None) -> list:
+        # Whose permission applies is the caller's to say: the portal's is not the model endpoint's.
+        allow_private = self.allow_private if allow_private is None else allow_private
         if origin.is_ip:
-            return netpolicy.vet([origin.host], self.allow_private)
+            return netpolicy.vet([origin.host], allow_private)
         box = {}
 
         def work():
@@ -906,7 +1134,7 @@ class Fetcher:
         if "error" in box:
             error = box["error"]
             raise error if isinstance(error, OSError) else OSError(str(error))
-        return netpolicy.vet(box.get("value") or [], self.allow_private)
+        return netpolicy.vet(box.get("value") or [], allow_private)
 
     def _latch_on_headers(self, st: _OriginState, status: int, headers: dict) -> None:
         if status in REFUSAL_STATUSES:
@@ -959,7 +1187,7 @@ class Fetcher:
         except Exception:  # a body that is not the expected JSON, or a predicate that trips on it
             return False
 
-    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st, auth_answer=None):
+    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st, auth_answer=None, unfollowed=False):
         hop = _Hop()
         remaining = deadline - self._monotonic()
         if remaining <= 0:
@@ -1028,7 +1256,8 @@ class Fetcher:
                         st.stopped = ("refused-earlier", f"the portal asked for authentication {st.auth_answers} times")
                 else:
                     self._latch_on_headers(st, hop.status, hop.headers)
-            self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated)
+            # A redirect that will not be followed is the answer itself: its page is read for a challenge like any other.
+            self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated, redirects=unfollowed)
         except (OSError, http.client.HTTPException, zlib.error, _Deadline) as exc:
             hop.address = hop.address or conn.address
             if hop.auth_pending:
@@ -1060,7 +1289,183 @@ class Fetcher:
                                                  f"so a refusal cannot be ruled out ({hop.error})")
             elif hop.status is not None and hop.parts:
                 # The body failed part-way: what did arrive may still be a challenge page.
-                self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True)
+                self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True, redirects=unfollowed)
+        finally:
+            watchdog.cancel()
+            conn.close()
+        return hop
+
+    # -- model ------------------------------------------------------------
+
+    def _model_post(self, body, until) -> ModelHop:
+        m, limits = self._model, self.model_limits
+
+        def blocked(outcome, detail):
+            seq = self.log.record(purpose="model", method="POST", url=m.logged_url, origin=m.origin, sent=False,
+                                  outcome=outcome, detail=detail)
+            return ModelHop(outcome, detail=detail, seq=seq)
+
+        if not isinstance(body, bytes) or len(body) > MODEL_BODY_MAX:
+            return blocked("too-large", "request-too-large")
+        if m.closed is not None:
+            return blocked("closed", m.closed)
+        now = self._monotonic()
+        deadline = now + limits.call_seconds if until is None else min(now + limits.call_seconds, until)
+        run_bound = deadline < now + limits.call_seconds  # the caller's end comes before this request's own
+        if now >= deadline:
+            return blocked("budget", "deadline-before-send")
+        if m.used >= limits.max_requests:
+            return blocked("budget", "request-budget")
+        if until is not None and m.not_before is not None and m.not_before >= until:
+            # The wait a provider asked for ends after the run does: no request of this run can be sent. Said as
+            # the run's limit, and before anything is charged: asking again would only spend the cap on nothing.
+            return blocked("budget", "run-deadline")
+        if m.not_before is not None and m.not_before >= deadline:
+            # Nor is a wait longer than one request may make charged: the provider's pace does not spend the cap.
+            return blocked("budget", "retry-wait")
+        m.used = m.used + 1  # charged from here on, whether or not a byte is sent
+        if m.not_before is not None and m.not_before > now:
+            self._sleep(m.not_before - now)
+        try:
+            addresses = self._vetted_addresses(m.origin, deadline, allow_private=m.local)
+            if m.origin.scheme != "https" and not all(netpolicy.is_loopback(address) for address in addresses):
+                raise AddressBlocked("plain http is for this machine only")
+            if m.origin.port in m.ports and any(netpolicy.is_loopback(address) for address in addresses):
+                # On this machine a port is a service, whatever name led to it: one this run also requests
+                # as a portal or an MCP server is not sent the key.
+                raise AddressBlocked("the port is another service of this run")
+        except AddressBlocked:
+            return blocked("blocked-address", "address-not-allowed")
+        except _Deadline:
+            # Time ran out while the name was being resolved: the deadline's doing, not a failure to try again.
+            return blocked("deadline", "run-deadline" if run_bound else "deadline")
+        except OSError:
+            self._model_backoff(None)
+            return blocked("error", "name-resolution")
+        sent_at = self._monotonic()
+        hop = self._model_send(body, addresses[:MODEL_ADDRESSES], deadline)
+        if hop.outcome == "deadline" and run_bound:
+            hop.detail = "run-deadline"
+        hop.seq = self.log.record(
+            purpose="model", method="POST", url=m.logged_url, origin=m.origin, sent=hop.sent, outcome=hop.outcome,
+            status=hop.status, size=hop.size, elapsed_ms=int((self._monotonic() - sent_at) * 1000), address=hop.address,
+            detail=hop.detail, headers=hop.logged)
+        return hop
+
+    def _model_holds_key(self, text) -> bool:
+        if self._model.key is None or not isinstance(text, (str, bytes)):
+            return False
+        return self._model.key.search(text if isinstance(text, str) else text.decode("latin-1")) is not None
+
+    def _model_backoff(self, seconds) -> None:
+        """No request before a time: the provider's, or 1 s doubling for each failure in a row."""
+        m = self._model
+        m.failures += 1
+        wait = seconds if seconds is not None else min(2.0 ** (m.failures - 1), MODEL_BACKOFF_MAX)
+        m.not_before = self._monotonic() + wait
+
+    def _model_dial(self, address, port, timeout):
+        if self._model.connects >= self.model_limits.max_connects:
+            raise _ConnectBudget("connection attempts are used up")
+        self._model.connects += 1
+        return self._dial(address, port, timeout)
+
+    def _model_send(self, body, addresses, deadline) -> ModelHop:
+        m, origin = self._model, self._model.origin
+        hop = ModelHop("error", detail="connection")
+        remaining = deadline - self._monotonic()
+        if remaining <= 0:
+            hop.outcome, hop.detail = "deadline", "deadline"
+            return hop
+        conn = _PinnedConnection(
+            origin.host, origin.port, addresses=addresses, dial=self._model_dial,
+            timeout=min(self.limits.io_timeout, remaining), time_left=lambda: deadline - self._monotonic(),
+            read_limit=MCP_HEADERS_MAX, context=self._context if origin.scheme == "https" else None)
+        watchdog = threading.Timer(remaining, conn.abort)
+        watchdog.daemon = True
+        watchdog.start()
+        decided = False  # the status settled the outcome: a body that fails does not unsettle it
+        try:
+            conn.putrequest("POST", m.target, skip_host=True, skip_accept_encoding=True)
+            # The transport's own; a target can supply none of these.
+            for name, value in (("Host", origin.authority), ("User-Agent", USER_AGENT), ("Accept", "application/json"),
+                                ("Accept-Encoding", "identity"), ("Content-Type", "application/json"),
+                                ("Content-Length", str(len(body))), ("Connection", "close")):
+                conn.putheader(name, value)
+            for name, value in m.headers:
+                conn.putheader(name, value)
+            conn.endheaders(message_body=body)
+            hop.sent = True  # whole: from here a provider may have run it
+            raw = conn.getresponse()
+            hop.address, hop.status = conn.address, raw.status
+            if any("ultipart" not in type(defect).__name__ and "Boundary" not in type(defect).__name__
+                   for defect in raw.msg.defects):
+                conn.header_failure = (raw.status, "parse")
+                raise http.client.HTTPException("a header the parser could not read")
+            waits = raw.msg.get_all("retry-after") or []
+            hop.logged = _model_log_headers(raw.msg, waits)
+            status = hop.status
+            if 300 <= status < 400:
+                hop.outcome, hop.detail, m.closed = "redirect-refused", "redirect", "redirected"
+                return hop
+            if status in AUTH_STATUSES:
+                hop.outcome, hop.detail, m.closed = "auth", "authentication", "authentication"
+                return hop
+            if 200 <= status < 300:
+                m.failures, m.not_before = 0, None
+            else:
+                seconds = _retry_seconds(waits)
+                if waits and seconds is None:
+                    hop.outcome, hop.detail, m.closed = "rate-limited", "retry-after", "rate-limited"
+                    return hop
+                if waits or status in MODEL_RETRYABLE:
+                    self._model_backoff(seconds)
+                hop.outcome, hop.detail, decided = "http-status", "status", True
+            if [coding for coding in _tokens_list(raw.msg.get("content-encoding", "")) if coding != "identity"]:
+                if not decided:
+                    hop.outcome, hop.detail = "error", "unexpected-encoding"
+                return hop
+            cap = MODEL_ERROR_MAX if decided else self.model_limits.max_response_bytes
+            raw.fp.reset(2 * cap + 64 * 1024)  # room for chunk framing, and no more
+            parts, size = [], 0
+            while size <= cap:
+                chunk = raw.read(min(65536, cap + 1 - size))
+                if not chunk:
+                    break
+                parts.append(chunk)
+                size += len(chunk)
+            if conn.aborted:
+                raise _Deadline()  # a socket shut by the watchdog reads as a clean end of body
+            if getattr(raw, "length", None) and size <= cap:
+                raise http.client.IncompleteRead(b"", raw.length)
+            hop.size = min(size, cap)
+            if size > cap:
+                if not decided:
+                    hop.outcome, hop.detail = "too-large", "response-too-large"
+                return hop
+            hop.body = b"".join(parts)
+            if not decided:
+                hop.outcome, hop.detail = "answered", ""
+        except _ConnectBudget:
+            hop.outcome, hop.detail = "budget", "connect-budget"
+        except (OSError, http.client.HTTPException, _Deadline):
+            hop.address = hop.address or conn.address
+            if decided:
+                hop.detail = "status-body-unread"
+            elif conn.aborted or self._monotonic() >= deadline:
+                hop.outcome, hop.detail = "deadline", "deadline"
+            else:
+                hop.outcome = "error"
+                hop.detail = ("malformed-header" if conn.header_failure else "response" if hop.status is not None else
+                              "request-unanswered" if hop.sent else "connection")
+            failed = conn.header_failure[0] if conn.header_failure else None
+            if failed in AUTH_STATUSES or (failed is not None and 300 <= failed < 400):
+                # The status line was read and the headers were not: what it said still ends the channel.
+                refused = failed in AUTH_STATUSES
+                hop.status, hop.outcome = failed, "auth" if refused else "redirect-refused"
+                hop.detail = m.closed = "authentication" if refused else "redirected"
+            elif hop.status is None or conn.header_failure:
+                self._model_backoff(None)  # no status to say when: the next request waits
         finally:
             watchdog.cancel()
             conn.close()
@@ -1147,6 +1552,9 @@ class Fetcher:
         if m.started is None:
             m.started = now
         session_deadline = m.started + self.mcp_limits.session_seconds
+        run_end = self.mcp_until
+        if run_end is not None and now >= run_end:
+            return blocked("budget", "run-deadline")  # a call, a reply to the server, a teardown: none is written past it
         if now >= session_deadline:
             return blocked("budget", "session-deadline")
         if m.used >= self.mcp_limits.max_requests:
@@ -1158,7 +1566,7 @@ class Fetcher:
         m.used += 1
         # One deadline for resolution, pacing, connecting, writing and reading; a
         # nested request also ends with the hop it runs inside.
-        deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)
+        deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer + ([run_end] if run_end is not None else []))
         try:
             addresses = self._vetted_addresses(origin, deadline)
         except AddressBlocked:
@@ -1166,7 +1574,12 @@ class Fetcher:
             if m.pinned is not None:
                 m.closed = "peer-changed"  # the name no longer answers with the session's peer
             return blocked("blocked-address", "address-not-allowed")
-        except (OSError, _Deadline):
+        except _Deadline:
+            # Time ran out in the resolver. Whose time it was is said, as it is for an exchange cut short.
+            late = self._monotonic()
+            return blocked("deadline", "run-deadline" if run_end is not None and late >= run_end else
+                           "session-deadline" if late >= session_deadline else "name-resolution")
+        except OSError:
             return blocked("error", "name-resolution")
         if m.pinned is not None:
             if m.pinned not in addresses:
@@ -1176,7 +1589,7 @@ class Fetcher:
         wait = self._pacing_wait(st, addresses)
         if wait > 0:
             if self._monotonic() + wait >= deadline:
-                return blocked("budget", "deadline-before-send")
+                return blocked("budget", "run-deadline" if run_end is not None and deadline == run_end else "deadline-before-send")
             self._sleep(wait)
 
         # Held from the moment it is sent: a nested request is paced against this one.
@@ -1186,6 +1599,10 @@ class Fetcher:
         hop = self._mcp_send(origin, m.target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
                              unanswered, extra)
         st.last_request = self._monotonic()
+        if hop.outcome == "deadline":
+            # Whose deadline it was is said: the run's end and the session's are limits, a slow hop is the server's.
+            hop.detail = ("run-deadline" if run_end is not None and st.last_request >= run_end else
+                          "session-deadline" if st.last_request >= session_deadline else hop.detail)
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
         if purpose == f"mcp:{MCP_CALL}" and hop.sent:
@@ -1525,6 +1942,33 @@ class Fetcher:
         if getattr(raw, "length", None):
             raise http.client.IncompleteRead(b"", raw.length)
         return body, False, False
+
+
+def _retry_seconds(values):
+    """The wait a provider asked for, when it is one header of plain seconds within the cap; else None.
+    A date, a longer wait and nonsense are all one thing to this client: a wait it will not make."""
+    if len(values) != 1:
+        return None
+    text = values[0].strip()
+    if not (text.isascii() and text.isdigit() and len(text) <= 3 and int(text) <= MODEL_RETRY_AFTER_MAX):
+        return None
+    return int(text)
+
+
+def _model_log_headers(message, waits) -> dict:
+    """Three facts about a provider's response headers, derived: nothing it wrote is copied."""
+    logged = {}
+    media = message.get("content-type")
+    if media is not None:
+        media = media.split(";", 1)[0].strip().lower()
+        logged["content-type"] = media if media in MODEL_LOG_MEDIA else "other"
+    length = (message.get("content-length") or "").strip()
+    if length.isascii() and length.isdigit() and len(length) <= 12:
+        logged["content-length"] = length
+    if waits:
+        seconds = _retry_seconds(waits)
+        logged["retry-after"] = "malformed" if seconds is None else str(seconds)  # the redactor's word for it
+    return logged
 
 
 def _mcp_log_headers(headers: dict, written, *sessions) -> dict:

@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
 
-Revision 7 (7 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
+Revision 8 (8 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
 ## Why
 
@@ -25,7 +25,7 @@ Revision 7 (7 December 2026): changed after two rounds of external plan review a
 Python 3.11 or later (3.10 reached end of life in October 2026).
 
 - Core (layers 1 to 5): standard library only. Installs with `pipx` or `uvx`.
-- Extras, each with a declared dependency range: `[validate]` (`jsonschema`), `[tasks]` (model provider adapters). Layer 5 uses the tool's own MCP client and needs no extra.
+- Extras, each with a declared dependency range: `[validate]` (`jsonschema`). Layers 5 and 6 use the tool's own MCP and model-provider clients and need no extra.
 - Dependencies must be compatible with GPL-2.0-or-later. An Apache-2.0 dependency is compatible only under GPL version 3, so check each extra's licence before adding it.
 - Operator configuration files are JSON, so the core needs no YAML parser.
 - CI smoke-tests the built wheel bare and with each extra on the supported floor.
@@ -54,7 +54,7 @@ Every HTTP request in every layer goes through it.
 - **One client.** Every request carries the tool's own User-Agent (`opendata-agent-check/<version> (+repo URL)`). The tool never sends a browser's or another agent's name. When the portal refuses it, the report says so and suggests the operator load the same page in their own browser to compare.
 - **Budgets.** Every redirect hop and every request counts. Default 60 requests per origin for layers 1 to 4, one per second. A shorter interval applies only to an origin whose checked addresses are all loopback; for any other address, private networks included, it is raised to one second and the results record the interval used. The tool prints an upper bound before starting. Layers 5 and 6 have their own limits (below). A check skipped for budget is `not-tested (budget)`.
 - **Redaction.** One policy for logs, evidence, error messages and kept bodies: URL userinfo stripped; query values redacted unless the parameter is on a safe list; `Authorization`, cookies and `Set-Cookie` redacted; authentication exchanges never captured. Evidence is stored as bounded, structured fields by default; raw bodies are kept only with `--keep-bodies`, under their own retention note. Portal error messages and SDK exception text pass through the same redaction. A test plants secrets in URLs, headers, response bodies, portal errors and SDK exceptions and asserts none appears in any of the three output files.
-- **Three egress policies.** Portal traffic (above), MCP traffic (the one endpoint the operator named, its own request and reconnect limits) and model traffic (the provider's API host only). Credentials are scoped to their own service and never sent to another. MCP traffic goes through the shared fetcher by the tool's own client; the model SDK is wired through its policy before any task test is built. Tests assert that redirects, retries and reconnects obey them.
+- **Three egress policies.** Portal traffic (above), MCP traffic (the one endpoint the operator named, its own request and reconnect limits) and model traffic (the provider's API host only). Credentials are scoped to their own service and never sent to another. MCP traffic goes through the shared fetcher by the tool's own client, and so does model traffic: the model path and its policy exist before any task test is built. Tests assert that redirects, retries and reconnects obey them.
 
 ## Layers
 
@@ -107,7 +107,7 @@ Run only against a server the operator names. The client is the tool's own, on t
 
 ### 6. Task test
 
-Requires `[tasks]`. There is no default model: the operator passes `--provider` and `--model`, and supplies the API key in the environment. Providers sit behind one small interface with two adapters: Anthropic first, then an OpenAI-compatible one (which also covers local models). The scripted model used by the release gates needs no provider.
+There is no default model: the operator passes `--provider` and `--model`, and supplies the API key in the environment. Providers sit behind one small interface with two adapters: Anthropic first, then an OpenAI-compatible one (which also covers local models). The scripted model used by the release gates needs no provider.
 
 - **Questions:** generated from the portal's own data by templates with the answer computed through the API (row count, distinct values, a value for a keyed row, which dataset holds a named column), or hand-written. Question text is built from client templates and bounded field values. Expected answers are kept out of the solver's context.
 - **A question is admitted only when its answer is established.** Each template checks completeness (the total is known and every page was read) and, for keyed rows, that the key is unique. Otherwise the question is `ungradable` and not asked. Fixtures: a truncated result, a missing total, a duplicate key.
@@ -200,3 +200,5 @@ Revision 5, owner's decisions: an application's "authentication required" answer
 Revision 6, owner's decisions (6 December 2026): the Phase 1 fixture gate is the loopback stand-ins, not Docker Compose portals; the smoke test uses the two projects' demo sites; the local `dkan-site` may be started for a run. Later the same day: a `robots.txt` that disallows the data API is a finding of its own; `Crawl-delay` is followed up to a cap; a plain-`http` download link on an `https` portal is a failure; the CKAN adapter is validated on a local CKAN in Docker. 7 December 2026: 0.1 is tagged as a pre-release.
 
 Revision 7, owner's decisions (7 December 2026): layer 5 uses the tool's own MCP client through the shared fetcher, not the official SDK, so the `[mcp]` extra is dropped; `robots.txt` is not applied to the MCP endpoint, and refusals are shared between portal and MCP traffic; the two servers' public source may be read to write their profiles. Recommended and not yet decided: building `[validate]` (DCAT-US 1.1 schema only).
+
+Revision 8, owner's decision (8 December 2026): layer 6 speaks to a model provider with the tool's own client on the standard library, through the shared fetcher, not the vendors' SDKs, so the `[tasks]` extra is dropped. Also that day: CI is started by hand and has no mutation job (`AGENTS.md`, "Phase gates").

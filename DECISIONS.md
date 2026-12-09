@@ -138,6 +138,10 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
+- **Phase 3 stage 10: one real-model run** (2026-12-09). It spends money and sends requests to a provider: the owner's to start. Suggested: a fixture portal (`tools/fixture_portal.py dkan 8765 mcp`), the questions it gives, one model, `--trials 1`, `--max-tokens 300000`, with `--price-in` and `--price-out` so the estimate is printed first. Until then the provider wire formats are checked against the local fake only, and the README says so.
+- **The 0.3 version, tag and release** (2026-12-09). `__version__` is still 0.2.0 on the Phase 3 branch.
+
+Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
 
 Settled by the owner on 2026-12-07 (`PLAN.md`, revision 7): layer 5 uses the tool's own MCP client through the fetcher, not the official SDK; `robots.txt` is not applied to the MCP endpoint and refusals are shared; the two MCP servers' public source may be read. Reverse the first: restore the `[mcp]` extra and make Phase 2 stage 1 an SDK confinement gate.
 
@@ -150,3 +154,112 @@ Settled by the owner on 2026-12-06 (now in `PLAN.md`, revision 5): the narrow "a
 ## 2026-12-08: CI is started by hand and has no mutation job
 
 Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for the month is nearly spent. The workflow runs only on `workflow_dispatch`; the mutation job (about 45 minutes a run) is removed and the mutation run is local. The merge gate in `AGENTS.md` is: suite and full mutation run locally, plus one hand-started CI run (tests on Python 3.11 to 3.14, wheel) on the pull request head. Reverse: restore the `push` and `pull_request` triggers and the `mutation` job from commit `9e3bbc9`'s `.github/workflows/ci.yml`.
+
+## 2026-12-08: Phase 3 stage 1, questions
+
+- **Reading a table whole costs two requests a page.** Each join between pages is asked again as two rows across it. Reason: with offset paging, counts and row numbers can all agree while a row was skipped (a row deleted and another added between two requests; an offset the portal applied wrongly). Reverse: remove the join loop in `tasks/reading.py`; accept the stated risk.
+- **Pages of 100, at most 2,000 rows and 42 requests a table.** Larger tables are `ungradable (too-large)`. Reason: the portal budget; a question does not need a large table. Reverse: raise `PAGE`, `MAX_ROWS`, `MAX_PAGES`.
+- **A question shows identifiers as well as titles.** Reason: titles repeat; an identifier makes the question about one table. It also makes the question easier than a title alone would. Reverse: drop `dataset_id` and `table_id` from `make()`; ids change.
+- **`distinct-values` is asked only of a column with no empty cell**, and `keyed-value` prefers a column whose values are all different. Reason: "how many different values" has no agreed answer when some are missing.
+- **Columns named like a credential are never asked about.** The redactor's own list decides, tried against every word of the name. Reverse: `plain_pair` in `tasks/questions.py`.
+- **`column-holder` lists every sampled dataset and needs every table of each read.** A dataset with a table that cannot be described leaves the whole template out for that run.
+- **`questions` exits 1 when it wrote no question**, and still writes both files. `--max-requests` defaults to 120.
+- **No filters through MCP in this phase** (profiles bind none), so `keyed-value` under the `mcp` condition is answerable only by paging. To be said in the report when stage 5 is built.
+
+## 2026-12-08: Phase 3 stage 2, model egress
+
+- **The hosted key is for the hosted address.** `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are used only with no base URL given; an operator's base URL gets no key unless a variable is named for it. Reason: a key set for one service must not follow a changed URL to another. Reverse: `providers.credential`.
+- **`--model-local` is separate from `--allow-private`**, and plain `http` is for loopback addresses only. A model on a private network must be reached over HTTPS. Reverse: the scheme test in `Fetcher._model_state` and `_model_post`.
+- **No query in a model base URL.** Gateways that need one (an API version parameter) are not supported yet.
+- **Tried again: 429, 503, 529, and a request never written.** Not 500, 502, 504, a timeout, or a request written and unanswered: each can be a request that ran and was billed. Reverse: `_TURNED_AWAY` in `tasks/providers.py`.
+- **`Retry-After` is followed only as plain seconds up to 60.** A date, a longer wait or nonsense ends model calls for the run (`rate-limit`). Reason: one rule that never waits longer than a minute or guesses at a clock.
+- **A reply that holds the key is dropped whole** (`malformed`), percent-escaped forms included.
+- **No sampling setting is sent**, and `max_tokens` is the parameter name for both providers. Both wire formats are unproven until the smoke run.
+- **Model traffic does not share the portal's stops or pacing**, in either direction.
+
+## 2026-12-08: Phase 3 stage 3, the solver
+
+- **What a portal or server returned is shown to the model as it came, less this run's own secrets.** The stage review asked that credential-looking text and signed URL parameters in tool results be redacted before they reach a provider. Not done, with the reason: the tool's own requests to a portal carry no credential, so what comes back is what the portal gives any anonymous client; and the heuristic redactor masks every query value it does not know, which would strip the very URLs a model needs to query the portal's API (a `limit`, a filter value). What is removed is what this run registered: the model key, an MCP endpoint's secret parts, the operator's arguments. Stated in `docs/checks.md` with layer 6 (stage 9). Reverse: `shown.field` calls `redactor.text` in place of `redactor.secrets`.
+- **The same holds for the operator's own question text**: this run's secrets are removed from it and nothing else is.
+- **A reply without usable usage keeps the estimate** and marks the trial `usage_estimated`; it does not fail the trial (the phase file first said it would).
+- **A model's own prose is not replayed on turns where it called a tool**, and call ids are the client's (`c1`, `c2`, ...).
+- **A reply cut at the output limit is never graded.**
+- **`NO ANSWER` is the decline; `unknown` is an answer like any other.**
+- **Identifiers are matched exactly; titles and strings after NFC, case folding, white-space collapse and one pair of quotes.** Numbers within a relative 1e-6 unless the question states a tolerance, in exact arithmetic.
+- **The token allowance caps estimates, not bills**: a provider's reported usage is recorded even above the reservation, and the next request is then not made.
+
+## 2026-12-08: Phase 3 stage 4, the fetch tool
+
+- **A model's fetch is one request.** No redirect is followed: the 3xx and its target are returned, and the model may ask for the target, which is then checked like any URL. Reason: every rule (origin, secrets, robots, budget, deadline, authentication marking) is then about one URL, not a chain. Cost: one more tool call where a portal redirects.
+- **A task fetch never fetches `robots.txt`.** The run reads it during preparation; without that, nothing is requested.
+- **`--allow-origin` does not extend to a model.**
+- **The authentication mark** is given only on the routes each adapter marks for its own requests (`Adapter.marked_routes`). Elsewhere a 401 or 403 from a model's request stops the origin for the whole run, checks included.
+- **JSON bodies are re-written, not passed through**, and one cut at 256 KiB is not shown. A model must page.
+- **Media types named to a model are a fixed list**; anything else is `other`.
+- **The adapter-written API guide** says only what the adapter itself relies on (search, one dataset, rows with limit, offset, columns and an equality filter).
+
+## 2026-12-08: Phase 3 stage 5, the MCP condition
+
+- **The portal's stops bind every model-driven MCP call**, whatever the profile binds and on either transport: a refusal, `robots.txt` unread or disallowing the API, the portal budget spent. Layer 5's own walk is unchanged (it applies this only where the origin is handed to the server).
+- **A resource this client was refused is not asked of the server**; a refusal that cannot be put to one resource (a SQL route) holds all of them refused for the run.
+- **MCP requests keep their own counters** even on the portal's origin; refusals are shared.
+- **A model's keyword is 1 to 80 characters of letters, digits, spaces and `-_.'`**; column names one printable line. Narrower than layer 5's own inputs, because a model's text can be text it read.
+- **What a model copied into an accepted argument goes back to it as that call's arguments.** Outside data fields that is the one place server-derived text can appear.
+- **`get_dataset`-style answers** (no rows, no field names extracted) are shown as the result's structured content, else its text.
+- **Short endpoint credentials:** hidden alone from two characters, within text from three. A one-character query value is not hidden.
+- **One absolute end (`mcp_until`) for everything written to the server**, teardown included. Stopping a local program keeps its own short allowance.
+
+## 2026-12-09: Phase 3 stage 6, the runner
+
+- **Order:** for attempt `a`, question `i`, the available conditions in turn from `(a + i) mod C`.
+- **What ends the run:** its tokens, its time, the model path's request cap, or the model path closed for good (authentication, a redirect, a wait it will not make). Any other provider error is one trial's.
+- **What closes a condition:** the portal stopped or spent closes `fetch`, `fetch-guided` and `mcp`; `robots.txt` found to keep this client from the API closes `mcp` only; the server's own caps or a lost session close `mcp`.
+- **Admission that leaves the portal spent or stopped, the time up, or nothing to ask ends the run before any setup**: no guidance is asked for and no MCP session opened. `alone` is not run on its own in that case (the parent plan's rule).
+- **`--max-seconds` starts when the task run does** (after the run's preparation) and is a hard end for every request after it.
+- **A closed condition is not `unavailable`:** its completed trials count, and each trial it missed is a `Skipped` with the first cause.
+
+## 2026-12-09: Phase 3 stage 7, the judge
+
+- **A judge is asked only for `text` questions, once, with no tools**, and only a reply that ended normally and is exactly `CORRECT` or `WRONG` is a verdict.
+- **The judge's grading rule** is in its prompt: the candidate means what the expected answer means; leaving out what is needed, or contradicting it beside the right thing, is wrong.
+- **An answer that redaction would change is not judged** (`ungraded (redacted)`).
+- **A reply whose stop is not `end` is `no-answer`** for every kind of question.
+- **The judge shares the solver's provider path** (one channel, one key, one set of caps); it may be another model on it.
+- **A model's fetch URL is refused for held secrets and closed paths, not for the short pieces** of an MCP endpoint's address.
+
+## 2026-12-09: Phase 3 stage 8, injection controls
+
+- **No source changed.** The matrix found no enforcement missing. Where two layers enforce one rule, an end-to-end run cannot say which stopped it; each layer keeps its own stage's test.
+
+## 2026-12-09: Phase 3 stage 9, the record and the command
+
+- **Results schema 0.4** is 0.3 with `tasks` (null for a check) and an MCP mode `tasks`. `compare` treats 0.3 and 0.4 checks as the same ground. Reverse: none needed; older files are still read.
+- **A task run's file holds no findings and no sample.** Preparation reads `robots.txt`, the home page and the platform, and takes no sample.
+- **A model's identity is a digest** of provider, whole name and, for an operator's address with a plain path (`/`, `/v1`), that address. Another path: no digest, and the run is not compared, because a path can hold an access code. A script is its file's digest.
+- **`--max-seconds` starts before the portal is asked anything.** This replaces stage 6's "after the run's preparation": a portal's crawl delay is the run's time.
+- **Limits of the command:** `--trials` 1 to 10; at most 2,000 trials scheduled; MCP caps 120 calls and 160 requests, 320 connects, 640 messages, and a session as long as the run.
+- **A scripted model takes no judge** (`--judge-model` is refused with `--provider scripted`).
+- **Spend is an estimate:** the token allowance at the dearer of the two prices given, said to be passable by one request.
+- **The model key is refused anywhere in an MCP program's environment or arguments**, by value.
+- **A profile's name or version that is a secret of the run, or a piece of a hidden endpoint address, is written as `other`, and the profile's digest is withheld with it.** `mcp` results of such runs are not compared.
+- **Output files are published by hard link from a private staging directory**, with the output directory held open; on a platform without directory-relative calls (Windows) the same steps use paths.
+- **A fetch outcome of `deadline` is `not-tested (error)`** where a check meets one.
+- **Portal text shown to a model is not redacted beyond this run's own secrets** (unchanged from stage 4; restated because T16's test shows it).
+
+## 2026-12-09: Phase 3, phase end
+
+- **The model path's cap is the printed bound** (turns and a judge's request for every trial, each with its retries), not a fixed 400. Reverse: pass no `model_limits`.
+- **A run that preparation could not finish is recorded with nothing asked** when the cause is the run's budget or time or the portal's refusal; an address that does not answer, or is not a supported portal, is a usage error.
+- **`run.complete` for a task run** means every question of the file asked, every condition asked for able to run, every scheduled trial run, and no origin stopped. The report says which failed.
+- **`mcp` is a default condition only when a server is named.**
+- **`--max-tokens` is at least 10,000.**
+- **A script names questions by `id`**, and is refused for an unknown question or condition, or for a hand-written question another repeats word for word.
+- **Kept as they are, and now documented** (`docs/tasks.md`): `alone` is not run when admission leaves the portal refused or spent; a model's fetch of a robots-disallowed path closes `mcp` whatever the profile; a reply the provider stopped or filtered is `no-answer`; `number` answers have a relative tolerance of 0.000001 unless the question states one; a `key` answer is the identifier exactly or the title as a string; a model's fetch paths are written to `requests.jsonl`; a stdio MCP program can outlive `--max-seconds` by 4 s; a model behind an address path other than `/v1` has no identity and its runs are not compared.
+- **A 0.4 results file written during development before these fixes no longer validates** (`ungraded`, `usage_estimated`, the model caps). 0.4 has not been released.
+- **A 403 (or any refusal) met while the platform is being read is a refusal**, and the run is recorded as `portal-refused` with nothing asked, exit 0, even where the address is not a portal at all: this tool does not tell a refusing portal from a refusing something-else. A `robots.txt` that keeps this client from everything, an address that does not answer, and a portal that answers but is not a supported platform are usage errors (exit 2).
+
+## 2026-12-09: The CI gate is waived until nearer a stable release
+
+Settled by the owner on 2026-12-09. The hand-started run on the Phase 3 head `8bbb501` (run 48284119144) did not start: GitHub refused every job for the account's billing state, so it says nothing about the code. The owner waived the CI gate for now; `AGENTS.md` no longer requires a CI run to merge a phase. Phase 3 merges on the local suite (1,357 tests) and the full local mutation run (1,828 of 1,828), both on Python 3.14 and 3.15.
+
+Not verified for Phase 3 as a result: the suite on Python 3.11 to 3.13, and `tools/wheel_tasks_check.sh` on an installed wheel (ledger T17's second half). Both are owed before a release. Reverse: restore the CI sentence in `AGENTS.md`'s phase gates.

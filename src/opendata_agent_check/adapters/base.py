@@ -1,7 +1,7 @@
 """What every adapter shares: how a request is made and how its answer is read."""
 
 from dataclasses import dataclass
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 from .. import jsonio
 from ..fetcher import www_authenticate_only
@@ -34,6 +34,10 @@ class Adapter:
 
     platform = ""
     internal_columns = frozenset()  # row keys the platform adds that are not columns of the table
+    row_numbers = frozenset()  # row keys that number the table's rows, where an answer carries them
+    marked_routes = None  # a pattern for the paths of the requests this adapter marks as ones that may need a login
+    api_root = ""  # the path this platform's API lives under
+    api_guide = ""  # how this platform's API is used, in this tool's own words: only what the adapter itself relies on
     auth_answer = staticmethod(www_authenticate_only)
 
     def __init__(self, fetcher):
@@ -87,6 +91,24 @@ class Adapter:
     def capabilities(self) -> dict:
         raise NotImplementedError
 
+    def marked(self, target) -> bool:
+        """Whether a request target is one of the routes this adapter itself asks with the authentication mark."""
+        return self.marked_routes is not None and self.marked_routes.match(target.split("?", 1)[0]) is not None
+
+    def named(self, target) -> tuple:
+        """The dataset or resource identifiers a marked route's target names: what a refusal there is a refusal of."""
+        return ()
+
+    def api_path(self, target) -> bool:
+        # Read as robots.txt rules are matched: with percent escapes undone, so "/%61pi/1" is "/api/1".
+        path = unquote(target.split("?", 1)[0])
+        return bool(self.api_root) and (path == self.api_root or path.startswith(self.api_root + "/"))
+
+    def api_guidance(self, until=None) -> Got:
+        """The portal's own description of its API, as text, for showing to a model. One request, made as a
+        task request is: the portal's origin, no redirect."""
+        return Got("unsupported", detail="this platform publishes no description of its API")
+
     def distributions(self, dataset) -> tuple:
         return dataset.distributions
 
@@ -95,6 +117,8 @@ def not_fetched(result):
     """A Got for a fetch that gave no usable response, or None when it was fetched."""
     if result.outcome == "fetched":
         return None
+    if result.outcome == "deadline":  # the run's end, where a task run set one: not a finding about the portal
+        return Got("not-tested", detail="the run's time was up", reason="time", seqs=tuple(result.seqs))
     status, reason = OUTCOME_TO_FINDING[result.outcome]
     return Got(status, detail=result.detail, reason=reason, seqs=tuple(result.seqs),
                status=result.response.status if result.response else None)

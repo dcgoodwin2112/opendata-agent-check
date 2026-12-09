@@ -73,3 +73,5 @@ jobs:
           PY
       - name: Layer 5 with the installed wheel, list-only and with each shipped profile, against the fake servers
         run: bash tools/wheel_mcp_check.sh /tmp/bare/bin
+      - name: Layer 6 with the installed wheel, a scripted model and the fake servers
+        run: bash tools/wheel_tasks_check.sh /tmp/bare/bin

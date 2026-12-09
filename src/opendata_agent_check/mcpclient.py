@@ -86,6 +86,8 @@ class McpClient:
         self.probe = None  # what the generation probe came to: answered, unsupported-version, fell-back
         self.generation = None  # the generation in fact spoken: stateless or handshake; None when neither was reached
         self._offered_by_server = False  # the handshake's revision was picked from a list the server gave
+        self.stopped = None  # why the session ended, once it has: "time" (the run's end), "requests" (a cap of the path), "lost"
+        self._cause = self._nested = None
         self.incomplete = False  # the last call was answered with something other than a complete result
         self.incomplete_calls = 0
 
@@ -331,6 +333,14 @@ class McpClient:
         session, self._session = self._session, None
         return self._channel.end(session, self._version).outcome
 
+    def without_sessions(self, value) -> str:
+        """A text with every session id this server gave replaced, and nothing else touched."""
+        return self._unissued(str(value))
+
+    @property
+    def ready(self) -> bool:
+        return self._ready
+
     def text(self, value, limit: int = 300) -> str:
         """Text a server sent, made safe to write: its session id removed, then
         the run's redactor. The id is not given to the run's redactor, where a
@@ -359,12 +369,18 @@ class McpClient:
     def _fail(self, state) -> bool:
         self.status = state
         self._ready = False
+        # The first cause is kept, in the words of the layer that stopped it: a later trial reads the same one.
+        self.stopped = self.stopped or self._cause or "lost"
         # An approval was for the session that listed the tools. It does not outlive that session's
         # failure or expiry, even for another client given the same channel.
         self._channel.lapse("not-ready")
         return False
 
     def _note(self, hop) -> None:
+        nested, self._nested = self._nested, None
+        self._cause = nested or ("time" if hop.detail == "run-deadline" else
+                                 "requests" if (hop.outcome == "budget" and hop.detail != "client-stopped")
+                                 or hop.detail == "session-deadline" else None)
         if hop.outcome == "http-status":
             self.http_status = hop.status
 
@@ -562,7 +578,9 @@ class McpClient:
             self._stop = "session-expired"
             return None
         if hop.outcome != "accepted":
-            # The server did not get its answer: the request that set it off ends here.
+            # The server did not get its answer: the request that set it off ends here. Why is kept: the outer
+            # exchange will only say that the client stopped.
+            self._nested = "time" if hop.detail == "run-deadline" else None
             self._stop = _FAILURES.get(hop.outcome, "protocol-error")
             return None
         self.server_requests_answered += 1

@@ -42,6 +42,63 @@ class WheelCheck(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("dkan: the server received 16 tool calls, not 15", done.stderr)
 
+    def test_the_task_run_on_both_fixtures_is_the_expected_table(self):
+        """T15 and T17: questions written, asked of a scripted model in four conditions, and compared with the tables."""
+        with tempfile.TemporaryDirectory() as directory:
+            self.launchers(directory)
+            done = subprocess.run(["bash", str(ROOT / "tools" / "wheel_tasks_check.sh"), directory], capture_output=True, text=True,
+                                  timeout=180, env=dict(os.environ, PATH=f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("layer 6: both fixture portals gave the expected tables", done.stdout)
+
+    def test_the_tables_tell_the_conditions_apart(self):
+        import json
+
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            import tasks_table
+        finally:
+            sys.path.pop(0)
+        for platform in ("dkan", "ckan"):
+            expected = json.loads((ROOT / "tests" / "fixtures_expected" / f"tasks-{platform}.json").read_text())
+            self.assertEqual((expected["conditions"], expected["skipped"], expected["ended"], expected["model_requests_written"]),
+                             ({"alone": True, "fetch": True, "fetch-guided": True, "mcp": True}, 0, None, None))
+            self.assertTrue(len(expected["trials"]) >= 14)
+            for question, conditions in expected["trials"].items():
+                # By question, and no two conditions with the same row: a record that swapped two conditions, or
+                # two questions, is another table.
+                rows = [json.dumps(conditions[name]) for name in tasks_table.CONDITIONS]
+                self.assertEqual(len(set(rows)), 4, (platform, question))
+                self.assertEqual(conditions["alone"], [["no-answer", None, 0]])
+                self.assertEqual(conditions["fetch"][0][2], 2)
+                self.assertEqual(conditions["fetch-guided"], [["wrong", None, 1]])
+                self.assertEqual(conditions["mcp"][0][2], 3)
+            outcomes = {conditions["fetch"][0][0] for conditions in expected["trials"].values()}
+            self.assertEqual(outcomes, {"correct", "wrong"})  # some graded right and some wrong, so a swap of two questions shows
+        made = tasks_table.script({"questions": [{"id": "q1", "inputs": {"resource": "r"}}]}, "ckan")
+        self.assertEqual(made["trials"]["q1"]["fetch-guided"][0]["calls"][0]["arguments"],
+                         {"url": "/api/3/action/datastore_search?resource_id=r&limit=1"})
+        # A question over several datasets names no one table: it has no steps of its own, and the default declines.
+        several = tasks_table.script({"questions": [{"id": "q2", "inputs": {"datasets": ["a", "b"], "column": "c"}}]}, "dkan")
+        self.assertEqual((several["trials"], several["default"]), ({}, [{"text": "NO ANSWER"}]))
+
+    def test_the_task_script_fails_when_the_table_differs(self):
+        script = (ROOT / "tools" / "wheel_tasks_check.sh").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            self.launchers(directory)
+            wrong = Path(directory) / "wrong.sh"
+            # The model's script is changed (mcp answers as fetch-guided does): the run is no longer the table.
+            changed = Path(directory) / "tasks_table.py"
+            changed.write_text((ROOT / "tools" / "tasks_table.py").read_text().replace(
+                '{"name": "sample_rows", "arguments": {"resource": table}}]}, {"answer": "7"}]}',
+                '{"name": "sample_rows", "arguments": {"resource": table}}]}, {"answer": "8"}]}'))
+            wrong.write_text(script.replace('root="$(cd "$(dirname "$0")/.." && pwd)"', f"root={shlex.quote(str(ROOT))}")
+                             .replace('"$root/tools/tasks_table.py" script', f"{shlex.quote(str(changed))} script"))
+            done = subprocess.run(["bash", str(wrong), directory], capture_output=True, text=True, timeout=180,
+                                  env=dict(os.environ, PATH=f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}"))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("dkan: the run is not the expected table; these differ: trials", done.stderr)
+
     def test_the_fixture_portal_says_how_it_is_used(self):
         done = subprocess.run([sys.executable, str(ROOT / "tools" / "fixture_portal.py"), "dkan", "8765", "other"],
                               capture_output=True, text=True, timeout=30)

@@ -104,6 +104,7 @@ class Redactor:
         self._secrets: list = []
         self._escaped: list = []  # a pattern for each secret with any of its characters as a percent escape
         self._closed: set = set()  # paths whose query is never shown
+        self._also: list = []  # what else `secrets` removes: checks only their owner can make
 
     def close_query(self, path) -> None:
         """A URL with this path is written with no part of its query, on any host."""
@@ -120,6 +121,40 @@ class Redactor:
             self._escaped.append((len(value), re.compile("".join(
                 "(?:" + re.escape(c) + "|" + "".join(f"%(?i:{byte:02x})" for byte in c.encode("utf-8", "replace")) + ")" for c in value))))
             self._escaped.sort(key=lambda entry: entry[0], reverse=True)
+
+    def closed(self, path) -> bool:
+        """Whether a URL with this path is one whose query is never shown (an MCP endpoint's)."""
+        return unquote(str(path)) in self._closed
+
+    def also(self, clean) -> None:
+        """Have `secrets` apply one more cleaning: a function of a text that returns it without what its owner
+        knows to hide (the fetcher's short pieces of an MCP endpoint's address, too short to be held here)."""
+        self._also.append(clean)
+
+    def secrets(self, text: str, also=True) -> str:
+        """The text with this run's own secrets replaced and nothing else touched: for data that is shown
+        on, not written. What a portal published is the portal's; what was registered here is not.
+        With `also` unset, only what is held here as a secret: not the further cleaning an owner added."""
+        text = str(text)
+        if self._closed and "?" in text:
+            # A URL whose path was closed (an MCP endpoint's) loses its query whole: a credential there can be
+            # too short to be held as a secret. Every other URL is left as it came. Done first, on the path as
+            # it was written: a path that is itself a secret would not be recognised once it was masked.
+            text = _URL.sub(self._closed_in_text, text)
+        text = self._known(text)
+        for clean in self._also if also else ():
+            text = clean(text)
+        return text
+
+    def _closed_in_text(self, match) -> str:
+        raw = match.group(0)
+        try:
+            parts = urlsplit(raw.replace("\\", "/"))
+        except ValueError:
+            return raw
+        if not parts.query or (unquote(parts.path) or "/") not in self._closed:
+            return raw
+        return raw.split("?", 1)[0] + "?" + MARK
 
     def _known(self, text: str) -> str:
         for secret in self._secrets:

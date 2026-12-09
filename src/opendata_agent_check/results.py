@@ -3,15 +3,17 @@
 import json
 import os
 import re
+import secrets
 from datetime import datetime, timezone
 from importlib import resources
 
 from . import USER_AGENT, __version__
 
-SCHEMA_VERSION = "0.3"
+SCHEMA_VERSION = "0.4"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 MAX_ITEMS = 60  # rows kept under one finding
+MAX_ERRORS = 50  # schema errors gathered before validation stops looking
 LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API", 5: "MCP server"}
 
 # How a fetch outcome that produced no usable response maps to a finding.
@@ -26,10 +28,13 @@ OUTCOME_TO_FINDING = {
     "blocked-address": ("not-tested", "blocked"),
     "blocked-url": ("not-tested", "blocked"),
     "too-many-redirects": ("not-tested", "error"),
+    "deadline": ("not-tested", "error"),  # a task run's time ended while it was still reading the portal
     "error": ("not-tested", "error"),
 }
 
 _WORD = re.compile(r"[A-Za-z0-9:._\-]{1,64}\Z")  # a fixed word, a revision date or an address
+# Whether files can be named relative to an open directory, here: everywhere this tool is tested but Windows.
+_AT = all(call in os.supports_dir_fd for call in (os.open, os.mkdir, os.unlink, os.rmdir, os.stat, os.link))
 
 _TYPES = {
     "object": dict, "array": list, "string": str, "boolean": bool, "null": type(None),
@@ -37,7 +42,7 @@ _TYPES = {
 }
 
 
-SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3")
+SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3", "0.4")
 
 
 def load_schema(version: str = SCHEMA_VERSION) -> dict:
@@ -55,7 +60,8 @@ def _is_type(value, name: str) -> bool:
 
 def validate(instance, schema, path="$") -> list:
     """Check an instance against the subset of JSON Schema the results schema uses:
-    type, enum, required, properties, additionalProperties and items."""
+    type, enum, required, properties, additionalProperties, items and maxItems.
+    At most MAX_ERRORS or so are kept: a file made to fail everywhere is refused on the first."""
     errors = []
     if "enum" in schema and not any(instance == option and type(instance) is type(option) for option in schema["enum"]):
         errors.append(f"{path}: not one of the allowed values")
@@ -71,14 +77,20 @@ def validate(instance, schema, path="$") -> list:
         properties = schema.get("properties", {})
         extra = schema.get("additionalProperties", True)
         for name, value in instance.items():
+            if len(errors) >= MAX_ERRORS:
+                break
             if name in properties:
                 errors.extend(validate(value, properties[name], f"{path}.{name}"))
             elif extra is False:
                 errors.append(f"{path}: unexpected property")
             elif isinstance(extra, dict):
                 errors.extend(validate(value, extra, f"{path}.*"))
+    if isinstance(instance, list) and len(instance) > schema.get("maxItems", len(instance)):
+        return errors + [f"{path}: too many items"]  # its rows are not looked at
     if isinstance(instance, list) and isinstance(schema.get("items"), dict):
         for index, value in enumerate(instance):
+            if len(errors) >= MAX_ERRORS:
+                break
             errors.extend(validate(value, schema["items"], f"{path}[{index}]"))
     return errors
 
@@ -105,6 +117,7 @@ class Results:
         self._platform = None
         self._sample = None
         self._mcp = None
+        self._tasks = None
         self._untested = set()  # findings with something refused or not tested, counted before rows are capped
 
     def _clean(self, value, limit=200):
@@ -157,7 +170,8 @@ class Results:
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 
-    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None, command=None) -> None:
+    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None, command=None,
+                tasks=False) -> None:
         """The MCP section. Every value is a number, a boolean or a fixed word of
         this tool's, but for the endpoint's origin and path, which the operator gave."""
         # Not passed through the redactor: these are this tool's own words and the schema lists them, so a
@@ -172,12 +186,20 @@ class Results:
                        "passed": int(command["passed"]),
                        "env": [name for name in command["env"] if isinstance(name, str) and _WORD.match(name)],
                        "id": plain({"id": command["id"]})["id"]}
+        if profile is not None and profile["sha256"] is None:
+            profile = dict(profile, sha256="withheld")  # kept through the word check below, then set to nothing
         self._mcp = {"endpoint": named, "command": command,
-                     "mode": "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
+                     "mode": "tasks" if tasks else "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
                      "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
                      "client": plain(client), "transport": plain(transport),
                      "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}
+        if self._mcp["profile"] and self._mcp["profile"]["sha256"] == "withheld":
+            self._mcp["profile"]["sha256"] = None
         self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
+
+    def set_tasks(self, section) -> None:
+        """A task run's record (`tasks.record.section`). Such a run's file holds no findings and no sample."""
+        self._tasks = section
 
     def add_fetch_failure(self, finding_id, layer, result, what) -> None:
         """Record a finding for a fetch that gave no usable response."""
@@ -189,6 +211,14 @@ class Results:
         fetcher = self._fetcher
         origins = fetcher.state_summary()
         limits = fetcher.limits
+        tasks = self._tasks
+        if tasks is not None:
+            from .tasks import record  # here, not at the top: the task package imports this module
+
+            complete = record.complete(tasks, origins)
+        else:
+            # Complete means every check ran: no origin stopped, nothing refused or left untested.
+            complete = not any(state["stopped"] for state in origins.values()) and not self._untested
         return {
             "schema_version": SCHEMA_VERSION,
             "tool": {"name": "opendata-agent-check", "version": __version__},
@@ -200,10 +230,10 @@ class Results:
                 "origin": str(fetcher.origin),
                 "allowed_origins": sorted(str(origin) for origin in fetcher.allowed),
                 "allow_private": fetcher.allow_private,
-                # Complete means every check ran: no origin stopped, nothing refused or left untested.
-                "complete": not any(state["stopped"] for state in origins.values())
-                and not self._untested,
-                "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"]),
+                "complete": complete,
+                # Of the portal and an MCP server, as the bound beside it is. A task run's requests to a model
+                # are counted in its own record.
+                "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"] and entry.get("purpose") != "model"),
                 "limits": {
                     "max_requests_per_origin": limits.max_requests,
                     "min_interval_seconds": limits.min_interval,
@@ -214,13 +244,18 @@ class Results:
                 },
             },
             "platform": self._platform,
-            "sample": self._sample,
+            "sample": self._sample if tasks is None else None,
             "mcp": self._mcp,
             "origins": origins,
-            "findings": self._findings,
+            "findings": self._findings if tasks is None else [],
+            "tasks": tasks,
         }
 
     def report(self, document) -> str:
+        if document["tasks"] is not None:
+            from .tasks import record
+
+            return "\n".join(record.report(document, _cell))
         run = document["run"]
         lines = [
             "# opendata-agent-check report",
@@ -353,8 +388,52 @@ class Results:
         existing = [name for name in OUTPUT_FILES if os.path.lexists(os.path.join(directory, name))]
         if existing:
             raise FileExistsError(f"the output directory already holds {existing[0]}")
-        # "x" creates each file exclusively and never follows a link someone else left there.
-        for name in OUTPUT_FILES:
-            with open(os.path.join(directory, name), "x", encoding="utf-8") as handle:
-                handle.write(contents[name])
+        # All three or none. Each is written whole in a directory of this call's own, then given its real name
+        # by a link, which never replaces a file and never follows one someone else left there. The output
+        # directory is held open: publishing and taking back are of that directory, whatever its path names later.
+        pinned = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)) if _AT else None
+        at = {"dir_fd": pinned} if _AT else {}
+        inside = (lambda name: name) if _AT else (lambda name: os.path.join(directory, name))
+        workspace = ".writing-" + secrets.token_hex(8)
+        stage, made, tried = None, False, []
+        # The staging directory is held open too, and not through a link: what is written, linked from and
+        # removed there is in the directory this call made, whatever its name is made to point at later.
+        staged = lambda name: name if _AT else os.path.join(directory, workspace, name)
+        try:
+            os.mkdir(inside(workspace), 0o700, **at)
+            made = True
+            if _AT:
+                stage = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=pinned)
+            within = {"dir_fd": stage} if _AT else {}
+            for name in OUTPUT_FILES:
+                handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, **within)
+                with open(handle, "w", encoding="utf-8") as stream:
+                    stream.write(contents[name])
+            for name in OUTPUT_FILES:
+                tried.append(name)  # before the link: an interrupt after it still finds the file to take back
+                os.link(staged(name), inside(name), **({"src_dir_fd": stage, "dst_dir_fd": pinned} if _AT else {}))
+        except BaseException:
+            for name in tried:
+                # Taken back only if it is this call's: the same file as the one staged, not one that was there.
+                try:
+                    if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),
+                                        os.stat(staged(name), follow_symlinks=False, **within)):
+                        os.unlink(inside(name), **at)
+                except OSError:
+                    pass
+            raise
+        finally:
+            if made and (stage is not None or not _AT):  # only what this call made, reached as it was made
+                for name in OUTPUT_FILES:
+                    try:
+                        os.unlink(staged(name), **({"dir_fd": stage} if _AT else {}))
+                    except OSError:
+                        pass
+                try:
+                    os.rmdir(inside(workspace), **at)  # a link put in its place is not a directory, and stays
+                except OSError:
+                    pass
+            for descriptor in (stage, pinned):
+                if descriptor is not None:
+                    os.close(descriptor)
         return document

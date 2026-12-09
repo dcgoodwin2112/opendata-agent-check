@@ -436,7 +436,7 @@ class McpOptions(Cli):
         document = self.load()
         self.assertEqual(validate(document, load_schema()), [])
         self.assertEqual((document["schema_version"], document["mcp"]["endpoint"]["path"], document["mcp"]["teardown"]),
-                         ("0.3", "/mcp", "ended"))
+                         ("0.4", "/mcp", "ended"))
         self.assertEqual(document["run"]["limits"]["request_upper_bound"], 140)
         self.assertEqual(self.fake.calls(), [])
         self.assertNotIn("/mcp", stdout.replace("/mcp-", ""))
@@ -481,7 +481,7 @@ class McpOptions(Cli):
         portal.routes["/mcp"] = self.fake.route
         self.assertEqual(self.check(base, "--mcp", base + "/mcp", "--sample", "2")[0], 0)
         current = self.load()
-        earlier = {key: value for key, value in current.items() if key != "mcp"}
+        earlier = {key: value for key, value in current.items() if key not in ("mcp", "tasks")}
         earlier["schema_version"] = "0.2"
         earlier["findings"] = [finding for finding in earlier["findings"] if not finding["id"].startswith("mcp.")]
         self.assertEqual(validate(earlier, load_schema("0.2")), [])
@@ -501,7 +501,7 @@ class McpOptions(Cli):
         code, stdout, stderr = run(["compare", str(old), str(Path(self.tmp.name) / "from-old")])
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("only one run checked an MCP server", stdout)
-        self.assertIn("different schema versions (0.2 and 0.3)", stdout)
+        self.assertIn("different schema versions (0.2 and 0.4)", stdout)
         self.assertIn("mcp.connect: not run -> pass [only one run made this check]", stdout)
         self.assertIn("Findings that changed: 0", stdout)
 
