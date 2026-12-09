@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 
 from .. import jsonio
-from ..model import Query, ResourceRef, valid_key
+from ..model import Got, Query, ResourceRef, valid_key
 from .reading import PAGE, Unread, Whole, failed, read_whole
 from .text import normal
 
@@ -194,15 +194,17 @@ class Refused(set):
 class Source:
     """Each table read whole once, each dataset's metadata once."""
 
-    def __init__(self, adapter, page=PAGE):
+    def __init__(self, adapter, page=PAGE, expired=None):
         self.adapter = adapter
         self.page = page
+        self._expired = expired or (lambda: False)  # the run's end, asked before each request
         self._whole, self._columns, self._datasets = {}, {}, {}
         self.refused = Refused()  # identifiers a direct request for which was refused or asked for a login
 
     def whole(self, resource, dataset):
         if resource not in self._whole:
-            self._whole[resource] = read_whole(self.adapter, ResourceRef(resource, dataset, 0), page=self.page)
+            self._whole[resource] = read_whole(self.adapter, ResourceRef(resource, dataset, 0), page=self.page,
+                                               expired=self._expired)
             if self._whole[resource] == Unread("refused"):
                 self.refused.add(resource)
         return self._whole[resource]
@@ -212,6 +214,8 @@ class Source:
 
     def dataset(self, key):
         if key not in self._datasets:
+            if self._expired():
+                return Got("not-tested", reason="time", detail="the run's time was up")
             self._datasets[key] = self.adapter.metadata(key)
         got = self._datasets[key]
         if got.outcome == "refused":
@@ -237,6 +241,8 @@ class Source:
             return (), None
         if isinstance(whole, Unread) and whole.fields is not None:
             return whole.fields, None
+        if self._expired():
+            return None, "time"
         got = self.adapter.query(Query(ResourceRef(resource, dataset, 0), limit=1))
         if got.outcome == "unsupported":
             # "Not a table" stands only where nothing was read of it before.

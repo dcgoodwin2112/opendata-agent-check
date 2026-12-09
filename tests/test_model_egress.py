@@ -333,6 +333,20 @@ class Timing(Base):
         self.assertEqual((len(self.fake.requests), self.wiring.sleeps), (1, []))
         self.assertEqual(self.channel.post(BODY, until=time.monotonic() + 30).outcome, "budget")  # `until` never extends
 
+    def test_a_wait_that_ends_after_the_run_does_is_the_runs_limit_and_charges_nothing(self):
+        self.start([status(429, ("Retry-After", "30"))], limits=ModelLimits(call_seconds=60))
+        self.channel.post(BODY)
+        used = self.fetcher.model_summary()["requests"]
+        for _ in range(3):
+            hop = self.channel.post(BODY, until=time.monotonic() + 5)
+            self.assertEqual((hop.outcome, hop.detail, hop.sent), ("budget", "run-deadline", False))
+        self.assertEqual((self.fetcher.model_summary()["requests"], len(self.fake.requests)), (used, 1))
+        # Within the run, a wait longer than one request may make is the provider's pace: charged, and said as such.
+        self.start([status(429, ("Retry-After", "30"))], limits=ModelLimits(call_seconds=10))
+        self.channel.post(BODY)
+        hop = self.channel.post(BODY, until=time.monotonic() + 500)
+        self.assertEqual((hop.outcome, hop.detail, self.fetcher.model_summary()["requests"]), ("budget", "retry-wait", 2))
+
     def test_until_is_an_absolute_end(self):
         self.start()
         hop = self.channel.post(BODY, until=time.monotonic() - 1)

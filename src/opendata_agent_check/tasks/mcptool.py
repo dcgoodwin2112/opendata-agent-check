@@ -88,6 +88,11 @@ class McpTools(Tools):
             if shape["state"] == "approved" and set(required) <= shape["takes"]:
                 self._defined[name] = {key: schema for key, schema in properties.items() if key in shape["takes"]}
 
+    def usable(self) -> bool:
+        """Whether any tool shown here may still be called: an approval can lapse while the session is open
+        (the server says its list changed), and what was shown is then no longer what is offered."""
+        return any(self._channel.capability(name)["state"] == "approved" for name in self._defined)
+
     def definitions(self) -> list:
         return [{"name": name, "description": TOOLS[name][0], "schema": {
             "type": "object", "properties": properties, "required": list(TOOLS[name][2]), "additionalProperties": False}}

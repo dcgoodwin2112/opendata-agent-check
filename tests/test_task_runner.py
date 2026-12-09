@@ -410,12 +410,13 @@ class Admission(Base):
 
         def plan(condition, number):
             if condition == "alone" and not failed:
-                failed.append(self.task._client._fail("protocol-error"))  # the session ends while another condition runs
+                self.task._client._cause = "requests"  # a cap of the path, met while another condition runs
+                failed.append(self.task._client._fail("budget"))
 
         model = Oracle({}, plan=plan)
         result = self.go(model=model, conditions=("alone", "mcp"))
         self.assertEqual((result.conditions["mcp"]["closed"], self.by_condition(), model.requests.count("mcp")),
-                         ("mcp", {"alone": 3, "mcp": 1}, 2))
+                         ("mcp-requests", {"alone": 3, "mcp": 1}, 2))  # in the path's own word for why
 
     def test_admission_can_end_the_run_before_any_setup(self):
         self.start()
@@ -461,6 +462,40 @@ class Time(Base):
         model = Oracle({}, plan=lambda condition, number: now.__setitem__(0, now[0] + 5.0))
         result = self.go(model=model, clock=lambda: now[0], max_seconds=12, conditions=("alone",))
         self.assertEqual((result.ended, len(result.trials), [s.reason for s in result.skipped]), ("time", 3, ["time"]))
+
+    def test_the_time_is_looked_at_before_every_request_of_admission(self):
+        self.start(per_template=3)
+        now, queries = [0.0], lambda: len([p for p in self.portal.paths() if "/datastore/query/" in p or "/metastore/" in p])
+        real = self.run_.adapter.query
+
+        def slow(query):
+            now[0] += 7.0  # each of the portal's answers takes this long
+            return real(query)
+
+        self.run_.adapter.query = slow
+        before = queries()
+        result = self.go(clock=lambda: now[0], max_seconds=6, conditions=("alone",))
+        # One request was in flight when the time ran out. The request that would have finished reading that
+        # table was not started, nor any after it.
+        self.assertEqual(queries() - before, 1)
+        self.assertEqual((result.ended, result.trials), ("no-question", []))
+        self.assertEqual({(a.status, a.reason) for a in result.questions}, {("ungradable", "time")})
+        source = q.Source(self.run_.adapter, expired=lambda: True)
+        self.assertEqual((source.dataset("never-read").reason, source.columns(STATIONS, _uuid(11)), queries() - before),
+                         ("time", (None, "time"), 1))
+
+    def test_an_approval_that_lapsed_is_not_found_out_by_asking_the_model(self):
+        self.start(hand=3)
+        lapsed = []
+
+        def plan(condition, number):
+            if condition == "alone" and not lapsed:
+                lapsed.append(self.fetcher._mcp_grant.lapse("list-changed"))  # the server said its tools changed
+
+        model = Oracle({}, plan=plan)
+        result = self.go(model=model, conditions=("alone", "mcp"))
+        self.assertEqual((result.conditions["mcp"]["closed"], model.requests.count("mcp"), len(self.wire())), ("mcp", 2, 1))
+        self.assertEqual([s.condition for s in result.skipped], ["mcp", "mcp"])
 
     def test_the_servers_session_and_the_guidance_request_are_bounded_by_the_runs_end(self):
         from unittest import mock
@@ -514,9 +549,13 @@ class Accounting(Base):
 
     def test_what_the_bounds_are_made_of(self):
         self.start(hand=2)
-        task = TaskRun(self.run_, Oracle({}), self.questions, Options(attempts=3, conditions=("alone", "fetch"), retries=1,
-                                                                    trial=TrialLimits(turns=5), max_tokens=77, max_seconds=9))
+        model = Oracle({})
+        model.retries = 1  # the bound is made from the model's own count
+        task = TaskRun(self.run_, model, self.questions, Options(attempts=3, conditions=("alone", "fetch"),
+                                                                 trial=TrialLimits(turns=5), max_tokens=77, max_seconds=9))
         bounds = task.bounds()
+        self.assertEqual(TaskRun(self.run_, Oracle({}), self.questions, Options(trial=TrialLimits(turns=5))).bounds()["model_requests"],
+                         2 * 4 * 5)
         self.assertEqual((bounds["trials"], bounds["model_requests"], bounds["tokens_allowance"], bounds["seconds"]),
                          (12, 12 * 5 * 2, 77, 9))
         self.assertEqual(bounds["portal_requests"], 400 - self.fetcher.state_summary()[BASE]["requests"])

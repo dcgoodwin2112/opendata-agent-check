@@ -197,6 +197,12 @@ class ReadWhole(Base):
         source.whole("r", "d")
         self.assertEqual(source.columns("r", "d"), (None, "error"))  # it was a table a moment ago
         self.assertEqual(q.Source(Paged(rows, fail_from=1, outcome="unsupported")).columns("r", "d"), ((), None))
+        # The run's end is asked before every request: a page, the look past the end, a join.
+        for allowed, asked in ((0, []), (1, [(0, 2)]), (3, [(0, 2), (2, 2), (4, 2)])):
+            checks, slow = [], Paged(rows)
+            self.assertEqual(read_whole(slow, ref, page=2, expired=lambda: checks.append(1) or len(checks) > allowed), Unread("time"))
+            self.assertEqual(slow.asked, asked)
+        self.assertIsInstance(read_whole(Paged(rows), ref, page=2, expired=lambda: False), Whole)
         # More rows than the total says, on a page that runs past it.
         self.assertEqual(read_whole(Paged(rows + [{"v": "4"}], under=1), ref, page=3), Unread("paging-unproven"))
 

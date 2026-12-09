@@ -15,7 +15,7 @@ MAX_DEPTH = 8  # of a page: its rows, their cells, and what a cell nests
 MAX_PAGES = 42  # the rows' pages, the one request past the end, and each join between pages asked again
 
 REASONS = ("no-table", "no-total", "estimated-total", "too-large", "bad-page", "truncated", "total-changed",
-           "paging-unproven", "error", "refused", "budget", "not-requested")
+           "paging-unproven", "error", "refused", "budget", "not-requested", "time")
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ def failed(got) -> str:
     if got.outcome == "refused":
         return "refused"
     if got.outcome == "not-tested":
-        return "budget" if got.reason == "budget" else "not-requested"
+        return got.reason if got.reason in ("budget", "time") else "not-requested"
     return "error"
 
 
@@ -79,7 +79,7 @@ def _unusable(got, total, first=False):
     return None
 
 
-def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGES):
+def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGES, expired=None):
     """Every row of one table, as a Whole, or an Unread with the reason.
 
     Established by: a total that is a count, the same on every page; as many rows
@@ -99,6 +99,8 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
     while True:
         if pages >= max_pages:
             return unread("too-large")
+        if expired is not None and expired():
+            return unread("time")  # looked at before every request: a slow portal does not carry the run past its end
         pages += 1
         got = adapter.query(Query(ref, limit=page, offset=offset, exact=True))
         reason = _unusable(got, total, first=total is None)
@@ -130,6 +132,8 @@ def read_whole(adapter, ref, *, page=PAGE, max_rows=MAX_ROWS, max_pages=MAX_PAGE
     for start in starts[1:]:
         if pages >= max_pages:
             return unread("too-large")
+        if expired is not None and expired():
+            return unread("time")
         pages += 1
         got = adapter.query(Query(ref, limit=2, offset=start - 1, exact=True))
         reason = _unusable(got, total)

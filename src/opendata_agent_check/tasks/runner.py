@@ -10,7 +10,6 @@ from . import fetchtool, questions as q
 from .budget import Budget
 from .fetchtool import FetchTools
 from .mcptool import McpTools
-from .providers import RETRIES
 from .solver import Limits, Tools, solve
 
 CONDITIONS = ("alone", "fetch", "fetch-guided", "mcp")
@@ -27,7 +26,6 @@ class Options:
     trial: Limits = Limits()
     max_tokens: int = 2_000_000  # the run's allowance, in and out together
     max_seconds: float = 3600.0
-    retries: int = RETRIES  # the model's own, for the bound on requests
 
 
 @dataclass(frozen=True)
@@ -99,7 +97,8 @@ class TaskRun:
         trials = len(self.questions) * len(options.conditions) * options.attempts
         limits = self.fetcher.mcp_limits
         return {"questions": len(self.questions), "conditions": len(options.conditions), "attempts": options.attempts,
-                "trials": trials, "model_requests": trials * options.trial.turns * (1 + options.retries),
+                # By the model's own retry count: a bound made from another number would not be one.
+                "trials": trials, "model_requests": trials * options.trial.turns * (1 + getattr(self.model, "retries", 0)),
                 "tokens_allowance": options.max_tokens, "seconds": options.max_seconds,
                 "portal_requests": max(0, self.fetcher.limits.max_requests - self._portal_used()),
                 "mcp_requests": limits.max_requests if self.fetcher.mcp_summary() is not None else 0,
@@ -110,7 +109,7 @@ class TaskRun:
     def _admit(self, result) -> list:
         """The questions that are asked, with their keys. The keys stay here: `solve` is handed one at a time."""
         asked = []
-        source = q.Source(self.adapter) if self.adapter is not None else None
+        source = q.Source(self.adapter, expired=self.budget.expired) if self.adapter is not None else None
         if source is not None:
             source.refused = self.refused
             for entry in self.run.sampled:
@@ -238,6 +237,8 @@ class TaskRun:
                     close(("mcp",), "robots-disallowed")
                 elif not self._client.ready:
                     close(("mcp",), _MCP_STOPPED[self._client.stopped or "lost"])
+                elif not self._tools["mcp"].usable():
+                    close(("mcp",), "mcp")  # the approval lapsed: no model is asked to use tools that would be refused
             if result.ended is not None or condition in closed:
                 result.skipped.append(Skipped(question.id, condition, attempt, closed.get(condition) or result.ended))
                 continue

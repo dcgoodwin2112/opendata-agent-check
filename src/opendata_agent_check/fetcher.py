@@ -1288,6 +1288,10 @@ class Fetcher:
             return blocked("budget", "deadline-before-send")
         if m.used >= limits.max_requests:
             return blocked("budget", "request-budget")
+        if until is not None and m.not_before is not None and m.not_before >= until:
+            # The wait a provider asked for ends after the run does: no request of this run can be sent. Said as
+            # the run's limit, and before anything is charged: asking again would only spend the cap on nothing.
+            return blocked("budget", "run-deadline")
         m.used = m.used + 1  # charged from here on, whether or not a byte is sent
         if m.not_before is not None and m.not_before > now:
             if m.not_before >= deadline:

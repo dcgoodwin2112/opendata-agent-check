@@ -10687,8 +10687,8 @@
   {
     "id": "rd-pages-cap",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if pages >= max_pages:\n            return unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
-    "new": "        if pages > max_pages:\n            return unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=page",
+    "old": "        if pages >= max_pages:\n            return unread(\"too-large\")\n        if expired is not None and expired():\n            return unread(\"time\")  # looked at",
+    "new": "        if pages > max_pages:\n            return unread(\"too-large\")\n        if expired is not None and expired():\n            return unread(\"time\")  # looked at",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -10707,15 +10707,6 @@
     "file": "src/opendata_agent_check/tasks/reading.py",
     "old": "Query(ref, limit=page, offset=offset, exact=True)",
     "new": "Query(ref, limit=page, offset=offset)",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
-    "id": "rd-budget",
-    "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "return \"budget\" if got.reason == \"budget\" else \"not-requested\"",
-    "new": "return \"not-requested\"",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11191,8 +11182,8 @@
   {
     "id": "rd-join-cap",
     "file": "src/opendata_agent_check/tasks/reading.py",
-    "old": "        if pages >= max_pages:\n            return unread(\"too-large\")\n        pages += 1\n        got = adapter.query(Query(ref, limit=2",
-    "new": "        pages += 1\n        got = adapter.query(Query(ref, limit=2",
+    "old": "        if pages >= max_pages:\n            return unread(\"too-large\")\n        if expired is not None and expired():\n            return unread(\"time\")\n        pages += 1",
+    "new": "        if expired is not None and expired():\n            return unread(\"time\")\n        pages += 1",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -14771,15 +14762,6 @@
     ]
   },
   {
-    "id": "rn-bound-retries",
-    "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "trials * options.trial.turns * (1 + options.retries)",
-    "new": "trials * options.trial.turns",
-    "tests": [
-      "tests.test_task_runner"
-    ]
-  },
-  {
     "id": "so-terminal",
     "file": "src/opendata_agent_check/tasks/solver.py",
     "old": "            trial.terminal = error.terminal\n",
@@ -14816,6 +14798,90 @@
     "new": "        return self._portal_requested()",
     "tests": [
       "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rd-budget",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "return got.reason if got.reason in (\"budget\", \"time\") else \"not-requested\"",
+    "new": "return \"not-requested\"",
+    "tests": [
+      "tests.test_task_questions",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rd-expired-page",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if expired is not None and expired():\n            return unread(\"time\")  # looked at",
+    "new": "        if False:\n            return unread(\"time\")  # looked at",
+    "tests": [
+      "tests.test_task_questions",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rd-expired-join",
+    "file": "src/opendata_agent_check/tasks/reading.py",
+    "old": "        if expired is not None and expired():\n            return unread(\"time\")\n        pages += 1",
+    "new": "        pages += 1",
+    "tests": [
+      "tests.test_task_questions",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "qs-expired-metadata",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            if self._expired():\n                return Got(\"not-tested\", reason=\"time\", detail=\"the run's time was up\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "qs-expired-columns",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if self._expired():\n            return None, \"time\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-source-expired",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "q.Source(self.adapter, expired=self.budget.expired)",
+    "new": "q.Source(self.adapter)",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pre-mcp-usable",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                elif not self._tools[\"mcp\"].usable():",
+    "new": "                elif False:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-bound-retries",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "* (1 + getattr(self.model, \"retries\", 0)),",
+    "new": "* 1,",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "me-wait-past-run-end",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if until is not None and m.not_before is not None and m.not_before >= until:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_model_egress"
     ]
   }
 ]
