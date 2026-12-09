@@ -185,3 +185,13 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **`NO ANSWER` is the decline; `unknown` is an answer like any other.**
 - **Identifiers are matched exactly; titles and strings after NFC, case folding, white-space collapse and one pair of quotes.** Numbers within a relative 1e-6 unless the question states a tolerance, in exact arithmetic.
 - **The token allowance caps estimates, not bills**: a provider's reported usage is recorded even above the reservation, and the next request is then not made.
+
+## 2026-12-08: Phase 3 stage 4, the fetch tool
+
+- **A model's fetch is one request.** No redirect is followed: the 3xx and its target are returned, and the model may ask for the target, which is then checked like any URL. Reason: every rule (origin, secrets, robots, budget, deadline, authentication marking) is then about one URL, not a chain. Cost: one more tool call where a portal redirects.
+- **A task fetch never fetches `robots.txt`.** The run reads it during preparation; without that, nothing is requested.
+- **`--allow-origin` does not extend to a model.**
+- **The authentication mark** is given only on the routes each adapter marks for its own requests (`Adapter.marked_routes`). Elsewhere a 401 or 403 from a model's request stops the origin for the whole run, checks included.
+- **JSON bodies are re-written, not passed through**, and one cut at 256 KiB is not shown. A model must page.
+- **Media types named to a model are a fixed list**; anything else is `other`.
+- **The adapter-written API guide** says only what the adapter itself relies on (search, one dataset, rows with limit, offset, columns and an equality filter).

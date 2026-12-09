@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-3.md` (ledger T6). This stage gives a model its first way to cause a request: one tool, `fetch`, for the conditions `fetch` and `fetch-guided`. What it can reach is decided by a task policy inside `Fetcher`, not by the tool.
 
-Status: **in progress.** Plan review: codex `review_plan`, 9 received (7 major, 2 minor), all accepted. Most were answered by making the policy smaller than first drawn: a task fetch is **one request**. It follows no redirect and discovers no `robots.txt`; those two rules remove the redirect chain, the second discovery loop, the per-hop deadline and the question of what a redirect's target may hold.
+Status: **built.** Plan review: codex `review_plan`, 9 received (7 major, 2 minor), all accepted. Most were answered by making the policy smaller than first drawn: a task fetch is **one request**. It follows no redirect and discovers no `robots.txt`; those two rules remove the redirect chain, the second discovery loop, the per-hop deadline and the question of what a redirect's target may hold.
 
 ## The task policy (`fetcher.py`)
 
@@ -77,3 +77,15 @@ The same tool, and one more part of the first message:
 - **A model can spend the portal's budget and trip a refusal** that ends the run for every condition. Bounded by the tool-call cap per trial and the origin's request budget; the runner's interleaving (stage 6) keeps one condition from taking it all.
 - **No redirects** costs a model a tool call where a portal redirects (CKAN's id to name). The same in both fetch conditions.
 - **The adapter's guide can be wrong for a portal** that differs from stock. It is labelled adapter-written in the record.
+
+## Built
+
+`Fetcher.fetch(task=True, until=)`; `Adapter.marked`, `api_guide`, `api_guidance`; `tasks/fetchtool.py`; `Result` with `refusal`, `note`, `data`; guidance in `shown.question`; `tests/test_task_fetch.py` (26). Differences from the plan above:
+
+- **JSON is shown decoded and written out again, or not at all.** A body whose media type is JSON is parsed, every string (names included) has this run's secrets removed, and it is written back with each decimal as the portal wrote it. So no secret survives as an escape, and a body cut at 256 KiB is not shown: the note says to ask for less. The portal's API description is treated the same way.
+- **A URL is judged as the portal will read it** as well as how it was written: the decoded path, and each query name and value decoded (`+` for a space included). A query on a closed path is refused whatever it holds.
+- **A redirect's target** is resolved against the response's URL, loses its query if its path is closed, has secrets removed, and only then is cut.
+- **A challenge page on a redirect** stops the origin: an unfollowed redirect's body is read for one like any other answer.
+- `guidance()` takes the redactor; before `robots.txt` is read it gives none.
+
+Reviews (codex `review_diff`, security profile): stage review 4 received / 4 fixed; confirmation round 1, 3 / 3; round 2, 2 / 2. Round 2's fixes are checked by tests and mutations only.
