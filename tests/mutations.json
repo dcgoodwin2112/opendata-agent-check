@@ -15557,8 +15557,8 @@
   {
     "id": "r9-cmp-fingerprint",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if all(name in other and other[name] == asked[0][name] for other in asked[1:])}",
-    "new": "if all(name in other for other in asked[1:])}",
+    "old": "if name in asked[1] and asked[1][name] == asked[0][name]}",
+    "new": "if name in asked[1]}",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15718,8 +15718,8 @@
   {
     "id": "r9-cmp-coverage-all",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "for run in (first, second) for q in run[\"questions\"]} - common)",
-    "new": "for run in (first, second) for q in run[\"questions\"] if q[\"status\"] == \"asked\"} - common)",
+    "old": "for run in (first, second) for q in run[\"questions\"]} - shared)",
+    "new": "for run in (first, second) for q in run[\"questions\"] if q[\"status\"] == \"asked\"} - shared)",
     "tests": [
       "tests.test_task_record"
     ]
@@ -17121,7 +17121,7 @@
   {
     "id": "p4-word",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "return value if isinstance(value, str) and _WORD.match(value) else \"other\"",
+    "old": "return value if isinstance(value, str) and value in _REASONS else \"other\"",
     "new": "return value if isinstance(value, str) else \"other\"",
     "tests": [
       "tests.test_task_record"
@@ -17434,6 +17434,69 @@
     "new": "for path in args.common_with[:0]])",
     "tests": [
       "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-also-fingerprint",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if all(name in other and other[name] == asked[0][name] for other in asked[2:])}",
+    "new": "if all(name in other for other in asked[2:])}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-also-question-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if len(shared) != len(common):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-count-range",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if any(type(value) is not int or not 0 <= value <= MAX_COUNT for value in values):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-count-negative",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "not 0 <= value <= MAX_COUNT for value in values):",
+    "new": "not value <= MAX_COUNT for value in values):",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-same-questions",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"same_questions\": len(set(asked_in)) <= 1,",
+    "new": "\"same_questions\": True,",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-questions",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if not row[\"same_questions\"]:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-none",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    elif attempts:\n        lines.append(\"      per attempt: one attempt",
+    "new": "    elif True:\n        lines.append(\"      per attempt: one attempt",
+    "tests": [
+      "tests.test_task_record"
     ]
   }
 ]

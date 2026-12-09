@@ -176,3 +176,14 @@ Order matters: the marker and the caps before the spread, since both are read by
 |---|---|---|---|
 | 0 | 1,364 (+7: the link reader 4, the check 2, the fixture states 1) | 14 added, all killed; 252 affected by the change, none surviving | Medium: stage review with stage 1 |
 | 1 | +4 (the mark 2, the caps 1, exposure in the mark's test); suite 1,369 | 36 added (`p4-`), 3 repointed; all killed | codex `review_diff`, security profile, over stages 0 and 1: 7 received (2 major, 5 minor) / 7 fixed. A target's fragment kept in evidence (reproduced with the redactor); a pipe under a run's file names; a condition that is not text; `rel` inside another parameter's quoted value; a link inside `template`; a page cut short; a run of this version whose models fetched nothing taken for an old one |
+| 2 | +8 in `test_task_record` (spread and moved; per-attempt pairs; `--common-with`; what left and work done; MCP caps; labels), +1 command test | 42 added, 6 repointed; all killed after two gaps closed | codex `review_diff`, general: 6 received (1 major, 5 minor) / 6 fixed. A sentence that put a spread down to sampling where the attempts held different questions (now disclosed per condition, and the sentence claims nothing); a reason shaped like a word and like a key printed as written (now an allowlist of this tool's words); a question left out by `--common-with` given the wrong reason; `0 of 0` called one attempt; a count too long to print; the script's mode |
+| 3 | +1 in `test_wheel_check` (the script passes, and fails when a state is swapped) | none: no source | with stage 2 |
+
+Built differently from the plan above:
+
+- **V3 and V4 are shown by editing results documents,** not by test models that react to a fetch or vary by attempt. `compare` reads documents; an edited document is the same input with less machinery. The reactive part of the pipeline is not shown by any test, and nothing claims it.
+- **V10's scripted model asks for `/llms.txt` and `/` in every `fetch` trial,** so the exposure lines tell the states apart (28 of 28 asked; answered 200 in `llms` only). Its answers cannot react: every task count is the same in every state, as the expected file shows.
+- **Reasons are printed from an allowlist** of this tool's own words (`compare._REASONS`), not by shape. A reason a later version adds prints as `other` until it is listed.
+- **`same_questions`:** where the attempts of a condition do not hold the same questions, `compare` says so under that condition.
+- **`compare` refuses** a file whose token, call or request counts are negative or above 10^12.
+

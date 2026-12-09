@@ -289,3 +289,13 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **`access.api-link` on a page cut short with no link found is `not-tested (budget)`,** not `fail`. A link target is kept after URL redaction (fragment dropped, query values removed).
 - **A link inside `template` is not counted;** one inside `noscript` is, since that is what a client without JavaScript is shown.
 - **Whether a log predates the mark is judged from the log:** a model's fetch with no mark. The tool's version cannot say: the mark arrived without a version change.
+
+## 2026-12-09: Phase 4 stages 2 and 3, the spread and the protocol
+
+- **`compare` says nothing about why attempts differ.** It prints the counts, says when the attempts do not hold the same questions, and ends with one sentence: a spread between attempts is never a sample of questions. The first wording put a spread down to the model's sampling, which the counts cannot show.
+- **Reasons from a results file are printed from an allowlist** (`compare._REASONS`), else `other`. A word-shaped reason can be a key. Cost: a reason added later prints as `other` until listed. Reverse: none wanted.
+- **`--common-with` refuses a run that is not comparable with the first** (exit 2), not counts around it. Up to 8 runs.
+- **What left a comparison and the work done are over all of a run's trials,** labelled so, not over the common pairs: a cut trial is what the reader needs to see, and it is in no pair.
+- **The validation check's expected output is a file of printed lines** (`tests/fixtures_expected/validation.txt`), rewritten with `bash tools/validation_check.sh BIN --write`. A reworded line fails the check until the file is rewritten: that is the check.
+- **Not built: test models that react to what they fetch.** See the phase file. The shipped scripted model cannot react either; the fixture check shows commands and printed lines, and says so.
+

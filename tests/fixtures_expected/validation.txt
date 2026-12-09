@@ -28,7 +28,7 @@ Task results, correct of the question-and-attempt pairs both runs completed:
       questions right more often: 0; less often: 0; as often: 14
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
-  Counts, not rates: the attempts ask the same questions again, so their spread is the model's sampling, not a sample of questions.
+  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never a sample of questions.
 == tasks: bare-1 against bare-2, over the same pairs
 Task results, correct of the question-and-attempt pairs both runs completed:
   alone: 0 of 28 -> 0 of 28
@@ -51,7 +51,7 @@ Task results, correct of the question-and-attempt pairs both runs completed:
       questions right more often: 0; less often: 0; as often: 14
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
-  Counts, not rates: the attempts ask the same questions again, so their spread is the model's sampling, not a sample of questions.
+  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never a sample of questions.
 == exposure: bare-1, /llms.txt
 Trials that asked the portal for this path, of the trials made:
   alone: 0 of 28 (0 request(s), 0 answered 200)

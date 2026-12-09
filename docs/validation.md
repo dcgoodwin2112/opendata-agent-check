@@ -47,7 +47,7 @@ opendata-agent-check compare before-1 before-2 --common-with after
 - how many questions were right more often, less often and as often;
 - what left the comparison in each run (trials cut short and skipped, by reason), and the work done (tokens, tool calls attempted, model requests) over all of a run's trials.
 
-Counts only: no percentage and no test of significance. The attempts repeat the same questions; their spread is a model's sampling, not a sample of questions.
+Counts only: no percentage and no test of significance. The attempts repeat the same questions, so a spread between attempts is never a sample of questions. Where the attempts of a condition do not hold the same questions (some were cut short in one attempt and not another), `compare` says so: part of that spread is which questions were completed.
 
 ## 5. Was the change ever read?
 
@@ -66,4 +66,4 @@ prints, per condition, how many trials asked the portal for that path. A request
 
 ## On the fixture
 
-`tools/fixture_portal.py dkan PORT mcp STATE` serves one portal in three states that differ in one finding each and in no data: `bare`, `llms` (`access.llms-txt` passes), `home` (`access.api-link` passes). `tools/validation_check.sh` runs this page's commands against them with a scripted model, which cannot react to what it reads: it checks the commands and the printed lines, not an effect.
+`tools/fixture_portal.py dkan PORT mcp STATE` serves one portal in three states that differ in one finding each and in no data: `bare`, `llms` (`access.llms-txt` passes), `home` (`access.api-link` passes). `bash tools/validation_check.sh BIN` (`BIN`: the directory holding an installed `opendata-agent-check` and its `python`) runs this page's commands against them with a scripted model, which cannot react to what it reads: it checks the commands and the printed lines, not an effect.

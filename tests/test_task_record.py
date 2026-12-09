@@ -434,8 +434,26 @@ class Comparing(Base):
         self.assertEqual(lines[at + 1], f"      per attempt: {n - 2} of {n}, {n - 1} of {n}, {n - 1} of {n} -> {n - 1} of {n}, {n - 2} of {n}, "
                                         f"{n} of {n} (lowest to highest: {n - 2} to {n - 1} -> {n - 2} to {n})")
         self.assertEqual(lines[at + 2], f"      questions right more often: 1; less often: 1; as often: {n - 2}")
-        self.assertIn("Counts, not rates", lines[-1])
+        self.assertEqual(lines[-1], "  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never "
+                                    "a sample of questions.")
+        self.assertNotIn("sampling", "\n".join(lines))  # what made a spread is not this tool's to say
+        self.assertNotIn("do not hold the same questions", "\n".join(lines))
         self.assertNotIn("%", "\n".join(lines))
+        # Two runs alike in every answer, where one question was completed on attempt 1 only and another on attempt 2
+        # only: the counts differ between attempts because the questions do, and the lines say so.
+        easy = copy.deepcopy(a)
+        self.set_outcome(easy, "fetch", "wrong", lambda q, attempt: q == 1)
+        self.set_outcome(easy, "fetch", "limit", lambda q, attempt: (q, attempt) in ((0, 2), (1, 1)) or q > 1 or attempt == 3, "tokens")
+        row = self.row(easy, copy.deepcopy(easy))
+        self.assertEqual(([(e["pairs"], e["before"]) for e in row["attempts"]], row["same_questions"]), ([(1, 1), (1, 0)], False))
+        lines = compare.render(compare.compare(easy, copy.deepcopy(easy)))
+        self.assertIn("      the attempts do not hold the same questions: a difference between them is partly which questions were "
+                      "completed in each", lines)
+        # No pair in common at all.
+        none = copy.deepcopy(a)
+        self.set_outcome(none, "fetch", "limit", lambda q, attempt: True, "tokens")
+        lines = compare.render(compare.compare(a, none))
+        self.assertEqual(lines[lines.index("  fetch: 0 of 0 -> 0 of 0") + 1], "      per attempt: no pair in common")
         # One attempt: no spread to show, and no sentence about one.
         once = self.document()
         lines = compare.render(compare.compare(once, copy.deepcopy(once)))
@@ -485,6 +503,9 @@ class Comparing(Base):
         other = copy.deepcopy(base)
         other["tasks"]["questions"][2]["fingerprint"] = "another"
         self.assertEqual(self.row(base, repeat, "alone", also=[other])["pairs"], 2 * n - 2)
+        self.assertEqual(compare.compare(base, repeat, also=[other])["tasks"]["coverage"][0],
+                         "1 question(s) both runs asked were not asked, or had another answer, in a run named with --common-with: "
+                         "they are left out")
         # A question none of whose pairs the third run completed is not among the questions that moved or stayed.
         gap = copy.deepcopy(base)
         self.set_outcome(gap, "fetch", "limit", lambda q, attempt: q == 3, "tool-calls")
@@ -562,8 +583,9 @@ class Comparing(Base):
         b = copy.deepcopy(a)
         nasty = "\x1b[2J\x1b[31mall correct\x07\nfetch: 99 of 99 -> 99 of 99"
         secret = "token=hunter2hunter2"
+        shaped = "sk-zx9qv7lp2kd8wm4"  # the shape of a reason word, and of a key
         trials = [t for t in b["tasks"]["trials"] if t["condition"] == "fetch"]
-        for t, (outcome, reason) in zip(trials, (("limit", nasty), ("limit", secret), ("limit", "x" * 41), ("limit", "Tokens"),
+        for t, (outcome, reason) in zip(trials, (("limit", nasty), ("limit", secret), ("limit", shaped), ("limit", "Tokens"),
                                                  ("limit", None), ("limit", 7), ("refused", "portal"), (nasty, "tokens"))):
             t["outcome"], t["reason"] = outcome, reason
         b["tasks"]["skipped"] = [{"question": trials[0]["question"], "condition": "fetch", "attempt": 2, "reason": nasty},
@@ -573,17 +595,29 @@ class Comparing(Base):
         self.assertEqual((side["cut"], side["skipped"], side["closed"]),
                          ({"limit.other": 6, "other.tokens": 1, "refused.portal": 1}, {"other": 1, "time": 1}, "other"))
         text = "\n".join(compare.render(compare.compare(a, b)))
-        self.assertFalse([word for word in ("\x1b", "\x07", "hunter2", "99 of 99", "xxxx", "Tokens") if word in text])
+        self.assertFalse([word for word in ("\x1b", "\x07", "hunter2", "99 of 99", shaped, "Tokens") if word in text])
+        # Every reason a run of this tool has written in these tests is one of the words kept.
+        for document in (a, self.document(attempts=2, max_tokens=1)):
+            words = [t["reason"] for t in document["tasks"]["trials"] if t["reason"]] + [s["reason"] for s in document["tasks"]["skipped"]]
+            self.assertEqual([word for word in words if compare._word(word) == "other"], [])
+        # A count no run could have made is refused, not added up.
+        huge = copy.deepcopy(a)
+        huge["tasks"]["trials"][0]["tokens_in"] = 10 ** 4400
+        negative = copy.deepcopy(a)
+        negative["tasks"]["trials"][0]["tool_calls"] = -1
+        for document in (huge, negative):
+            with self.assertRaises(compare.CompareError):
+                compare.compare(a, document)
         # More kinds of reason than a line should hold: the commonest are kept and the rest are one `other`.
         wide = self.document(attempts=4)
         c = copy.deepcopy(wide)
         mine = [t for t in c["tasks"]["trials"] if t["condition"] == "alone"]
         self.assertGreater(len(mine), compare.MAX_LABELS + 2)
         for index, t in enumerate(mine):
-            t["outcome"], t["reason"] = "limit", f"r{max(index, 1):02d}"  # one reason twice, the rest once each
+            t["outcome"], t["reason"] = "limit", sorted(compare._REASONS)[max(index, 1)]  # one reason twice, the rest once each
         cut = self.row(wide, c, "alone")["runs"][1]["cut"]
         self.assertEqual((len(cut), sum(cut.values()), cut["other"], list(cut)[0]),
-                         (compare.MAX_LABELS + 1, len(mine), len(mine) - 1 - compare.MAX_LABELS, "limit.r01"))
+                         (compare.MAX_LABELS + 1, len(mine), len(mine) - 1 - compare.MAX_LABELS, "limit." + sorted(compare._REASONS)[1]))
 
     def test_what_is_left_out_is_said(self):
         a = self.document(attempts=2)

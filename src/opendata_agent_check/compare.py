@@ -166,7 +166,16 @@ _TASK_SETTINGS = (("the model", lambda t: [t["model"][name] for name in ("id", "
                   ("the limits of a trial", lambda t: [t["limits"][name] for name in ("turns", "tool_calls", "data_chars")]))
 
 
-_WORD = re.compile(r"[a-z][a-z0-9-]{0,39}\Z")
+# Every reason this tool writes on a trial, a skipped trial or a closed condition. A results file is someone's
+# to hand over: a reason that is not one of these is printed as `other`, never as the file wrote it.
+_REASONS = frozenset((
+    "tokens", "time", "tool-time", "tool-calls", "turns", "data", "output-tokens", "refused", "stopped", "budget",
+    "portal", "portal-requests", "portal-budget", "portal-refused", "portal-robots", "robots-disallowed",
+    "mcp", "mcp-calls", "mcp-requests", "mcp-budget", "mcp-refused", "model-requests", "model-closed",
+    "no-judge", "judge-verdict", "judge-error", "redacted",
+    "auth", "rate-limit", "overloaded", "bad-request", "network", "timeout", "malformed",
+    "gate", "requests", "connects", "messages", "retry-wait", "closed"))
+MAX_COUNT = 10 ** 12  # no trial's tokens, calls or requests come near it; a file that says more is not a run's
 _OUTCOMES = ("limit", "refused", "provider-error", "ungraded")  # a trial that was cut short, or not graded
 MAX_ATTEMPT = 10  # the most the tasks command makes; a file's own number is not a bound
 MAX_LABELS = 12
@@ -174,8 +183,8 @@ MAX_ALSO = 8  # runs that --common-with may name
 
 
 def _word(value) -> str:
-    """A reason from a results file, as a label to print: a short word of this tool's kind, or `other`."""
-    return value if isinstance(value, str) and _WORD.match(value) else "other"
+    """A reason from a results file, as a label to print: one of this tool's own words, or `other`."""
+    return value if isinstance(value, str) and value in _REASONS else "other"
 
 
 def _tally(labels) -> dict:
@@ -196,7 +205,12 @@ def _side(tasks, condition) -> dict:
     trials = [t for t in tasks["trials"] if t["condition"] == condition]
     cut = [t for t in trials if t["outcome"] not in _COMPLETED]
     skipped = [s for s in tasks["skipped"] if s["condition"] == condition]
-    number = lambda t, *names: sum(t.get(name) or 0 for name in names)
+    def number(t, *names):
+        values = [t.get(name) or 0 for name in names]
+        if any(type(value) is not int or not 0 <= value <= MAX_COUNT for value in values):
+            raise CompareError("a file's count of tokens, tool calls or requests is not one a run could have made")
+        return sum(values)
+
     closed = (tasks["conditions"].get(condition) or {}).get("closed")
     return {"trials": len(trials),
             "cut": _tally(f"{t['outcome'] if t['outcome'] in _OUTCOMES else 'other'}.{_word(t['reason'])}" for t in cut),
@@ -272,12 +286,16 @@ def _tasks(a, b, also=()):
         return {"comparable": False, "why": why, "conditions": [], "coverage": []}
     coverage, rows = [], []
     asked = [_asked(run["tasks"]) for run in (a, b, *also)]
-    common = {name for name in asked[0] if all(name in other and other[name] == asked[0][name] for other in asked[1:])}
+    shared = {name for name in asked[0] if name in asked[1] and asked[1][name] == asked[0][name]}
+    common = {name for name in shared if all(name in other and other[name] == asked[0][name] for other in asked[2:])}
     # Counted over every question either file records, whatever became of it in each.
-    apart = len({q["id"] for run in (first, second) for q in run["questions"]} - common)
+    apart = len({q["id"] for run in (first, second) for q in run["questions"]} - shared)
     if apart:
         coverage.append(f"{apart} question(s) were asked in one run only, or had another answer in each "
                         "(stale, ungradable, absent or changed): they are left out")
+    if len(shared) != len(common):
+        coverage.append(f"{len(shared) - len(common)} question(s) both runs asked were not asked, or had another answer, in a run "
+                        "named with --common-with: they are left out")
     if first["limits"]["attempts"] != second["limits"]["attempts"]:
         coverage.append("the runs made different numbers of attempts: only the attempts both made are counted")
     caps = [(run["bounds"].get("mcp_calls"), run["bounds"].get("mcp_requests")) for run in (first, second)]
@@ -310,7 +328,9 @@ def _tasks(a, b, also=()):
             before = sum(done[0][pair] for pair in every if pair[0] == question)
             after = sum(done[1][pair] for pair in every if pair[0] == question)
             moved["up" if after > before else "down" if after < before else "same"] += 1
+        asked_in = [frozenset(pair[0] for pair in every if pair[1] == entry["attempt"]) for entry in attempts]
         rows.append({"condition": condition, "pairs": len(every), "before": sum(done[0][pair] for pair in every),
+                     "same_questions": len(set(asked_in)) <= 1,
                      "after": sum(done[1][pair] for pair in every), "attempts": attempts, "moved": moved,
                      "runs": [_side(first, condition), _side(second, condition)]})
     return {"comparable": True, "why": [], "conditions": rows, "coverage": coverage}
@@ -390,8 +410,13 @@ def _spread(row) -> list:
         each = lambda side: ", ".join(f"{entry[side]} of {entry['pairs']}" for entry in attempts)
         span = lambda side: f"{min(entry[side] for entry in attempts)} to {max(entry[side] for entry in attempts)}"
         lines.append(f"      per attempt: {each('before')} -> {each('after')} (lowest to highest: {span('before')} -> {span('after')})")
-    else:
+        if not row["same_questions"]:
+            lines.append("      the attempts do not hold the same questions: a difference between them is partly which "
+                         "questions were completed in each")
+    elif attempts:
         lines.append("      per attempt: one attempt in common, so no spread between attempts")
+    else:
+        lines.append("      per attempt: no pair in common")
     moved = row["moved"]
     lines.append(f"      questions right more often: {moved['up']}; less often: {moved['down']}; as often: {moved['same']}")
     for name, side in zip(("first", "second"), row["runs"]):
@@ -437,6 +462,6 @@ def render(result: dict, clean=str) -> list:
             lines += _spread(row)
         lines += [f"  - {note}" for note in tasks["coverage"]]
         if any(len(row["attempts"]) > 1 for row in tasks["conditions"]):
-            lines.append("  Counts, not rates: the attempts ask the same questions again, so their spread is the model's "
-                         "sampling, not a sample of questions.")
+            lines.append("  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never "
+                         "a sample of questions.")
     return lines
