@@ -645,6 +645,9 @@ class Runs(Command):
         fetch_trial = next(entry["trial"] for entry in marked if entry["condition"] == "fetch" and path in entry["url"])
         more = exposure.count(self.written()["requests.jsonl"].splitlines() + [
             json.dumps({"purpose": "model", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 200, "sent": True}),
+            # A request of another purpose that only mentions a fetch is not one.
+            json.dumps({"purpose": "model", "detail": "task-fetch", "condition": "fetch", "trial": fetch_trial, "url": first["url"],
+                        "status": 200, "sent": True}),
             # A longer path that starts with this one is another path.
             json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "status": 200, "sent": True,
                         "url": first["url"].split("?")[0] + "/schema"}),
