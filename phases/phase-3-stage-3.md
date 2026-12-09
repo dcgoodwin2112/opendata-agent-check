@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-3.md` (ledger T5, T10, T11). This stage builds the loop that asks a model one question and grades its answer, for the `alone` condition only. No tool that reaches the portal or an MCP server exists yet (stages 4 and 5); the loop's tool handling is built and tested against a tool table that holds test tools only.
 
-Status: **in progress.** Plan review: codex `review_plan`, 13 received (12 major, 1 minor), all accepted and folded in below. Four were shown by the reviewer's in-memory runs (a retry blocked after an unsent attempt; usage above a reservation; numeric tolerance rounded by the decimal context; `ACME` against `acme`); the rest were checked by a read at the cited lines.
+Status: **built.** Plan review: codex `review_plan`, 13 received (12 major, 1 minor), all accepted and folded in below. Four were shown by the reviewer's in-memory runs (a retry blocked after an unsent attempt; usage above a reservation; numeric tolerance rounded by the decimal context; `ACME` against `acme`); the rest were checked by a read at the cited lines.
 
 ## Modules
 
@@ -106,3 +106,15 @@ turn: reserve -> model.complete -> settle
 - **Exact matching is strict.** A right answer in another form (`seven`, `7 rows`) is `wrong`; the report will say answers are matched exactly.
 - **A model does not see its own earlier prose** on turns where it called a tool. Models that plan in prose across turns may do worse for it; that is the price of keeping portal text inside data fields, and it is the same in every condition.
 - **Stage 2's interface changes** (`before` becomes `gate`; `ProviderError.reason`; the path's `run-deadline`). Its tests and mutations are updated with it.
+
+## Built
+
+`tasks/shown.py`, `grader.py`, `budget.py`, `solver.py`, `scripted.py`, `text.py`; stage 2's interface (`gate`, `ProviderError.reason`, the path's `run-deadline`); `tests/model_fake.py`, `tests/test_task_solver.py` (41). Differences from the plan above:
+
+- **A call the client would not run is not sent back at all** (the plan replayed it with a refusal as its result). Its name and arguments are the model's own text; the client adds a line of its own saying how many calls were not run and why. Only calls that ran are in the history.
+- **A data field removes this run's own secrets and nothing else** (`Redactor.secrets`): what was registered, and the whole query of a URL whose path was closed (an MCP endpoint's). The heuristic redactor is not applied to what a model is shown; reason in `DECISIONS.md`.
+- **Usage is read apart from the reply**, so a reply that cannot be used still settles at what it said it cost. A count that is the key is dropped.
+- A candidate number is bounded in size and length, not in how many digits it gives.
+- The question's own fields count towards the data limit before the first request.
+
+Reviews (codex `review_diff`, security profile): stage review 4 received / 4 fixed; confirmation round 1, 4 received / 3 fixed and 1 logged as decided (redacting portal text shown to a model); round 2, 5 / 5. Round 2's fixes are checked by tests and mutations only.
