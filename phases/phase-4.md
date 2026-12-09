@@ -2,7 +2,7 @@
 
 Tier: Full for the request log's trial marker and the task run's MCP caps (stage 1: the fetcher, and what a run may send to a server); Medium for `compare` and reporting (stages 2, 3); Small for the fixture states and docs (stages 0, 4). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for this work, and the session does not switch). Branch: `phase-4`. Source: `PLAN.md` revision 8, the Phase 4 row, "Why" (third point), "Layers" 6 (order, record, reporting), "Output" (`compare`).
 
-Status: **in progress.** The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
+Status: **stages 0 to 4 done and merged; stages 5 to 7 (the prediction, the real-model runs, the write-up) follow on a docs branch and wait for the owner.** The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
 
 ## Goal and scope fence
 
@@ -201,3 +201,4 @@ Round 2's fixes are checked by tests and mutations only, as `REVIEWERS.md` caps 
 
 Also from the audit: `tools/mutation_check.py` treated ids that match nothing as a run that passed; it now refuses them.
 
+On the head the phase was merged from (`8e11ca4`, before this line was written): suite 1,383 tests; mutations 1,973 of 1,973 killed. The run before it, on `48bf854`, left one survivor (a log line that only mentions a fetch), closed by a test.
