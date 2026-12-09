@@ -6,13 +6,15 @@ import math
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from opendata_agent_check import compare
 from opendata_agent_check.results import load_schema, validate
-from opendata_agent_check.tasks import commands, record, runner
+from opendata_agent_check.tasks import commands, exposure, record, runner
 
 from . import fixtures
 from .fixtures import _uuid
@@ -117,6 +119,12 @@ class Arguments(Command):
             (model + ["--conditions", "alone,alone"], "--conditions is a comma-separated list"),
             (model + ["--conditions", "alone,other"], "--conditions is a comma-separated list"),
             (model + ["--conditions", ""], "--conditions is a comma-separated list"),
+            (model + ["--mcp-max-calls", "0"], "--mcp-max-calls must be between 1 and 1000"),
+            (model + ["--mcp-max-calls", "1001"], "--mcp-max-calls must be between 1 and 1000"),
+            (model + ["--mcp-max-requests", "0"], "--mcp-max-requests must be between 1 and 1200"),
+            (model + ["--mcp-max-requests", "1201"], "--mcp-max-requests must be between 1 and 1200"),
+            (model + self.mcp + ["--mcp-max-calls", "161"], "--mcp-max-calls must not be more than --mcp-max-requests"),
+            (model + self.mcp + ["--mcp-max-requests", "119"], "--mcp-max-calls must not be more than --mcp-max-requests"),
             (model + ["--trials", "0"], "--trials must be between 1 and 10"),
             (model + ["--trials", "11"], "--trials must be between 1 and 10"),
             (model + ["--max-tokens", "9999"], "--max-tokens must be between 10000 and"),
@@ -388,7 +396,7 @@ class Runs(Command):
         self.assertIn(f"{document['tasks']['bounds']['portal_requests']} portal requests left; ", lines[1])
         self.assertTrue(lines[1].startswith(f"Up to {4 * n} trials ({n} questions, 4 conditions, 1 attempt(s)); up to {48 * n} scripted completions; "
                                             "2000000 tokens allowed"))
-        self.assertIn("up to 120 MCP tool calls in 160 MCP requests.", lines[1])
+        self.assertIn("up to 120 MCP tool calls in 160 MCP requests (and at most twice that many connections and four times that many messages from the server).", lines[1])
         self.assertNotIn("Estimated spend", self.stdout)
         correct = tasks["counts"]["alone"]["correct"]
         self.assertEqual(lines[2], f"alone: {correct} correct of {n} completed; 0 cut short, 0 skipped")
@@ -526,6 +534,241 @@ class Runs(Command):
         self.assertEqual(code, 1)
         self.assertIn("failed", self.stderr)
         self.assertNotIn(MARKER, self.stderr)
+
+    def _calling(self):
+        """A script whose every mcp trial makes three tool calls and every fetch trial two requests."""
+        asked, trials = self.questions(), {}
+        for question in json.loads(Path(asked).read_text())["questions"]:
+            table = question["inputs"].get("resource")
+            if table is not None:
+                fetch = lambda limit, table=table: {"name": "fetch", "arguments": {"url": f"/api/1/datastore/query/{table}?limit={limit}"}}
+                trials[question["id"]] = {
+                    "fetch": [{"calls": [fetch(1), fetch(2)]}, {"answer": "7"}], "fetch-guided": [{"calls": [fetch(1)]}, {"answer": "7"}],
+                    "mcp": [{"calls": [{"name": "query_rows", "arguments": {"resource": table, "limit": 1}},
+                                       {"name": "get_schema", "arguments": {"resource": table}},
+                                       {"name": "sample_rows", "arguments": {"resource": table}}]}, {"answer": "7"}]}
+        return asked, self.script({"format": SCRIPT["format"], "default": [{"text": "NO ANSWER"}], "trials": trials})
+
+    def test_the_mcp_caps_are_the_operators_and_each_closes_the_condition_on_its_own(self):
+        self.start(session=True)
+        asked, script = self._calling()
+        scripted = ["--provider", "scripted", "--model", script, *self.mcp, "--conditions", "alone,mcp"]
+
+        def run_with(*caps, out):
+            self.fake.received.clear()
+            self.assertEqual((self.tasks(*scripted, *caps, questions=asked, out=self.dir / out), self.stderr), (0, ""))
+            document = json.loads((self.dir / out / "results.json").read_text())
+            self.assertEqual(validate(document, load_schema()), [])
+            log = [json.loads(line) for line in (self.dir / out / "requests.jsonl").read_text().splitlines()]
+            return document, [entry for entry in log if entry["purpose"].startswith("mcp:")], [name for name, _ in self.fake.calls()]
+
+        # Room for everything: nothing closes, and the bounds are the numbers asked for.
+        document, sent, calls = run_with("--mcp-max-calls", "1000", "--mcp-max-requests", "1200", out="wide")
+        tasks = document["tasks"]
+        trials = [t for t in tasks["trials"] if t["condition"] == "mcp"]
+        self.assertEqual((tasks["conditions"]["mcp"]["closed"], tasks["skipped"], len(calls)), (None, [], 27))  # nine tables asked about
+        self.assertEqual((tasks["bounds"]["mcp_calls"], tasks["bounds"]["mcp_requests"]), (1000, 1200))
+        self.assertEqual((document["mcp"]["limits"]["max_requests"], document["mcp"]["limits"]["max_connects"],
+                          document["mcp"]["limits"]["max_messages"]), (1200, 2400, 4800))
+        self.assertIn("up to 1000 MCP tool calls in 1200 MCP requests (and at most twice that many connections and ", self.stdout)
+        setup = len(sent) - len(calls)
+        self.assertGreater(len(trials), 3)
+        # The call cap alone: seven calls are two trials and one call of a third; no eighth is sent.
+        document, sent, calls = run_with("--mcp-max-calls", "7", out="calls")
+        tasks = document["tasks"]
+        self.assertEqual((len(calls), tasks["conditions"]["mcp"]["closed"], tasks["used"]["mcp_calls"]), (7, "mcp-calls", 7))
+        skipped = [s for s in tasks["skipped"] if s["condition"] == "mcp"]
+        self.assertTrue(skipped and {s["reason"] for s in skipped} == {"mcp-calls"})
+        self.assertEqual(len(skipped) + len([t for t in tasks["trials"] if t["condition"] == "mcp"]), len(trials))
+        self.assertEqual(tasks["counts"]["alone"]["completed"], len(trials))  # the other condition goes on
+        # The request cap alone, setup counted: what is left after setup is what the calls get.
+        document, sent, calls = run_with("--mcp-max-requests", str(setup + 4), "--mcp-max-calls", str(setup + 4), out="requests")
+        tasks = document["tasks"]
+        self.assertEqual((tasks["conditions"]["mcp"]["closed"], tasks["bounds"]["mcp_calls"]), ("mcp-requests", setup + 4))
+        self.assertLessEqual(len([entry for entry in sent if entry["sent"]]), setup + 4)
+        self.assertLess(len(calls), 7)
+        # With no server named the caps are of nothing, and are not held against each other. The bound that is
+        # printed is then of nothing too; with a server and no profile, requests can be made and no call can.
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", script, "--conditions", "alone", "--mcp-max-calls", "200",
+                                    questions=asked, out=self.dir / "none"), 0)
+        bounds = json.loads((self.dir / "none" / "results.json").read_text())["tasks"]["bounds"]
+        self.assertEqual((bounds["mcp_calls"], bounds["mcp_requests"], "up to 0 MCP tool calls in 0 MCP requests" in self.stdout), (0, 0, True))
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", script, "--mcp", self.mcp[1], questions=asked,
+                                    out=self.dir / "unpaired"), 0)
+        bounds = json.loads((self.dir / "unpaired" / "results.json").read_text())["tasks"]["bounds"]
+        self.assertEqual((bounds["mcp_calls"], bounds["mcp_requests"], "up to 0 MCP tool calls in 160 MCP requests" in self.stdout),
+                         (0, 160, True))
+        # A cap too small for the session's own setup: the condition could not run for want of budget. The server
+        # refused nothing, and is not said to have.
+        document, sent, calls = run_with("--mcp-max-requests", "2", "--mcp-max-calls", "2", out="tiny")
+        self.assertEqual((document["tasks"]["conditions"]["mcp"], calls),
+                         ({"available": False, "reason": "mcp-budget", "closed": None}, []))
+
+    def test_a_request_made_in_a_trial_says_whose_it_was(self):
+        self.start(session=True)
+        asked, script = self._calling()
+        model = self.provider([anthropic_reply("ANSWER: 7")])
+        self.assertEqual(self.tasks(*model, *self.mcp, questions=asked, out=self.dir / "real"), 0)
+        self.assertEqual((self.tasks("--provider", "scripted", "--model", script, *self.mcp, questions=asked), self.stderr), (0, ""))
+        tasks = self.document()["tasks"]
+        log = [json.loads(line) for line in self.written()["requests.jsonl"].splitlines()]
+        marked = [entry for entry in log if "condition" in entry or "trial" in entry]
+        # Every request of a trial, and no other: preparation, admission and the session's setup and end have none.
+        self.assertEqual({entry["purpose"] for entry in marked}, {"task-fetch", "mcp:tools/call"})
+        self.assertEqual({entry["purpose"] for entry in log if entry["purpose"] in ("task-fetch", "mcp:tools/call")
+                          and not ("condition" in entry and "trial" in entry)}, set())
+        for entry in marked:
+            trial = tasks["trials"][entry["trial"] - 1]  # the ordinal is the trial's place in the record
+            self.assertEqual(entry["condition"], trial["condition"])
+            self.assertEqual(entry["purpose"], "mcp:tools/call" if trial["condition"] == "mcp" else "task-fetch")
+        per = {}
+        for entry in marked:
+            per[entry["trial"]] = per.get(entry["trial"], 0) + 1
+        self.assertEqual({tasks["trials"][n - 1]["condition"]: count for n, count in per.items()},
+                         {"fetch": 2, "fetch-guided": 1, "mcp": 3})
+        # The reader of that mark: which trials asked for one path.
+        table = exposure.count(self.written()["requests.jsonl"].splitlines() + ["not json", "[]", '{"purpose": "task-fetch"}', "[" * 100000,
+                               '{"purpose": "task-fetch", "condition": ["fetch"], "trial": 1, "url": "/"}',
+                               '{"purpose": "task-fetch", "condition": {"a": 1}, "trial": 1, "url": "/"}',
+                               '{"purpose": "task-fetch", "condition": "fetch", "trial": 1, "url": "http://[::1/"}',
+                               '{"purpose": "task-fetch", "condition": "fetch", "trial": "1", "url": "/"}',
+                               '{"purpose": "task-fetch", "condition": "other", "trial": 1, "url": "/"}'], tasks["trials"] + [{"condition": ["mcp"]}, {"condition": {}}, 7], "/")
+        self.assertEqual({name: row["asked"] for name, row in table.items()}, {"alone": 0, "fetch": 0, "fetch-guided": 0, "mcp": 0})
+        n = len(tasks["questions"])
+        self.assertEqual({name: row["trials"] for name, row in table.items()}, dict.fromkeys(exposure.CONDITIONS, n))
+        first = next(entry for entry in marked if entry["purpose"] == "task-fetch")
+        path = first["url"].split("//", 1)[1].split("?")[0]
+        path = path[path.index("/"):]
+        table = exposure.count(self.written()["requests.jsonl"].splitlines(), tasks["trials"], path)
+        # A request that is not a model's fetch is not counted, whatever its address; one the portal refused is,
+        # as asked and not answered.
+        fetch_trial = next(entry["trial"] for entry in marked if entry["condition"] == "fetch" and path in entry["url"])
+        more = exposure.count(self.written()["requests.jsonl"].splitlines() + [
+            json.dumps({"purpose": "model", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 200, "sent": True}),
+            # A request of another purpose that only mentions a fetch is not one.
+            json.dumps({"purpose": "model", "detail": "task-fetch", "condition": "fetch", "trial": fetch_trial, "url": first["url"],
+                        "status": 200, "sent": True}),
+            # A longer path that starts with this one is another path.
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "status": 200, "sent": True,
+                        "url": first["url"].split("?")[0] + "/schema"}),
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 404, "sent": True}),
+            # A line that names a trial the record does not hold, or a trial of another condition, is not this run's.
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": len(tasks["trials"]) + 1, "url": first["url"], "status": 200, "sent": True}),
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": 0, "url": first["url"], "status": 200, "sent": True}),
+            json.dumps({"purpose": "task-fetch", "condition": "alone", "trial": fetch_trial, "url": first["url"], "status": 200, "sent": True}),
+        ], tasks["trials"], path)
+        self.assertEqual((more["alone"]["asked"], more["alone"]["requests"], more["alone"]["unsent"], more["fetch"]["unsent"]), (0, 0, 0, 0))
+        # A request this client stopped before sending (robots.txt, the budget) did not ask the portal anything: it
+        # is counted apart, and a trial that made only such requests did not ask.
+        guided = next(n for n, t in enumerate(tasks["trials"], 1) if t["condition"] == "fetch-guided" and not any(
+            entry["trial"] == n and path in entry["url"] for entry in marked))
+        blocked = [json.dumps({"purpose": "task-fetch", "condition": "fetch-guided", "trial": guided, "url": first["url"],
+                               "status": None, "sent": sent, "outcome": "robots-disallowed"}) for sent in (False, None, "true", 1)]
+        stopped = exposure.count(self.written()["requests.jsonl"].splitlines() + blocked, tasks["trials"], path)["fetch-guided"]
+        self.assertEqual((stopped["unsent"], stopped["asked"] - table["fetch-guided"]["asked"],
+                          stopped["requests"] - table["fetch-guided"]["requests"]), (4, 0, 0))
+        self.assertEqual(table["fetch-guided"]["unsent"], 0)
+        self.assertEqual((more["fetch"]["requests"] - table["fetch"]["requests"], more["fetch"]["ok"] - table["fetch"]["ok"],
+                          more["fetch"]["asked"] - table["fetch"]["asked"]), (1, 0, 0))
+        # One table, and every question that rests on it: asked for twice in each fetch trial, once in each guided
+        # one, answered each time; a trial is counted once however often it asked.
+        k = sum(1 for q in json.loads(Path(asked).read_text())["questions"] if q["inputs"].get("resource") and
+                q["inputs"]["resource"] in path)
+        self.assertGreater(k, 0)
+        self.assertEqual((table["fetch"], table["fetch-guided"], table["mcp"]["asked"]),
+                         ({"trials": n, "asked": k, "requests": 2 * k, "ok": 2 * k, "unsent": 0},
+                          {"trials": n, "asked": k, "requests": k, "ok": k, "unsent": 0}, 0))
+        said = []
+        self.assertEqual((exposure.main([str(self.out), path], said.append), said[1:3]),
+                         (0, [f"  alone: 0 of {n} (0 request(s), 0 answered 200)", f"  fetch: {k} of {n} ({2 * k} request(s), {2 * k} answered 200)"]))
+        for argv, code in (([str(self.out)], 2), ([str(self.out), "llms.txt"], 2), ([str(self.dir), "/"], 2)):
+            self.assertEqual(exposure.main(argv, said.append), code)
+        # A log from before the mark existed says so, and counts nothing.
+        old = self.dir / "old"
+        old.mkdir()
+        (old / "results.json").write_text((self.out / "results.json").read_text())
+        (old / "requests.jsonl").write_text("".join(json.dumps({k: v for k, v in entry.items() if k not in ("condition", "trial")}) + "\n"
+                                                    for entry in log))
+        self.assertEqual((exposure.main([str(old), path], said.append), "before the log carried that" in said[-1]), (1, True))
+        # A long log of other requests is read a line at a time, and only a model's fetches are parsed.
+        seen = []
+        with mock.patch.object(exposure.jsonio, "loads", side_effect=lambda line, **limit: seen.append(line) or json.loads(line)):
+            rows = exposure.count(['{"purpose": "home"}'] * 1000 + self.written()["requests.jsonl"].splitlines(), tasks["trials"], path)
+        self.assertEqual((rows["fetch"]["asked"], len(seen)), (k, len([entry for entry in log if entry["purpose"] == "task-fetch"])))
+        # A run whose models fetched nothing is a run of this version: counted, with nothing asked for.
+        quiet = self.dir / "quiet"
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), questions=asked, out=quiet), 0)
+        self.assertEqual((exposure.main([str(quiet), path], said.append), said[-2]), (0, f"  fetch: 0 of {n} (0 request(s), 0 answered 200)"))
+        # What is not a file is not read: a pipe, a directory, a log longer than the reader takes.
+        for name in ("pipe", "directory", "long"):
+            where = self.dir / name
+            where.mkdir()
+            (where / "results.json").write_text((self.out / "results.json").read_text())
+        os.mkfifo(self.dir / "pipe" / "requests.jsonl")
+        (self.dir / "directory" / "requests.jsonl").mkdir()
+        (self.dir / "long" / "requests.jsonl").write_text("x" * 40)
+        (self.dir / "directory" / "results.json").unlink()
+        os.mkfifo(self.dir / "directory" / "results.json")
+
+        def within(seconds, name):
+            """What the reader returned, or "waited": a reader that waits on a pipe is left behind, not joined."""
+            got = []
+            worker = threading.Thread(target=lambda: got.append(exposure.main([str(self.dir / name), path], said.append)), daemon=True)
+            worker.start()
+            worker.join(seconds)
+            return got[0] if got else "waited"
+        with mock.patch.object(exposure, "MAX_BYTES", 39):
+            self.assertEqual([within(10, name) for name in ("pipe", "directory", "long")], [2, 2, 2])
+        with mock.patch.object(exposure, "MAX_BYTES", 40):
+            self.assertEqual(within(10, "long"), 0)
+        self.assertEqual(compare.read_file(self.dir / "long" / "requests.jsonl", 10), b"x" * 11)  # one byte past the limit, no more
+        # A check's results hold no task run.
+        check = json.loads((self.out / "results.json").read_text())
+        check["tasks"] = None
+        (self.dir / "long" / "results.json").write_text(json.dumps(check))
+        self.assertEqual(compare.load(self.dir / "long" / "results.json")["tasks"], None)
+        self.assertEqual(within(10, "long"), 2)
+        # A model's own requests in a trial carry the mark too.
+        real = [json.loads(line) for line in (self.dir / "real" / "requests.jsonl").read_text().splitlines()]
+        models = [entry for entry in real if entry["purpose"] == "model"]
+        self.assertTrue(models and all(entry["condition"] in runner.CONDITIONS and entry["trial"] >= 1 for entry in models))
+
+    def test_compare_holds_three_runs_to_the_pairs_all_of_them_completed(self):
+        self.start(session=True)
+        asked, script = self._calling()
+        runs = []
+        for name in ("one", "two", "three"):
+            self.assertEqual(self.tasks("--provider", "scripted", "--model", script, *self.mcp, "--trials", "2", questions=asked,
+                                        out=self.dir / name), 0)
+            runs.append(str(self.dir / name))
+        n = len(json.loads(Path(asked).read_text())["questions"])
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"  alone: 0 of {2 * n} -> 0 of {2 * n}", out)
+        self.assertIn("      per attempt: ", out)
+        self.assertIn(f"      first run, all {2 * n} trials: cut short or not graded 0; skipped 0; ", out)
+        self.assertIn(f"      run 1 named with --common-with, all {2 * n} trials: cut short or not graded 0; skipped 0; ", out)
+        self.assertIn("Task results, correct of the question-and-attempt pairs every run named completed:", out)
+        self.assertIn("pairs both runs completed:", run(["compare", runs[0], runs[1]])[1])
+        # The third run is counted in: with a pair it did not complete, there is one pair fewer.
+        third = json.loads(Path(runs[2], "results.json").read_text())
+        cut = next(t for t in third["tasks"]["trials"] if t["condition"] == "alone")
+        cut["outcome"], cut["reason"] = "limit", "tokens"
+        Path(runs[2], "results.json").write_text(json.dumps(third))
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
+        self.assertEqual((code, f"  alone: 0 of {2 * n - 1} -> 0 of {2 * n - 1}" in out, "not made or not completed in a run named with --common-with" in out),
+                         (0, True, True))
+        # Refused: a run that is not comparable, a file that is not a run, and more runs than are read.
+        third["tasks"]["prompt_version"] = "2"
+        Path(runs[2], "results.json").write_text(json.dumps(third))
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
+        self.assertEqual((code, out, "a run named with --common-with is not comparable with the first run: it differs in the prompt version" in err),
+                         (2, "", True))
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", str(self.dir)])
+        self.assertEqual((code, out, "a run named with --common-with: a results file could not be read" in err), (2, "", True))
+        code, out, err = run(["compare", runs[0], runs[1], *["--common-with", runs[1]] * (compare.MAX_ALSO + 1)])
+        self.assertEqual((code, out, f"--common-with may be given at most {compare.MAX_ALSO} times" in err), (2, "", True))
+        self.assertEqual(run(["compare", runs[0], runs[1], *["--common-with", runs[1]] * compare.MAX_ALSO])[0], 0)
 
     def test_the_model_paths_cap_is_the_bound_that_was_printed(self):
         self.start()

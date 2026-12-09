@@ -38,5 +38,21 @@ class Log(unittest.TestCase):
         self.assertEqual([json.loads(line)["seq"] for line in lines], [1, 2, 3])
 
 
+    def test_a_mark_is_two_fixed_fields_and_comes_off(self):
+        log = RequestLog(Redactor())
+        record = lambda: log.entries[log.record(purpose="p", method="GET", url="https://e.org/", origin="https://e.org",
+                                                sent=True, outcome="response") - 1]
+        plain = record()
+        self.assertFalse({"condition", "trial"} & set(plain))
+        log.mark("fetch-guided", 3)
+        self.assertEqual((record()["condition"], record()["trial"]), ("fetch-guided", 3))
+        log.mark()
+        self.assertEqual(sorted(record()), sorted(plain))
+        for condition, trial in (("fetch\nGET /", 1), (SECRET, 1), ("fetch", 0), ("fetch", "1"), ("fetch", True), ("fetch", None)):
+            with self.assertRaises(ValueError):
+                log.mark(condition, trial)
+        self.assertFalse({"condition", "trial"} & set(record()))  # a mark that was refused is not left on
+
+
 if __name__ == "__main__":
     unittest.main()

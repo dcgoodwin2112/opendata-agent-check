@@ -67,9 +67,10 @@ Options beyond `check`'s:
 | `--trials N` | Attempts at each question in each condition (1 to 10; default 1) |
 | `--max-tokens N`, `--max-seconds S` | The run's allowance (default 2,000,000 tokens in and out together; 3,600 s). The last request can pass the token allowance |
 | `--max-requests N` | Portal request budget (default 240) |
+| `--mcp-max-calls N`, `--mcp-max-requests N` | The most MCP tool calls (default 120; up to 1,000), and the most requests written to the server, setup and teardown included (default 160; up to 1,200). Connections are capped at twice the request cap. A run of several attempts needs more than the defaults: see [validation.md](validation.md) |
 | `--price-in`, `--price-out` | Per million tokens. With both, an estimate of spend is printed. The tool ships no prices |
 
-Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request (a slow local model that takes longer fails each trial with `provider-error (timeout)`); 120 MCP tool calls and 160 MCP requests a run; at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
+Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request (a slow local model that takes longer fails each trial with `provider-error (timeout)`); at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
 
 `--max-seconds` is the end for every request. A program started with `--mcp-command` that does not stop when asked is given up to 4 more seconds before it is killed.
 
@@ -82,6 +83,8 @@ Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 to
 - `results.json` (schema 0.4, member `tasks`) holds counts, fixed words, identifiers and versions. It holds no question text, no answer, no prompt, and nothing a model, a portal or a server wrote.
 - A question's fingerprint lets a reader test a guess at its answer, and gives a small one away. Answers made from a public portal are public anyway; do not share results from hand-written questions whose answers must stay private.
 - `compare` sets two task runs side by side only for the same portal, model, prompt version, judge and trial limits, and then only over the pairs both runs completed. Everything else is listed as a difference in coverage. A model reached at an address whose path is anything but `/v1` (a gateway, say) is not identified in the results, because a path can hold an access code: such runs are never compared.
+- For each condition `compare` also prints the count per attempt, how many questions were right more often, less often and as often, and for each run its trials cut short and skipped, by reason, and the work done (tokens, tool calls attempted, model requests) over all its trials. `--common-with RUN` (repeatable) keeps only the pairs that run completed too, so several comparisons count the same trials. How to use these for a before-and-after: [validation.md](validation.md).
+- A request made during a trial carries `condition` and `trial` (the trial's place in `tasks.trials`, from 1) in `requests.jsonl`. Both are written by this tool.
 - `requests.jsonl` holds every URL a model asked the portal for, query values removed. A model writes those paths: words of a question, or of its guess at an answer, can be in one. The expected answer cannot: no model is given it.
 
 ## What a model can and cannot do

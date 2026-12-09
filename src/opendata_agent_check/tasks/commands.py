@@ -23,6 +23,7 @@ from .scripted import MAX_BYTES as SCRIPT_BYTES, ScriptError, Scripted
 QUESTION_FILES = ("questions.json", "requests.jsonl")
 QUESTIONS_BUDGET = 120
 TASKS_BUDGET = 240  # portal requests: admission reads each table a question rests on, then the fetch conditions' own
+MAX_MCP_CALLS, MAX_MCP_REQUESTS = 1000, 1200  # the most --mcp-max-calls and --mcp-max-requests may ask for
 MCP_CALLS, MCP_REQUESTS = 120, 160  # a task run's caps on tool calls and on everything written to the server
 PROVIDERS = ("anthropic", "openai", "scripted")
 PLATFORMS = ("dkan", "ckan")
@@ -121,6 +122,14 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         raise UrlError("--max-requests must be between 1 and 1000")
     if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
         raise UrlError("--interval must be a number of seconds between 0 and 3600")
+    if not 1 <= args.mcp_max_calls <= MAX_MCP_CALLS:
+        raise UrlError(f"--mcp-max-calls must be between 1 and {MAX_MCP_CALLS}")
+    if not 1 <= args.mcp_max_requests <= MAX_MCP_REQUESTS:
+        raise UrlError(f"--mcp-max-requests must be between 1 and {MAX_MCP_REQUESTS}")
+    if (args.mcp is not None or args.mcp_command is not None) and args.mcp_max_calls > args.mcp_max_requests:
+        # Every call is a request: such a bound could not be reached. (Setup and teardown are requests too, a few:
+        # a call cap equal to the request cap is allowed, and the request cap is then the one that ends the condition.)
+        raise UrlError("--mcp-max-calls must not be more than --mcp-max-requests (raise --mcp-max-requests with it)")
     # Asked for by name, or all that can run: the fourth needs a server to have been named.
     served = args.mcp is not None or args.mcp_command is not None
     conditions = tuple(args.conditions.split(",")) if args.conditions is not None else tuple(
@@ -190,9 +199,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             args.url, allow_private=args.allow_private, redactor=redactor, ca_file=args.ca_file,
             limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
             mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile, mcp_command=command,
-            mcp_generation=args.mcp_generation, mcp_max_calls=MCP_CALLS,
+            mcp_generation=args.mcp_generation, mcp_max_calls=args.mcp_max_calls,
             # A session lasts as long as the run may: the run's own end is what stops it.
-            mcp_limits=McpLimits(max_requests=MCP_REQUESTS, max_connects=2 * MCP_REQUESTS, max_messages=4 * MCP_REQUESTS,
+            # Connections and inbound messages follow the request cap, as they always have: twice and four times it.
+            mcp_limits=McpLimits(max_requests=args.mcp_max_requests, max_connects=2 * args.mcp_max_requests,
+                                 max_messages=4 * args.mcp_max_requests,
                                  session_seconds=args.max_seconds),
             model=target, model_limits=model_limits)
     except OSError:  # ssl.SSLError is one
@@ -279,7 +290,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             f"{'scripted completions' if scripted else 'model requests'}; {bounds['tokens_allowance']} tokens allowed "
             f"(the last request may pass it); {bounds['seconds']:g} s; {bounds['portal_requests']} portal requests left; "
             f"up to {bounds['mcp_calls']} MCP tool calls in "
-            f"{bounds['mcp_requests']} MCP requests.")
+            f"{bounds['mcp_requests']} MCP requests (and at most twice that many connections and four times that many messages from the server).")
     if prices[0] is not None:
         said += (f" Estimated spend, not a ceiling: at most about {bounds['tokens_allowance'] * max(prices) / 1_000_000:.2f} "
                  "at the dearer of the two prices given, plus one request's excess.")

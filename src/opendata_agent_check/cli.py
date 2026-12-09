@@ -124,10 +124,19 @@ def build_parser():
                           ("--platform", {"choices": ("auto", "dkan", "ckan"), "default": "auto"}),
                           ("--ca-file", {"default": None}), ("--vantage", {"default": "unspecified"})):
         tasks.add_argument(flag, help="as for check", **options)
+    tasks.add_argument("--mcp-max-calls", type=int, default=task_commands.MCP_CALLS, metavar="N",
+                       help=f"the most MCP tool calls the run may make (default {task_commands.MCP_CALLS}; "
+                            f"up to {task_commands.MAX_MCP_CALLS})")
+    tasks.add_argument("--mcp-max-requests", type=int, default=task_commands.MCP_REQUESTS, metavar="N",
+                       help="the most requests written to the MCP server, calls, setup and teardown together "
+                            f"(default {task_commands.MCP_REQUESTS}; up to {task_commands.MAX_MCP_REQUESTS})")
     tasks.add_argument("--out", default="oac-tasks", help="directory for results.json, requests.jsonl and report.md")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
     compare.add_argument("run_b", help="the later run")
+    compare.add_argument("--common-with", action="append", default=[], metavar="RUN",
+                         help="for task runs: count only the question-and-attempt pairs this run completed too (may be repeated, "
+                              f"up to {compare_runs.MAX_ALSO} times). It must be comparable with the first run")
     return parser
 
 
@@ -193,8 +202,11 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "compare":
         try:
+            if len(args.common_with) > compare_runs.MAX_ALSO:
+                raise compare_runs.CompareError(f"--common-with may be given at most {compare_runs.MAX_ALSO} times")
             result = compare_runs.compare(compare_runs.load(args.run_a, "the first run"),
-                                          compare_runs.load(args.run_b, "the second run"))
+                                          compare_runs.load(args.run_b, "the second run"),
+                                          also=[compare_runs.load(path, "a run named with --common-with") for path in args.common_with])
         except compare_runs.CompareError as exc:
             say(f"opendata-agent-check: {exc}", sys.stderr)
             return 2

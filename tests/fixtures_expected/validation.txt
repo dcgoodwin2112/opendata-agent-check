@@ -1,0 +1,109 @@
+== check: bare-1 against llms
+Findings that changed: 1
+  access.llms-txt: fail -> pass
+== check: bare-1 against home
+Findings that changed: 1
+  access.api-link: fail -> pass
+== check: bare-1 against bare-2
+Findings that changed: 0
+== tasks: bare-1 against llms, over the pairs all four runs completed
+Task results, correct of the question-and-attempt pairs every run named completed:
+  alone: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+  fetch: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+  fetch-guided: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+  mcp: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never a sample of questions.
+== tasks: what a run prints before it asks anything (bare-1, then the capped run)
+Up to 112 trials (14 questions, 4 conditions, 2 attempt(s)); up to 1344 scripted completions; 2000000 tokens allowed (the last request may pass it); 3600 s; 997 portal requests left; up to 448 MCP tool calls in 480 MCP requests (and at most twice that many connections and four times that many messages from the server).
+Up to 112 trials (14 questions, 4 conditions, 2 attempt(s)); up to 1344 scripted completions; 2000000 tokens allowed (the last request may pass it); 3600 s; 997 portal requests left; up to 50 MCP tool calls in 480 MCP requests (and at most twice that many connections and four times that many messages from the server).
+mcp: 11 correct of 16 completed; 1 cut short, 11 skipped; closed (mcp-calls)
+== tasks: bare-1 against home, with the capped run named: the mcp condition only
+Task results, correct of the question-and-attempt pairs every run named completed:
+  mcp: 11 of 16 -> 11 of 16
+      per attempt: 9 of 14, 2 of 2 -> 9 of 14, 2 of 2 (lowest to highest: 2 to 9 -> 2 to 9)
+      the attempts do not hold the same questions: a difference between them is partly which questions were completed in each
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 17 trials: cut short or not graded 1 (limit.mcp-calls 1); skipped 11 (mcp-calls 11); the condition closed (mcp-calls); 0 tokens, 51 tool calls attempted, 33 scripted completions
+  - mcp: the runs had different caps on MCP tool calls or requests
+  - mcp: 12 pair(s) both runs completed were not made or not completed in a run named with --common-with: they are left out
+== tasks: bare-1 against bare-2, over the same pairs
+Task results, correct of the question-and-attempt pairs every run named completed:
+  alone: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
+  fetch: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
+  fetch-guided: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
+  mcp: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+      run 2 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
+  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never a sample of questions.
+== exposure: bare-1, /llms.txt
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 0 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)
+== exposure: llms, /llms.txt
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 28 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)
+== exposure: home, /llms.txt
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 0 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)
+== exposure: home, the home page
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 28 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)

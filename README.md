@@ -75,6 +75,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 |---|---|---|
 | 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
 | | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
+| | `access.api-link` | the page at the target URL, as served without JavaScript, carries a `service-desc` or `service-doc` link ([RFC 8631](https://www.rfc-editor.org/rfc/rfc8631.html)) in its `Link` header or its markup. No extra request: the home page's answer is read. An ordinary link with no such relation is not counted, nor one whose target a client without scripts cannot follow (`javascript:`, `#`, the page's own address with a fragment), nor a `Link` value with an `anchor`. Where the home page was refused, so is this. A page that answered 404 or 5xx, came in a content coding this tool does not decode, or was cut short (its markup, or a `Link` header past 16 KiB) with no link in the part read is `not-tested (error)` |
 | | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
 | | `access.robots-api` | `robots.txt` allowed every API request the run set out to make, and would allow the same requests to each of the AI agent tokens. Judged last, from the run's own requests (including ones a stopped origin never received); no request is made for it. `not-tested` when a request led to an origin whose `robots.txt` was not read, or a platform probe was refused |
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
@@ -146,6 +147,8 @@ Each argument is a `results.json` or the directory holding it. The output separa
 - **not comparable**: another sample, an incomplete or refused run, another target page, another platform or results version, or resources that have no identifier to match by.
 
 To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json`.
+
+For two task runs, `compare` sets the conditions side by side with their spread between attempts, and `--common-with RUN` holds several comparisons to the same trials. Testing whether a change to a portal moved anything: [docs/validation.md](docs/validation.md).
 
 Two task runs (below) are set side by side only for the same portal, model, prompt version, judge and trial limits, and only over the question-and-attempt pairs both completed.
 

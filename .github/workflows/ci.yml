@@ -75,3 +75,5 @@ jobs:
         run: bash tools/wheel_mcp_check.sh /tmp/bare/bin
       - name: Layer 6 with the installed wheel, a scripted model and the fake servers
         run: bash tools/wheel_tasks_check.sh /tmp/bare/bin
+      - name: The validation protocol's commands with the installed wheel, on the fixture's states
+        run: bash tools/validation_check.sh /tmp/bare/bin

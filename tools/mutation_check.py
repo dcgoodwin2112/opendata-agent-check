@@ -75,6 +75,10 @@ def main(argv):
     if run_tests(ROOT, []) != 0:
         print("baseline suite fails; fix it before mutating")
         return 2
+    unknown = sorted(only - set(ids))
+    if unknown:  # an id that matches nothing would otherwise be a run of nothing, reported as a pass
+        print(f"no such mutation: {', '.join(unknown[:5])}")
+        return 2
     chosen = [m for m in mutations if not only or m["id"] in only]
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as pool:
         outcomes = list(pool.map(check, chosen))

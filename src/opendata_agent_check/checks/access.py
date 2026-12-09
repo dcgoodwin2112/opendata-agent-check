@@ -1,6 +1,7 @@
 """Layer 1: can this client reach the portal, and what does the portal say to agents."""
 
 from . import from_fetch
+from .. import htmlinfo
 from ..results import OUTCOME_TO_FINDING
 
 # Tokens that AI crawlers and agents publish for robots.txt.
@@ -53,6 +54,7 @@ def home_and_robots(run) -> None:
 
     if home.outcome != "fetched":
         results.add_fetch_failure("access.home", 1, home, "The page at the target URL was not read")
+        results.add_fetch_failure("access.api-link", 1, home, "The page at the target URL was not read")
         return
     response = home.response
     headers = response.headers
@@ -68,6 +70,43 @@ def home_and_robots(run) -> None:
         },
         requests=home.seqs,
     )
+    api_link(run, home)
+
+
+def api_link(run, home) -> None:
+    """Does the page at the target URL, as served without JavaScript, say where the API is described?"""
+    response = home.response
+    if not 200 <= response.status < 300:
+        run.results.add_finding("access.api-link", 1, "not-tested", f"The page at the target URL answered {response.status}: "
+                                "it was not read for a link to an API description.", reason="error", requests=home.seqs)
+        return
+    header = response.headers.get("link", "")
+    if response.undecoded and not htmlinfo.service_links(b"", header, response.url):
+        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL came in a content coding this "
+                                "tool does not decode, so its markup was not read; its Link header names no API description.",
+                                reason="error", requests=home.seqs)
+        return
+    # Markup is read only from a page served as markup: a link written out in a text file is not a link.
+    markup = response.body if _is_html(response) and not response.undecoded else b""
+    links = htmlinfo.service_links(markup, header, response.url)
+    rel, target, where = links[0] if links else (None, None, None)
+    # A target is a URL a portal wrote: its fragment is dropped and its query values are, as for any URL kept.
+    evidence = {"links": len(links), "truncated": response.truncated or htmlinfo.header_cut(header), "first_relation": rel,
+                "first_in": where,
+                "first_target": run.fetcher.redactor.url(target) if links else None}
+    # Cut short where a link could have been: markup (a page that is not markup has none), or a Link header.
+    if not links and ((response.truncated and _is_html(response)) or htmlinfo.header_cut(header)):
+        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL, or its Link header, was longer "
+                                "than this tool reads, and the part read carries no service-desc or service-doc link.", reason="error",
+                                evidence=evidence, requests=home.seqs)
+        return
+    if links:
+        summary = (f"The page at the target URL names an API description: {len(links)} link(s) with the relation "
+                   "service-desc or service-doc, readable without JavaScript.")
+    else:
+        summary = ("The page at the target URL carries no service-desc or service-doc link, in its Link header or its "
+                   "markup: a client that starts there is not told where the API is described.")
+    run.results.add_finding("access.api-link", 1, "pass" if links else "fail", summary, evidence=evidence, requests=home.seqs)
 
 
 def robots_agents(run) -> None:

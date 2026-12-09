@@ -382,15 +382,310 @@ class Comparing(Base):
         same = self.tasks(a, copy.deepcopy(a))
         self.assertEqual((same["comparable"], same["coverage"]), (True, []))
         right = {"alone": 0, "fetch": n, "fetch-guided": n, "mcp": n}  # this model knows nothing without a tool
-        self.assertEqual(same["conditions"], [{"condition": c, "pairs": n, "before": right[c], "after": right[c]}
-                                              for c in ("alone", "fetch", "fetch-guided", "mcp")])
+        self.assertEqual([{key: row[key] for key in ("condition", "pairs", "before", "after")} for row in same["conditions"]],
+                         [{"condition": c, "pairs": n, "before": right[c], "after": right[c]}
+                          for c in ("alone", "fetch", "fetch-guided", "mcp")])
         b = self.document(wrong=("fetch",))
         rows = {row["condition"]: row for row in self.tasks(a, b)["conditions"]}
-        self.assertEqual((rows["fetch"], rows["alone"]), ({"condition": "fetch", "pairs": n, "before": n, "after": 0},
-                                                          {"condition": "alone", "pairs": n, "before": 0, "after": 0}))
+        self.assertEqual(([(rows[c]["pairs"], rows[c]["before"], rows[c]["after"]) for c in ("fetch", "alone")]), [(n, n, 0), (n, 0, 0)])
         lines = "\n".join(compare.render(compare.compare(a, b)))
         self.assertIn(f"  fetch: {n} of {n} -> 0 of {n}", lines)
         self.assertNotIn("%", lines)
+
+    @staticmethod
+    def set_outcome(document, condition, outcome, where, reason=None):
+        """Rewrite the outcome of the trials of one condition that `where(question_index, attempt)` picks."""
+        order = [question["id"] for question in document["tasks"]["questions"]]
+        for t in document["tasks"]["trials"]:
+            if t["condition"] == condition and where(order.index(t["question"]), t["attempt"]):
+                t["outcome"], t["reason"] = outcome, reason
+
+    def row(self, a, b, condition="fetch", also=()):
+        return {row["condition"]: row for row in compare.compare(a, b, also=also)["tasks"]["conditions"]}[condition]
+
+    def test_the_spread_between_attempts_and_the_questions_that_moved(self):
+        a = self.document(attempts=3)
+        n = len(self.questions)
+        self.assertGreaterEqual(n, 4)
+        # Within one run: wrong on attempt 2 for the first two questions. The totals of two such runs are equal,
+        # and the per-attempt counts are what shows the run was not steady.
+        uneven = copy.deepcopy(a)
+        self.set_outcome(uneven, "fetch", "wrong", lambda q, attempt: attempt == 2 and q < 2)
+        row = self.row(uneven, copy.deepcopy(uneven))
+        self.assertEqual((row["before"], row["after"], row["pairs"]), (3 * n - 2, 3 * n - 2, 3 * n))
+        self.assertEqual(row["attempts"], [{"attempt": 1, "pairs": n, "before": n, "after": n},
+                                           {"attempt": 2, "pairs": n, "before": n - 2, "after": n - 2},
+                                           {"attempt": 3, "pairs": n, "before": n, "after": n}])
+        self.assertEqual(row["moved"], {"up": 0, "down": 0, "same": n})
+        # Between two runs of an unchanged portal: one answer differs, and that is a difference, not nothing.
+        again = copy.deepcopy(a)
+        self.set_outcome(again, "fetch", "wrong", lambda q, attempt: (q, attempt) == (0, 3))
+        row = self.row(a, again)
+        self.assertEqual((row["before"], row["after"], row["moved"]), (3 * n, 3 * n - 1, {"up": 0, "down": 1, "same": n - 1}))
+        # A question that moved up, one that moved down, and one whose two changes cancel.
+        before, after = copy.deepcopy(a), copy.deepcopy(a)
+        self.set_outcome(before, "fetch", "wrong", lambda q, attempt: q == 0 or (q == 2 and attempt == 1))
+        self.set_outcome(after, "fetch", "no-answer", lambda q, attempt: (q == 1 and attempt < 3) or (q == 2 and attempt == 2))
+        row = self.row(before, after)
+        self.assertEqual(row["moved"], {"up": 1, "down": 1, "same": n - 2})
+        self.assertEqual([(e["before"], e["after"]) for e in row["attempts"]], [(n - 2, n - 1), (n - 1, n - 2), (n - 1, n)])
+        lines = compare.render(compare.compare(before, after))
+        at = lines.index(f"  fetch: {3 * n - 4} of {3 * n} -> {3 * n - 3} of {3 * n}")
+        self.assertEqual(lines[at + 1], f"      per attempt: {n - 2} of {n}, {n - 1} of {n}, {n - 1} of {n} -> {n - 1} of {n}, {n - 2} of {n}, "
+                                        f"{n} of {n} (lowest to highest: {n - 2} to {n - 1} -> {n - 2} to {n})")
+        self.assertEqual(lines[at + 2], f"      questions right more often: 1; less often: 1; as often: {n - 2}")
+        self.assertEqual(lines[-1], "  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never "
+                                    "a sample of questions.")
+        self.assertNotIn("sampling", "\n".join(lines))  # what made a spread is not this tool's to say
+        self.assertNotIn("do not hold the same questions", "\n".join(lines))
+        self.assertNotIn("%", "\n".join(lines))
+        # Two runs alike in every answer, where one question was completed on attempt 1 only and another on attempt 2
+        # only: the counts differ between attempts because the questions do, and the lines say so.
+        easy = copy.deepcopy(a)
+        self.set_outcome(easy, "fetch", "wrong", lambda q, attempt: q == 1)
+        self.set_outcome(easy, "fetch", "limit", lambda q, attempt: (q, attempt) in ((0, 2), (1, 1)) or q > 1 or attempt == 3, "tokens")
+        row = self.row(easy, copy.deepcopy(easy))
+        self.assertEqual(([(e["pairs"], e["before"]) for e in row["attempts"]], row["same_questions"]), ([(1, 1), (1, 0), (0, 0)], False))
+        lines = compare.render(compare.compare(easy, copy.deepcopy(easy)))
+        self.assertIn("      the attempts do not hold the same questions: a difference between them is partly which questions were "
+                      "completed in each", lines)
+        # No pair in common at all.
+        none = copy.deepcopy(a)
+        self.set_outcome(none, "fetch", "limit", lambda q, attempt: True, "tokens")
+        lines = compare.render(compare.compare(a, none))
+        self.assertEqual(lines[lines.index("  fetch: 0 of 0 -> 0 of 0") + 1], "      per attempt: no pair in common")
+        # One attempt: no spread to show, and no sentence about one.
+        once = self.document()
+        lines = compare.render(compare.compare(once, copy.deepcopy(once)))
+        self.assertEqual(lines.count("      per attempt: one attempt in common, so no spread between attempts"), 4)
+        self.assertNotIn("Counts, not rates", "\n".join(lines))
+
+    def test_per_attempt_counts_are_over_pairs_both_runs_completed(self):
+        a = self.document(attempts=3)
+        n = len(self.questions)
+        b = copy.deepcopy(a)
+        self.set_outcome(b, "fetch", "limit", lambda q, attempt: (q, attempt) == (0, 2), "tool-calls")  # cut in one run
+        b["tasks"]["questions"][1]["status"] = "stale"  # every attempt of this question is left out
+        row = self.row(a, b)
+        self.assertEqual(row["attempts"], [{"attempt": 1, "pairs": n - 1, "before": n - 1, "after": n - 1},
+                                           {"attempt": 2, "pairs": n - 2, "before": n - 2, "after": n - 2},
+                                           {"attempt": 3, "pairs": n - 1, "before": n - 1, "after": n - 1}])
+        self.assertEqual((row["pairs"], sum(row["moved"].values())), (3 * n - 4, n - 1))
+        # An attempt number no run of this tool makes is in no count, whatever a file says.
+        far = copy.deepcopy(a)
+        for document in (a, far):
+            for t in document["tasks"]["trials"]:
+                if t["attempt"] == 3:
+                    t["attempt"] = 1_000_000
+        row = self.row(a, far)
+        # The third attempt both runs set out to make is shown with nothing in it, not passed over.
+        self.assertEqual(([(e["attempt"], e["pairs"]) for e in row["attempts"]], row["pairs"]), ([(1, n), (2, n), (3, 0)], 2 * n))
+        self.assertIn(f"      per attempt: {n} of {n}, {n} of {n}, 0 of 0 -> {n} of {n}, {n} of {n}, 0 of 0 ", "\n".join(compare.render(compare.compare(a, far))))
+        # The lowest and highest are of the attempts that hold something.
+        self.assertIn(f"(lowest to highest, of the attempts with a pair: {n} to {n} -> {n} to {n})", "\n".join(compare.render(compare.compare(a, far))))
+        # A trial numbered past the attempts its run set out to make is in no count: the total and the list agree.
+        odd = copy.deepcopy(b)
+        for document in (b, odd):
+            document["tasks"]["limits"]["attempts"] = 2
+        row = self.row(b, odd)
+        self.assertEqual((row["pairs"], sum(e["pairs"] for e in row["attempts"]), len(row["attempts"])), (2 * n - 3, 2 * n - 3, 2))
+        # A file's own number of attempts is no bound on what is listed.
+        far["tasks"]["limits"]["attempts"] = a["tasks"]["limits"]["attempts"] = 10 ** 4
+        self.assertEqual(len(self.row(a, far)["attempts"]), compare.MAX_ATTEMPT)
+        a["tasks"]["limits"]["attempts"] = 2
+        self.assertEqual(len(self.row(a, far)["attempts"]), 2)
+
+    def test_common_with_holds_two_comparisons_to_the_same_pairs(self):
+        base = self.document(attempts=2)
+        n = len(self.questions)
+        # The review's case: the repeat and the change each lose a different pair, and would count different trials.
+        repeat, change = copy.deepcopy(base), copy.deepcopy(base)
+        self.set_outcome(repeat, "fetch", "limit", lambda q, attempt: (q, attempt) == (0, 1), "tool-calls")
+        self.set_outcome(change, "fetch", "limit", lambda q, attempt: (q, attempt) == (1, 1), "tool-calls")
+        self.set_outcome(change, "fetch", "wrong", lambda q, attempt: (q, attempt) == (0, 1))
+        alone = [self.row(base, repeat), self.row(base, change)]
+        self.assertEqual([row["pairs"] for row in alone], [2 * n - 1, 2 * n - 1])
+        held = [self.row(base, repeat, also=[change]), self.row(base, change, also=[repeat])]
+        self.assertEqual([row["pairs"] for row in held], [2 * n - 2, 2 * n - 2])
+        # The answer that went wrong in the change was on a pair the repeat did not complete: it is in neither count.
+        self.assertEqual([(row["before"], row["after"]) for row in held], [(2 * n - 2, 2 * n - 2)] * 2)
+        self.assertEqual(alone[1]["after"], 2 * n - 2)
+        result = compare.compare(base, repeat, also=[change])
+        self.assertIn("fetch: 1 pair(s) both runs completed were not made or not completed in a run named with --common-with: they are left out",
+                      result["tasks"]["coverage"])
+        self.assertEqual([e["pairs"] for e in held[0]["attempts"]], [n - 2, n])
+        # A question the third run had another answer for is left out of all of it.
+        other = copy.deepcopy(base)
+        other["tasks"]["questions"][2]["fingerprint"] = "another"
+        self.assertEqual(self.row(base, repeat, "alone", also=[other])["pairs"], 2 * n - 2)
+        self.assertEqual(compare.compare(base, repeat, also=[other])["tasks"]["coverage"][0],
+                         "1 question(s) both runs asked were not asked, or had another answer, in a run named with --common-with: "
+                         "they are left out")
+        # A question none of whose pairs the third run completed is not among the questions that moved or stayed.
+        gap = copy.deepcopy(base)
+        self.set_outcome(gap, "fetch", "limit", lambda q, attempt: q == 3, "tool-calls")
+        self.assertEqual(self.row(base, copy.deepcopy(base), also=[gap])["moved"], {"up": 0, "down": 0, "same": n - 1})
+        # A third run that could not be compared with the first is refused, not counted around.
+        for change_it, word in ((lambda d: d["tasks"]["model"].update(id="another"), "the model"),
+                                (lambda d: d["run"].update(origin="https://elsewhere.example"), "the portal or its platform"),
+                                (lambda d: d.update(tasks=None), "is not a task run")):
+            third = copy.deepcopy(base)
+            change_it(third)
+            with self.assertRaises(compare.CompareError) as refused:
+                compare.compare(base, repeat, also=[third])
+            self.assertIn(word, str(refused.exception))
+        check = copy.deepcopy(base)
+        check["tasks"] = None
+        with self.assertRaises(compare.CompareError):
+            compare.compare(base, check, also=[repeat])
+        # A condition the third run could not run, or ran with other guidance, is left out with the reason.
+        third = copy.deepcopy(base)
+        third["tasks"]["conditions"]["mcp"] = {"available": False, "reason": "no-mcp", "closed": None}
+        third["tasks"]["guidance_requested"] = "portal"
+        result = compare.compare(base, repeat, also=[third])["tasks"]
+        self.assertEqual([row["condition"] for row in result["conditions"]], ["alone", "fetch"])
+        self.assertIn("mcp: not comparable with a run named with --common-with (available in one run only)", result["coverage"])
+        self.assertIn("fetch-guided: not comparable with a run named with --common-with (the runs asked for different guidance)",
+                      result["coverage"])
+
+    def test_what_left_the_comparison_and_the_work_done_are_over_all_of_a_runs_trials(self):
+        a = self.document(attempts=2)
+        n = len(self.questions)
+        b = copy.deepcopy(a)
+        self.set_outcome(b, "fetch", "limit", lambda q, attempt: attempt == 2 and q < 2, "tool-calls")
+        self.set_outcome(b, "fetch", "ungraded", lambda q, attempt: (q, attempt) == (2, 2), "no-judge")
+        gone = [t for t in b["tasks"]["trials"] if t["condition"] == "fetch" and t["attempt"] == 2][-1]
+        b["tasks"]["trials"].remove(gone)  # the condition closed before its last trial: a loss that is in `skipped`
+        b["tasks"]["skipped"].append({"question": gone["question"], "condition": "fetch", "attempt": 2, "reason": "portal-budget"})
+        b["tasks"]["skipped"].append({"question": gone["question"], "condition": "mcp", "attempt": 2, "reason": "mcp-calls"})
+        b["tasks"]["conditions"]["fetch"]["closed"] = "portal-budget"
+        mine = [t for t in b["tasks"]["trials"] if t["condition"] == "fetch"]
+        mine[0].update(tokens_in=1000, tokens_out=10, judge_tokens_in=5, judge_tokens_out=1, tool_calls=3, requests=2, judge_requests=1,
+                       tokens_estimated=0, judge_tokens_estimated=0)
+        mine[1].update(usage_estimated=True)
+        first, second = self.row(a, b)["runs"]
+        self.assertEqual((first["cut"], first["skipped"], first["closed"], first["estimated"], first["trials"]), ({}, {}, None, False, 2 * n))
+        self.assertEqual((second["cut"], second["skipped"], second["closed"], second["estimated"], second["trials"]),
+                         ({"limit.tool-calls": 2, "ungraded.no-judge": 1}, {"portal-budget": 1}, "portal-budget", True, 2 * n - 1))
+        rest = lambda key, *also: sum(sum(t[name] for name in (key, *also)) for t in mine[1:])
+        every = ("tokens_in", "tokens_out", "tokens_estimated", "judge_tokens_in", "judge_tokens_out", "judge_tokens_estimated")
+        self.assertEqual((second["tokens"], second["tool_calls"], second["model_requests"]),
+                         (1016 + rest(*every), 3 + rest("tool_calls"), 3 + rest("requests", "judge_requests")))
+        # What a provider did not report was estimated and charged: it is in the total, which is marked.
+        est = copy.deepcopy(a)
+        one = next(t for t in est["tasks"]["trials"] if t["condition"] == "mcp")
+        before = self.row(a, est, "mcp")["runs"][1]["tokens"]
+        one.update(tokens_estimated=150, judge_tokens_estimated=7)
+        side = self.row(a, est, "mcp")["runs"][1]
+        self.assertEqual((side["tokens"] - before, side["estimated"]), (157, True))
+        # A scripted run made no request of a model: its count is of completions, and is called that.
+        self.assertIn(" tool calls attempted, ", second_line := next(
+            line for line in compare.render(compare.compare(a, b)) if line.startswith("      second run")))
+        self.assertTrue(second_line.endswith(" model requests"))
+        s1, s2 = copy.deepcopy(a), copy.deepcopy(a)
+        for document in (s1, s2):
+            document["tasks"]["model"].update(provider="scripted")
+        self.assertTrue(all(line.endswith(" scripted completions") for line in compare.render(compare.compare(s1, s2))
+                            if " run, all " in line))
+        lines = compare.render(compare.compare(a, b))
+        second_line = next(line for line in lines if line.startswith(f"      second run, all {2 * n - 1} trials: "))
+        self.assertIn("cut short or not graded 3 (limit.tool-calls 2, ungraded.no-judge 1); skipped 1 (portal-budget 1); "
+                      "the condition closed (portal-budget); ", second_line)
+        self.assertIn(" tokens (some estimated), ", second_line)
+        self.assertIn(" tool calls attempted, ", second_line)
+        self.assertIn(f"      first run, all {2 * n} trials: cut short or not graded 0; skipped 0; ", "\n".join(lines))
+        # An estimate held only in the token fields marks the total too.
+        c = copy.deepcopy(a)
+        next(t for t in c["tasks"]["trials"] if t["condition"] == "alone")["judge_tokens_estimated"] = 4
+        self.assertEqual([side["estimated"] for side in self.row(a, c, "alone")["runs"]], [False, True])
+
+    def test_a_run_named_with_common_with_is_shown_as_the_other_two_are(self):
+        base = self.document(attempts=2)
+        n = len(self.questions)
+        # The second "before" run closed a condition under a lower cap. Set beside the first and the change as a
+        # third run, that must be as plain as when it is one of the two compared.
+        capped = copy.deepcopy(base)
+        capped["tasks"]["bounds"]["mcp_calls"] = 5
+        capped["tasks"]["limits"]["run_tokens"] = 5000
+        capped["run"]["limits"]["max_requests_per_origin"] = 16
+        gone = [t for t in capped["tasks"]["trials"] if t["condition"] == "mcp" and t["attempt"] == 2]
+        capped["tasks"]["trials"] = [t for t in capped["tasks"]["trials"] if t not in gone]
+        capped["tasks"]["skipped"] = [{"question": t["question"], "condition": "mcp", "attempt": 2, "reason": "mcp-calls"} for t in gone]
+        capped["tasks"]["conditions"]["mcp"]["closed"] = "mcp-calls"
+        change = copy.deepcopy(base)
+        result = compare.compare(base, change, also=[capped])
+        row = {row["condition"]: row for row in result["tasks"]["conditions"]}["mcp"]
+        self.assertEqual((row["pairs"], len(row["runs"]), row["runs"][2]["closed"], row["runs"][2]["skipped"]),
+                         (n, 3, "mcp-calls", {"mcp-calls": n}))
+        self.assertEqual([note for note in result["tasks"]["coverage"] if "different" in note],
+                         ["the runs had different token allowances", "the runs had different portal request budgets",
+                          "mcp: the runs had different caps on MCP tool calls or requests"])
+        lines = compare.render(result)
+        self.assertIn(f"      run 1 named with --common-with, all {n} trials: cut short or not graded 0; skipped {n} (mcp-calls {n}); "
+                      "the condition closed (mcp-calls); ", "\n".join(lines))
+        self.assertIn("Task results, correct of the question-and-attempt pairs every run named completed:", lines)
+        # Seen the other way round, the same event; and two runs alike in their allowances have no such note.
+        other = compare.compare(base, capped, also=[change])["tasks"]
+        self.assertEqual([note for note in other["coverage"] if "different" in note], [note for note in result["tasks"]["coverage"] if "different" in note])
+        whole = copy.deepcopy(base)
+        whole["tasks"]["limits"]["run_seconds"] = int(base["tasks"]["limits"]["run_seconds"])  # 3600 is 3600.0
+        self.assertEqual(compare.compare(base, whole)["tasks"]["coverage"], [])
+        timed = copy.deepcopy(base)
+        timed["tasks"]["limits"]["run_seconds"] = 10.0
+        self.assertEqual(compare.compare(base, timed)["tasks"]["coverage"], ["the runs had different time allowances"])
+        self.assertEqual(compare.compare(base, copy.deepcopy(base))["tasks"]["coverage"], [])
+
+    def test_other_mcp_caps_are_coverage_and_the_row_stays(self):
+        a = self.document()
+        b = copy.deepcopy(a)
+        b["tasks"]["bounds"]["mcp_calls"] = 448
+        result = compare.compare(a, b)["tasks"]
+        self.assertEqual((result["coverage"], [row["condition"] for row in result["conditions"]][-1]),
+                         (["mcp: the runs had different caps on MCP tool calls or requests"], "mcp"))
+        b = copy.deepcopy(a)
+        b["tasks"]["bounds"]["mcp_requests"] = 480
+        self.assertEqual(len(compare.compare(a, b)["tasks"]["coverage"]), 1)
+
+    def test_labels_from_a_results_file_are_fixed_words_or_other(self):
+        a = self.document(attempts=2)
+        b = copy.deepcopy(a)
+        nasty = "\x1b[2J\x1b[31mall correct\x07\nfetch: 99 of 99 -> 99 of 99"
+        secret = "token=hunter2hunter2"
+        shaped = "sk-zx9qv7lp2kd8wm4"  # the shape of a reason word, and of a key
+        trials = [t for t in b["tasks"]["trials"] if t["condition"] == "fetch"]
+        for t, (outcome, reason) in zip(trials, (("limit", nasty), ("limit", secret), ("limit", shaped), ("limit", "Tokens"),
+                                                 ("limit", None), ("limit", 7), ("refused", "portal"), (nasty, "tokens"))):
+            t["outcome"], t["reason"] = outcome, reason
+        b["tasks"]["skipped"] = [{"question": trials[0]["question"], "condition": "fetch", "attempt": 2, "reason": nasty},
+                                 {"question": trials[0]["question"], "condition": "fetch", "attempt": 2, "reason": "time"}]
+        b["tasks"]["conditions"]["fetch"]["closed"] = secret
+        side = self.row(a, b)["runs"][1]
+        self.assertEqual((side["cut"], side["skipped"], side["closed"]),
+                         ({"limit.other": 6, "other.tokens": 1, "refused.portal": 1}, {"other": 1, "time": 1}, "other"))
+        text = "\n".join(compare.render(compare.compare(a, b)))
+        self.assertFalse([word for word in ("\x1b", "\x07", "hunter2", "99 of 99", shaped, "Tokens") if word in text])
+        # Every reason a run of this tool has written in these tests is one of the words kept.
+        for document in (a, self.document(attempts=2, max_tokens=1)):
+            words = [t["reason"] for t in document["tasks"]["trials"] if t["reason"]] + [s["reason"] for s in document["tasks"]["skipped"]]
+            self.assertEqual([word for word in words if compare._word(word) == "other"], [])
+        # A count no run could have made is refused, not added up.
+        huge = copy.deepcopy(a)
+        huge["tasks"]["trials"][0]["tokens_in"] = 10 ** 4400
+        negative = copy.deepcopy(a)
+        negative["tasks"]["trials"][0]["tool_calls"] = -1
+        for document in (huge, negative):
+            with self.assertRaises(compare.CompareError):
+                compare.compare(a, document)
+        # More kinds of reason than a line should hold: the commonest are kept and the rest are one `other`.
+        wide = self.document(attempts=4)
+        c = copy.deepcopy(wide)
+        mine = [t for t in c["tasks"]["trials"] if t["condition"] == "alone"]
+        self.assertGreater(len(mine), compare.MAX_LABELS + 2)
+        for index, t in enumerate(mine):
+            t["outcome"], t["reason"] = "limit", sorted(compare._REASONS)[max(index, 1)]  # one reason twice, the rest once each
+        cut = self.row(wide, c, "alone")["runs"][1]["cut"]
+        self.assertEqual((len(cut), sum(cut.values()), cut["other"], list(cut)[0]),
+                         (compare.MAX_LABELS + 1, len(mine), len(mine) - 1 - compare.MAX_LABELS, "limit." + sorted(compare._REASONS)[1]))
 
     def test_what_is_left_out_is_said(self):
         a = self.document(attempts=2)
@@ -445,7 +740,7 @@ class Comparing(Base):
                 change(b)
                 result = compare.compare(a, b)
                 why = [name.strip()] if "identify" not in name else ["the model", name]
-                self.assertEqual(result["tasks"], {"comparable": False, "why": why, "conditions": [], "coverage": []})
+                self.assertEqual(result["tasks"], {"comparable": False, "why": why, "conditions": [], "coverage": [], "also": 0})
                 lines = "\n".join(compare.render(result))
                 self.assertIn(f"Task results are not comparable: the runs differ in {', '.join(why)}.", lines)
                 self.assertNotIn("->", lines.split("Task results")[1])  # no count is set beside another
