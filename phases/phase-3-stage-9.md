@@ -2,7 +2,7 @@
 
 Tier: Full for the command (it reads the key and builds the model target) and for what is written (T5, T16); Medium for the report and `compare`. Parent: `phase-3.md` (ledger T5, T14, T15, T16, T17). This stage turns a `TaskResult` into the three output files, adds the `tasks` command, teaches `compare` about task results, and sets the release tables.
 
-Status: **planned.** Plan review: codex `review_plan`, 15 received (10 major, 5 minor), all accepted; the changes are under "After the plan review" and replace the text above where they differ. Three were shown by the reviewer's local checks (a model key forwarded to an MCP child; an answer inside an unvalidated `seed`; a scripted completion counted as a provider request).
+Status: **built.** Plan review: codex `review_plan`, 15 received (10 major, 5 minor), all accepted; the changes are under "After the plan review" and replace the text above where they differ. Three were shown by the reviewer's local checks (a model key forwarded to an MCP child; an answer inside an unvalidated `seed`; a scripted completion counted as a provider request).
 
 Three parts, each committed and reviewed on its own: **9a** the record (schema, results, report, `compare`); **9b** the command; **9c** the tables, the wheel check and the documents.
 
@@ -104,3 +104,32 @@ Three parts, each committed and reviewed on its own: **9a** the record (schema, 
 
 - **A schema bump for `check` too** touches every test that names the current version. Mechanical, and `compare` reads the older ones.
 - **The scripted tables prove the plumbing**, as the phase file says; the report generated in a scripted run says "scripted" where the model is named.
+
+## Built
+
+**9a.** `tasks/record.py` (`section`, `counts`, `pairs`, `identity`, `complete`, `report`); `schema/results-0.4.schema.json`; `Results.set_tasks`; `Results.write` publishes three files or none; `compare._tasks` and its rendering; `validate` reads `maxItems` and stops gathering errors at 50; `tests/test_task_record.py` (20).
+
+**9b.** `tasks/commands.tasks` and the `tasks` subcommand; `Run.prepare(sample=False)`; `TaskRun(until=)`, `.listed`, `.teardown`, `MAX_TRIALS`; `Results.set_mcp(tasks=True)`; `tests/test_task_command.py` (10).
+
+**9c.** `tools/tasks_table.py`, `tools/wheel_tasks_check.sh` (in the CI wheel job), `tests/fixtures_expected/tasks-dkan.json` and `tasks-ckan.json`, three tests in `tests/test_wheel_check.py`; `docs/tasks.md`, README, `docs/checks.md` layer 6.
+
+Differences from the plan above:
+
+- **A model is identified by a digest** (`tasks.model.id`, `tasks.judge.id`): provider, whole name, and the operator's address where its path is plain (`/`, `/v1`); a script by its file. With another path there is no digest and the run is not compared. Names are for reading and can be cut.
+- **Condition names are fixed by the schema**, and the row arrays bounded (2,000 trials and skipped, 200 questions): `compare` prints nothing a file invented.
+- **`TaskRun` refuses more than 2,000 scheduled trials itself**, not only the command.
+- **The output directory and the staging directory are held open** while the files are published, and only this call's own files are taken back on a failure.
+- **The run's time starts before the portal is asked anything** (stage 6 had it start after preparation): one end for preparation, admission and trials.
+- **A questions file is read whole before the portal is asked**, as the file of the platform it names; the detected platform is compared after.
+- **The model key is refused in an MCP program's arguments as well as its environment.**
+- **A profile's name and version are written whole or as `other`**; with either withheld, its digest is too, and `mcp` is not compared.
+- **`run.requests_sent` counts portal and MCP requests**, as its bound does; model requests are in `tasks.used`.
+- **A task run's MCP section has mode `tasks`** and is written whenever a session was tried.
+- **`compare` treats a 0.3 and a 0.4 check as the same ground** for findings.
+- **Portal text is shown to a model as it is** (stage 4's decision): a page's own `api_key=...` reaches the model as data. This run's secrets (the key, a hidden endpoint path) never do. The output files hold neither.
+
+Ledger: T5 `test_task_command.Runs.test_a_provider_run_and_what_is_never_written`; T14 `test_task_record.Counting`, `.Comparing`; T15 `test_wheel_check` (the script, the tables, the failing case); T16 the same provider run, `test_task_record.Written`, `test_cli` (0.2 and 0.4 samples), `test_task_record.Comparing` (0.3 beside 0.4); T17 `tools/wheel_tasks_check.sh`, run on the source tree by `test_wheel_check` and by the CI wheel job on the installed wheel.
+
+Reviews (codex `review_diff`, security profile). 9a: 4 received / 4 fixed; confirmation 4 / 4; last round 2 / 2. 9b: 4 / 4; confirmation 4 / 4; last round 2 / 2. Each last round's fixes are checked by tests and mutations only. 9c (tests, a shell script, documents): no stage review; the phase-end pass covers it.
+
+Not done here: a run against a real provider (stage 10, parked for the owner).

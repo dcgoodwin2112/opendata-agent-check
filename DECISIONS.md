@@ -138,6 +138,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
+- **Phase 3 stage 10: one real-model run** (2026-12-09). It spends money and sends requests to a provider: the owner's to start. Suggested: a fixture portal (`tools/fixture_portal.py dkan 8765 mcp`), the questions it gives, one model, `--trials 1`, `--max-tokens 300000`, with `--price-in` and `--price-out` so the estimate is printed first. Until then the provider wire formats are checked against the local fake only, and the README says so.
+- **The 0.3 version, tag and release** (2026-12-09). `__version__` is still 0.2.0 on the Phase 3 branch.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
 
@@ -224,3 +226,23 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **A reply whose stop is not `end` is `no-answer`** for every kind of question.
 - **The judge shares the solver's provider path** (one channel, one key, one set of caps); it may be another model on it.
 - **A model's fetch URL is refused for held secrets and closed paths, not for the short pieces** of an MCP endpoint's address.
+
+## 2026-12-09: Phase 3 stage 8, injection controls
+
+- **No source changed.** The matrix found no enforcement missing. Where two layers enforce one rule, an end-to-end run cannot say which stopped it; each layer keeps its own stage's test.
+
+## 2026-12-09: Phase 3 stage 9, the record and the command
+
+- **Results schema 0.4** is 0.3 with `tasks` (null for a check) and an MCP mode `tasks`. `compare` treats 0.3 and 0.4 checks as the same ground. Reverse: none needed; older files are still read.
+- **A task run's file holds no findings and no sample.** Preparation reads `robots.txt`, the home page and the platform, and takes no sample.
+- **A model's identity is a digest** of provider, whole name and, for an operator's address with a plain path (`/`, `/v1`), that address. Another path: no digest, and the run is not compared, because a path can hold an access code. A script is its file's digest.
+- **`--max-seconds` starts before the portal is asked anything.** This replaces stage 6's "after the run's preparation": a portal's crawl delay is the run's time.
+- **Limits of the command:** `--trials` 1 to 10; at most 2,000 trials scheduled; MCP caps 120 calls and 160 requests, 320 connects, 640 messages, and a session as long as the run.
+- **A scripted model takes no judge** (`--judge-model` is refused with `--provider scripted`).
+- **Spend is an estimate:** the token allowance at the dearer of the two prices given, said to be passable by one request.
+- **The model key is refused anywhere in an MCP program's environment or arguments**, by value.
+- **A profile's name or version that is a secret of the run, or a piece of a hidden endpoint address, is written as `other`, and the profile's digest is withheld with it.** `mcp` results of such runs are not compared.
+- **Output files are published by hard link from a private staging directory**, with the output directory held open; on a platform without directory-relative calls (Windows) the same steps use paths.
+- **A fetch outcome of `deadline` is `not-tested (error)`** where a check meets one.
+- **Portal text shown to a model is not redacted beyond this run's own secrets** (unchanged from stage 4; restated because T16's test shows it).
+
