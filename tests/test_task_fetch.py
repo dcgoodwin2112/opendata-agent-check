@@ -203,6 +203,7 @@ class Tool(Base):
     def test_an_argument_this_tool_will_not_request(self):
         redactor = Redactor()
         redactor.register_secret("mcp-token-77Qx9")
+        redactor.register_secret("two words Zx9Qv")  # a query credential is held as the server reads it, decoded
         redactor.close_query("/mcp")
         self.start(redactor=redactor)
         before, lookups = self.hits(), list(self.wiring.lookups)
@@ -215,7 +216,8 @@ class Tool(Base):
             got = self.tools.run("fetch", arguments, None)
             self.assertEqual((got.refusal, got.data, got.note), (fetchtool.BAD_URL, None, ""), arguments)
         for url in ("/search?q=mcp-token-77Qx9", "/x/mcp-token-77Qx9", BASE + "/mcp?k=ab1", "/mcp?k=ab1",
-                    "/search?q=mcp-token-77%51x9", "/mcp?'k=ab1", '/mcp?"k=ab1', "/mcp?<k=ab1", "/%6dcp?k=ab1"):
+                    "/search?q=mcp-token-77%51x9", "/mcp?'k=ab1", '/mcp?"k=ab1', "/mcp?<k=ab1", "/%6dcp?k=ab1",
+                    "/search?q=two+words+Zx9Qv", "/search?two+words+Zx9Qv=1", "/search?q=two%20words%20Zx9Qv"):
             self.assertEqual(self.fetch(url).refusal, fetchtool.SECRET, url)
         self.assertEqual((self.hits(), self.wiring.lookups), (before, lookups))
         self.assertIsNone(self.fetch("/mcp").refusal)  # the path alone is no secret
@@ -293,11 +295,42 @@ class Tool(Base):
         # A secret lying across the cut is not left as a piece of itself.
         self.portal.routes["/a"] = redirect("/" + "x" * (len("https://portal.test/") * -1 + 1994) + "mcp-token-77Qx9")
         self.assertNotIn("mcp-to", self.fetch("/a").data)
+        # ... nor where the endpoint's path is itself a secret: its query goes before the path is masked.
+        redactor.register_secret("/hidden-Qx7/mcp")
+        redactor.close_query("/hidden-Qx7/mcp")
+        self.portal.routes["/h"] = redirect("https://mcp.test/hidden-Qx7/mcp?k=ab1")
+        self.assertEqual(self.fetch("/h").data, "https://mcp.testREDACTED?REDACTED")
         # A relative target is read as the URL it means: a closed endpoint's query goes with it.
         self.portal.routes["/b"] = redirect("/mcp?k=ab1")
         self.assertEqual(self.fetch("/b").data, "https://portal.test/mcp?REDACTED")
         self.portal.routes["/c"] = redirect("next?page=2")
         self.assertEqual(self.fetch("/c").data, "https://portal.test/next?page=2")
+
+    def test_json_is_shown_decoded_and_cleaned_or_not_at_all(self):
+        redactor = Redactor()
+        redactor.register_secret("tok/en-77Qx9")
+        escaped = json.dumps({"echo": "tok/en-77Qx9", "tok/en-77Qx9": [1, {"deep": "x tok/en-77Qx9 y"}]}).replace("/", "\\/")
+        unicode_escaped = '{"echo": "' + "".join(f"\\u{ord(c):04x}" for c in "tok/en-77Qx9") + '"}'
+        deep = "[" * 70 + "]" * 70
+        self.start(redactor=redactor, routes={
+            "/echo": (200, {"Content-Type": "application/json"}, escaped.encode()),
+            "/echo-u": (200, {"Content-Type": "application/problem+json"}, unicode_escaped.encode()),
+            "/broken": (200, {"Content-Type": "application/json"}, b'{"a": 1'),
+            "/deep": (200, {"Content-Type": "application/json"}, deep.encode()),
+            "/nan": (200, {"Content-Type": "application/json"}, b'{"a": NaN}'),
+            "/long": (200, {"Content-Type": "application/json"}, json.dumps({"rows": ["x" * 100] * 4000}).encode()),
+            "/as-text": (200, {"Content-Type": "text/plain"}, b'{"a": 1'),
+        })
+        self.assertNotIn("tok/en-77Qx9", escaped)  # as the portal wrote it, the secret is not there to find
+        shown_echo = self.fetch("/echo").data
+        self.assertEqual(json.loads(shown_echo), {"echo": "REDACTED", "REDACTED": [1, {"deep": "x REDACTED y"}]})
+        self.assertEqual(json.loads(self.fetch("/echo-u").data), {"echo": "REDACTED"})
+        for path in ("/broken", "/deep", "/nan", "/long"):
+            got = self.fetch(path)
+            self.assertEqual((got.data, "is not JSON this tool could read whole" in got.note), (None, True), path)
+        self.assertTrue(self.fetch("/long").note.endswith("bytes, cut). Ask for less at a time."))
+        self.assertEqual(self.fetch("/as-text").data, '{"a": 1')  # text that does not claim to be JSON is shown as text
+        self.assertEqual(fetchtool.as_json('{"a":  [1, 2.50, "x"]}', redactor), '{"a": [1, 2.5, "x"]}')
 
     def test_a_challenge_page_on_a_redirect_stops_the_portal(self):
         challenge = (302, {"Location": "/data", "Content-Type": "text/html"}, b"<html><title>Just a moment...</title></html>")
@@ -354,7 +387,7 @@ class Guided(Base):
         for platform, word in (("dkan", "/api/1/datastore/query/TABLE_ID"), ("ckan", "/api/3/action/datastore_search?resource_id=TABLE_ID")):
             self.start(platform)
             before = self.hits()
-            guide = fetchtool.guidance(self.adapter, "adapter")
+            guide = fetchtool.guidance(self.adapter, "adapter", self.fetcher.redactor)
             self.assertEqual((guide.kind, guide.data, self.hits()), ("adapter", None, before))
             self.assertIn(word, guide.text)
             asked = q.Asked("A question?", (("table", "Stations"),))
@@ -365,9 +398,16 @@ class Guided(Base):
     def test_the_portals_own_description_is_one_field_of_data_asked_for_once(self):
         self.start("dkan")
         before = self.hits()
-        guide = fetchtool.guidance(self.adapter, "portal")
+        guide = fetchtool.guidance(self.adapter, "portal", self.fetcher.redactor)
         self.assertEqual((guide.kind, guide.text, self.hits() - before), ("portal", "", 1))
         self.assertEqual(json.loads(guide.data)["openapi"], "3.0.2")
+        self.fetcher.redactor.register_secret("datastore/query")
+        self.start("dkan")
+        self.fetcher.redactor.register_secret("datastore/sql")
+        self.portal.routes["/api/1"] = (200, {"Content-Type": "application/json"}, json.dumps(
+            {"openapi": "3.0.2", "paths": {"/api/1/datastore/sql": {}}}).replace("/", "\\/").encode())
+        guide = fetchtool.guidance(self.adapter, "portal", self.fetcher.redactor)
+        self.assertEqual(json.loads(guide.data)["paths"], {"/api/1/REDACTED": {}})
         self.assertEqual(self.fetcher.log.entries[-1]["purpose"], "api-guidance")
         text, count = shown.question(q.Asked("A question?", ()), self.fetcher.redactor, guide)
         self.assertEqual(text.split("\n\n")[1].splitlines()[0],
@@ -378,7 +418,7 @@ class Guided(Base):
     def test_where_there_is_none(self):
         self.start("ckan")
         before = self.hits()
-        self.assertEqual((fetchtool.guidance(self.adapter, "portal"), self.hits()), (None, before))
+        self.assertEqual((fetchtool.guidance(self.adapter, "portal", self.fetcher.redactor), self.hits()), (None, before))
         doc = {"openapi": "3.0.2", "paths": {}}
         for route in (redirect("https://files.test/x"), redirect("/api/1/docs"), (200, {"Content-Type": "application/json"}, b"[]"),
                       (200, {"Content-Type": "application/json"}, b'{"paths": {}}'),
@@ -387,15 +427,15 @@ class Guided(Base):
                       (200, {"Content-Type": "application/json", "Content-Encoding": "br"}, json.dumps(doc).encode())):
             self.start("dkan")
             self.portal.routes["/api/1"] = route
-            self.assertIsNone(fetchtool.guidance(self.adapter, "portal"), route[0])
+            self.assertIsNone(fetchtool.guidance(self.adapter, "portal", self.fetcher.redactor), route[0])
             self.assertEqual(len(self.other.hits), 0)
         self.start("dkan")
         self.adapter.api_guide = ""
-        self.assertIsNone(fetchtool.guidance(self.adapter, "adapter"))
+        self.assertIsNone(fetchtool.guidance(self.adapter, "adapter", self.fetcher.redactor))
         # Before the run has read robots.txt nothing is asked for, and that is an answer, not a crash.
         from opendata_agent_check.adapters import ADAPTERS
         fresh = make_fetcher(self.portal, Wiring())
-        self.assertIsNone(fetchtool.guidance(ADAPTERS["dkan"](fresh), "portal"))
+        self.assertIsNone(fetchtool.guidance(ADAPTERS["dkan"](fresh), "portal", fresh.redactor))
         self.assertEqual(fresh.log.entries[-1]["outcome"], "robots-unread")
 
 

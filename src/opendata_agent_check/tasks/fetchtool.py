@@ -6,9 +6,11 @@ argument before anything is requested, and turns what came back into a note of
 the client's own and, where there is a body to show, one field of data.
 """
 
+import json
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
+from .. import jsonio
 from ..netpolicy import UrlError, parse_url
 from .solver import Result, Tools
 
@@ -16,6 +18,7 @@ NAME = "fetch"
 MAX_URL = 2000
 MAX_BODY = 256 * 1024  # bytes of a response kept
 MAX_LOCATION = 2000
+MAX_DEPTH = 64  # of a JSON body that is shown
 PURPOSE = "task-fetch"
 # Media types named to a model. Any other is "other": the header is the portal's text.
 MEDIA = ("application/json", "text/html", "text/plain", "text/csv", "text/markdown", "application/xml", "text/xml",
@@ -45,13 +48,14 @@ class Guidance:
     data: str = None  # untrusted
 
 
-def guidance(adapter, kind):
+def guidance(adapter, kind, redactor):
     """The guidance of one kind for a run, or None where there is none. The portal's costs one request:
     call it once."""
     if kind == "adapter":
         return Guidance("adapter", text=adapter.api_guide) if adapter.api_guide else None
     got = adapter.api_guidance()
-    return Guidance("portal", data=got.value) if got.ok and isinstance(got.value, str) else None
+    described = as_json(got.value, redactor) if got.ok and isinstance(got.value, str) else None
+    return Guidance("portal", data=described) if described is not None else None
 
 
 def destination(url, origin, redactor):
@@ -71,9 +75,42 @@ def destination(url, origin, redactor):
     # Judged as it will be sent, not only as it was written: the request target the fetcher builds.
     sent = f"{origin}{target}"
     path, _, query = target.partition("?")
-    if redactor.secrets(url) != url or redactor.secrets(sent) != sent or (query and redactor.closed(path)):
+    # ... and as the portal will read it: a query's names and values decoded, "+" for a space included.
+    read = [unquote(path)] + [part for pair in parse_qsl(query, keep_blank_values=True) for part in pair]
+    if any(redactor.secrets(text) != text for text in (url, *read)) or (query and redactor.closed(path)):
         return None, SECRET  # a model is not a way to send one of this run's secrets to the portal
     return sent, None
+
+
+def cleaned(document, redactor, depth=MAX_DEPTH):
+    """A decoded JSON document with this run's secrets removed from every string, names included.
+    Raises ValueError when it nests deeper than this tool walks."""
+    if isinstance(document, str):
+        return redactor.secrets(document)
+    if isinstance(document, (dict, list)):
+        if depth <= 0:
+            raise ValueError("nested too deep")
+        if isinstance(document, list):
+            return [cleaned(item, redactor, depth - 1) for item in document]
+        return {redactor.secrets(name): cleaned(item, redactor, depth - 1) for name, item in document.items()}
+    return document
+
+
+def as_json(text, redactor):
+    """JSON text as it is shown: decoded, cleaned, and written out again, so that no secret survives as
+    an escape (a "\\/" for a slash, a "\\u" for a letter). None when it is not JSON that can be shown so."""
+    document = jsonio.loads(text.encode("utf-8", "replace"))
+    if document is jsonio.INVALID:
+        return None
+    try:
+        return json.dumps(cleaned(document, redactor), ensure_ascii=False, allow_nan=False)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _is_json(response) -> bool:
+    media = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    return media == "application/json" or media.endswith("+json")
 
 
 def _text(response):
@@ -142,6 +179,13 @@ class FetchTools(Tools):
             return Result(note=f"{line}. A redirect, not followed. Its target, if it gave one, follows.",
                           data=self._target(response))
         body = _text(response)
+        if body is not None and _is_json(response):
+            body = as_json(body, self._redactor)
+            if body is None:
+                # Cut short, or not JSON after all: text that says it is JSON is shown decoded or not at all.
+                failed = response.status >= 400
+                return Result(error=failed, note=f"{line}. The body is not JSON this tool could read whole "
+                              f"({len(response.body)} bytes{', cut' if response.truncated else ''}). Ask for less at a time.")
         if body is None:
             return Result(note=f"{line}. The body is not text this tool shows ({len(response.body)} bytes).")
         return Result(note=f"{line}{', cut to its first bytes' if response.truncated else ''}.", data=body,

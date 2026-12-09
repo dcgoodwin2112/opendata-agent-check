@@ -12685,8 +12685,8 @@
   {
     "id": "rx-secrets-only",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        text = self._known(str(text))\n        if self._closed and \"?\" in text:",
-    "new": "        text = self.text(str(text), limit=10 ** 6)\n        if self._closed and \"?\" in text:",
+    "old": "        return self._known(text)",
+    "new": "        return self.text(text, limit=10 ** 6)",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -13511,15 +13511,6 @@
     ]
   },
   {
-    "id": "ft-guidance-portal-ok",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "return Guidance(\"portal\", data=got.value) if got.ok and isinstance(got.value, str) else None",
-    "new": "return Guidance(\"portal\", data=str(got.value))",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
     "id": "ft-guidance-adapter-empty",
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
     "old": "return Guidance(\"adapter\", text=adapter.api_guide) if adapter.api_guide else None",
@@ -13637,24 +13628,6 @@
     ]
   },
   {
-    "id": "ft-url-secret",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "if redactor.secrets(url) != url or redactor.secrets(sent) != sent or (query and redactor.closed(path)):",
-    "new": "if False:",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
-    "id": "ft-url-secret-as-sent",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "if redactor.secrets(url) != url or redactor.secrets(sent) != sent or (query and redactor.closed(path)):",
-    "new": "if redactor.secrets(url) != url:",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
     "id": "ft-url-closed-path",
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
     "old": "or (query and redactor.closed(path)):",
@@ -13704,6 +13677,78 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "auth_answer if redirects == 0 else None, unfollowed=task)",
     "new": "auth_answer if redirects == 0 else None)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-secret",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if any(redactor.secrets(text) != text for text in (url, *read)) or (query and redactor.closed(path)):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-secret-as-read",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "for text in (url, *read))",
+    "new": "for text in (url,))",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-cleaned",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "            body = as_json(body, self._redactor)\n            if body is None:",
+    "new": "            if body is None:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-names",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        return {redactor.secrets(name): cleaned(item, redactor, depth - 1) for name, item in document.items()}",
+    "new": "        return {name: cleaned(item, redactor, depth - 1) for name, item in document.items()}",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-depth",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if depth <= 0:\n            raise ValueError(\"nested too deep\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-unreadable",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if document is jsonio.INVALID:\n        return None\n",
+    "new": "    if document is jsonio.INVALID:\n        return text\n",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-guidance-cleaned",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "described = as_json(got.value, redactor) if got.ok and isinstance(got.value, str) else None",
+    "new": "described = got.value if got.ok and isinstance(got.value, str) else None",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "rx-closed-before-known",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "            text = _URL.sub(self._closed_in_text, text)\n        return self._known(text)",
+    "new": "            text = _URL.sub(self._closed_in_text, self._known(text))\n        return self._known(text)",
     "tests": [
       "tests.test_task_fetch"
     ]
