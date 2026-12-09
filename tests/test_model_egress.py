@@ -350,6 +350,13 @@ class Timing(Base):
             hop = self.channel.post(BODY)
             self.assertEqual((hop.outcome, hop.detail, hop.sent), ("error", "connection", False))
         self.assertEqual(self.waits(), [1, 2])
+        slow = lambda count: time.sleep(1.0) or [SECOND_IP]
+        self.start(names={"second.test": slow}, limits=ModelLimits(call_seconds=0.3))
+        hop = self.channel.post(BODY)  # time ran out in the resolver: the deadline's doing, and no backoff
+        self.assertEqual((hop.outcome, hop.detail, hop.sent, self.channel.post(BODY).detail), ("deadline", "deadline", False, "deadline"))
+        self.assertEqual(self.wiring.sleeps, [])
+        self.start(names={"second.test": slow})
+        self.assertEqual(self.channel.post(BODY, until=time.monotonic() + 0.3).detail, "run-deadline")
         failing = lambda count: (_ for _ in ()).throw(OSError("no such name"))
         self.start(names={"second.test": failing})
         self.assertEqual([self.channel.post(BODY).detail for _ in range(2)], ["name-resolution"] * 2)

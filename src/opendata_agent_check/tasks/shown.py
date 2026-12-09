@@ -47,7 +47,8 @@ def field(label, value, redactor):
 def question(asked, redactor):
     """(text, characters of data) for the message that asks. The sentence is client text (or the
     operator's own); each of the question's fields is a data field."""
-    parts, size = [asked.sentence], 0
+    # The sentence is the client's, or the operator's own words: either way this run's secrets are not sent on in it.
+    parts, size = [redactor.secrets(asked.sentence)], 0
     for name, value in asked.fields:
         text, count = field(f'question field "{name}"', value, redactor)
         parts.append(text)

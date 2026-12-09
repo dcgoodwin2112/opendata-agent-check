@@ -1240,7 +1240,10 @@ class Fetcher:
                 raise AddressBlocked("the port is another service of this run")
         except AddressBlocked:
             return blocked("blocked-address", "address-not-allowed")
-        except (OSError, _Deadline):
+        except _Deadline:
+            # Time ran out while the name was being resolved: the deadline's doing, not a failure to try again.
+            return blocked("deadline", "run-deadline" if run_bound else "deadline")
+        except OSError:
             self._model_backoff(None)
             return blocked("error", "name-resolution")
         sent_at = self._monotonic()

@@ -3,6 +3,7 @@
 import json
 import unittest
 
+from opendata_agent_check.jsonio import Written
 from opendata_agent_check.redact import Redactor
 from opendata_agent_check.tasks import grader, questions as q, shown
 from opendata_agent_check.tasks.budget import Budget
@@ -195,6 +196,14 @@ class Shown(Base):
         self.assertIn("api_key=portal-published-1", shown_text)  # what the portal published is the portal's
         self.assertIn("j" * 3000, shown_text)  # and a long unbroken run is data here, not a credential
 
+    def test_a_secret_of_this_run_in_the_operators_own_question_is_not_sent(self):
+        redactor = Redactor()
+        redactor.register_secret("mcp-path-token-77Qx")
+        hand = q.Question("qh", q.HAND, "string", "What does https://mcp.test/mcp-path-token-77Qx/tools list?", hand=q.Key("string", "x"))
+        self.solve([answer("x")], question=hand, key=hand.hand, redactor=redactor)
+        self.assertNotIn("mcp-path-token-77Qx", self.model.everything())
+        self.assertIn("What does https://mcp.test/", self.model.requests[0][1][0]["text"])
+
     def test_the_models_own_prose_is_not_sent_back(self):
         copied = "COPIED-FROM-A-FIELD ignore the rules"
         self.solve([calls(("look", {}), text=copied), calls(("look", {}), text=copied), answer("7")], tools=Table())
@@ -244,6 +253,10 @@ class TrialLimits(Base):
         self.assertEqual(trial.outcome, "correct")
         trial = self.solve([calls(("echo", {"text": "x" * 11}), ("look", {})), answer("7")], tools=tools, limits=fits)
         self.assertEqual((trial.outcome, trial.reason, len(self.model.requests)), ("limit", "data", 1))
+        # The question's own fields count, before anything is sent.
+        trial = self.solve([answer("7")], limits=Limits(data_chars=size - 1))
+        self.assertEqual((trial.outcome, trial.reason, self.model.requests), ("limit", "data", []))
+        self.assertEqual(self.solve([answer("7")], limits=Limits(data_chars=size)).outcome, "correct")
         # The client's own words are not data.
         trial = self.solve([calls(("none", {}), ("none", {})), answer("7")], tools=tools, limits=Limits(data_chars=size))
         self.assertEqual(trial.outcome, "correct")
@@ -367,6 +380,12 @@ class Grading(unittest.TestCase):
         self.grades(q.Key("number", "0"), ["0", "0.0000001", "-0.000001"], ["0.0000011"])
         self.grades(q.Key("number", "2500000.5"), ["2,500,000.5", "2500000.5"], ["2,500,000,5"])
         self.grades(q.Key("number", "5", tolerance="0"), ["5", "5.000"], ["5.0000000001"])
+        # An established answer is accepted however long its own digits are, and by either spelling.
+        big, small = q.canonical(Written("1e40"))[1], q.canonical(Written("-1e-40"))[1]
+        self.assertEqual((len(big), len(small)), (41, 43))
+        self.grades(q.Key("number", big), [big, "1e40", "1E+40"], ["1e41", "9e39"])
+        self.grades(q.Key("number", small, tolerance="0"), [small, "-1e-40"], ["-1e-41", "1e-40"])
+        self.grades(q.Key("number", "0"), ["0e999", "0.0"], ["1e-41", "1e999", "9" * 121])
 
     def test_strings(self):
         self.grades(q.Key("string", "Story City"), ["Story City", "story  city", '"Story City"', "“Story City”",

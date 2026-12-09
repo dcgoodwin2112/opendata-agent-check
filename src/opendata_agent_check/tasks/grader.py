@@ -4,11 +4,11 @@ import re
 from decimal import Decimal
 from fractions import Fraction
 
-from ..jsonio import Written
-from .questions import canonical
+from .questions import MAX_EXPONENT
 from .text import normal, unquoted
 
 MAX_ANSWER = 1000
+MAX_NUMBER = 120  # characters of a number given as an answer
 DECLINE = "NO ANSWER"
 TOLERANCE = "0.000001"  # relative, where a question states none
 _ANSWER = re.compile(r"ANSWER:[ \t]*(.*)\Z")
@@ -38,10 +38,13 @@ def _digits(text) -> str:
 
 def _exact(text):
     """The number a text writes, exactly, or None: finite and within the bounds an answer may have."""
-    if not text.isascii() or not _DECIMAL.match(text):
+    if not text.isascii() or len(text) > MAX_NUMBER or not _DECIMAL.match(text):
         return None
-    number = canonical(Written(text))
-    return None if number is None else Fraction(Decimal(number[1]))
+    number = Decimal(text)
+    # The bounds an established answer has, on the value and not on how it was spelt: 1e40 written out is 41 digits.
+    if number and not (-MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT and number.as_tuple().exponent >= -MAX_EXPONENT):
+        return None
+    return Fraction(number)
 
 
 def grade(key, candidate) -> str:

@@ -104,6 +104,8 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
     definitions = tools.definitions()
     names = {definition["name"] for definition in definitions}
     issued = 0
+    if shown_chars > limits.data_chars:
+        return end("limit", "data")  # the question alone is more than a trial may show
     while True:
         if trial.turns >= limits.turns:
             return end("limit", "turns")

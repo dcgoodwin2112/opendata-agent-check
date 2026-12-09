@@ -11695,8 +11695,8 @@
   {
     "id": "me-resolution-backoff",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            self._model_backoff(None)\n            return blocked(\"error\", \"name-resolution\")",
-    "new": "            return blocked(\"error\", \"name-resolution\")",
+    "old": "        except OSError:\n            self._model_backoff(None)\n            return blocked(\"error\", \"name-resolution\")",
+    "new": "        except OSError:\n            return blocked(\"error\", \"name-resolution\")",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -12514,7 +12514,7 @@
   {
     "id": "gr-number-form",
     "file": "src/opendata_agent_check/tasks/grader.py",
-    "old": "    if not text.isascii() or not _DECIMAL.match(text):\n        return None\n",
+    "old": "    if not text.isascii() or len(text) > MAX_NUMBER or not _DECIMAL.match(text):\n        return None\n",
     "new": "",
     "tests": [
       "tests.test_task_solver"
@@ -13112,6 +13112,42 @@
     "new": "else None",
     "tests": [
       "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-sentence-secrets",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "parts, size = [redactor.secrets(asked.sentence)], 0",
+    "new": "parts, size = [asked.sentence], 0",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-data-first",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    if shown_chars > limits.data_chars:\n        return end(\"limit\", \"data\")  # the question alone",
+    "new": "    if False:\n        return end(\"limit\", \"data\")  # the question alone",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-number-bounds",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "    if number and not (-MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT and number.as_tuple().exponent >= -MAX_EXPONENT):\n        return None\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "me-resolution-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        except _Deadline:\n            # Time ran out while the name was being resolved: the deadline's doing, not a failure to try again.\n            return blocked(\"deadline\", \"run-deadline\" if run_bound else \"deadline\")\n        except OSError:",
+    "new": "        except (OSError, _Deadline):",
+    "tests": [
+      "tests.test_model_egress"
     ]
   }
 ]
