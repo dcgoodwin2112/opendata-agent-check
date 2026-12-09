@@ -138,7 +138,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
-- **The 0.3 version, tag and release** (2026-12-09). `__version__` is still 0.2.0 on the Phase 3 branch.
+- **The 0.3.0 tag and release** (2026-12-09). The owner approved the version bump on 2026-12-09; `__version__` is 0.3.0. The tag and any GitHub release are the owner's to create.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
 
