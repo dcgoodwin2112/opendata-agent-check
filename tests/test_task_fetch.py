@@ -300,6 +300,9 @@ class Tool(Base):
         redactor.close_query("/hidden-Qx7/mcp")
         self.portal.routes["/h"] = redirect("https://mcp.test/hidden-Qx7/mcp?k=ab1")
         self.assertEqual(self.fetch("/h").data, "https://mcp.testREDACTED?REDACTED")
+        # The redactor's own order, where a URL is met in running text (a page, a tool's result).
+        self.assertEqual(redactor.secrets("see https://mcp.test/hidden-Qx7/mcp?k=ab1 for it"),
+                         "see https://mcp.testREDACTED?REDACTED for it")
         # A quote in a query ends a URL for the redactor and not for a server: the query goes all the same.
         self.portal.routes["/q"] = redirect("/mcp?note=it's&k=ab1")
         self.assertEqual(self.fetch("/q").data, "https://portal.test/mcp?REDACTED")
