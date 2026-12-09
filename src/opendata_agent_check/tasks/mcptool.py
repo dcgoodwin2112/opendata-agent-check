@@ -156,19 +156,31 @@ class McpTools(Tools):
             if isinstance(items, list) and len(items) <= 100 else None
         if isinstance(text, str) and len(text) <= MAX_TEXT:
             try:
-                # Text that is JSON is shown decoded and written out again: a secret spelt with escapes is found.
-                return Result(note=note, data=written(mcpbroker.loads(text.encode("utf-8")), self._clean), error=failed)
+                document = mcpbroker.loads(text.encode("utf-8"))
             except (ValueError, RecursionError):
-                return Result(note=note, data=self._clean(text), error=failed)
+                return Result(note=note, data=self._clean(text), error=failed)  # not JSON: shown as the text it is
+            try:
+                # Text that is JSON is shown decoded and written out again: a secret spelt with escapes is found.
+                return Result(note=note, data=written(document, self._clean), error=failed)
+            except (ValueError, RecursionError):
+                pass  # JSON that cannot be walked to its end is not shown in the form it came in either
         return Result(note=note + " Nothing of its answer could be shown.", error=failed)
 
     def _reading(self, rows, reading):
         """(JSON text, more of the note) for an answer the profile's rule read: the field names, then as many
         whole rows as fit, so that what is shown is always a document that parses."""
-        parts = []
+        parts, more, shown = [], "", []
         if reading.fields is not None:
-            parts.append('"fields": ' + written(list(reading.fields), self._clean))
-        more, shown = "", []
+            names, size = [], 16
+            for name in reading.fields:
+                text = written(name, self._clean)
+                if size + len(text) + 2 > FIELD_MAX // 2:
+                    break  # names share the field with rows: at most half of it is theirs
+                names.append(text)
+                size += len(text) + 2
+            parts.append('"fields": [' + ", ".join(names) + "]")
+            if len(names) < len(reading.fields):
+                more += f" {len(names)} of the {len(reading.fields)} column names it returned are shown: the rest did not fit."
         if rows is not None:
             size = sum(len(part) for part in parts) + 16
             for row in rows:

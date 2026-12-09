@@ -742,6 +742,8 @@ class Fetcher:
         pieces = getattr(self, "_mcp_pieces", frozenset())
         if not pieces:
             return text
+        if len(text.strip()) >= 2 and text.strip() in pieces:
+            return "REDACTED"  # a value that is nothing but a piece. One character is left: it is in every table
         return _QUERY_WORD.sub(lambda match: "REDACTED" if len(match.group(0)) >= 3 and match.group(0) in pieces
                                else match.group(0), text)
 

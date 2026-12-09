@@ -168,12 +168,18 @@ class Calls(Base):
     def test_an_argument_that_holds_a_secret_of_this_run(self):
         redactor = Redactor()
         redactor.register_secret("operator-secret-9Zq")
-        self.start(endpoint=ELSEWHERE + "?k=ab1&token=longer-token-77Qx&v=1&pin=71234", redactor=redactor, session=True)
+        self.start(endpoint=ELSEWHERE + "?k=ab1&token=longer-token-77Qx&v=1&pin=71234&s=zz", redactor=redactor, session=True)
         for numbered in ({"resource": R1, "offset": 71234}, {"resource": R1, "limit": 1, "offset": 71234}):
             self.assertEqual(self.tools.run("query_rows", numbered, None), Result(refusal=mcptool.SECRET), numbered)
         self.assertIsNone(self.tools.run("query_rows", {"resource": R1, "offset": 1}, None).refusal)
         self.fake.received.clear()
         self.assertEqual(self.fetcher.mcp_unpieced("v 1 and ab1, not cab1 or ab12"), "v 1 and REDACTED, not cab1 or ab12")
+        # A value that is nothing but a piece is not shown, however short the piece.
+        # A value that is nothing but a piece of two characters or more is not shown. One character is left:
+        # it is every "1" in every table.
+        self.assertEqual([self.fetcher.mcp_unpieced(text) for text in ("zz", " zz ", "zzz", "a zz b", "1", "ab1")],
+                         ["REDACTED", "REDACTED", "zzz", "a zz b", "1", "REDACTED"])
+        self.assertEqual(self.tools.run("search", {"keyword": "zz"}, None), Result(refusal=mcptool.SECRET))
         session = next(iter(self.fake.sessions))
         for arguments in ({"keyword": "operator-secret-9Zq"}, {"keyword": "longer-token-77Qx"}, {"keyword": "ab1"},
                           {"keyword": "see ab1 here"}, {"keyword": session[:80]}):
@@ -279,6 +285,20 @@ class PortalStops(Base):
         self.assertTrue(ckan.api_path("/api/3/action/x") and ckan.api_path("/api") and adapter.api_path("/api/1/search?x=1"))
         self.assertFalse(ckan.api_path("/apis/x") or adapter.api_path("/api/2/x") or adapter.api_path("/dataset/api/1"))
 
+    def test_a_refusal_that_names_no_one_table_holds_every_table_refused(self):
+        self.start(platform="dkan")
+        from opendata_agent_check.adapters import ADAPTERS
+        fetch = FetchTools(self.fetcher, ADAPTERS["dkan"](self.fetcher), self.fetcher.redactor, refused=self.tools.refused)
+        # A refusal that cannot be put to one table (a query that names it inside itself) holds every one refused.
+        self.portal.routes["/api/1/datastore/sql"] = self.portal.routes[f"/api/1/datastore/query/{LOCKED}"]
+        self.assertFalse(self.tools.refused.everything)
+        self.assertEqual(fetch.run("fetch", {"url": "/api/1/datastore/sql?query=x"}, None).note,
+                         "The portal answered that this resource needs a login.")
+        self.assertTrue(self.tools.refused.everything)
+        before = len(self.wire())
+        self.assertEqual((self.run_tool("query_rows", resource=R1), len(self.wire())), (Result(refusal=mcptool.LOCKED), before))
+        self.assertIsNone(self.run_tool("search", keyword="air").refusal)  # which names no dataset or table
+
     def test_a_dataset_known_by_two_names_is_refused_under_both(self):
         refused = q.Refused()
         refused.know("id-1", "name-1")
@@ -381,6 +401,17 @@ class Ends(Base):
         self.assertEqual(self.run_tool("search", until=time.monotonic() + 0.3, keyword="air"), Result(stop=("limit", "time")))
         self.assertEqual((self.client.stopped, self.wire()), ("time", []))
 
+    def test_a_reply_the_runs_end_prevented_is_the_runs_limit(self):
+        self.start(session=True)
+        # The server asks at once. The reply is owed the pacing interval after the call that set it off, which
+        # the run's end does not leave: it is not written, and that is why the call ended.
+        self.fake.switches.update(server_request="wait")
+        time.sleep(1.1)
+        got = self.run_tool("search", until=time.monotonic() + 0.6, keyword="air")
+        self.assertEqual((got, self.client.stopped, self.fake.replies), (Result(stop=("limit", "time")), "time", []))
+        self.assertEqual([(e["outcome"], e["detail"], e["sent"]) for e in self.fetcher.log.entries[-2:]][0],
+                         ("budget", "run-deadline", False))
+
     def test_a_reply_to_the_servers_own_request_is_not_written_past_the_end(self):
         self.start()
         posts = self.fake.posts
@@ -413,6 +444,18 @@ class Shown(Base):
                                    "did not fit. Ask for fewer. It gives a total of 100.")
         text, count = shown.result("query_rows", got.note, got.data, self.fetcher.redactor)
         self.assertEqual((count, "cut" in text.splitlines()[1]), (len(got.data), False))
+
+    def test_a_wide_schema_is_still_a_document_that_parses(self):
+        tools = walk_tools()
+        many = [f"column_{n:04d}_" + "x" * 100 for n in range(400)]
+        tools[2]["handler"] = lambda args: _text({"columns": [{"name": name} for name in many]})
+        self.start(tools=tools)
+        got = self.run_tool("get_schema", resource=R1)
+        shown_names = json.loads(got.data)["fields"]
+        self.assertLessEqual(len(got.data), 10_100)
+        self.assertEqual(shown_names, many[:len(shown_names)])
+        self.assertEqual(got.note, f"The server answered. {len(shown_names)} of the 400 column names it returned are shown: the rest "
+                                   "did not fit.")
 
     def test_decimals_stay_as_the_server_wrote_them(self):
         tools = walk_tools()
@@ -451,6 +494,11 @@ class Shown(Base):
         tools[1]["handler"] = lambda args: {"content": [{"type": "text", "text": '{"note": "%s", "n": 0.10000000000000001}' % spelt}]}
         got = self.run_tool("get_dataset", dataset=AIR["id"])
         self.assertEqual(got.data, '{"note": "REDACTED", "n": 0.10000000000000001}')
+        # JSON nested past what is walked is not shown as the text it came in: the escapes would go with it.
+        deep = '{"note": "%s", "d": %s}' % (spelt, "[" * 70 + "]" * 70)
+        tools[1]["handler"] = lambda args: {"content": [{"type": "text", "text": deep}]}
+        got = self.run_tool("get_dataset", dataset=AIR["id"])
+        self.assertEqual((got.data, got.note), (None, "The server answered. Nothing of its answer could be shown."))
 
     def test_a_partial_answer_is_said_and_structured_content_is_shown_where_there_is_no_text(self):
         doc = profile()

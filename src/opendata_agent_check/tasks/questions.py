@@ -178,6 +178,7 @@ class Refused(set):
     def __init__(self):
         super().__init__()
         self._same = {}
+        self.everything = False  # a refusal that could not be put to one dataset or table: all are held refused
 
     def know(self, *names) -> None:
         group = {name for name in names if name}
@@ -187,7 +188,7 @@ class Refused(set):
             self._same[name] = group
 
     def holds(self, name) -> bool:
-        return name in self or bool(self._same.get(name, set()) & self)
+        return self.everything or name in self or bool(self._same.get(name, set()) & self)
 
 
 class Source:

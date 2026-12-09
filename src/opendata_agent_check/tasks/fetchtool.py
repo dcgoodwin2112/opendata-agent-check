@@ -182,7 +182,11 @@ class FetchTools(Tools):
             # robots.txt keeps this client from the portal's API: from here on no server is asked to go there for it.
             self._fetcher.portal_api_disallowed = True
         if got.outcome == "auth-required":
-            self.refused.update(self._adapter.named(target))  # nor is a server asked for what this client was refused
+            # Nor is a server asked for what this client was refused. Where the refusal cannot be put to one
+            # dataset or table (a query that names its table inside itself), every one is held refused.
+            names = self._adapter.named(target)
+            self.refused.update(names)
+            self.refused.everything = self.refused.everything or not names
         if got.outcome in STOPS:
             return Result(stop=STOPS[got.outcome])
         if got.outcome in NOT_REQUESTED:

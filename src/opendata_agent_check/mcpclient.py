@@ -87,7 +87,7 @@ class McpClient:
         self.generation = None  # the generation in fact spoken: stateless or handshake; None when neither was reached
         self._offered_by_server = False  # the handshake's revision was picked from a list the server gave
         self.stopped = None  # why the session ended, once it has: "time" (the run's end), "requests" (a cap of the path), "lost"
-        self._cause = None
+        self._cause = self._nested = None
         self.incomplete = False  # the last call was answered with something other than a complete result
         self.incomplete_calls = 0
 
@@ -377,8 +377,9 @@ class McpClient:
         return False
 
     def _note(self, hop) -> None:
-        self._cause = ("time" if hop.detail == "run-deadline" else
-                       "requests" if hop.outcome == "budget" or hop.detail == "session-deadline" else None)
+        nested, self._nested = self._nested, None
+        self._cause = nested or ("time" if hop.detail == "run-deadline" else
+                                 "requests" if hop.outcome == "budget" or hop.detail == "session-deadline" else None)
         if hop.outcome == "http-status":
             self.http_status = hop.status
 
@@ -576,7 +577,9 @@ class McpClient:
             self._stop = "session-expired"
             return None
         if hop.outcome != "accepted":
-            # The server did not get its answer: the request that set it off ends here.
+            # The server did not get its answer: the request that set it off ends here. Why is kept: the outer
+            # exchange will only say that the client stopped.
+            self._nested = "time" if hop.detail == "run-deadline" else None
             self._stop = _FAILURES.get(hop.outcome, "protocol-error")
             return None
         self.server_requests_answered += 1

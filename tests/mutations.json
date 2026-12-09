@@ -14114,15 +14114,6 @@
     ]
   },
   {
-    "id": "t5-cause-time",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "        self._cause = (\"time\" if hop.detail == \"run-deadline\" else",
-    "new": "        self._cause = (\"requests\" if hop.detail == \"run-deadline\" else",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
     "id": "t5-cause-requests",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "\"requests\" if hop.outcome == \"budget\" or hop.detail == \"session-deadline\" else None)",
@@ -14181,15 +14172,6 @@
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
     "old": "        if got.outcome == \"robots-disallowed\" and self._adapter.api_path(target):",
     "new": "        if got.outcome == \"robots-disallowed\":",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "t5-fetch-refused-kept",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "            self.refused.update(self._adapter.named(target))  #",
-    "new": "            pass  #",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14276,15 +14258,6 @@
     ]
   },
   {
-    "id": "mt-text-json",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "                return Result(note=note, data=written(mcpbroker.loads(text.encode(\"utf-8\")), self._clean), error=failed)",
-    "new": "                raise ValueError",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
     "id": "mt-text-cleaned",
     "file": "src/opendata_agent_check/tasks/mcptool.py",
     "old": "                return Result(note=note, data=self._clean(text), error=failed)",
@@ -14352,6 +14325,105 @@
     "file": "src/opendata_agent_check/mcpstdio.py",
     "old": "                    if self._monotonic() >= deadline:\n                        # The pipe became writable",
     "new": "                    if False:\n                        # The pipe became writable",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-text-json",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                return Result(note=note, data=written(document, self._clean), error=failed)",
+    "new": "                raise ValueError",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-text-json-unwalked",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                pass  # JSON that cannot be walked",
+    "new": "                return Result(note=note, data=self._clean(text), error=failed)  # JSON that cannot be walked",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-fields-fit",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                if size + len(text) + 2 > FIELD_MAX // 2:\n                    break  # names share",
+    "new": "                if False:\n                    break  # names share",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-fields-count-said",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if len(names) < len(reading.fields):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-fetch-refused-kept",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "            self.refused.update(names)\n",
+    "new": "            pass\n",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-fetch-refused-unattributed",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "            self.refused.everything = self.refused.everything or not names",
+    "new": "            pass",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-refused-everything",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "return self.everything or name in self or",
+    "new": "return name in self or",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-piece-whole-value",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if len(text.strip()) >= 2 and text.strip() in pieces:\n            return \"REDACTED\"  # a value",
+    "new": "        if False:\n            return \"REDACTED\"  # a value",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-time",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "nested or (\"time\" if hop.detail == \"run-deadline\" else",
+    "new": "nested or (\"requests\" if hop.detail == \"run-deadline\" else",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-nested",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "            self._nested = \"time\" if hop.detail == \"run-deadline\" else None",
+    "new": "            self._nested = None",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-piece-whole-one-char",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if len(text.strip()) >= 2 and text.strip() in pieces:",
+    "new": "        if text.strip() in pieces:",
     "tests": [
       "tests.test_task_mcp"
     ]
