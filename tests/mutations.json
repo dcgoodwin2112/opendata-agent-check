@@ -14719,8 +14719,8 @@
   {
     "id": "rn-guidance-only-guided",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "guidance=self.guidance if condition == \"fetch-guided\" else None)",
-    "new": "guidance=self.guidance)",
+    "old": "guidance=self.guidance if condition == \"fetch-guided\" else None, judge=self.judge)",
+    "new": "guidance=self.guidance, judge=self.judge)",
     "tests": [
       "tests.test_task_runner"
     ]
@@ -14833,8 +14833,8 @@
   {
     "id": "rn-bound-retries",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "* (1 + getattr(self.model, \"retries\", 0)),",
-    "new": "* 1,",
+    "old": "* (1 + getattr(self.model, \"retries\", 0))\n",
+    "new": "* 1\n",
     "tests": [
       "tests.test_task_runner"
     ]
@@ -15047,6 +15047,240 @@
     "new": "",
     "tests": [
       "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "jd-redacted",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "        if redactor.secrets(key.canonical) != key.canonical or redactor.secrets(candidate) != candidate:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-redacted-expected",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "if redactor.secrets(key.canonical) != key.canonical or redactor.secrets(candidate) != candidate:",
+    "new": "if redactor.secrets(candidate) != candidate:",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-redacted-candidate",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "if redactor.secrets(key.canonical) != key.canonical or redactor.secrets(candidate) != candidate:",
+    "new": "if redactor.secrets(key.canonical) != key.canonical:",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-no-tools",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "[{\"role\": \"user\", \"text\": message}], [], MAX_TOKENS,",
+    "new": "[{\"role\": \"user\", \"text\": message}], [{\"name\": \"x\", \"description\": \"x\", \"schema\": {}}], MAX_TOKENS,",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-fields",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "parts = [shown.field(label, value, redactor)[0] for label, value in (",
+    "new": "parts = [f\"{label}: {value}\" for label, value in (",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-stop",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "        if reply.stop != \"end\" or reply.calls or reply.text.strip() not in VERDICTS:",
+    "new": "        if reply.calls or reply.text.strip() not in VERDICTS:",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-calls",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "        if reply.stop != \"end\" or reply.calls or reply.text.strip() not in VERDICTS:",
+    "new": "        if reply.stop != \"end\" or reply.text.strip() not in VERDICTS:",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-exact",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "reply.text.strip() not in VERDICTS:\n            return Verdict(\"ungraded\", \"judge-verdict\")\n        return Verdict(VERDICTS[reply.text.strip()])",
+    "new": "not any(word in reply.text for word in VERDICTS):\n            return Verdict(\"ungraded\", \"judge-verdict\")\n        return Verdict(next(VERDICTS[word] for word in VERDICTS if word in reply.text))",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-error-terminal",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "return Verdict(\"ungraded\", \"judge-error\", \"model-closed\" if error.terminal else None, error.terminal)",
+    "new": "return Verdict(\"ungraded\", \"judge-error\")",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-retry-wait",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "            if error.category != \"budget\" or error.reason == \"retry-wait\":",
+    "new": "            if error.category != \"budget\":",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-run-stop",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "            return Verdict(\"ungraded\", reason, reason, error.terminal)",
+    "new": "            return Verdict(\"ungraded\", reason)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-reason-gate",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "reason = budget.why if error.reason == \"gate\" else \"time\" if error.reason == \"time\" else \"model-requests\"",
+    "new": "reason = \"time\" if error.reason == \"time\" else \"model-requests\"",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-reason-time",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "else \"time\" if error.reason == \"time\" else \"model-requests\"",
+    "new": "else \"model-requests\"",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-trial",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "        self.model.trial(question.ask_id, CONDITION, attempt)",
+    "new": "        self.model.trial(question.id, CONDITION, 1)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-gate",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "gate=gate(estimate), until=budget.until)",
+    "new": "until=budget.until)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-estimate",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "estimate = (len(JUDGE_SYSTEM) + len(message)) // 3 + MAX_TOKENS",
+    "new": "estimate = 1",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-judge-only-ungraded",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    if outcome != \"ungraded\":\n        return end(outcome)\n",
+    "new": "    if outcome == \"correct\":\n        return end(outcome)\n",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-no-judge",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    if judge is None:\n        return end(\"ungraded\", \"no-judge\")",
+    "new": "    if judge is None:\n        return end(\"ungraded\")",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-judged",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    trial.judged = verdict.outcome != \"ungraded\"",
+    "new": "    trial.judged = True",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-judge-run-stop",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "trial.terminal, trial.run_stop = trial.terminal or verdict.terminal, verdict.run_stop",
+    "new": "trial.terminal, trial.run_stop = trial.terminal or verdict.terminal, None",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-judge-terminal",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "trial.terminal, trial.run_stop = trial.terminal or verdict.terminal, verdict.run_stop",
+    "new": "trial.terminal, trial.run_stop = trial.terminal, verdict.run_stop",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-judge-role",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "lambda estimate: _Gate(budget, estimate, trial, \"judge_\"), attempt)",
+    "new": "lambda estimate: _Gate(budget, estimate, trial), attempt)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "rn-judge-passed",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "guidance=self.guidance if condition == \"fetch-guided\" else None, judge=self.judge)",
+    "new": "guidance=self.guidance if condition == \"fetch-guided\" else None)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "rn-run-stop",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            elif trial.run_stop is not None:\n                result.ended = trial.run_stop  #",
+    "new": "            elif False:\n                result.ended = trial.run_stop  #",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "rn-used-judge",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "sum(trial.requests + trial.judge_requests for trial in result.trials)",
+    "new": "sum(trial.requests for trial in result.trials)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "rn-bound-judge",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                + (trials * (1 + getattr(self.judge.model, \"retries\", 0)) if self.judge is not None else 0),",
+    "new": "                ,",
+    "tests": [
+      "tests.test_task_judge"
     ]
   }
 ]

@@ -38,6 +38,12 @@ class Trial:
     tokens_estimated: int = 0  # for requests whose usage the provider did not report
     usage_estimated: bool = False  # a reply came without usable usage
     terminal: bool = False  # the path to the provider closed for good during this trial
+    judged: bool = False  # a judge's verdict decided the outcome
+    judge_requests: int = 0
+    judge_tokens_in: int = 0
+    judge_tokens_out: int = 0
+    judge_tokens_estimated: int = 0
+    run_stop: str = None  # why the run cannot go on, where a judge's request showed that
 
 
 @dataclass(frozen=True)
@@ -70,8 +76,11 @@ class Tools:
 class _Gate:
     """Each request reserved before it is made and settled when it is over."""
 
-    def __init__(self, budget, estimate, trial):
-        self.budget, self.estimate, self.trial = budget, estimate, trial
+    def __init__(self, budget, estimate, trial, role=""):
+        self.budget, self.estimate, self.trial, self.role = budget, estimate, trial, role  # role: "" or "judge_"
+
+    def _add(self, name, amount) -> None:
+        setattr(self.trial, self.role + name, getattr(self.trial, self.role + name) + amount)
 
     def before(self) -> bool:
         return self.budget.reserve(self.estimate)
@@ -80,14 +89,14 @@ class _Gate:
         if not sent:
             self.budget.release(self.estimate)
             return
-        self.trial.requests += 1
+        self._add("requests", 1)
         self.budget.settle(self.estimate, usage)
         if usage is None:
-            self.trial.tokens_estimated += self.estimate
+            self._add("tokens_estimated", self.estimate)
             self.trial.usage_estimated = True  # whether or not a reply came of it
         else:
-            self.trial.tokens_in += usage[0]
-            self.trial.tokens_out += usage[1]
+            self._add("tokens_in", usage[0])
+            self._add("tokens_out", usage[1])
 
 
 def _size(history, definitions) -> int:
@@ -99,7 +108,7 @@ def _size(history, definitions) -> int:
     return size
 
 
-def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1, guidance=None) -> Trial:
+def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1, guidance=None, judge=None) -> Trial:
     trial = Trial(question.id, condition, attempt)
 
     def end(outcome, reason=None):
@@ -174,4 +183,13 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
     if kind != "answer":
         trial.declined = kind == "declined"
         return end("no-answer")
-    return end(grader.grade(key, answer))  # the first use of the key
+    outcome = grader.grade(key, answer)  # the first use of the key
+    if outcome != "ungraded":
+        return end(outcome)
+    if judge is None:
+        return end("ungraded", "no-judge")
+    verdict = judge.verdict(question, key, answer, budget, redactor,
+                            lambda estimate: _Gate(budget, estimate, trial, "judge_"), attempt)
+    trial.judged = verdict.outcome != "ungraded"
+    trial.terminal, trial.run_stop = trial.terminal or verdict.terminal, verdict.run_stop
+    return end(verdict.outcome, verdict.reason)

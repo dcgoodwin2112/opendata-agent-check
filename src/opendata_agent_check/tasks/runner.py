@@ -8,6 +8,7 @@ from ..mcpclient import McpClient
 from . import fetchtool, questions as q
 from .budget import Budget
 from .fetchtool import FetchTools
+from .judge import Judge
 from .mcptool import McpTools
 from .solver import Limits, Tools, solve
 
@@ -69,8 +70,9 @@ def order(questions, conditions, attempts) -> list:
 
 
 class TaskRun:
-    def __init__(self, run, model, questions, options=None):
+    def __init__(self, run, model, questions, options=None, judge=None):
         self.run, self.fetcher, self.adapter, self.model = run, run.fetcher, run.adapter, model
+        self.judge = Judge(judge) if judge is not None else None  # a model, asked only for answers no rule can score
         self.questions, self.options = list(questions), options or Options()
         clock = self.fetcher._monotonic  # one clock for the run and for every request it bounds
         # The run's time starts here: admission, setup and trials are inside it. Every request to the portal from
@@ -101,7 +103,8 @@ class TaskRun:
         limits = self.fetcher.mcp_limits
         return {"questions": len(self.questions), "conditions": len(options.conditions), "attempts": options.attempts,
                 # By the model's own retry count: a bound made from another number would not be one.
-                "trials": trials, "model_requests": trials * options.trial.turns * (1 + getattr(self.model, "retries", 0)),
+                "trials": trials, "model_requests": trials * options.trial.turns * (1 + getattr(self.model, "retries", 0))
+                + (trials * (1 + getattr(self.judge.model, "retries", 0)) if self.judge is not None else 0),
                 "tokens_allowance": options.max_tokens, "seconds": options.max_seconds,
                 "portal_requests": max(0, self.fetcher.limits.max_requests * len(self.fetcher.allowed) - self._portal_used()),
                 "mcp_requests": limits.max_requests if self.fetcher.mcp_summary() is not None else 0,
@@ -252,7 +255,7 @@ class TaskRun:
                 continue
             trial = solve(self.model, question, key, condition, self._tools.get(condition) or Tools(), self.budget,
                           self.options.trial, self.fetcher.redactor, attempt=attempt,
-                          guidance=self.guidance if condition == "fetch-guided" else None)
+                          guidance=self.guidance if condition == "fetch-guided" else None, judge=self.judge)
             result.trials.append(trial)
             outcome, reason = trial.outcome, trial.reason
             if (outcome, reason) == ("limit", "tool-time"):
@@ -267,6 +270,8 @@ class TaskRun:
                     close(("mcp",) if condition == "mcp" else ("fetch", "fetch-guided"), "time")
             elif outcome == "limit" and reason in ("tokens", "time", "model-requests"):
                 result.ended = reason  # the model's side: its allowance, its cap, or no request left before the end
+            elif trial.run_stop is not None:
+                result.ended = trial.run_stop  # a judge's request met what ends the run for every request
             elif trial.terminal:
                 result.ended = "model-closed"  # the path to the provider is closed for good
             elif outcome in ("limit", "refused") and reason in ("mcp-calls", "mcp-requests", "mcp"):
@@ -280,7 +285,7 @@ class TaskRun:
         mcp, grant = self.fetcher.mcp_summary(), self.fetcher.mcp_grant_summary()
         result.used = {
             "tokens_recorded": self.budget.used,  # can pass the allowance by one request's excess
-            "model_requests_written": sum(trial.requests for trial in result.trials),
+            "model_requests_written": sum(trial.requests + trial.judge_requests for trial in result.trials),
             # Every request the path charged to its cap, written or not. A scripted model has no path.
             "model_requests_charged": model["requests"] if model is not None else None,
             "portal_requests": self._portal_used() - self._portal_before,
