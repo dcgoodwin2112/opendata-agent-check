@@ -451,6 +451,10 @@ class Established(Base):
         self.assertEqual(holder("city", named).accept, (_uuid(11),))  # a title that is another dataset's identifier
         confusing = [dict(entry, title=_uuid(11) if entry["key"] == _uuid(12) else entry["title"]) for entry in listed]
         self.assertEqual(holder("city", confusing), q.Ungradable("ambiguous"))  # the right identifier is another's title
+        cased = [dict(entry, title="MONITORING  stations" if entry["key"] == _uuid(12) else entry["title"]) for entry in listed]
+        self.assertEqual(holder("city", cased).accept, (_uuid(11),))  # one spelling to the grader: the title names no one
+        quoted = [dict(entry, title=f'"{_uuid(11)}"' if entry["key"] == _uuid(12) else entry["title"]) for entry in listed]
+        self.assertEqual(holder("city", quoted), q.Ungradable("ambiguous"))
         same = [dict(entry, title="Data") for entry in listed]
         self.assertEqual(holder("city", same), q.Key("key", _uuid(11), accept=(_uuid(11),)))  # a shared title names no one
         untitled = [dict(entry, title="" if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]
@@ -594,10 +598,15 @@ class File(Base):
             q.Key("text", "Stations and readings")])
         self.assertEqual(q.establish(loaded[0], None), q.Key("integer", "3"))
         self.assertEqual(loaded[0].fingerprint, q.fingerprint(loaded[0].id, loaded[0].hand))
+        self.assertEqual(loaded[0].asked(), q.Asked("How many stations are in Ames?", ()))
         document["questions"][0]["answer"] = 4
-        self.assertNotEqual(self.load(document)[0].id, loaded[0].id)  # an edited question is another question
+        edited = self.load(document)[0]
+        self.assertNotEqual(edited.id, loaded[0].id)  # an edited question is another question
+        self.assertEqual(edited.ask_id, loaded[0].ask_id)  # but what a model is told of it does not follow the answer
+        self.assertEqual(self.questions[0].ask_id, self.questions[0].id)
         for bad in ({"kind": "integer", "answer": 1.5}, {"kind": "integer", "answer": "three"}, {"kind": "string", "answer": ""},
-                    {"kind": "string", "answer": 3}, {"kind": "sum", "answer": "x"}, {"kind": "string", "answer": "x", "text": ""},
+                    {"kind": "string", "answer": 3}, {"kind": "sum", "answer": "x"}, {"kind": "string", "answer": " x"},
+                    {"kind": "text", "answer": "two\nlines"}, {"kind": "string", "answer": "   "}, {"kind": "string", "answer": "x", "text": ""},
                     {"kind": "string", "answer": "x", "text": "x" * 1001}, {"kind": "string", "answer": "x", "tolerance": 0.1},
                     {"kind": "number", "answer": 1, "tolerance": 1}, {"kind": "number", "answer": 1, "tolerance": True},
                     {"kind": "number", "answer": 1, "tolerance": -0.1}, {"kind": "number", "answer": 1, "tolerance": "0.1"}):
@@ -625,7 +634,7 @@ class File(Base):
             q.load(raw.replace("KIND", "integer").replace("1.5", "1.00000000000000001").encode(), origin=BASE,
                    platform="dkan", redactor=self.redactor)
         document["questions"] = [{"template": "hand", "text": "Which dataset?", "kind": "key", "answer": "stations"}]
-        self.assertEqual(self.load(document)[0].hand, q.Key("key", "stations", accept=("stations",)))
+        self.assertEqual(self.load(document)[0].hand, q.Key("key", "stations", accept=("stations", "stations")))
 
 
 class Command(unittest.TestCase):

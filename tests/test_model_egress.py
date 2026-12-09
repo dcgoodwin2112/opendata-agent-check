@@ -468,6 +468,18 @@ class Log(Base):
         self.assertNotIn("https://second.test", self.fetcher.state_summary())
 
 
+class Gate:
+    def __init__(self, allow=10 ** 6):
+        self.allow, self.events = allow, []
+
+    def before(self):
+        self.events.append("before")
+        return self.events.count("before") <= self.allow
+
+    def after(self, sent, usage):
+        self.events.append(("after", sent, usage))
+
+
 SYSTEM = "You answer questions."
 TOOLS = [{"name": "fetch", "description": "Fetch a page.", "schema": {"type": "object", "properties": {"url": {"type": "string"}}}}]
 TALK = [
@@ -709,20 +721,58 @@ class Adapters(Base):
             self.model().complete(SYSTEM, [{"role": "user", "text": "x" * (MODEL_BODY_MAX + 1)}], [], 9)
         self.assertEqual((caught.exception.category, self.fake.requests), ("bad-request", []))
 
-    def test_the_gate_is_asked_before_every_request(self):
-        asked = []
+    def test_the_gate_is_asked_before_every_request_and_told_how_each_ended(self):
+        gate = Gate(allow=1)
         model = self.model([status(529), anthropic_reply("7")])
         with self.assertRaises(ProviderError) as caught:
-            model.complete(SYSTEM, TALK[:1], [], 9, before=lambda: asked.append(1) or len(asked) < 2)
-        self.assertEqual((caught.exception.category, caught.exception.attempts, len(self.fake.requests), len(asked)),
-                         ("budget", 1, 1, 2))
-        model = self.model()
+            model.complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+        self.assertEqual((caught.exception.category, caught.exception.reason, caught.exception.attempts),
+                         ("budget", "gate", 1))
+        self.assertEqual((len(self.fake.requests), gate.events), (1, ["before", ("after", True, None), "before"]))
+        gate = Gate(allow=0)
         with self.assertRaises(ProviderError) as caught:
-            model.complete(SYSTEM, TALK[:1], [], 9, before=lambda: False)
-        self.assertEqual((caught.exception.attempts, self.fake.requests), (0, []))
-        with self.assertRaises(ProviderError) as caught:
-            self.model().complete(SYSTEM, TALK[:1], [], 9, until=time.monotonic() - 1)
-        self.assertEqual((caught.exception.category, self.fake.requests), ("budget", []))
+            self.model().complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+        self.assertEqual((caught.exception.attempts, self.fake.requests, gate.events), (0, [], ["before"]))
+        # A reply's usage goes to the attempt that produced it; an attempt never written is said to be so.
+        gate = Gate()
+        self.model([status(503), anthropic_reply("7", usage=(40, 2))]).complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+        self.assertEqual(gate.events, ["before", ("after", True, None), "before", ("after", True, (40, 2))])
+        gate = Gate()
+        model = self.model(routes={SECOND_IP: None})
+        del self.wiring.routes[SECOND_IP]
+        with self.assertRaises(ProviderError):
+            model.complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+        self.assertEqual(gate.events, ["before", ("after", False, None)] * 3)
+        gate = Gate()
+        with self.assertRaises(ProviderError):
+            self.model([{"body": b"<html>"}]).complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+        self.assertEqual(gate.events, ["before", ("after", True, None)])  # written and answered, with nothing to count
+
+    def test_why_a_request_was_not_made_is_said(self):
+        def reason(model, **kwargs):
+            with self.assertRaises(ProviderError) as caught:
+                model.complete(SYSTEM, TALK[:1], [], 9, **kwargs)
+            return caught.exception.category, caught.exception.reason
+
+        self.assertEqual(reason(self.model(), until=time.monotonic() - 1), ("budget", "time"))
+        self.assertEqual(self.fake.requests, [])
+        # The run's end arriving during a request is the run's limit, not the provider's slowness.
+        self.assertEqual(reason(self.model([{"delay": 1.5}]), until=time.monotonic() + 0.4), ("budget", "time"))
+        self.assertEqual(reason(self.model([{"delay": 1.5}], limits=ModelLimits(call_seconds=0.4))), ("timeout", None))
+        self.assertEqual(reason(self.model([{"delay": 1.5}], limits=ModelLimits(call_seconds=0.4)),
+                                until=time.monotonic() + 30), ("timeout", None))
+        model = self.model(limits=ModelLimits(max_requests=1))
+        model.complete(SYSTEM, TALK[:1], [], 9)
+        self.assertEqual(reason(model), ("budget", "requests"))
+        model = self.model([status(429, ("Retry-After", "5"))], limits=ModelLimits(call_seconds=2), retries=1)
+        self.assertEqual(reason(model), ("budget", "retry-wait"))
+        model = self.model(names={"second.test": ["93.184.216.61", SECOND_IP]}, limits=ModelLimits(max_connects=1), retries=0)
+        self.assertEqual(reason(model), ("budget", "connects"))
+        model = self.model([status(401)])
+        self.assertEqual(reason(model), ("auth", None))
+        self.assertEqual(reason(model), ("auth", None))
+        with self.assertRaises(ValueError):
+            ProviderError("budget", 0, "because")
 
     def test_a_models_name(self):
         self.start()

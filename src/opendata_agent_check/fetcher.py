@@ -1220,6 +1220,7 @@ class Fetcher:
             return blocked("closed", m.closed)
         now = self._monotonic()
         deadline = now + limits.call_seconds if until is None else min(now + limits.call_seconds, until)
+        run_bound = deadline < now + limits.call_seconds  # the caller's end comes before this request's own
         if now >= deadline:
             return blocked("budget", "deadline-before-send")
         if m.used >= limits.max_requests:
@@ -1244,6 +1245,8 @@ class Fetcher:
             return blocked("error", "name-resolution")
         sent_at = self._monotonic()
         hop = self._model_send(body, addresses[:MODEL_ADDRESSES], deadline)
+        if hop.outcome == "deadline" and run_bound:
+            hop.detail = "run-deadline"
         hop.seq = self.log.record(
             purpose="model", method="POST", url=m.logged_url, origin=m.origin, sent=hop.sent, outcome=hop.outcome,
             status=hop.status, size=hop.size, elapsed_ms=int((self._monotonic() - sent_at) * 1000), address=hop.address,

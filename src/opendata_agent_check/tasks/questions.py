@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from .. import jsonio
 from ..model import Query, ResourceRef, valid_key
 from .reading import PAGE, Unread, Whole, failed, read_whole
+from .text import normal, unquoted
 
 FORMAT = "opendata-agent-check/questions/1"
 TEMPLATES = ("row-count", "distinct-values", "keyed-value", "column-holder")
@@ -59,7 +60,7 @@ class Key:
 
     kind: str
     canonical: str
-    accept: tuple = ()  # for a `key`: every spelling that names the dataset
+    accept: tuple = ()  # for a `key`: the identifier, matched exactly, then the titles matched as strings are
     tolerance: str = None  # a decimal, as text
 
 
@@ -80,11 +81,29 @@ class Question:
     hand: Key = field(default=None, repr=False)  # a hand-written question's answer, from the operator's file
 
     @property
+    def ask_id(self) -> str:
+        """What a model or a script is told to tell questions apart: never derived from an answer
+        (a hand-written question's `id` is)."""
+        if self.template != HAND:
+            return self.id
+        return question_id(HAND, {"text": self.sentence, "kind": self.kind})
+
+    def asked(self) -> "Asked":
+        """The question as a solver may see it: no answer, and nothing made from one."""
+        return Asked(self.sentence, tuple(self.fields))
+
+    @property
     def text(self) -> str:
         """The question as one string: the sentence, then its data as JSON."""
         if not self.fields:
             return self.sentence
         return self.sentence + "\n" + json.dumps(dict(self.fields), ensure_ascii=False)
+
+
+@dataclass(frozen=True)
+class Asked:
+    sentence: str  # client text, or the operator's own for a hand-written question
+    fields: tuple = ()  # (name, value) pairs of portal data
 
 
 # -- values -------------------------------------------------------------------
@@ -255,10 +274,11 @@ def establish(question, source):
         # The question offers its own titles: one is an answer only when no other listed dataset shares it.
         # nor is one that is another listed dataset's identifier.
         shown = next(entry["title"] for entry in inputs["datasets"] if entry["key"] == key)
-        if any(entry["title"] == key for entry in inputs["datasets"]):
+        if any(unquoted(entry["title"]) == key for entry in inputs["datasets"]):
             return Ungradable("ambiguous")  # the right identifier is also a title on the list
-        others = [text for entry in inputs["datasets"] if entry["key"] != key for text in (entry["key"], entry["title"])]
-        return Key("key", key, accept=(key, shown) if shown and shown not in others else (key,))
+        # Compared as the grader compares a title: "ACME" and "acme" are one spelling to it.
+        others = {normal(text) for entry in inputs["datasets"] if entry["key"] != key for text in (entry["key"], entry["title"])}
+        return Key("key", key, accept=(key, shown) if shown and normal(shown) not in others else (key,))
     got = source.dataset(inputs["dataset"])
     if not got.ok:
         return Ungradable(failed(got) if got.outcome != "unsupported" else "error")
@@ -425,8 +445,8 @@ def _hand(entry) -> Question:
         if cell is None or cell[0] != "number" or (kind == "integer" and not cell[1].lstrip("-").isdigit()):
             raise QuestionsError("a hand-written question's answer does not fit its kind")
         written = cell[1]
-    elif isinstance(answer, str) and 0 < len(answer) <= HAND_TEXT:
-        written = answer
+    elif isinstance(answer, str) and 0 < len(answer) <= HAND_TEXT and answer.isprintable() and answer == answer.strip():
+        written = answer  # one line with no space at either end: what an answer line can carry
     else:
         raise QuestionsError("a hand-written question's answer does not fit its kind")
     if tolerance is not None:
@@ -434,7 +454,7 @@ def _hand(entry) -> Question:
         if allowed is None or not 0 <= Decimal(allowed[1]) < 1:
             raise QuestionsError("a tolerance is a number from 0 up to 1, for a question of kind number")
         tolerance = allowed[1]  # as written: 0.01 and 0.010000000000000000001 are two questions
-    key = Key(kind, written, accept=(written,) if kind == "key" else (), tolerance=tolerance)
+    key = Key(kind, written, accept=(written, written) if kind == "key" else (), tolerance=tolerance)
     identity = question_id(HAND, {"text": text, "kind": kind, "answer": written, "tolerance": tolerance})
     return Question(id=identity, template=HAND, kind=kind, sentence=text, fingerprint=fingerprint(identity, key), hand=key)
 

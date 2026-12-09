@@ -26,6 +26,8 @@ _OVERLOADED = MODEL_RETRYABLE - {429}
 # can send one after the model behind it has answered, and been paid.
 _TURNED_AWAY = frozenset({429, 503, 529})
 _CLOSED = {"authentication": "auth", "rate-limited": "rate-limit", "redirected": "network"}
+_REASONS = {"deadline-before-send": "time", "run-deadline": "time", "request-budget": "requests",
+            "connect-budget": "connects", "retry-wait": "retry-wait"}
 _UNSENT = ("connection", "name-resolution")  # failures known to come before the request was written
 
 
@@ -71,7 +73,7 @@ def _category(hop) -> str:
     if hop.outcome == "http-status":
         return "rate-limit" if hop.status == 429 else "overloaded" if hop.status in _OVERLOADED else "bad-request"
     if hop.outcome == "deadline":
-        return "timeout"
+        return "budget" if hop.detail == "run-deadline" else "timeout"  # the run's time, or this request's own
     if hop.outcome == "closed":
         return _CLOSED.get(hop.detail, "budget")
     if hop.outcome == "budget":
@@ -119,19 +121,26 @@ class _Http(Model):
             raise UrlError(f"retries are 0 to {MAX_RETRIES}")
         self._channel, self.name, self.retries = channel, name, retries
 
-    def complete(self, system, messages, tools, max_tokens, before=None, until=None) -> Reply:
+    def complete(self, system, messages, tools, max_tokens, gate=None, until=None) -> Reply:
         body = json.dumps(self._request(system, messages, tools, max_tokens), ensure_ascii=False,
                           allow_nan=False).encode("utf-8")
         attempts = tries = 0
         while True:
-            if before is not None and not before():
-                raise ProviderError("budget", attempts)
+            if gate is not None and not gate.before():
+                raise ProviderError("budget", attempts, "gate")
             hop = self._channel.post(body, until)
             attempts += 1 if hop.sent else 0
-            if hop.outcome == "answered":
-                return replace(self._read(hop.body, attempts), attempts=attempts)
+            reply = None
+            try:
+                if hop.outcome == "answered":
+                    reply = replace(self._read(hop.body, attempts), attempts=attempts)
+                    return reply
+            finally:
+                if gate is not None:  # each attempt is accounted for on its own, before any other is asked for
+                    gate.after(hop.sent, reply.usage if reply is not None else None)
             if not _again(hop) or tries >= self.retries:
-                raise ProviderError(_category(hop), attempts)
+                category = _category(hop)
+                raise ProviderError(category, attempts, _REASONS.get(hop.detail, "closed") if category == "budget" else None)
             tries += 1
 
     def _read(self, body, attempts) -> Reply:

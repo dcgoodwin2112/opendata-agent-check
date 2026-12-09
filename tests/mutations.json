@@ -11353,7 +11353,7 @@
   {
     "id": "qs-holder-shared-title",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "if shown and shown not in others else (key,))",
+    "old": "if shown and normal(shown) not in others else (key,))",
     "new": "if shown else (key,))",
     "tests": [
       "tests.test_task_questions"
@@ -11362,8 +11362,8 @@
   {
     "id": "qs-holder-empty-title",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "accept=(key, shown) if shown and shown not in others",
-    "new": "accept=(key, shown) if shown not in others",
+    "old": "accept=(key, shown) if shown and normal(shown) not in others",
+    "new": "accept=(key, shown) if normal(shown) not in others",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11371,8 +11371,8 @@
   {
     "id": "qs-holder-title-is-an-id",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "for text in (entry[\"key\"], entry[\"title\"])]",
-    "new": "for text in (entry[\"title\"],)]",
+    "old": "for text in (entry[\"key\"], entry[\"title\"])}",
+    "new": "for text in (entry[\"title\"],)}",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -11425,7 +11425,7 @@
   {
     "id": "qs-holder-id-is-a-title",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "        if any(entry[\"title\"] == key for entry in inputs[\"datasets\"]):",
+    "old": "        if any(unquoted(entry[\"title\"]) == key for entry in inputs[\"datasets\"]):",
     "new": "        if False:",
     "tests": [
       "tests.test_task_questions"
@@ -12037,7 +12037,7 @@
   {
     "id": "pv-category-timeout",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "    if hop.outcome == \"deadline\":\n        return \"timeout\"\n",
+    "old": "    if hop.outcome == \"deadline\":\n        return \"budget\" if hop.detail == \"run-deadline\" else \"timeout\"  # the run's time, or this request's own\n",
     "new": "",
     "tests": [
       "tests.test_model_egress"
@@ -12091,7 +12091,7 @@
   {
     "id": "pv-gate",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "            if before is not None and not before():\n                raise ProviderError(\"budget\", attempts)\n",
+    "old": "            if gate is not None and not gate.before():\n                raise ProviderError(\"budget\", attempts, \"gate\")\n",
     "new": "",
     "tests": [
       "tests.test_model_egress"
@@ -12356,6 +12356,762 @@
     "new": "_TURNED_AWAY = frozenset({429, 500, 502, 503, 504, 529})",
     "tests": [
       "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-gate-after",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "                    gate.after(hop.sent, reply.usage if reply is not None else None)",
+    "new": "                    pass",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-gate-after-sent",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "                    gate.after(hop.sent, reply.usage",
+    "new": "                    gate.after(True, reply.usage",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-gate-after-usage",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "gate.after(hop.sent, reply.usage if reply is not None else None)",
+    "new": "gate.after(hop.sent, None)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-run-deadline",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "return \"budget\" if hop.detail == \"run-deadline\" else \"timeout\"",
+    "new": "return \"timeout\"",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "pv-reason",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "_REASONS.get(hop.detail, \"closed\") if category == \"budget\" else None)",
+    "new": "None)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-run-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if hop.outcome == \"deadline\" and run_bound:\n            hop.detail = \"run-deadline\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-run-bound",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if hop.outcome == \"deadline\" and run_bound:",
+    "new": "        if hop.outcome == \"deadline\":",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "qs-holder-title-normalised",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if shown and normal(shown) not in others else (key,))",
+    "new": "if shown and shown not in others else (key,))",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-hand-answer-line",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "and answer.isprintable() and answer == answer.strip():",
+    "new": ":",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "qs-ask-id-answer-free",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        return question_id(HAND, {\"text\": self.sentence, \"kind\": self.kind})",
+    "new": "        return self.id",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "gr-last-line",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "    match = _ANSWER.match(lines[-1])",
+    "new": "    match = next((m for m in map(_ANSWER.match, lines) if m), None)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-anchored",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "_ANSWER = re.compile(r\"ANSWER:[ \\t]*(.*)\\Z\")",
+    "new": "_ANSWER = re.compile(r\".*ANSWER:[ \\t]*(.*)\\Z\")",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-answer-bound",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "return (\"answer\", answer) if 0 < len(answer) <= MAX_ANSWER else (\"none\", None)",
+    "new": "return (\"answer\", answer) if 0 < len(answer) else (\"none\", None)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-answer-empty",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "return (\"answer\", answer) if 0 < len(answer) <= MAX_ANSWER else (\"none\", None)",
+    "new": "return (\"answer\", answer) if len(answer) <= MAX_ANSWER else (\"none\", None)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-decline",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "    if lines[-1] == DECLINE:\n        return \"declined\", None\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-grouped",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "    return text.replace(\",\", \"\") if _GROUPED.match(text) else text",
+    "new": "    return text.replace(\",\", \"\")",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-integer-form",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "return \"correct\" if _INTEGER.match(text) and int(text) == int(key.canonical) else \"wrong\"",
+    "new": "return \"correct\" if _DECIMAL.match(text) and float(text) == int(key.canonical) else \"wrong\"",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-number-form",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "    if not text.isascii() or not _DECIMAL.match(text):\n        return None\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-number-exact",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "return \"correct\" if abs(given - wanted) <= tolerance * (abs(wanted) if wanted else 1) else \"wrong\"",
+    "new": "return \"correct\" if abs(float(given) - float(wanted)) <= float(tolerance) * (abs(float(wanted)) if wanted else 1) else \"wrong\"",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-number-relative",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "tolerance * (abs(wanted) if wanted else 1)",
+    "new": "tolerance",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-number-zero",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "tolerance * (abs(wanted) if wanted else 1)",
+    "new": "tolerance * abs(wanted)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-number-tolerance",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "Fraction(Decimal(key.tolerance if key.tolerance is not None else TOLERANCE))",
+    "new": "Fraction(Decimal(TOLERANCE))",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-key-exact",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "return \"correct\" if unquoted(candidate) == key.canonical or normal(candidate) in titles else \"wrong\"",
+    "new": "return \"correct\" if normal(candidate) == normal(key.canonical) or normal(candidate) in titles else \"wrong\"",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-key-titles",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "titles = {normal(title) for title in key.accept[1:]}",
+    "new": "titles = set()",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "gr-text-ungraded",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "    if key.kind == \"text\":\n        return \"ungraded\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "tx-casefold",
+    "file": "src/opendata_agent_check/tasks/text.py",
+    "old": "unquoted(unicodedata.normalize(\"NFC\", text))).casefold().split())",
+    "new": "unquoted(unicodedata.normalize(\"NFC\", text))).split())",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "tx-compose",
+    "file": "src/opendata_agent_check/tasks/text.py",
+    "old": "return \" \".join(unicodedata.normalize(\"NFC\", unquoted(unicodedata.normalize(\"NFC\", text))).casefold().split())",
+    "new": "return \" \".join(unquoted(text).casefold().split())",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "tx-quotes",
+    "file": "src/opendata_agent_check/tasks/text.py",
+    "old": "    if len(text) >= 2 and _QUOTES.get(text[0]) == text[-1]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "tx-one-char",
+    "file": "src/opendata_agent_check/tasks/text.py",
+    "old": "    if len(text) >= 2 and _QUOTES.get(text[0]) == text[-1]:",
+    "new": "    if text and _QUOTES.get(text[0]) == text[-1]:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-ascii",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "{json.dumps(clean, ensure_ascii=True)}",
+    "new": "{json.dumps(clean, ensure_ascii=False)}",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-encoded",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "{json.dumps(clean, ensure_ascii=True)}",
+    "new": "{clean}",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-secrets",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "    clean = redactor.secrets(value)  #",
+    "new": "    clean = value  #",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-cut",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "    if cut:\n        clean = clean[:FIELD_MAX]\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-cut-said",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "note = f\"; cut to its first {FIELD_MAX} characters\" if cut else \"\"",
+    "new": "note = \"\"",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-question-fields",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "        parts.append(text)\n        size += count",
+    "new": "        parts.append(str(value))\n        size += count",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sh-question-size",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "        parts.append(text)\n        size += count",
+    "new": "        parts.append(text)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "rx-secrets-only",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        return self._known(str(text))",
+    "new": "        return self.text(str(text), limit=10 ** 6)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-expired",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "        if self.expired():\n            self.why = \"time\"\n            return False\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-cap",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "if self.used + self.reserved + tokens > self.max_tokens:",
+    "new": "if self.used + tokens > self.max_tokens:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-cap-edge",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "if self.used + self.reserved + tokens > self.max_tokens:",
+    "new": "if self.used + self.reserved + tokens >= self.max_tokens:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-reserved",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "        self.reserved += tokens\n        return True",
+    "new": "        return True",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-settle-usage",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "spent = tokens if usage is None else usage[0] + usage[1]",
+    "new": "spent = tokens",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-settle-reserved",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "        self.reserved -= tokens\n        self.used += spent",
+    "new": "        self.used += spent",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "bu-release",
+    "file": "src/opendata_agent_check/tasks/budget.py",
+    "old": "    def release(self, tokens) -> None:\n        self.reserved -= tokens",
+    "new": "    def release(self, tokens) -> None:\n        pass",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-turns",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if trial.turns >= limits.turns:\n            return end(\"limit\", \"turns\")\n        gate",
+    "new": "        gate",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-last-turn-calls",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if trial.turns >= limits.turns:\n            return end(\"limit\", \"turns\")  # no turn is left",
+    "new": "        if False:\n            return end(\"limit\", \"turns\")  # no turn is left",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-tool-calls",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if trial.tool_calls >= limits.tool_calls:\n                return end(\"limit\", \"tool-calls\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-tool-calls-edge",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if trial.tool_calls >= limits.tool_calls:",
+    "new": "            if trial.tool_calls > limits.tool_calls:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-time-between-calls",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if budget.expired():\n                return end(\"limit\", \"time\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-length",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if reply.stop == \"length\":\n            return end(\"limit\", \"output-tokens\")  #",
+    "new": "        if reply.stop == \"length\" and not reply.text:\n            return end(\"limit\", \"output-tokens\")  #",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-unknown-tool",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if call.name not in names:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-bad-arguments",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            elif not isinstance(call.arguments, dict):",
+    "new": "            elif False:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-tool-stop",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "                if given.stop is not None:\n                    return end(*given.stop)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-data-limit",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "                if shown_chars > limits.data_chars:\n                    return end(\"limit\", \"data\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-data-edge",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "                if shown_chars > limits.data_chars:",
+    "new": "                if shown_chars >= limits.data_chars:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-data-question",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    text, shown_chars = shown.question(question.asked(), redactor)",
+    "new": "    text, shown_chars = shown.question(question.asked(), redactor)[0], 0",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-client-text",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if not given.client:\n",
+    "new": "            if True:\n",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-own-ids",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            call_id = f\"c{issued}\"  #",
+    "new": "            call_id = call.id  #",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-prose",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "history.append({\"role\": \"assistant\", \"text\": \"\", \"calls\": calls})",
+    "new": "history.append({\"role\": \"assistant\", \"text\": reply.text, \"calls\": calls})",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-arguments-as-accepted",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "call.arguments if isinstance(call.arguments, dict) else {}))",
+    "new": "call.arguments))",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-ask-id",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    model.trial(question.ask_id, condition, attempt)",
+    "new": "    model.trial(question.id, condition, attempt)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-asked",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "shown.question(question.asked(), redactor)",
+    "new": "shown.question(question, redactor)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-error-category",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if error.category != \"budget\":\n                return end(\"provider-error\", error.category)",
+    "new": "            if True:\n                return end(\"provider-error\", error.category)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-reason-gate",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "budget.why if error.reason == \"gate\" else \"time\" if error.reason == \"time\" else \"model-requests\")",
+    "new": "\"time\" if error.reason == \"time\" else \"model-requests\")",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-reason-time",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "else \"time\" if error.reason == \"time\" else \"model-requests\")",
+    "new": "else \"model-requests\")",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-until",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "limits.max_tokens, gate=gate, until=budget.until)",
+    "new": "limits.max_tokens, gate=gate)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-gate",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "limits.max_tokens, gate=gate, until=budget.until)",
+    "new": "limits.max_tokens, until=budget.until)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-estimate-output",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "_size(history, definitions) // 3 + limits.max_tokens, trial)",
+    "new": "_size(history, definitions) // 3, trial)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-estimate-history",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        size += len(message.get(\"text\") or \"\")\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-unsent-released",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if not sent:\n            self.budget.release(self.estimate)\n            return\n",
+    "new": "        if not sent:\n            return\n",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-unsent-not-settled",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if not sent:\n            self.budget.release(self.estimate)\n            return\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-usage-flag",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if reply.usage is None:\n            trial.usage_estimated = True\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-declined",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        trial.declined = kind == \"declined\"",
+    "new": "        trial.declined = False",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-calls-not-answer",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if not reply.calls:\n            break",
+    "new": "        if not reply.calls or \"ANSWER:\" in reply.text:\n            break",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-gate",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "        if gate is not None and not gate.before():\n            raise ProviderError(\"budget\", 0, \"gate\")\n        step",
+    "new": "        step",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-by-trial",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "self._left = list(self._trials.get((ask_id, condition), self._default))",
+    "new": "self._left = list(self._default)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-run-out",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "step = self._left.pop(0) if self._left else {\"text\": \"NO ANSWER\"}",
+    "new": "step = self._left.pop(0) if self._left else {\"text\": \"ANSWER: 7\"}",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-step-keys",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "not set(step) <= _STEP_KEYS or len",
+    "new": "len",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-one-kind",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "or len(set(step) & {\"answer\", \"text\", \"calls\", \"error\"}) != 1:",
+    "new": ":",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-max-steps",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "    if not isinstance(value, list) or len(value) > MAX_STEPS:",
+    "new": "    if not isinstance(value, list):",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-call-name",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "and _NAME.match(call[\"name\"]) for call in calls):",
+    "new": "for call in calls):",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-format",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "document.get(\"format\") != FORMAT or not set(document)",
+    "new": "not set(document)",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-error-category",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "        if \"error\" in step and step[\"error\"] not in CATEGORIES:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "sc-usage-default",
+    "file": "src/opendata_agent_check/tasks/scripted.py",
+    "old": "else None if \"usage\" in step else (0, 0)",
+    "new": "else None",
+    "tests": [
+      "tests.test_task_solver"
     ]
   }
 ]

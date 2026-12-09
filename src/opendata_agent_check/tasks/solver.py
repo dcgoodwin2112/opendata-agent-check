@@ -1,0 +1,159 @@
+"""One trial: a model is asked one question under one condition, and its answer is graded.
+
+The model proposes; the client disposes. A tool is run only from the trial's own
+table, every limit is counted here, and the expected answer is not in this
+module's hands until the last reply has been read.
+"""
+
+import json
+from dataclasses import dataclass
+
+from . import grader, shown
+from .model import Call, ProviderError
+
+
+@dataclass(frozen=True)
+class Limits:
+    turns: int = 12  # model replies in one trial
+    tool_calls: int = 8
+    max_tokens: int = 4096  # of one reply
+    data_chars: int = shown.TRIAL_MAX
+
+
+@dataclass
+class Trial:
+    """What happened, in counts and fixed words. No text of any kind."""
+
+    question: str
+    condition: str
+    attempt: int = 1
+    outcome: str = None  # correct, wrong, no-answer | limit, provider-error, refused, ungraded
+    reason: str = None  # which limit, which error category
+    declined: bool = False  # the model said it had no answer
+    turns: int = 0
+    tool_calls: int = 0
+    requests: int = 0  # written to the provider
+    tokens_in: int = 0
+    tokens_out: int = 0
+    tokens_estimated: int = 0  # for requests whose usage the provider did not report
+    usage_estimated: bool = False  # a reply came without usable usage
+
+
+@dataclass(frozen=True)
+class Result:
+    """What a tool gave back. `client` text is the client's own words (a refusal); anything else is data.
+    `stop` ends the trial: ("limit", which) or ("refused", why)."""
+
+    text: str = ""
+    error: bool = False
+    client: bool = False
+    stop: tuple = None
+
+
+class Tools:
+    """A trial's tool table. The base has none: the condition `alone`."""
+
+    def definitions(self) -> list:
+        return []
+
+    def run(self, name, arguments, until) -> Result:
+        raise KeyError(name)
+
+
+class _Gate:
+    """Each request reserved before it is made and settled when it is over."""
+
+    def __init__(self, budget, estimate, trial):
+        self.budget, self.estimate, self.trial = budget, estimate, trial
+
+    def before(self) -> bool:
+        return self.budget.reserve(self.estimate)
+
+    def after(self, sent, usage) -> None:
+        if not sent:
+            self.budget.release(self.estimate)
+            return
+        self.trial.requests += 1
+        self.budget.settle(self.estimate, usage)
+        if usage is None:
+            self.trial.tokens_estimated += self.estimate
+        else:
+            self.trial.tokens_in += usage[0]
+            self.trial.tokens_out += usage[1]
+
+
+def _size(history, definitions) -> int:
+    """Characters of one request, near enough: what the estimate is made from."""
+    size = len(shown.SYSTEM) + len(json.dumps(definitions))
+    for message in history:
+        size += len(message.get("text") or "")
+        size += sum(len(call.name) + len(json.dumps(call.arguments)) + 16 for call in message.get("calls", ()))
+    return size
+
+
+def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1) -> Trial:
+    trial = Trial(question.id, condition, attempt)
+
+    def end(outcome, reason=None):
+        trial.outcome, trial.reason = outcome, reason
+        return trial
+
+    model.trial(question.ask_id, condition, attempt)
+    text, shown_chars = shown.question(question.asked(), redactor)
+    history = [{"role": "user", "text": text}]
+    definitions = tools.definitions()
+    names = {definition["name"] for definition in definitions}
+    issued = 0
+    while True:
+        if trial.turns >= limits.turns:
+            return end("limit", "turns")
+        gate = _Gate(budget, _size(history, definitions) // 3 + limits.max_tokens, trial)
+        try:
+            reply = model.complete(shown.SYSTEM, history, definitions, limits.max_tokens, gate=gate, until=budget.until)
+        except ProviderError as error:
+            if error.category != "budget":
+                return end("provider-error", error.category)
+            # Why nothing was sent is carried, not guessed: the caller's own gate, the run's time, a cap of the path.
+            return end("limit", budget.why if error.reason == "gate" else "time" if error.reason == "time" else "model-requests")
+        trial.turns += 1
+        if reply.usage is None:
+            trial.usage_estimated = True
+        if reply.stop == "length":
+            return end("limit", "output-tokens")  # cut short: "ANSWER: 7" may have been on its way to "70"
+        if not reply.calls:
+            break
+        if trial.turns >= limits.turns:
+            return end("limit", "turns")  # no turn is left to read what these calls would return
+        calls, results = [], []
+        for call in reply.calls:
+            if trial.tool_calls >= limits.tool_calls:
+                return end("limit", "tool-calls")
+            if budget.expired():
+                return end("limit", "time")
+            trial.tool_calls += 1
+            issued += 1
+            call_id = f"c{issued}"  # the client's own: two calls never share one, and none is a provider's text
+            if call.name not in names:
+                given = Result(shown.NO_SUCH_TOOL, error=True, client=True)
+            elif not isinstance(call.arguments, dict):
+                given = Result(shown.BAD_ARGUMENTS, error=True, client=True)
+            else:
+                given = tools.run(call.name, call.arguments, budget.until)
+                if given.stop is not None:
+                    return end(*given.stop)
+            message = given.text
+            if not given.client:
+                message, count = shown.result(call.name, given.text, redactor)
+                shown_chars += count
+                if shown_chars > limits.data_chars:
+                    return end("limit", "data")
+            calls.append(Call(call_id, call.name, call.arguments if isinstance(call.arguments, dict) else {}))
+            results.append({"role": "tool", "id": call_id, "text": message, "error": bool(given.error)})
+        # The model's own prose on this turn is not sent back: it can hold portal text copied out of a data field.
+        history.append({"role": "assistant", "text": "", "calls": calls})
+        history += results
+    kind, answer = grader.read(reply.text)
+    if kind != "answer":
+        trial.declined = kind == "declined"
+        return end("no-answer")
+    return end(grader.grade(key, answer))  # the first use of the key

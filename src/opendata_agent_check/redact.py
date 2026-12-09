@@ -121,6 +121,11 @@ class Redactor:
                 "(?:" + re.escape(c) + "|" + "".join(f"%(?i:{byte:02x})" for byte in c.encode("utf-8", "replace")) + ")" for c in value))))
             self._escaped.sort(key=lambda entry: entry[0], reverse=True)
 
+    def secrets(self, text: str) -> str:
+        """The text with this run's own secrets replaced and nothing else touched: for data that is shown
+        on, not written. What a portal published is the portal's; what was registered here is not."""
+        return self._known(str(text))
+
     def _known(self, text: str) -> str:
         for secret in self._secrets:
             text = text.replace(secret, MARK)
