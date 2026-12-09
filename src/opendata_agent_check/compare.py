@@ -10,7 +10,7 @@ MAX_BYTES = 20 * 1024 * 1024
 _UNTESTED = ("refused", "not-tested")
 _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
 # Checks of the page the run was pointed at, not of the portal as a whole.
-_OF_TARGET = frozenset({"access.home", "access.markdown"})
+_OF_TARGET = frozenset({"access.home", "access.api-link", "access.markdown"})
 # The walk's findings are over the run's sample, like those of layers 2 to 4.
 _MCP_WALK = frozenset({"mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.sample", "mcp.paging", "mcp.errors",
                        "mcp.error-names-columns", "mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows"})

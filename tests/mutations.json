@@ -16674,5 +16674,132 @@
     "tests": [
       "tests.test_task_record"
     ]
+  },
+  {
+    "id": "al-html-rel",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "rels = [rel for rel in attrs.get(\"rel\", \"\").lower().split() if rel in SERVICE_RELS]\n        if rels and attrs.get(\"href\", \"\").strip():",
+    "new": "rels = [rel for rel in attrs.get(\"rel\", \"\").lower().split()]\n        if rels and attrs.get(\"href\", \"\").strip():",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-html-href",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if rels and attrs.get(\"href\", \"\").strip():",
+    "new": "if rels:",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-html-tags",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if tag not in (\"link\", \"a\") or len(self.found) >= MAX_SERVICE_LINKS:",
+    "new": "if tag not in (\"link\",) or len(self.found) >= MAX_SERVICE_LINKS:",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-html-lower",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "attrs.get(\"rel\", \"\").lower().split() if rel in SERVICE_RELS]",
+    "new": "attrs.get(\"rel\", \"\").split() if rel in SERVICE_RELS]",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-header-rel",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "(named.group(1) or named.group(2) or \"\").lower().split() if rel in SERVICE_RELS] if named else []",
+    "new": "(named.group(1) or named.group(2) or \"\").lower().split()] if named else []",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-header-target",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if rels and target.strip():\n            found.append((rels[0], target.strip(), \"header\"))",
+    "new": "if rels:\n            found.append((rels[0], target.strip(), \"header\"))",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-header-read",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "_LINK_VALUE.findall(link_header or \"\"):",
+    "new": "_LINK_VALUE.findall(\"\"):",
+    "tests": [
+      "tests.test_htmlinfo",
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "al-bound",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "return (found + [(rel, target, \"html\") for rel, target in reader.found])[:MAX_SERVICE_LINKS]",
+    "new": "return (found + [(rel, target, \"html\") for rel, target in reader.found])",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-order",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "return (found + [(rel, target, \"html\") for rel, target in reader.found])[:MAX_SERVICE_LINKS]",
+    "new": "return ([(rel, target, \"html\") for rel, target in reader.found] + found)[:MAX_SERVICE_LINKS]",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "al-status",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "run.results.add_finding(\"access.api-link\", 1, \"pass\" if links else \"fail\", summary",
+    "new": "run.results.add_finding(\"access.api-link\", 1, \"pass\", summary",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "al-non-2xx",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    response = home.response\n    if not 200 <= response.status < 300:",
+    "new": "    response = home.response\n    if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "al-unread",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        results.add_fetch_failure(\"access.api-link\", 1, home, \"The page at the target URL was not read\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "al-header-passed",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "htmlinfo.service_links(response.body, response.headers.get(\"link\", \"\"))",
+    "new": "htmlinfo.service_links(response.body, \"\")",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "al-of-target",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "_OF_TARGET = frozenset({\"access.home\", \"access.api-link\", \"access.markdown\"})",
+    "new": "_OF_TARGET = frozenset({\"access.home\", \"access.markdown\"})",
+    "tests": [
+      "tests.test_compare"
+    ]
   }
 ]

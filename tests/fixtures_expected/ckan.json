@@ -9,6 +9,10 @@
    "status": "pass",
    "items": {}
   },
+  "access.api-link": {
+   "status": "fail",
+   "items": {}
+  },
   "api.platform": {
    "status": "pass",
    "items": {

@@ -47,7 +47,7 @@ class Compare(unittest.TestCase):
         document = self.document(saved_sample=[{"key": BY_NAME["air-quality"]["id"],
                                                 "distributions": [BY_NAME["air-quality"]["resources"][0]["id"]]}])
         result = compare.compare(document, copy.deepcopy(document))
-        self.assertEqual((result["notes"], result["changed"], result["coverage"], result["unchanged"]), ([], [], [], 25))
+        self.assertEqual((result["notes"], result["changed"], result["coverage"], result["unchanged"]), ([], [], [], 26))
         self.assertIn("cover the same portal", compare.render(result)[0])
 
     def test_a_change_on_the_portal_with_the_same_sample_is_a_changed_finding(self):
@@ -124,12 +124,12 @@ class Compare(unittest.TestCase):
         after = copy.deepcopy(before)
         after["run"]["target"] = BASE + "/about"
         for finding in after["findings"]:
-            if finding["id"] in ("access.home", "access.markdown", "access.llms-txt"):
+            if finding["id"] in ("access.home", "access.api-link", "access.markdown", "access.llms-txt"):
                 finding["status"] = "pass" if finding["status"] == "fail" else "fail"
         result = compare.compare(before, after)
         self.assertIn("the runs requested different target pages", result["notes"])
         self.assertEqual(sorted(self.ids(result["changed"])), ["access.llms-txt"])
-        self.assertEqual(sorted(self.ids(result["coverage"])), ["access.home", "access.markdown"])
+        self.assertEqual(sorted(self.ids(result["coverage"])), ["access.api-link", "access.home", "access.markdown"])
 
     def test_resources_without_identifiers_are_not_matched_across_runs(self):
         before = self.document(datasets=DATASETS[:3])
@@ -195,7 +195,7 @@ class Compare(unittest.TestCase):
         directory = self.save(document, "a")
         code, out, _ = cli(["compare", directory, str(Path(directory) / "results.json")])
         self.assertEqual(code, 0)
-        self.assertIn("Findings with the same result in both runs: 25", out)
+        self.assertIn("Findings with the same result in both runs: 26", out)
         bad = Path(self.tmp.name) / "bad.json"
         for content in ("{", "[]", json.dumps(dict(document, schema_version="9.9")), json.dumps(dict(document, extra=1)),
                         json.dumps({k: v for k, v in document.items() if k != "findings"})):

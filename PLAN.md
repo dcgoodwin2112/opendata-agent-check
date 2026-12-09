@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
 
-Revision 8 (8 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
+Revision 9 (9 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
 ## Why
 
@@ -65,6 +65,7 @@ Order within a run: robots, home page, platform detection, bounded enumeration, 
 - Home page served, refused or challenged, as seen by a client that declares itself automated.
 - `robots.txt`: AI crawler and agent tokens named; whether the tool's own fetch is allowed.
 - `llms.txt`: real file, absent, or an HTML page with HTTP 200 (soft 404).
+- Whether the home page, read without JavaScript, links to an API description (`service-desc` or `service-doc`, RFC 8631).
 - Markdown on request (`Accept: text/markdown`).
 - Rate-limit headers; edge vendor inferred from response headers, labelled as inferred.
 
@@ -202,3 +203,5 @@ Revision 6, owner's decisions (6 December 2026): the Phase 1 fixture gate is the
 Revision 7, owner's decisions (7 December 2026): layer 5 uses the tool's own MCP client through the shared fetcher, not the official SDK, so the `[mcp]` extra is dropped; `robots.txt` is not applied to the MCP endpoint, and refusals are shared between portal and MCP traffic; the two servers' public source may be read to write their profiles. Recommended and not yet decided: building `[validate]` (DCAT-US 1.1 schema only).
 
 Revision 8, owner's decision (8 December 2026): layer 6 speaks to a model provider with the tool's own client on the standard library, through the shared fetcher, not the vendors' SDKs, so the `[tasks]` extra is dropped. Also that day: CI is started by hand and has no mutation job (`AGENTS.md`, "Phase gates").
+
+Revision 9, owner's decision (9 December 2026): layer 1 gains `access.api-link`, so that Phase 4 can test a change to the home page as a change a check reports. Phase 4 tests two changes on the fixture (an `llms.txt`, and that link), sharing one baseline.

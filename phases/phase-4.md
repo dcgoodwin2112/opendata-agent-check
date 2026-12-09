@@ -2,7 +2,7 @@
 
 Tier: Full for the request log's trial marker and the task run's MCP caps (stage 1: the fetcher, and what a run may send to a server); Medium for `compare` and reporting (stages 2, 3); Small for the fixture states and docs (stages 0, 4). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for this work, and the session does not switch). Branch: `phase-4`. Source: `PLAN.md` revision 8, the Phase 4 row, "Why" (third point), "Layers" 6 (order, record, reporting), "Output" (`compare`).
 
-Status: **draft for the owner; nothing is built.** Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
+Status: **in progress.** The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
 
 ## Goal and scope fence
 
@@ -22,7 +22,7 @@ Out of scope: a significance test or any single number for "the effect"; a claim
 
 ## For the owner
 
-1. **Which change is tested.** The smoke run's log decides a lot here. Without guidance the model asked for the home page 13 times and for `/llms.txt` and `/api/1` never; the fixture's home page is an empty JavaScript shell, as a decoupled DKAN front end is. Two arms are proposed:
+1. ~~**Which change is tested.**~~ Settled by the owner on 9 December 2026: both arms, and the new check (`access.api-link`). As put to the owner: the smoke run's log decides a lot here. Without guidance the model asked for the home page 13 times and for `/llms.txt` and `/api/1` never; the fixture's home page is an empty JavaScript shell, as a decoupled DKAN front end is. Two arms are proposed:
    - **Arm A, `llms`: `/llms.txt` appears.** An existing check (`access.llms-txt`) reports it. Nothing else is needed. On the smoke run's evidence it will probably show no movement: that is a real result about a contested convention, and a cheap one.
    - **Arm B, `home`: the home page's HTML names the API description** (a plain link, and a `service-desc` link relation, RFC 8631). It is on the path the model actually took. **No check reports it today.** Testing it as "a change a check reports" means a new layer 1 check, which is a change to `PLAN.md`'s check list and so yours to approve.
    - Recommended: both arms, sharing one baseline. Without a yes to the new check, arm A alone.
@@ -30,7 +30,7 @@ Out of scope: a significance test or any single number for "the effect"; a claim
 3. **Which model.** Recommended: the smoke run's (`claude-haiku-5-5`). One model only; a second is a second experiment.
 4. **The public case study** (`PLAN.md`: "written up as a case study, not as proof"). Parked: it needs a portal of the owner's choosing that can be changed, requests to a host that is not a fixture, and a public write-up that names it.
 
-Stages 0 to 4 do not wait for answers 2 to 4. Arm B's fixture state and check wait for answer 1.
+Stages 0 to 4 do not wait for answers 2 to 4.
 
 ## Design
 
@@ -42,7 +42,7 @@ The first draft removed the OpenAPI document at `/api/1`. That cannot be done: t
 |---|---|---|---|
 | `bare` (baseline) | 404 | the JavaScript shell | n/a |
 | `llms` (arm A) | a text file that names the API description and the two query paths | as `bare` | `access.llms-txt`: `fail` to `pass` |
-| `home` (arm B, if approved) | 404 | the shell, plus a link to `/api/1` and `<link rel="service-desc">` | the new check: `fail` to `pass` |
+| `home` (arm B) | 404 | the shell, plus a link to `/api/1` and `<link rel="service-desc">` | `access.api-link` (new in this phase): `fail` to `pass` |
 
 - Today's fixture serves a one-line `llms.txt`. The `llms` state's file is written out in stage 0 and is the whole treatment: what a model can gain from it is what it says.
 - No data changes in any state, so every question keeps its id and fingerprint.
@@ -120,7 +120,7 @@ Exposure is then counted by the tool, for fixed paths it names itself (`/llms.tx
 
 ### The fixture's states
 
-`fixtures.dkan_routes(base, state="llms")`, default today's behaviour; `tools/fixture_portal.py dkan PORT [mcp] [bare|llms|home]`. Stage 0 shows, by running `check` and `questions` on each state: the findings differ from `bare` in the one named check only; the platform is detected in every state; the questions' ids and fingerprints are identical.
+`fixtures.dkan_routes(base, state=...)`, where no state is the fixture as it was (a one-line `llms.txt`); `tools/fixture_portal.py dkan PORT [mcp] [bare|llms|home]`. Stage 0 shows, by running `check` and `questions` on each state: the findings differ from `bare` in the one named check only; the platform is detected in every state; the questions' ids and fingerprints are identical.
 
 ### The protocol (`docs/validation.md`)
 
@@ -148,7 +148,7 @@ For an operator with a portal they can change: pick one change a check reports; 
 
 | # | Stage | Delivers | Ledger |
 |---|---|---|---|
-| 0 | Fixture states | `state=` in the fixture and `tools/fixture_portal.py`; the `llms` file; expected tables. Arm B's state and its check only after the owner's yes (the check is then a stage of its own, Medium, with its row in `docs/checks.md`) | V1 |
+| 0 | Fixture states | `state=` in the fixture and `tools/fixture_portal.py`; the `llms` file; expected tables. `access.api-link` (Medium): the home page's `Link` header and markup read for RFC 8631's relations, no extra request; its rows in the README and `docs/checks.md` | V1 |
 | 1 | Trial marker and MCP caps | The two log fields; `tools/exposure.py`; the two options, bounds line, `tasks.bounds` | V8, V9 |
 | 2 | Spread in `compare` | Per attempt, questions moved, `--common-with`, what left, work done; render lines | V2 to V7, V11, V12 |
 | 3 | Protocol and gate | `docs/validation.md`, `tools/validation_check.sh` and its test, README and `docs/tasks.md` cross-references | V10 |
@@ -174,3 +174,4 @@ Order matters: the marker and the caps before the spread, since both are read by
 
 | Stage | Tests | Mutations | Review |
 |---|---|---|---|
+| 0 | 1,364 (+7: the link reader 4, the check 2, the fixture states 1) | 14 added, all killed; 252 affected by the change, none surviving | Medium: stage review with stage 1 |

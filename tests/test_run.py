@@ -58,7 +58,7 @@ class FixtureTables(Case):
         self.assertEqual(document["run"]["requests_sent"], expected["requests"])
         self.assertEqual(portal.count(), expected["requests"])
         self.assertEqual(len(document["findings"]), len(set(got)), "a finding id was reported twice")
-        self.assertEqual(set(got), {"access.robots", "access.home", "access.robots-agents", "access.robots-api", "access.llms-txt", "access.markdown",
+        self.assertEqual(set(got), {"access.robots", "access.home", "access.api-link", "access.robots-agents", "access.robots-api", "access.llms-txt", "access.markdown",
                                     "api.platform"} | {name for name, _ in PLATFORM_FINDINGS + SAMPLE_FINDINGS})
         self.assertFalse(document["run"]["complete"])
         self.assertEqual(document["platform"]["name"], platform)
@@ -357,7 +357,7 @@ class Limits_(Case):
         self.assertEqual(label(findings["api.download"]), "not-tested (budget)")
         self.assertEqual(label(findings["catalogue.native"]), "pass")
         self.assertFalse(document["run"]["complete"])
-        self.assertEqual(len(findings), 25)
+        self.assertEqual(len(findings), 26)
 
     def test_a_refusal_midway_stops_every_later_request(self):
         for platform, path in (("dkan", "/api/1/search"), ("ckan", "/api/3/action/package_list")):
@@ -473,6 +473,46 @@ class Checks(Case):
             findings, _ = self._one(routes={"/llms.txt": route})
             self.assertEqual(label(findings["access.llms-txt"]), "fail")
             self.assertIn(word, findings["access.llms-txt"]["summary"])
+
+    def test_a_home_page_that_names_the_api_description(self):
+        html = {"Content-Type": "text/html; charset=utf-8"}
+        for route, status, word in (
+                ((200, html, b'<html><head><link rel="service-desc" href="/api/1?token=hunter2hunter2"></head></html>'), "pass", "1 link"),
+                ((200, dict(html, Link='</api/1>; rel="service-doc"'), b"<html></html>"), "pass", "1 link"),
+                ((200, html, b'<html><a href="/api/1">API</a><script>var a = \'<link rel="service-desc" href="/x">\'</script></html>'),
+                 "fail", "no service-desc"),
+                ((404, html, b'<html><link rel="service-desc" href="/api/1"></html>'), "not-tested (missing)", "answered 404")):
+            findings, portal = self._one("dkan", routes={"/": route})
+            finding = findings["access.api-link"]
+            self.assertEqual((label(finding), word in finding["summary"]), (status, True), finding["summary"])
+            self.assertEqual(len([hit for hit in portal.hits if hit[1] == "/" and "text/markdown" not in hit[2]["accept"]]), 1)
+            self.assertEqual(finding["requests"], findings["access.home"]["requests"])
+            self.assertNotIn("hunter2", json.dumps(finding))
+        long = self._one("dkan", routes={"/": (200, html, b'<link rel="service-desc" href="/' + b"a" * 250 + b'z">')})[0]
+        self.assertNotIn("z", long["access.api-link"]["evidence"]["first_target"])
+        self.assertEqual(self._one("dkan", routes={"/": (200, html, b'<link rel="service-desc" href="/api/1">')})[0][
+            "access.api-link"]["evidence"], {"links": 1, "truncated": False, "first_relation": "service-desc", "first_in": "html",
+                                           "first_target": "/api/1"})
+
+    def test_a_home_page_that_was_not_read_leaves_the_link_untested(self):
+        findings, _ = self._one("dkan", routes={"/": (403, {"Content-Type": "text/html"}, b"<h1>Forbidden</h1>")})
+        self.assertEqual((label(findings["access.home"]), label(findings["access.api-link"])), ("refused", "refused"))
+
+    def test_the_fixture_states_differ_in_one_finding_each(self):
+        tables = {}
+        for state in fixtures.DKAN_STATES:
+            portal = self.portal("dkan", state=state)
+            document, _ = self.run_on(portal, sample_size=7)
+            self.assertEqual(document["platform"]["name"], "dkan")
+            tables[state] = {finding["id"]: (label(finding), sorted(label(item) for item in finding["items"]))
+                             for finding in document["findings"]}
+        def differ(a, b):
+            return {name: (tables[a][name][0], tables[b][name][0]) for name in tables[a] if tables[a][name] != tables[b][name]}
+        self.assertEqual(differ("bare", "llms"), {"access.llms-txt": ("fail", "pass")})
+        self.assertEqual(differ("bare", "home"), {"access.api-link": ("fail", "pass")})
+        self.assertEqual(differ(None, "llms"), {})
+        with self.assertRaises(ValueError):
+            fixtures.dkan_routes(BASE, state="described")
 
     def test_markdown_served_on_request(self):
         findings, portal = self._one("dkan", home_markdown=True)

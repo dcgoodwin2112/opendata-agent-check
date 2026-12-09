@@ -1,0 +1,69 @@
+# A before-and-after run
+
+How to test whether a change to a portal moves what a model gets right, with this tool, on a portal you control. The task test itself: [tasks.md](tasks.md).
+
+What this can show: on this portal, with these questions and this model, a change was followed by a difference in outcomes that was larger, or not larger, than the difference between two runs with no change. What it cannot show: anything about another model, another portal, or agents in general; that the change caused the difference; the size of an effect anywhere else.
+
+## 1. Pick one change
+
+One thing a check reports (`check` before and after: one finding differs), and no change to the data. A change to the data makes questions stale, and stale questions are left out.
+
+## 2. Freeze everything else
+
+- One questions file, written once (`questions`), used for every run.
+- One model, one `--trials`, the same limits, profile and tool version. `compare` refuses runs that differ in model, prompt version, judge or trial limits.
+- **Settings under which no shared cap can be reached.** The portal request budget is shared by both fetch conditions and stops `mcp` too. A change that makes a model fetch more must not be able to close another condition. A trial makes at most 8 tool calls, so:
+
+| Option | At least |
+|---|---|
+| `--max-requests` | 2 x questions x trials x 8, plus what `questions` used (at most 1,000: choose `--trials` to fit) |
+| `--mcp-max-calls` | questions x trials x 8 |
+| `--mcp-max-requests` | the line above, plus 32 |
+| `--max-tokens` | about twice what one run is expected to use |
+
+Write the commands down before the first run. Do not change a setting after looking at a result.
+
+## 3. Run: before, after, before
+
+```bash
+opendata-agent-check tasks URL --questions questions.json --provider P --model M --trials 4 \
+  --max-requests 1000 --mcp-max-calls 448 --mcp-max-requests 480 --max-tokens 2500000 \
+  --mcp ENDPOINT --profile NAME --out before-1
+```
+
+Then make the change and run into `after`; undo it and run into `before-2`. The second "before" run is there so that drift over the session shows up between the two runs that should agree. With two changes: before, change A, change B, before.
+
+## 4. Compare over the same pairs
+
+```bash
+opendata-agent-check compare before-1 after --common-with before-2
+opendata-agent-check compare before-1 before-2 --common-with after
+```
+
+`--common-with` keeps only the question-and-attempt pairs every named run completed, so both comparisons count the same trials. For each condition `compare` prints:
+
+- correct of those pairs, in each run;
+- the same per attempt, with the lowest and highest;
+- how many questions were right more often, less often and as often;
+- what left the comparison in each run (trials cut short and skipped, by reason), and the work done (tokens, tool calls attempted, model requests) over all of a run's trials.
+
+Counts only: no percentage and no test of significance. The attempts repeat the same questions; their spread is a model's sampling, not a sample of questions.
+
+## 5. Was the change ever read?
+
+```bash
+python tools/exposure.py after/requests.jsonl /llms.txt
+```
+
+prints, per condition, how many trials asked the portal for that path. A request made during a trial carries its condition and the trial's number in `requests.jsonl`. A change no trial read was available, not used: say so.
+
+## 6. Read it
+
+- **The repeat difference** (before against before) is one observation of how far two identical runs differ. It is not a noise floor: one draw.
+- **The change's difference** (before against after) is read against it, in the condition the change could reach. "No larger than the repeat difference" is a result.
+- **The other conditions** are references. `alone` has no tool and `mcp` does not read what a page says: neither should move. Both are often at an extreme (none right, all right), where they can show a broken run and little else.
+- **Inconclusive, not zero:** a condition that closed, a skipped trial, a portal that stopped, a run that ended on its tokens. Name the event; do not rerun with other settings and report only that.
+
+## On the fixture
+
+`tools/fixture_portal.py dkan PORT mcp STATE` serves one portal in three states that differ in one finding each and in no data: `bare`, `llms` (`access.llms-txt` passes), `home` (`access.api-link` passes). `tools/validation_check.sh` runs this page's commands against them with a scripted model, which cannot react to what it reads: it checks the commands and the printed lines, not an effect.

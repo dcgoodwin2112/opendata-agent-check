@@ -139,7 +139,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
 - **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
-- **Phase 4, for the owner** (2026-12-09; `phases/phase-4.md`, "For the owner"): which change is tested, and with it a new layer 1 check for arm B (a `PLAN.md` change); the real-model runs; the model; the public case study.
+- **Phase 4, for the owner** (2026-12-09; `phases/phase-4.md`, "For the owner"): the real-model runs; the model; the public case study.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
 
@@ -268,3 +268,14 @@ Not verified for Phase 3 as a result: the suite on Python 3.11 to 3.13, and `too
 
 - The owner raised the Actions budget. A hand-started run on `main` at `f3bc16a` (run 48334349334) is green: the suite on Python 3.11 to 3.14 and the wheel check. What the waiver above left unverified for Phase 3 is verified. The waiver stands as the rule for later phases.
 - The owner made the stage 10 real-model run (Anthropic, `claude-haiku-5-5`, the DKAN fixture with its MCP fake). Read against the request log; recorded in `phases/phase-3.md`, "Smoke run". No longer parked. The OpenAI wire format has still met the local fake only.
+
+## 2026-12-09: Phase 4, the plan and stage 0
+
+Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (arm A, an `llms.txt`; arm B, a home page that links to the API description), and layer 1 gains a check for the second, `access.api-link` (`PLAN.md` revision 9).
+
+- **The API description cannot be the thing that changes.** The DKAN adapter detects the platform from it. It is served in every fixture state.
+- **`access.api-link` counts RFC 8631's relations only** (`service-desc`, `service-doc`), in the `Link` header or in `link` and `a` elements. An ordinary link to an API page is not counted: nothing platform-neutral says which link that is. Reverse: widen `htmlinfo.service_links`.
+- **It makes no request.** The home page's answer is read again. A home page that answered outside 2xx is `not-tested (missing)`; one that was not read takes the home finding's status.
+- **Results from before this check have no such finding.** `compare` lists it as coverage, as for any finding one run lacks. No schema change: finding ids are not enumerated.
+- **The fixture with no state named is unchanged** (a one-line `llms.txt`, the JavaScript shell), so every existing expected table changes by the one new finding only.
+- **`compare` is pairwise and stays so;** `--common-with` restricts the pairs. The alternative, a command that takes N runs, was a new output format.

@@ -1,5 +1,6 @@
 """What a page says to a client that runs no JavaScript."""
 
+import re
 from html.parser import HTMLParser
 
 from . import jsonio
@@ -10,6 +11,46 @@ MAX_LINKS = 2000
 MAX_BLOCKS = 20
 MAX_DEPTH = 6
 MAX_NODES = 5000
+
+
+SERVICE_RELS = ("service-desc", "service-doc")  # RFC 8631: a machine-readable and a human-readable API description
+MAX_SERVICE_LINKS = 20
+_LINK_VALUE = re.compile(r"<([^<>]*)>((?:\s*;\s*[^;,=\"]*(?:=\s*(?:\"[^\"]*\"|[^;,]*))?)*)")
+_REL = re.compile(r"(?:^|;)\s*rel\s*=\s*(?:\"([^\"]*)\"|([^;,\s]*))", re.IGNORECASE)
+
+
+class _Links(HTMLParser):
+    """`link` and `a` elements whose `rel` holds a service relation, with their targets."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in ("link", "a") or len(self.found) >= MAX_SERVICE_LINKS:
+            return
+        attrs = {name: value or "" for name, value in attrs}
+        rels = [rel for rel in attrs.get("rel", "").lower().split() if rel in SERVICE_RELS]
+        if rels and attrs.get("href", "").strip():
+            self.found.append((rels[0], attrs["href"].strip()))
+
+
+def service_links(body: bytes, link_header: str = "") -> list:
+    """(relation, target, "header" or "html") for each service-desc or service-doc link a page gives a client
+    that runs no JavaScript: in its `Link` header, then in its markup. At most MAX_SERVICE_LINKS."""
+    found = []
+    for target, params in _LINK_VALUE.findall(link_header or ""):
+        named = _REL.search(params)
+        rels = [rel for rel in (named.group(1) or named.group(2) or "").lower().split() if rel in SERVICE_RELS] if named else []
+        if rels and target.strip():
+            found.append((rels[0], target.strip(), "header"))
+    reader = _Links()
+    try:
+        reader.feed(body.decode("utf-8", "replace"))
+        reader.close()
+    except Exception:  # hostile markup: keep what was read
+        pass
+    return (found + [(rel, target, "html") for rel, target in reader.found])[:MAX_SERVICE_LINKS]
 
 
 class _Reader(HTMLParser):

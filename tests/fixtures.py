@@ -188,7 +188,28 @@ def _dkan_query(resource):
     return route(answer)
 
 
-def dkan_routes(base, datasets=DATASETS, home_markdown=False):
+# The whole of validation arm A (phases/phase-4.md): what a model can gain from the file is what it says.
+LLMS_TXT = b"""# Fixture portal
+
+> An open data portal. Every dataset and every table can be read through a JSON API, without a key.
+
+## API
+
+- [API description (OpenAPI)](/api/1): every path the API has
+- Dataset metadata: `/api/1/metastore/schemas/dataset/items/{dataset identifier}`
+- Rows of a table: `/api/1/datastore/query/{distribution identifier}?limit=100&offset=0`; the answer's `count` is the table's number of rows
+"""
+# The whole of validation arm B: a visible link and RFC 8631's relation, in markup a client reads without JavaScript.
+HOME_API_LINK = ('<link rel="service-desc" href="/api/1" type="application/json">',
+                 '<p>Developers: the <a rel="service-desc" href="/api/1">API description (OpenAPI)</a> lists every path of the JSON API.</p>')
+DKAN_STATES = (None, "bare", "llms", "home")
+
+
+def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
+    """`state` is one of DKAN_STATES: None is the fixture as it has always been (a one-line llms.txt); "bare" has no
+    llms.txt; "llms" has LLMS_TXT; "home" has no llms.txt and a home page that names the API description."""
+    if state not in DKAN_STATES:
+        raise ValueError(f"no such fixture state: {state}")
     routes = {
         "/robots.txt": (200, {"Content-Type": "text/plain"}, DKAN_ROBOTS),
         "/llms.txt": (200, {"Content-Type": "text/plain; charset=utf-8"}, b"# Fixture portal\n\n- [API](/api/1)\n"),
@@ -201,10 +222,15 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False):
     def home(handler):
         if home_markdown and "text/markdown" in handler.headers.get("Accept", ""):
             return send(handler, 200, b"# Fixture portal\n", "text/markdown; charset=utf-8")
-        send(handler, 200, _page("Fixture DKAN portal", '<div id="root"></div><script src="/app.js"></script>'),
+        head, body = HOME_API_LINK if state == "home" else ("", "")
+        send(handler, 200, _page("Fixture DKAN portal", f'{body}<div id="root"></div><script src="/app.js"></script>', head),
              "text/html; charset=utf-8", {"X-Generator": "Drupal 10 (https://www.drupal.org)", "X-RateLimit-Limit": "100"})
 
     routes["/"] = home
+    if state == "llms":
+        routes["/llms.txt"] = (200, {"Content-Type": "text/plain; charset=utf-8"}, LLMS_TXT)
+    elif state in ("bare", "home"):
+        routes["/llms.txt"] = (404, {"Content-Type": "text/html; charset=utf-8"}, _page("Not found", "<h1>404</h1>"))
     routes["/api/1"] = (200, {"Content-Type": JSON, "X-Generator": "Drupal 10 (https://www.drupal.org)"}, json.dumps({
         "openapi": "3.0.2", "info": {"title": "API Documentation", "version": "v1"},
         "paths": {"/api/1/metastore/schemas/dataset/items": {}, "/api/1/metastore/schemas/dataset/items/{identifier}": {},

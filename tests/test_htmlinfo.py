@@ -91,3 +91,27 @@ class HtmlInfo(unittest.TestCase):
             self.assertLessEqual(len(info["links"]), htmlinfo.MAX_LINKS)
             self.assertLessEqual(info["json_ld_blocks"], htmlinfo.MAX_BLOCKS)
         self.assertFalse(htmlinfo.read(page(ld(deep)))["json_ld_dataset"])  # deeper than the tool looks
+
+
+class ServiceLinks(unittest.TestCase):
+    def test_links_in_markup_by_relation(self):
+        body = page('<link rel="service-desc" href=""><link rel="stylesheet" href="/a.css"><link rel="Service-Desc alternate" href=" /api/1 ">',
+                    '<a rel="service-desc">no target</a><a rel="service-doc" href="/docs">API</a><a href="/api/1">no relation</a>')
+        self.assertEqual(htmlinfo.service_links(body), [("service-desc", "/api/1", "html"), ("service-doc", "/docs", "html")])
+
+    def test_links_in_the_link_header(self):
+        header = ('</style.css>; rel=preload, </api/1>; rel="service-desc"; type="application/json", '
+                  '<https://docs.example/api>; title="a, b"; REL = service-doc, <>; rel=service-desc, </x>; rev=service-desc')
+        self.assertEqual(htmlinfo.service_links(b"", header),
+                         [("service-desc", "/api/1", "header"), ("service-doc", "https://docs.example/api", "header")])
+
+    def test_header_first_and_a_bounded_number(self):
+        body = page("", "".join(f'<a rel="service-doc" href="/d{n}">x</a>' for n in range(50)))
+        found = htmlinfo.service_links(body, '</api/1>; rel=service-desc')
+        self.assertEqual((len(found), found[0], found[1]), (htmlinfo.MAX_SERVICE_LINKS, ("service-desc", "/api/1", "header"),
+                                                             ("service-doc", "/d0", "html")))
+        many = ", ".join(f"</h{n}>; rel=service-desc" for n in range(50))
+        self.assertEqual(len(htmlinfo.service_links(b"", many)), htmlinfo.MAX_SERVICE_LINKS)
+
+    def test_markup_that_is_not_markup(self):
+        self.assertEqual(htmlinfo.service_links(b"\xff\xfe<link rel=service-desc href=/a><![", None), [("service-desc", "/a", "html")])

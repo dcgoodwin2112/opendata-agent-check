@@ -1,6 +1,7 @@
 """Layer 1: can this client reach the portal, and what does the portal say to agents."""
 
 from . import from_fetch
+from .. import htmlinfo
 from ..results import OUTCOME_TO_FINDING
 
 # Tokens that AI crawlers and agents publish for robots.txt.
@@ -53,6 +54,7 @@ def home_and_robots(run) -> None:
 
     if home.outcome != "fetched":
         results.add_fetch_failure("access.home", 1, home, "The page at the target URL was not read")
+        results.add_fetch_failure("access.api-link", 1, home, "The page at the target URL was not read")
         return
     response = home.response
     headers = response.headers
@@ -68,6 +70,27 @@ def home_and_robots(run) -> None:
         },
         requests=home.seqs,
     )
+    api_link(run, home)
+
+
+def api_link(run, home) -> None:
+    """Does the page at the target URL, as served without JavaScript, say where the API is described?"""
+    response = home.response
+    if not 200 <= response.status < 300:
+        run.results.add_finding("access.api-link", 1, "not-tested", f"The page at the target URL answered {response.status}: "
+                                "it was not read for a link to an API description.", reason="missing", requests=home.seqs)
+        return
+    links = htmlinfo.service_links(response.body, response.headers.get("link", ""))
+    rel, target, where = links[0] if links else (None, None, None)
+    evidence = {"links": len(links), "truncated": response.truncated, "first_relation": rel, "first_in": where,
+                "first_target": target}  # cleaned and cut short, as all evidence is, where it is recorded
+    if links:
+        summary = (f"The page at the target URL names an API description: {len(links)} link(s) with the relation "
+                   "service-desc or service-doc, readable without JavaScript.")
+    else:
+        summary = ("The page at the target URL carries no service-desc or service-doc link, in its Link header or its "
+                   "markup: a client that starts there is not told where the API is described.")
+    run.results.add_finding("access.api-link", 1, "pass" if links else "fail", summary, evidence=evidence, requests=home.seqs)
 
 
 def robots_agents(run) -> None:
