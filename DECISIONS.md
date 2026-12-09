@@ -195,3 +195,14 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **JSON bodies are re-written, not passed through**, and one cut at 256 KiB is not shown. A model must page.
 - **Media types named to a model are a fixed list**; anything else is `other`.
 - **The adapter-written API guide** says only what the adapter itself relies on (search, one dataset, rows with limit, offset, columns and an equality filter).
+
+## 2026-12-08: Phase 3 stage 5, the MCP condition
+
+- **The portal's stops bind every model-driven MCP call**, whatever the profile binds and on either transport: a refusal, `robots.txt` unread or disallowing the API, the portal budget spent. Layer 5's own walk is unchanged (it applies this only where the origin is handed to the server).
+- **A resource this client was refused is not asked of the server**; a refusal that cannot be put to one resource (a SQL route) holds all of them refused for the run.
+- **MCP requests keep their own counters** even on the portal's origin; refusals are shared.
+- **A model's keyword is 1 to 80 characters of letters, digits, spaces and `-_.'`**; column names one printable line. Narrower than layer 5's own inputs, because a model's text can be text it read.
+- **What a model copied into an accepted argument goes back to it as that call's arguments.** Outside data fields that is the one place server-derived text can appear.
+- **`get_dataset`-style answers** (no rows, no field names extracted) are shown as the result's structured content, else its text.
+- **Short endpoint credentials:** hidden alone from two characters, within text from three. A one-character query value is not hidden.
+- **One absolute end (`mcp_until`) for everything written to the server**, teardown included. Stopping a local program keeps its own short allowance.

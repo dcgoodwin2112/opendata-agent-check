@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-3.md` (ledger T7, and T10 for the MCP caps). This stage lets a model use the portal's MCP server, through the layer 5 grant and profile and no other way. It adds no new path to the server: every call is `McpClient.call(capability, **inputs)`, which the grant authorises and the channel sends.
 
-Status: **in progress.** Plan review: codex `review_plan`, 11 received (10 major, 1 minor), all accepted and folded in below. Three were shown by the reviewer's in-memory checks (a three-character endpoint credential passes `Redactor.secrets`; both shipped `get_dataset` rules extract nothing; a page of 100 rows cut at 20,000 characters is not JSON).
+Status: **built.** Plan review: codex `review_plan`, 11 received (10 major, 1 minor), all accepted and folded in below. Three were shown by the reviewer's in-memory checks (a three-character endpoint credential passes `Redactor.secrets`; both shipped `get_dataset` rules extract nothing; a page of 100 rows cut at 20,000 characters is not JSON).
 
 ## What a model is given (`tasks/mcptool.py`)
 
@@ -74,3 +74,18 @@ On the fake servers of stage 7 of Phase 2 (`tests/mcp_fake.py`, DKAN and CKAN sh
 - **No filters:** `keyed-value` needs paging; a table larger than the tool-call cap allows ends in `limit`. Said in the report.
 - **A server's own requests to the portal are unseen.** The portal-stop rule covers what this client knows; the stated limit of layer 5 stands.
 - **Identifiers from a server come back as arguments.** Shape-checked, never a destination; a server can still steer a model to another dataset's identifier, which is a wrong answer, not an escape.
+
+## Built
+
+`tasks/mcptool.py`; `Fetcher.mcp_until`, `portal_stop()`, `mcp_unpieced()`, `mcp_max_calls`; `McpClient.stopped`, `ready`, `without_sessions()`; the run's end on the HTTP and stdio paths; `Adapter.api_root`, `api_path()`, `named()`; `questions.Refused`; `tests/test_task_mcp.py` (39). Differences from the plan above:
+
+- **Which arguments there may be, and must be, is checked by the tool before the grant sees them**: a model's argument names are not handed to anything as names, and a required one is required whatever the server's own schema lets go.
+- **A number is looked through as its digits** for a secret, in an argument as in a result.
+- **A value that is nothing but a piece of the endpoint's address is hidden from two characters up**; inside other text, from three. One character is left: it is every `1` in every table. Stated limit.
+- **A text item** that parses as JSON is shown decoded and written out again. One that looks like JSON and does not parse under this client's strict reader (a name twice, nesting without end), or cannot be walked, is not shown at all.
+- **Refusals are kept in `Refused`**, which knows a dataset's two names in either order of learning, and has `everything`: a refusal on a route that names its table inside a query (a SQL endpoint) holds every dataset and table refused for the rest of the run.
+- **Paths are read as the portal reads them** when a refusal or a robots denial is attributed: percent escapes undone.
+- **Column names are bounded like rows** (half the field), with the count said.
+- **A reply the run's end prevented, and time lost in the resolver, are `time`**; a protocol failure is `lost`, not a spent cap.
+
+Reviews (codex `review_diff`, security profile): stage review 9 received / 9 fixed; confirmation round 1, 5 / 5; round 2, 4 / 4. Round 2's fixes are checked by tests and mutations only.
