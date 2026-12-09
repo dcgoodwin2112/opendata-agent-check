@@ -174,3 +174,14 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **A reply that holds the key is dropped whole** (`malformed`), percent-escaped forms included.
 - **No sampling setting is sent**, and `max_tokens` is the parameter name for both providers. Both wire formats are unproven until the smoke run.
 - **Model traffic does not share the portal's stops or pacing**, in either direction.
+
+## 2026-12-08: Phase 3 stage 3, the solver
+
+- **What a portal or server returned is shown to the model as it came, less this run's own secrets.** The stage review asked that credential-looking text and signed URL parameters in tool results be redacted before they reach a provider. Not done, with the reason: the tool's own requests to a portal carry no credential, so what comes back is what the portal gives any anonymous client; and the heuristic redactor masks every query value it does not know, which would strip the very URLs a model needs to query the portal's API (a `limit`, a filter value). What is removed is what this run registered: the model key, an MCP endpoint's secret parts, the operator's arguments. Stated in `docs/checks.md` with layer 6 (stage 9). Reverse: `shown.field` calls `redactor.text` in place of `redactor.secrets`.
+- **The same holds for the operator's own question text**: this run's secrets are removed from it and nothing else is.
+- **A reply without usable usage keeps the estimate** and marks the trial `usage_estimated`; it does not fail the trial (the phase file first said it would).
+- **A model's own prose is not replayed on turns where it called a tool**, and call ids are the client's (`c1`, `c2`, ...).
+- **A reply cut at the output limit is never graded.**
+- **`NO ANSWER` is the decline; `unknown` is an answer like any other.**
+- **Identifiers are matched exactly; titles and strings after NFC, case folding, white-space collapse and one pair of quotes.** Numbers within a relative 1e-6 unless the question states a tolerance, in exact arithmetic.
+- **The token allowance caps estimates, not bills**: a provider's reported usage is recorded even above the reservation, and the next request is then not made.

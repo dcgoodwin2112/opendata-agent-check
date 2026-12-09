@@ -384,7 +384,8 @@ class Grading(unittest.TestCase):
         big, small = q.canonical(Written("1e40"))[1], q.canonical(Written("-1e-40"))[1]
         self.assertEqual((len(big), len(small)), (41, 43))
         self.grades(q.Key("number", big), [big, "1e40", "1E+40"], ["1e41", "9e39"])
-        self.grades(q.Key("number", small, tolerance="0"), [small, "-1e-40"], ["-1e-41", "1e-40"])
+        self.grades(q.Key("number", small, tolerance="0"), [small, "-1e-40", "-1.0e-40", "-1.000e-40", "-10e-41"],
+                    ["-1e-41", "1e-40", "-1.01e-40"])
         self.grades(q.Key("number", "0"), ["0e999", "0.0"], ["1e-41", "1e999", "9" * 121])
 
     def test_strings(self):

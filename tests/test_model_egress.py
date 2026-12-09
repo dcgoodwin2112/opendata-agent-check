@@ -754,6 +754,14 @@ class Adapters(Base):
         with self.assertRaises(ProviderError):
             self.model([{"body": b"<html>"}]).complete(SYSTEM, TALK[:1], [], 9, gate=gate)
         self.assertEqual(gate.events, ["before", ("after", True, None)])  # written and answered, with nothing to count
+        # A reply that cannot be used was still paid for: what it says it cost is kept.
+        for provider, unusable in (("anthropic", {"content": "not blocks", "usage": {"input_tokens": 7000, "output_tokens": 900}}),
+                                   ("openai", {"choices": [], "usage": {"prompt_tokens": 7000, "completion_tokens": 900}}),
+                                   ("anthropic", anthropic_reply(f"echo {KEY}", usage=(7000, 900)))):
+            gate = Gate()
+            with self.assertRaises(ProviderError) as caught:
+                self.model([{"body": unusable}], provider=provider).complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+            self.assertEqual((caught.exception.category, gate.events), ("malformed", ["before", ("after", True, (7000, 900))]))
 
     def test_why_a_request_was_not_made_is_said(self):
         def reason(model, **kwargs):

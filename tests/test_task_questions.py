@@ -455,6 +455,8 @@ class Established(Base):
         self.assertEqual(holder("city", cased).accept, (_uuid(11),))  # one spelling to the grader: the title names no one
         quoted = [dict(entry, title=f'"{_uuid(11)}"' if entry["key"] == _uuid(12) else entry["title"]) for entry in listed]
         self.assertEqual(holder("city", quoted), q.Ungradable("ambiguous"))
+        upper = [dict(entry, title=_uuid(11).upper() if entry["key"] == _uuid(12) else entry["title"]) for entry in listed]
+        self.assertEqual(holder("city", upper), q.Ungradable("ambiguous"))  # as a title is read, it is the identifier
         same = [dict(entry, title="Data") for entry in listed]
         self.assertEqual(holder("city", same), q.Key("key", _uuid(11), accept=(_uuid(11),)))  # a shared title names no one
         untitled = [dict(entry, title="" if entry["key"] == _uuid(11) else entry["title"]) for entry in listed]

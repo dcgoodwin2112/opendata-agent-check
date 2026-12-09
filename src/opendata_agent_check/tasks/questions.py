@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from .. import jsonio
 from ..model import Query, ResourceRef, valid_key
 from .reading import PAGE, Unread, Whole, failed, read_whole
-from .text import normal, unquoted
+from .text import normal
 
 FORMAT = "opendata-agent-check/questions/1"
 TEMPLATES = ("row-count", "distinct-values", "keyed-value", "column-holder")
@@ -274,8 +274,8 @@ def establish(question, source):
         # The question offers its own titles: one is an answer only when no other listed dataset shares it.
         # nor is one that is another listed dataset's identifier.
         shown = next(entry["title"] for entry in inputs["datasets"] if entry["key"] == key)
-        if any(unquoted(entry["title"]) == key for entry in inputs["datasets"]):
-            return Ungradable("ambiguous")  # the right identifier is also a title on the list
+        if any(normal(entry["title"]) == normal(key) for entry in inputs["datasets"]):
+            return Ungradable("ambiguous")  # the right identifier is also a title on the list, as titles are read
         # Compared as the grader compares a title: "ACME" and "acme" are one spelling to it.
         others = {normal(text) for entry in inputs["datasets"] if entry["key"] != key for text in (entry["key"], entry["title"])}
         return Key("key", key, accept=(key, shown) if shown and normal(shown) not in others else (key,))

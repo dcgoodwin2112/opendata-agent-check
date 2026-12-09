@@ -130,25 +130,23 @@ class _Http(Model):
                 raise ProviderError("budget", attempts, "gate")
             hop = self._channel.post(body, until)
             attempts += 1 if hop.sent else 0
-            reply = None
-            try:
-                if hop.outcome == "answered":
-                    reply = replace(self._read(hop.body, attempts), attempts=attempts)
-                    return reply
-            finally:
-                if gate is not None:  # each attempt is accounted for on its own, before any other is asked for
-                    gate.after(hop.sent, reply.usage if reply is not None else None)
+            # What an answer says it cost is read on its own: a reply that cannot be used was still paid for.
+            document = jsonio.loads(hop.body) if hop.outcome == "answered" else None
+            usage = self._usage(document) if isinstance(document, dict) else None
+            if gate is not None:  # each attempt is accounted for on its own, before any other is asked for
+                gate.after(hop.sent, usage)
+            if hop.outcome == "answered":
+                return replace(self._read(hop.body, document, attempts), attempts=attempts, usage=usage)
             if not _again(hop) or tries >= self.retries:
                 category = _category(hop)
                 raise ProviderError(category, attempts, _REASONS.get(hop.detail, "closed") if category == "budget" else None)
             tries += 1
 
-    def _read(self, body, attempts) -> Reply:
-        document = jsonio.loads(body)
+    def _read(self, body, document, attempts) -> Reply:
         if not isinstance(document, dict):
             raise ProviderError("malformed", attempts)
         try:
-            text, calls, stop, usage = self._reply(document)
+            text, calls, stop = self._reply(document)
         except (LookupError, TypeError, ValueError, AttributeError):
             raise ProviderError("malformed", attempts) from None
         if not isinstance(text, str) or len(text) > MAX_TEXT or len(calls) > MAX_CALLS:
@@ -171,7 +169,7 @@ class _Http(Model):
             # A provider, or something in front of it, sent the credential back. None of the reply is used:
             # it must not ride on into a tool call, a log or a report.
             raise ProviderError("malformed", attempts)
-        return Reply(text=text, calls=tuple(calls), usage=usage, stop=stop)
+        return Reply(text=text, calls=tuple(calls), stop=stop)
 
 
 class Anthropic(_Http):
@@ -213,9 +211,13 @@ class Anthropic(_Http):
                 text += block["text"]
             elif block["type"] == "tool_use":
                 calls.append(Call(block["id"], block["name"], block["input"] if isinstance(block.get("input"), dict) else None))
+        return text, calls, self._STOPS.get(document.get("stop_reason"), "other")
+
+    @staticmethod
+    def _usage(document):
         usage = jsonio.as_dict(document.get("usage"))
         counts = _count(usage.get("input_tokens")), _count(usage.get("output_tokens"))
-        return text, calls, self._STOPS.get(document.get("stop_reason"), "other"), None if None in counts else counts
+        return None if None in counts else counts
 
 
 class OpenAICompatible(_Http):
@@ -251,10 +253,13 @@ class OpenAICompatible(_Http):
             written = entry["function"]["arguments"]
             arguments = jsonio.loads(written.encode("utf-8")) if isinstance(written, str) else None
             calls.append(Call(entry["id"], entry["function"]["name"], arguments if isinstance(arguments, dict) else None))
+        return "" if text is None else text, calls, self._STOPS.get(choice.get("finish_reason"), "other")
+
+    @staticmethod
+    def _usage(document):
         usage = jsonio.as_dict(document.get("usage"))
         counts = _count(usage.get("prompt_tokens")), _count(usage.get("completion_tokens"))
-        return ("" if text is None else text, calls, self._STOPS.get(choice.get("finish_reason"), "other"),
-                None if None in counts else counts)
+        return None if None in counts else counts
 
 
 PROVIDERS = {"anthropic": Anthropic, "openai": OpenAICompatible}

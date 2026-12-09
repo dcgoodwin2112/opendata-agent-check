@@ -11425,7 +11425,7 @@
   {
     "id": "qs-holder-id-is-a-title",
     "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "        if any(unquoted(entry[\"title\"]) == key for entry in inputs[\"datasets\"]):",
+    "old": "        if any(normal(entry[\"title\"]) == normal(key) for entry in inputs[\"datasets\"]):",
     "new": "        if False:",
     "tests": [
       "tests.test_task_questions"
@@ -12361,8 +12361,8 @@
   {
     "id": "pv-gate-after",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "                    gate.after(hop.sent, reply.usage if reply is not None else None)",
-    "new": "                    pass",
+    "old": "                gate.after(hop.sent, usage)",
+    "new": "                pass",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -12370,8 +12370,8 @@
   {
     "id": "pv-gate-after-sent",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "                    gate.after(hop.sent, reply.usage",
-    "new": "                    gate.after(True, reply.usage",
+    "old": "                gate.after(hop.sent, usage)",
+    "new": "                gate.after(True, usage)",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -12379,8 +12379,8 @@
   {
     "id": "pv-gate-after-usage",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "gate.after(hop.sent, reply.usage if reply is not None else None)",
-    "new": "gate.after(hop.sent, None)",
+    "old": "                gate.after(hop.sent, usage)",
+    "new": "                gate.after(hop.sent, None)",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -13135,7 +13135,7 @@
   {
     "id": "gr-number-bounds",
     "file": "src/opendata_agent_check/tasks/grader.py",
-    "old": "    if number and not (-MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT and number.as_tuple().exponent >= -MAX_EXPONENT):\n        return None\n",
+    "old": "    if number and not (-MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT and number.as_tuple().exponent + spare >= -MAX_EXPONENT):\n        return None\n",
     "new": "",
     "tests": [
       "tests.test_task_solver"
@@ -13146,6 +13146,33 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "        except _Deadline:\n            # Time ran out while the name was being resolved: the deadline's doing, not a failure to try again.\n            return blocked(\"deadline\", \"run-deadline\" if run_bound else \"deadline\")\n        except OSError:",
     "new": "        except (OSError, _Deadline):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "gr-number-spare-zeros",
+    "file": "src/opendata_agent_check/tasks/grader.py",
+    "old": "number.as_tuple().exponent + spare >= -MAX_EXPONENT",
+    "new": "number.as_tuple().exponent >= -MAX_EXPONENT",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "qs-holder-id-title-normalised",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if any(normal(entry[\"title\"]) == normal(key) for entry in inputs[\"datasets\"]):",
+    "new": "        if any(entry[\"title\"] == key for entry in inputs[\"datasets\"]):",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "pv-usage-of-unusable-reply",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "usage = self._usage(document) if isinstance(document, dict) else None",
+    "new": "usage = None",
     "tests": [
       "tests.test_model_egress"
     ]
