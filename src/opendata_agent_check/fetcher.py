@@ -545,6 +545,7 @@ class Fetcher:
         self._mcp_command, self._mcp_stdio = mcp_command, None
         self.portal_api_disallowed = False  # set by the run once robots.txt has stopped one of its own API requests
         self.mcp_until = None  # an absolute time, set by a task run: nothing is written to the MCP server past it
+        self.run_until = None  # the same for the portal: every request, a check's own included, ends by it
         calls = {} if mcp_max_calls is None else {"max_calls": mcp_max_calls}
         self.mcp_generation = MCP_GENERATION if mcp_generation is None else mcp_generation
         if self.mcp_generation not in MCP_GENERATIONS:
@@ -690,7 +691,8 @@ class Fetcher:
         if auth_answer is not None and not callable(auth_answer):
             raise ValueError("auth_answer must be callable")
         return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery_for=None,
-                         auth_answer=auth_answer, task=bool(task), until=until if task else None)
+                         auth_answer=auth_answer, task=bool(task),
+                         until=until if task and until is not None else self.run_until)
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
@@ -740,6 +742,15 @@ class Fetcher:
         if state is None or not state.robots_started:
             return "portal-robots"
         return self._portal_requested(api)
+
+    def mcp_room(self):
+        """Why no further tool call can be made of the MCP server, as a fixed word, or None when one can."""
+        grant, summary = self._mcp_grant, self.mcp_summary()
+        if grant is not None and grant.calls >= grant._max_calls:
+            return "mcp-calls"
+        if summary is not None and summary["requests"] >= self.mcp_limits.max_requests:
+            return "mcp-requests"
+        return None
 
     def mcp_unpieced(self, text) -> str:
         """A text with every run of token characters that is, alone, a piece of the MCP endpoint's address
@@ -1292,10 +1303,11 @@ class Fetcher:
             # The wait a provider asked for ends after the run does: no request of this run can be sent. Said as
             # the run's limit, and before anything is charged: asking again would only spend the cap on nothing.
             return blocked("budget", "run-deadline")
+        if m.not_before is not None and m.not_before >= deadline:
+            # Nor is a wait longer than one request may make charged: the provider's pace does not spend the cap.
+            return blocked("budget", "retry-wait")
         m.used = m.used + 1  # charged from here on, whether or not a byte is sent
         if m.not_before is not None and m.not_before > now:
-            if m.not_before >= deadline:
-                return blocked("budget", "retry-wait")
             self._sleep(m.not_before - now)
         try:
             addresses = self._vetted_addresses(m.origin, deadline, allow_private=m.local)

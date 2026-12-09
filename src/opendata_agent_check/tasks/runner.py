@@ -1,7 +1,6 @@
 """One task run: which questions are asked, which conditions can run, the order of the trials, and what
 ends a condition or the run. Nothing here reaches a portal, a server or a model by a way of its own."""
 
-import time
 from dataclasses import dataclass, field
 
 from ..checks import access
@@ -70,11 +69,14 @@ def order(questions, conditions, attempts) -> list:
 
 
 class TaskRun:
-    def __init__(self, run, model, questions, options=None, clock=time.monotonic):
+    def __init__(self, run, model, questions, options=None):
         self.run, self.fetcher, self.adapter, self.model = run, run.fetcher, run.adapter, model
-        self.questions, self.options, self._clock = list(questions), options or Options(), clock
-        # The run's time starts here: admission, setup and trials are inside it.
+        self.questions, self.options = list(questions), options or Options()
+        clock = self.fetcher._monotonic  # one clock for the run and for every request it bounds
+        # The run's time starts here: admission, setup and trials are inside it. Every request to the portal from
+        # here on, admission's own included, ends by it.
         self.until = clock() + self.options.max_seconds
+        self.fetcher.run_until = self.until
         self.budget = Budget(self.options.max_tokens, self.until, clock)
         self.refused = q.Refused()
         self.guidance, self._client, self._tools = None, None, {}
@@ -109,7 +111,8 @@ class TaskRun:
     def _admit(self, result) -> list:
         """The questions that are asked, with their keys. The keys stay here: `solve` is handed one at a time."""
         asked = []
-        source = q.Source(self.adapter, expired=self.budget.expired) if self.adapter is not None else None
+        # Every request it makes ends by the run's end: the fetcher holds that (`run_until`).
+        source = q.Source(self.adapter) if self.adapter is not None else None
         if source is not None:
             source.refused = self.refused
             for entry in self.run.sampled:
@@ -186,6 +189,8 @@ class TaskRun:
                 return "mcp-refused"
             if not self._tools["mcp"].definitions():
                 return "no-capability"  # by the table that would be shown, whatever was approved
+            if self.fetcher.mcp_room() is not None:
+                return "mcp-budget"  # opening the session took what there was: no call could be made
         return None
 
     # -- trials ------------------------------------------------------------
@@ -239,6 +244,8 @@ class TaskRun:
                     close(("mcp",), _MCP_STOPPED[self._client.stopped or "lost"])
                 elif not self._tools["mcp"].usable():
                     close(("mcp",), "mcp")  # the approval lapsed: no model is asked to use tools that would be refused
+                elif self.fetcher.mcp_room() is not None:
+                    close(("mcp",), self.fetcher.mcp_room())  # no call is left: not found out by asking the model
             if result.ended is not None or condition in closed:
                 result.skipped.append(Skipped(question.id, condition, attempt, closed.get(condition) or result.ended))
                 continue
@@ -247,7 +254,13 @@ class TaskRun:
                           guidance=self.guidance if condition == "fetch-guided" else None)
             result.trials.append(trial)
             outcome, reason = trial.outcome, trial.reason
-            if outcome == "limit" and reason in ("tokens", "time", "model-requests"):
+            if (outcome, reason) == ("limit", "time") and not self.budget.expired():
+                # A tool could not fit its next request before the run's end (a portal's pace, a server's): the
+                # run's time is not yet up. What asks that way is closed; the rest goes on until it is.
+                close(PORTAL_CONDITIONS if condition in PORTAL_CONDITIONS else (condition,), "time")
+                if condition == "alone":
+                    result.ended = "time"
+            elif outcome == "limit" and reason in ("tokens", "time", "model-requests"):
                 result.ended = reason
             elif trial.terminal:
                 result.ended = "model-closed"  # the path to the provider is closed for good

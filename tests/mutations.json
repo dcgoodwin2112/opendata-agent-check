@@ -11666,15 +11666,6 @@
     ]
   },
   {
-    "id": "me-wait-fits",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if m.not_before >= deadline:\n                return blocked(\"budget\", \"retry-wait\")\n",
-    "new": "",
-    "tests": [
-      "tests.test_model_egress"
-    ]
-  },
-  {
     "id": "me-wait-made",
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "            self._sleep(m.not_before - now)\n        try:\n            addresses = self._vetted_addresses(m.origin",
@@ -13295,19 +13286,10 @@
     ]
   },
   {
-    "id": "tp-until-task-only",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "task=bool(task), until=until if task else None)",
-    "new": "task=bool(task), until=until)",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
     "id": "tp-task-passed",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "task=bool(task), until=until if task else None)",
-    "new": "task=False, until=until if task else None)",
+    "old": "auth_answer=auth_answer, task=bool(task),",
+    "new": "auth_answer=auth_answer, task=False,",
     "tests": [
       "tests.test_task_fetch"
     ]
@@ -14708,15 +14690,6 @@
     ]
   },
   {
-    "id": "rn-post-run-limits",
-    "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            if outcome == \"limit\" and reason in (\"tokens\", \"time\", \"model-requests\"):\n                result.ended = reason\n            elif trial.terminal:",
-    "new": "            if trial.terminal:",
-    "tests": [
-      "tests.test_task_runner"
-    ]
-  },
-  {
     "id": "rn-post-terminal",
     "file": "src/opendata_agent_check/tasks/runner.py",
     "old": "            elif trial.terminal:\n                result.ended = \"model-closed\"  #",
@@ -14849,15 +14822,6 @@
     ]
   },
   {
-    "id": "rn-source-expired",
-    "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "q.Source(self.adapter, expired=self.budget.expired)",
-    "new": "q.Source(self.adapter)",
-    "tests": [
-      "tests.test_task_runner"
-    ]
-  },
-  {
     "id": "rn-pre-mcp-usable",
     "file": "src/opendata_agent_check/tasks/runner.py",
     "old": "                elif not self._tools[\"mcp\"].usable():",
@@ -14882,6 +14846,106 @@
     "new": "        if False:",
     "tests": [
       "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "me-wait-fits",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m.not_before is not None and m.not_before >= deadline:\n            # Nor is a wait",
+    "new": "        if False:\n            # Nor is a wait",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "t6-run-until",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "until=until if task and until is not None else self.run_until)",
+    "new": "until=until if task else None)",
+    "tests": [
+      "tests.test_task_runner",
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "t6-until-task-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "until=until if task and until is not None else self.run_until)",
+    "new": "until=until if until is not None else self.run_until)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "t6-mcp-room-calls",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if grant is not None and grant.calls >= grant._max_calls:\n            return \"mcp-calls\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-mcp-room-requests",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if summary is not None and summary[\"requests\"] >= self.mcp_limits.max_requests:\n            return \"mcp-requests\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-deadline-is-time",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "    if result.outcome == \"deadline\":  # the run's end",
+    "new": "    if False:  # the run's end",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-run-until",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        self.fetcher.run_until = self.until\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-mcp-budget",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if self.fetcher.mcp_room() is not None:\n                return \"mcp-budget\"  #",
+    "new": "            if False:\n                return \"mcp-budget\"  #",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pre-mcp-room",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                elif self.fetcher.mcp_room() is not None:",
+    "new": "                elif False:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-post-run-limits",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            elif outcome == \"limit\" and reason in (\"tokens\", \"time\", \"model-requests\"):\n                result.ended = reason\n            elif trial.terminal:",
+    "new": "            elif trial.terminal:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pacing-not-run-end",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if (outcome, reason) == (\"limit\", \"time\") and not self.budget.expired():",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_runner"
     ]
   }
 ]

@@ -117,6 +117,8 @@ def not_fetched(result):
     """A Got for a fetch that gave no usable response, or None when it was fetched."""
     if result.outcome == "fetched":
         return None
+    if result.outcome == "deadline":  # the run's end, where a task run set one: not a finding about the portal
+        return Got("not-tested", detail="the run's time was up", reason="time", seqs=tuple(result.seqs))
     status, reason = OUTCOME_TO_FINDING[result.outcome]
     return Got(status, detail=result.detail, reason=reason, seqs=tuple(result.seqs),
                status=result.response.status if result.response else None)

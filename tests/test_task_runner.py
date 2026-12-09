@@ -114,10 +114,9 @@ class Base(unittest.TestCase):
             dict(HAND, text=f"What is code {n}?") for n in range(count)]}
         return q.load(json.dumps(document).encode(), origin=BASE, platform=self.platform, redactor=self.fetcher.redactor)
 
-    def go(self, model=None, questions=None, clock=None, **options):
+    def go(self, model=None, questions=None, **options):
         self.model = model or Oracle(self.answers, self.platform or "dkan")
-        self.task = TaskRun(self.run_, self.model, self.questions if questions is None else questions, Options(**options),
-                            **({"clock": clock} if clock else {}))
+        self.task = TaskRun(self.run_, self.model, self.questions if questions is None else questions, Options(**options))
         self.result = self.task.go()
         return self.result
 
@@ -165,11 +164,11 @@ class Order(Base):
         self.assertGreater(len(totals), 5)  # the cut fell at many different points
 
     def test_and_wherever_the_time_does(self):
-        self.start(hand=4)
         for after in range(1, 12):
             now = [0.0]
+            self.start(hand=4, mcp=None, clock=lambda: now[0])  # one clock for the run and for the requests it bounds
             model = Oracle({}, plan=lambda condition, number: now.__setitem__(0, now[0] + 1.0))
-            result = self.go(model=model, clock=lambda: now[0], max_seconds=after + 0.5, conditions=("alone", "fetch", "fetch-guided"))
+            result = self.go(model=model, max_seconds=after + 0.5, conditions=("alone", "fetch", "fetch-guided"))
             counts = [self.by_condition(result).get(c, 0) for c in ("alone", "fetch", "fetch-guided")]
             self.assertLessEqual(max(counts) - min(counts), 1, (after, counts))
             self.assertEqual((result.ended, {s.reason for s in result.skipped}), ("time", {"time"}))
@@ -183,7 +182,7 @@ class Order(Base):
         started = self.by_condition(result)
         others = [started.get(c, 0) for c in ("alone", "fetch", "fetch-guided")]
         self.assertLessEqual(max(others) - min(others), 1, others)
-        self.assertEqual(started["mcp"], 2)
+        self.assertEqual(started["mcp"], 1)  # its one call was made: the next trial is not started to find that out
         self.assertGreater(len([s for s in result.skipped if s.condition == "mcp"]), 2)
         reasons = {(s.condition == "mcp", s.reason) for s in result.skipped}
         self.assertEqual(reasons, {(True, "mcp-calls"), (False, "tokens")})  # each with the first cause that ruled it out
@@ -322,6 +321,8 @@ class Stops(Base):
         result = self.go()
         self.closes(result, mcp="mcp-requests")
         self.assertEqual({c: n for c, n in self.by_condition().items() if c != "mcp"}, {"alone": 3, "fetch": 3, "fetch-guided": 3})
+        # No trial was started to find that out: every one that ran made its call.
+        self.assertEqual(self.by_condition().get("mcp", 0), len(self.wire()))
 
     def test_a_provider_path_closed_for_good_ends_the_run_and_another_error_does_not(self):
         self.start(hand=3)
@@ -445,44 +446,93 @@ class Admission(Base):
 
 class Time(Base):
     def test_the_runs_time_is_looked_at_at_each_step(self):
-        self.start(hand=3)
+        from unittest import mock
+        from opendata_agent_check.tasks import runner
+        # Up during admission: the operator's own questions after it are not asked either.
         now = [0.0]
-        result = self.go(clock=lambda: now.__setitem__(0, now[0] + 10) or now[0], max_seconds=15)
-        self.assertEqual((result.ended, result.trials, self.fake.received, result.conditions), ("time", [], [], {}))
-        self.assertEqual([(a.status, a.reason) for a in result.questions], [("asked", None), ("ungradable", "time"), ("ungradable", "time")])
-        # Up before setup: no guidance is asked for and no session opened.
-        self.start(hand=1)
+        self.start(per_template=1, clock=lambda: now[0])
+        real = self.run_.adapter.query
+        self.run_.adapter.query = lambda query: (real(query), now.__setitem__(0, now[0] + 20.0))[0]
+        result = self.go(questions=self.questions[:1] + self.hand_questions(2), max_seconds=15)
+        self.assertEqual((result.ended, result.trials, self.fake.received, result.conditions), ("no-question", [], [], {}))
+        self.assertEqual({(a.template, a.status, a.reason) for a in result.questions},
+                         {("row-count", "ungradable", "time"), ("hand", "ungradable", "time")})
+        # Up once admission is done: no guidance is asked for and no session opened.
         now = [0.0]
+        self.start(hand=1, clock=lambda: now[0])
         hits = len(self.portal.hits)
-        result = self.go(clock=lambda: now.__setitem__(0, now[0] + 4) or now[0], max_seconds=10, guidance="portal")
-        self.assertEqual((result.ended, len(self.portal.hits), self.fake.received), ("time", hits, []))
+        late = lambda run: now.__setitem__(0, now[0] + 99) or False
+        with mock.patch.object(runner.access, "api_disallowed", late):
+            result = self.go(max_seconds=10, guidance="portal")
+        self.assertEqual((result.ended, len(self.portal.hits), self.fake.received, result.conditions), ("time", hits, [], {}))
+        self.assertEqual([a.status for a in result.questions], ["asked"])
         # Between trials.
-        self.start(hand=4)
         now = [0.0]
+        self.start(hand=4, clock=lambda: now[0])
         model = Oracle({}, plan=lambda condition, number: now.__setitem__(0, now[0] + 5.0))
-        result = self.go(model=model, clock=lambda: now[0], max_seconds=12, conditions=("alone",))
+        result = self.go(model=model, max_seconds=12, conditions=("alone",))
         self.assertEqual((result.ended, len(result.trials), [s.reason for s in result.skipped]), ("time", 3, ["time"]))
 
     def test_the_time_is_looked_at_before_every_request_of_admission(self):
-        self.start(per_template=3)
         now, queries = [0.0], lambda: len([p for p in self.portal.paths() if "/datastore/query/" in p or "/metastore/" in p])
+        self.start(per_template=3, clock=lambda: now[0])
         real = self.run_.adapter.query
 
         def slow(query):
+            got = real(query)
             now[0] += 7.0  # each of the portal's answers takes this long
-            return real(query)
+            return got
 
         self.run_.adapter.query = slow
         before = queries()
-        result = self.go(clock=lambda: now[0], max_seconds=6, conditions=("alone",))
+        result = self.go(max_seconds=6, conditions=("alone",))
         # One request was in flight when the time ran out. The request that would have finished reading that
         # table was not started, nor any after it.
         self.assertEqual(queries() - before, 1)
         self.assertEqual((result.ended, result.trials), ("no-question", []))
         self.assertEqual({(a.status, a.reason) for a in result.questions}, {("ungradable", "time")})
+        self.fetcher.run_until = None  # the reader's own look at the time, apart from the fetcher's
         source = q.Source(self.run_.adapter, expired=lambda: True)
         self.assertEqual((source.dataset("never-read").reason, source.columns(STATIONS, _uuid(11)), queries() - before),
                          ("time", (None, "time"), 1))
+
+    def test_a_slow_answer_to_admission_ends_at_the_runs_end(self):
+        import time
+
+        def slow(handler):
+            time.sleep(1.5)
+            fixtures.send(handler, 200, {"results": [], "count": 0})
+
+        self.start(hand=1)
+        self.portal.routes["/api/1/datastore/query/" + STATIONS] = slow
+        table = q.make("row-count", {"dataset": _uuid(11), "resource": STATIONS, "dataset_title": "x", "resource_title": "y"})
+        time.sleep(1.1)  # no pacing wait is owed: the request itself is what the run's end cuts
+        started = time.monotonic()
+        result = self.go(questions=[table] + self.questions, max_seconds=0.4, conditions=("alone",))
+        self.assertLess(time.monotonic() - started, 1.3)
+        self.assertEqual([(a.status, a.reason) for a in result.questions], [("ungradable", "time"), ("ungradable", "time")])
+        self.assertEqual(self.fetcher.log.entries[-1]["outcome"], "deadline")
+
+    def test_a_tool_that_cannot_fit_its_request_before_the_end_does_not_end_the_run(self):
+        now = [0.0]
+        self.start(hand=3, mcp=None, clock=lambda: now[0])
+        # The portal's pace (a second, for an address that is not loopback) is longer than what is left of the run.
+        result = self.go(max_seconds=0.5, conditions=("alone", "fetch"))
+        self.assertEqual((result.ended, result.conditions["fetch"]["closed"]), (None, "time"))
+        self.assertEqual(self.by_condition(), {"alone": 3, "fetch": 1})
+        self.assertIn(("fetch", "limit", "time"), self.outcomes())
+        self.assertEqual(self.fetches()[-1]["sent"], False)
+
+    def test_a_session_whose_opening_took_all_there_was_has_no_trial(self):
+        self.start(hand=2)
+        self.fetcher.mcp_limits = McpLimits(max_requests=3)  # the opening, its notice, the list
+        result = self.go()
+        self.assertEqual((result.conditions["mcp"], self.wire(), self.model.requests.count("mcp")),
+                         ({"available": False, "reason": "mcp-budget", "closed": None}, [], 0))
+        self.start(hand=2)
+        self.fetcher._mcp_grant._max_calls = 0
+        self.assertEqual(self.go().conditions["mcp"]["reason"], "mcp-budget")
+        self.assertEqual((self.fetcher.mcp_room(), make_fetcher(self.portal).mcp_room()), ("mcp-calls", None))
 
     def test_an_approval_that_lapsed_is_not_found_out_by_asking_the_model(self):
         self.start(hand=3)

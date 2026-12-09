@@ -345,7 +345,10 @@ class Timing(Base):
         self.start([status(429, ("Retry-After", "30"))], limits=ModelLimits(call_seconds=10))
         self.channel.post(BODY)
         hop = self.channel.post(BODY, until=time.monotonic() + 500)
-        self.assertEqual((hop.outcome, hop.detail, self.fetcher.model_summary()["requests"]), ("budget", "retry-wait", 2))
+        self.assertEqual((hop.outcome, hop.detail, self.fetcher.model_summary()["requests"]), ("budget", "retry-wait", 1))
+        for _ in range(3):  # the provider's pace does not spend the cap, however often it is asked
+            self.channel.post(BODY)
+        self.assertEqual((self.fetcher.model_summary()["requests"], len(self.fake.requests)), (1, 1))
 
     def test_until_is_an_absolute_end(self):
         self.start()
