@@ -1188,7 +1188,8 @@
                 ]
               }
             }
-          }
+          },
+          "maxItems": 200
         },
         "trials": {
           "type": "array",
@@ -1281,7 +1282,8 @@
                 "type": "integer"
               }
             }
-          }
+          },
+          "maxItems": 2000
         },
         "skipped": {
           "type": "array",
@@ -1319,7 +1321,8 @@
                 ]
               }
             }
-          }
+          },
+          "maxItems": 2000
         },
         "ended": {
           "type": [
@@ -1528,7 +1531,8 @@
                 "type": "integer"
               }
             }
-          }
+          },
+          "maxItems": 6
         }
       }
     }

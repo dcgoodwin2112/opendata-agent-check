@@ -5,6 +5,7 @@ import hashlib
 import re
 from dataclasses import asdict
 from itertools import combinations
+from urllib.parse import urlsplit
 
 from .. import __version__
 from . import judge as judging, shown
@@ -21,12 +22,22 @@ def word(value):
     return value if isinstance(value, str) and _WORD.match(value) else None
 
 
-def identity(provider, name, base_url=None, script=None) -> str:
+_PLAIN_PATHS = ("", "/", "/v1", "/v1/")  # an address path that names an API and nothing else
+
+
+def identity(provider, name, base_url=None, script=None):
     """What two runs must share to have asked the same model: the provider, the whole name, and the address
-    where the operator gave one; for a script, the file itself. A digest: neither a name cut short for
-    display nor an address is compared, or written, as text."""
-    parts = [b"script", bytes(script)] if script is not None else [str(provider).encode(), str(name).encode(),
-                                                                    str(base_url or "").encode()]
+    where the operator gave one; for a script, the file itself. A digest: a name cut short for display is
+    not what is compared. None where the address has a path of its own: a path can hold an access code,
+    and a digest over it would let a reader of the results test guesses at one. Such runs are not compared."""
+    if script is not None:
+        parts = [b"script", bytes(script)]
+    else:
+        address = urlsplit(base_url) if base_url is not None else None
+        if address is not None and address.path not in _PLAIN_PATHS:
+            return None
+        parts = [str(provider).encode(), str(name).encode(),
+                 b"" if address is None else f"{address.scheme}://{address.netloc}{address.path.rstrip('/')}".lower().encode()]
     return hashlib.sha256(b"\0".join(parts)).hexdigest()
 
 

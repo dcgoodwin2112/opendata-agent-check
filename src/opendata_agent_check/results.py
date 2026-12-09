@@ -3,8 +3,7 @@
 import json
 import os
 import re
-import shutil
-import tempfile
+import secrets
 from datetime import datetime, timezone
 from importlib import resources
 
@@ -14,6 +13,7 @@ SCHEMA_VERSION = "0.4"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 MAX_ITEMS = 60  # rows kept under one finding
+MAX_ERRORS = 50  # schema errors gathered before validation stops looking
 LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API", 5: "MCP server"}
 
 # How a fetch outcome that produced no usable response maps to a finding.
@@ -32,6 +32,8 @@ OUTCOME_TO_FINDING = {
 }
 
 _WORD = re.compile(r"[A-Za-z0-9:._\-]{1,64}\Z")  # a fixed word, a revision date or an address
+# Whether files can be named relative to an open directory, here: everywhere this tool is tested but Windows.
+_AT = all(call in os.supports_dir_fd for call in (os.open, os.mkdir, os.unlink, os.rmdir, os.stat, os.link))
 
 _TYPES = {
     "object": dict, "array": list, "string": str, "boolean": bool, "null": type(None),
@@ -57,7 +59,8 @@ def _is_type(value, name: str) -> bool:
 
 def validate(instance, schema, path="$") -> list:
     """Check an instance against the subset of JSON Schema the results schema uses:
-    type, enum, required, properties, additionalProperties and items."""
+    type, enum, required, properties, additionalProperties, items and maxItems.
+    At most MAX_ERRORS or so are kept: a file made to fail everywhere is refused on the first."""
     errors = []
     if "enum" in schema and not any(instance == option and type(instance) is type(option) for option in schema["enum"]):
         errors.append(f"{path}: not one of the allowed values")
@@ -73,14 +76,20 @@ def validate(instance, schema, path="$") -> list:
         properties = schema.get("properties", {})
         extra = schema.get("additionalProperties", True)
         for name, value in instance.items():
+            if len(errors) >= MAX_ERRORS:
+                break
             if name in properties:
                 errors.extend(validate(value, properties[name], f"{path}.{name}"))
             elif extra is False:
                 errors.append(f"{path}: unexpected property")
             elif isinstance(extra, dict):
                 errors.extend(validate(value, extra, f"{path}.*"))
+    if isinstance(instance, list) and len(instance) > schema.get("maxItems", len(instance)):
+        return errors + [f"{path}: too many items"]  # its rows are not looked at
     if isinstance(instance, list) and isinstance(schema.get("items"), dict):
         for index, value in enumerate(instance):
+            if len(errors) >= MAX_ERRORS:
+                break
             errors.extend(validate(value, schema["items"], f"{path}[{index}]"))
     return errors
 
@@ -371,23 +380,43 @@ class Results:
         existing = [name for name in OUTPUT_FILES if os.path.lexists(os.path.join(directory, name))]
         if existing:
             raise FileExistsError(f"the output directory already holds {existing[0]}")
-        # All three or none. Each is written whole under a name of this process's own, then given its real
-        # name by a link, which never replaces a file and never follows one someone else left there.
-        # The staging directory is this call's own: made new, with a name no one else has, and private.
-        workspace = tempfile.mkdtemp(prefix=".writing-", dir=directory)
-        staged = {name: os.path.join(workspace, name) for name in OUTPUT_FILES}
-        published = []
+        # All three or none. Each is written whole in a directory of this call's own, then given its real name
+        # by a link, which never replaces a file and never follows one someone else left there. The output
+        # directory is held open: publishing and taking back are of that directory, whatever its path names later.
+        pinned = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)) if _AT else None
+        at = {"dir_fd": pinned} if _AT else {}
+        inside = (lambda *names: os.path.join(*names)) if _AT else (lambda *names: os.path.join(directory, *names))
+        workspace = ".writing-" + secrets.token_hex(8)
+        tried = []
         try:
+            os.mkdir(inside(workspace), 0o700, **at)
             for name in OUTPUT_FILES:
-                with open(staged[name], "x", encoding="utf-8") as handle:
-                    handle.write(contents[name])
+                handle = os.open(inside(workspace, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, **at)
+                with open(handle, "w", encoding="utf-8") as stream:
+                    stream.write(contents[name])
             for name in OUTPUT_FILES:
-                os.link(staged[name], os.path.join(directory, name))
-                published.append(name)
+                tried.append(name)  # before the link: an interrupt after it still finds the file to take back
+                os.link(inside(workspace, name), inside(name), **({"src_dir_fd": pinned, "dst_dir_fd": pinned} if _AT else {}))
         except BaseException:
-            for name in published:
-                os.unlink(os.path.join(directory, name))
+            for name in tried:
+                # Taken back only if it is this call's: the same file as the one staged, not one that was there.
+                try:
+                    if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),
+                                        os.stat(inside(workspace, name), follow_symlinks=False, **at)):
+                        os.unlink(inside(name), **at)
+                except OSError:
+                    pass
             raise
         finally:
-            shutil.rmtree(workspace, ignore_errors=True)  # only what this call made
+            for name in OUTPUT_FILES:  # only what this call made
+                try:
+                    os.unlink(inside(workspace, name), **at)
+                except OSError:
+                    pass
+            try:
+                os.rmdir(inside(workspace), **at)
+            except OSError:
+                pass
+            if pinned is not None:
+                os.close(pinned)
         return document

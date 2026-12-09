@@ -96,6 +96,18 @@ class Counting(unittest.TestCase):
         self.assertEqual(len(set(ids)), 6)
         self.assertTrue(all(record.word(value) and len(value) == 64 for value in ids))
         self.assertNotIn("one.test", "".join(ids))
+        # An address with a path of its own can hold an access code: nothing is derived from it.
+        self.assertIsNone(record.identity("openai", "m", "https://gateway.test/tenant-Zx9Qv7/v1"))
+        self.assertEqual(record.identity("openai", "m", "https://One.test/v1/"), ids[2])
+
+    def test_validation_is_bounded(self):
+        document = {"tasks": {"trials": [{}] * 2001}}
+        schema = {"type": "object", "properties": {"tasks": load_schema()["properties"]["tasks"]}}
+        errors = validate(document, schema)
+        self.assertIn("$.tasks.trials: too many items", errors)
+        self.assertFalse([error for error in errors if "trials[" in error])  # no row of it was looked at
+        errors = validate({"tasks": {"trials": [{}] * 2000}}, schema)
+        self.assertTrue(0 < len(errors) < 120)  # and a list within the limit stops being read once it has failed
 
     def test_only_fixed_words_are_written(self):
         result = made()
@@ -213,11 +225,11 @@ class Written(Base):
             out = os.path.join(tmp, "out")
             real, linked = os.link, []
 
-            def second_fails(source, target):
+            def second_fails(source, target, **at):
                 if len(linked) == 1:
                     raise OSError("disk full")
                 linked.append(target)
-                return real(source, target)
+                return real(source, target, **at)
 
             with mock.patch("os.link", second_fails), self.assertRaises(OSError):
                 self.run_.results.write(out)
@@ -237,6 +249,43 @@ class Written(Base):
             self.assertEqual(str(refused.exception), "the output directory already holds report.md")  # said before any write
             self.assertEqual((os.listdir(out), Path(out, "report.md").read_text()), (["report.md"], "mine"))
             os.unlink(os.path.join(out, "report.md"))
+
+            # Someone else's file appears where the third would go, after the check: it stays theirs.
+            def raced(source, target, **at):
+                if target.endswith("report.md"):
+                    Path(out, "report.md").write_text("theirs")
+                return real(source, target, **at)
+
+            with mock.patch("os.link", raced), self.assertRaises(FileExistsError):
+                self.run_.results.write(out)
+            self.assertEqual((os.listdir(out), Path(out, "report.md").read_text()), (["report.md"], "theirs"))
+            os.unlink(os.path.join(out, "report.md"))
+
+            # An interrupt just after a file was published: that file is taken back too.
+            def interrupted(source, target, **at):
+                real(source, target, **at)
+                raise KeyboardInterrupt
+
+            with mock.patch("os.link", interrupted), self.assertRaises(KeyboardInterrupt):
+                self.run_.results.write(out)
+            self.assertEqual(os.listdir(out), [])
+
+            # The path is made to name another directory while the files are being published. What is taken
+            # back is in the directory the run was writing to; the other one's file is not touched.
+            moved = os.path.join(tmp, "moved")
+
+            def swapped(source, target, **at):
+                if target.endswith("requests.jsonl"):
+                    os.rename(out, moved)
+                    os.mkdir(out)
+                    Path(out, "results.json").write_text("someone else's")
+                    raise OSError("disk full")
+                return real(source, target, **at)
+
+            with mock.patch("os.link", swapped), self.assertRaises(OSError):
+                self.run_.results.write(out)
+            self.assertEqual((os.listdir(moved), Path(out, "results.json").read_text()), ([], "someone else's"))
+            shutil.rmtree(out)
             self.run_.results.write(out)  # and the directory can be used again
             self.assertEqual(sorted(os.listdir(out)), sorted(OUTPUT_FILES))
 

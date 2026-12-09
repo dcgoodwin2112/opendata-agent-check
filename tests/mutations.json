@@ -15476,8 +15476,8 @@
   {
     "id": "r9-write-rollback",
     "file": "src/opendata_agent_check/results.py",
-    "old": "            for name in published:\n                os.unlink(os.path.join(directory, name))\n            raise",
-    "new": "            raise",
+    "old": "                        os.unlink(inside(name), **at)\n                except OSError:\n                    pass\n            raise",
+    "new": "                        pass\n                except OSError:\n                    pass\n            raise",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15487,8 +15487,8 @@
   {
     "id": "r9-write-parts",
     "file": "src/opendata_agent_check/results.py",
-    "old": "            shutil.rmtree(workspace, ignore_errors=True)  # only what this call made",
-    "new": "            pass",
+    "old": "                    os.unlink(inside(workspace, name), **at)\n                except OSError:",
+    "new": "                    pass\n                except OSError:",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15498,8 +15498,8 @@
   {
     "id": "r9-write-link",
     "file": "src/opendata_agent_check/results.py",
-    "old": "os.link(staged[name], os.path.join(directory, name))",
-    "new": "os.replace(staged[name], os.path.join(directory, name))",
+    "old": "os.link(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))",
+    "new": "os.replace(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15745,8 +15745,8 @@
   {
     "id": "r9-id-address",
     "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "str(base_url or \"\").encode()]",
-    "new": "b\"\"]",
+    "old": "b\"\" if address is None else f\"{address.scheme}",
+    "new": "b\"\" if True else f\"{address.scheme}",
     "tests": [
       "tests.test_task_record"
     ]
@@ -15754,8 +15754,62 @@
   {
     "id": "r9-id-script",
     "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "parts = [b\"script\", bytes(script)] if script is not None else",
-    "new": "parts = [b\"script\"] if script is not None else",
+    "old": "parts = [b\"script\", bytes(script)]",
+    "new": "parts = [b\"script\"]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-write-pinned",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "at = {\"dir_fd\": pinned} if _AT else {}",
+    "new": "at = {}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-write-own-only",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),\n                                        os.stat(inside(workspace, name), follow_symlinks=False, **at)):",
+    "new": "if True:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-write-tried-first",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "                tried.append(name)  # before the link: an interrupt after it still finds the file to take back\n                os.link(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))",
+    "new": "                os.link(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))\n                tried.append(name)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-validate-max-items",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if isinstance(instance, list) and len(instance) > schema.get(\"maxItems\", len(instance)):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-validate-error-cap",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            if len(errors) >= MAX_ERRORS:\n                break\n            errors.extend(validate(value, schema[\"items\"]",
+    "new": "            if False:\n                break\n            errors.extend(validate(value, schema[\"items\"]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-id-path-withheld",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "if address is not None and address.path not in _PLAIN_PATHS:",
+    "new": "if False:",
     "tests": [
       "tests.test_task_record"
     ]
