@@ -13,7 +13,7 @@ from . import judge as judging, shown
 COMPLETED = ("correct", "wrong", "no-answer")  # a trial that ran to an outcome a grader gave
 _WORD = re.compile(r"[A-Za-z0-9:._\-]{1,64}\Z")
 _TRIAL = ("question", "condition", "attempt", "outcome", "reason", "declined", "judged", "turns", "tool_calls", "requests",
-          "tokens_in", "tokens_out", "tokens_estimated", "judge_requests", "judge_tokens_in", "judge_tokens_out",
+          "tokens_in", "tokens_out", "tokens_estimated", "usage_estimated", "judge_requests", "judge_tokens_in", "judge_tokens_out",
           "judge_tokens_estimated")
 
 
@@ -50,7 +50,7 @@ def counts(result) -> dict:
         trials = [trial for trial in result.trials if trial.condition == condition]
         cut = {}
         for trial in trials:
-            if trial.outcome not in COMPLETED:
+            if trial.outcome not in COMPLETED and trial.outcome != "ungraded":  # not graded is not cut short: it ran
                 name = f"{word(trial.outcome) or 'other'}.{word(trial.reason) or 'none'}"
                 cut[name] = cut.get(name, 0) + 1
         table[condition] = {
@@ -59,7 +59,7 @@ def counts(result) -> dict:
             "wrong": sum(trial.outcome == "wrong" for trial in trials),
             "no_answer": sum(trial.outcome == "no-answer" for trial in trials),
             "judged": sum(trial.judged for trial in trials),
-            "cut": cut, "skipped": sum(skipped.condition == condition for skipped in result.skipped)}
+            "ungraded": sum(trial.outcome == "ungraded" for trial in trials), "cut": cut, "skipped": sum(skipped.condition == condition for skipped in result.skipped)}
     return table
 
 
@@ -81,7 +81,7 @@ def pairs(result) -> list:
 
 
 def section(result, *, model, options, questions_sha256, redactor, judge=None, hosted=None, local=False, profile=None,
-            model_id=None, judge_id=None) -> dict:
+            model_id=None, judge_id=None, model_limits=None) -> dict:
     """The `tasks` member of results. `hosted` is "provider" (its own address) or "operator" (a base URL
     the operator gave); a scripted model has neither."""
     scripted = model.provider == "scripted"
@@ -111,7 +111,10 @@ def section(result, *, model, options, questions_sha256, redactor, judge=None, h
                for name in ("name", "version")}, "sha256": word(profile["sha256"])},  # None where a word was withheld
         "guidance_requested": word(options.guidance), "guidance": word(result.guidance),
         "limits": {"turns": options.trial.turns, "tool_calls": options.trial.tool_calls, "data_chars": options.trial.data_chars,
-                   "run_tokens": options.max_tokens, "run_seconds": options.max_seconds, "attempts": options.attempts},
+                   "run_tokens": options.max_tokens, "run_seconds": options.max_seconds, "attempts": options.attempts,
+                   # The model path's own caps: every request charged to it, and one request's time. None for a script.
+                   "model_requests": None if model_limits is None else model_limits.max_requests,
+                   "model_call_seconds": None if model_limits is None else model_limits.call_seconds},
         "bounds": dict(result.bounds), "used": used,
         "conditions": conditions,
         "questions": [{"id": word(a.question), "template": word(a.template), "status": word(a.status), "reason": word(a.reason),
@@ -126,8 +129,10 @@ def section(result, *, model, options, questions_sha256, redactor, judge=None, h
 
 
 def complete(tasks) -> bool:
-    """Every scheduled trial ran: nothing ended the run and none was skipped."""
-    return tasks["ended"] is None and not tasks["skipped"]
+    """Every scheduled trial ran, in every condition asked for: nothing ended the run, none was skipped,
+    and no condition was unavailable."""
+    return (tasks["ended"] is None and not tasks["skipped"]
+            and all(state["available"] is True for state in tasks["conditions"].values()))
 
 
 def _of(correct, completed) -> str:
@@ -166,27 +171,32 @@ def report(document, cell) -> list:
             f"{tasks['judge']['version']}, at most {tasks['judge']['max_tokens']} tokens a verdict), for answers no rule can score. "
             "A judge can be talked round by the answer it grades; judged outcomes are counted in their own column."
             if tasks["judge"] else "No judge model was used."),
-        "- A trial that was cut short (a limit, a refusal, a provider error) or skipped is counted as that, never as a wrong answer.",
-        "- Through MCP a model could use only the tools the paired profile approves, with no filters. The MCP request count is "
-        "this client's side only: what the server asked of the portal behind its interface was not observed.",
+        "- A trial that was cut short (a limit, a refusal, a provider error), not graded or skipped is counted as that, "
+        "never as a wrong answer.",
+    ]
+    if "mcp" in tasks["conditions"]:
+        lines.append("- Through MCP a model could use only the tools the paired profile approves, and no row filter. The MCP "
+                     "request count is this client's side only: what the server asked of the portal behind its interface "
+                     "was not observed.")
+    lines += [
         "- The provider wire formats are checked against a local fake; against a real provider only by a run like this one.",
         "- A question's fingerprint in `results.json` lets a reader test a guess at its answer. Do not share results "
         "from hand-written questions whose answers must stay private.",
     ]
     if tasks["ended"]:
         lines.append(f"- **The run ended early** ({tasks['ended']}). Trials not run are listed as skipped.")
-    lines += ["", "## Conditions", "", "| Condition | Correct of completed | Wrong | No answer | Judged | Cut short | Skipped |",
-              "|---|---|---|---|---|---|---|"]
+    lines += ["", "## Conditions", "", "| Condition | Correct of completed | Wrong | No answer | Judged | Not graded | Cut short | Skipped |",
+              "|---|---|---|---|---|---|---|---|"]
     for condition, state in tasks["conditions"].items():
         row = tasks["counts"].get(condition)
         if row is None:
             why = "not reached" if state["available"] is None else f"unavailable ({state['reason']})"
-            lines.append(f"| {condition} | {why} | | | | | |")
+            lines.append(f"| {condition} | {why} | | | | | | |")
             continue
         cut = ", ".join(f"{count} {name}" for name, count in sorted(row["cut"].items())) or "0"
         closed = f" (closed: {state['closed']})" if state["closed"] else ""
         lines.append(f"| {condition}{closed} | {_of(row['correct'], row['completed'])} | {row['wrong']} | {row['no_answer']} | "
-                     f"{row['judged']} | {cut} | {row['skipped']} |")
+                     f"{row['judged']} | {row['ungraded']} | {cut} | {row['skipped']} |")
     if tasks["guidance"]:
         lines += ["", f"`fetch-guided` was given the {guide}."]
     if tasks["pairs"]:

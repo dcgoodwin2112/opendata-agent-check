@@ -63,18 +63,24 @@ class WheelCheck(unittest.TestCase):
             expected = json.loads((ROOT / "tests" / "fixtures_expected" / f"tasks-{platform}.json").read_text())
             self.assertEqual((expected["conditions"], expected["skipped"], expected["ended"], expected["model_requests_written"]),
                              ({"alone": True, "fetch": True, "fetch-guided": True, "mcp": True}, 0, None, None))
-            for template, conditions in expected["trials"].items():
-                # No two conditions have the same row: a record that swapped two of them is another table.
+            self.assertTrue(len(expected["trials"]) >= 14)
+            for question, conditions in expected["trials"].items():
+                # By question, and no two conditions with the same row: a record that swapped two conditions, or
+                # two questions, is another table.
                 rows = [json.dumps(conditions[name]) for name in tasks_table.CONDITIONS]
-                self.assertEqual(len(set(rows)), 4, (platform, template))
-                self.assertEqual({outcome for outcome, _, _ in conditions["alone"]}, {"no-answer"})
-                self.assertEqual({calls for _, _, calls in conditions["fetch"]}, {2})
-                self.assertEqual({(outcome, calls) for outcome, _, calls in conditions["fetch-guided"]}, {("wrong", 1)})
-                self.assertEqual({calls for _, _, calls in conditions["mcp"]}, {3})
-            self.assertIn("correct", json.dumps(expected["trials"]))  # and something was graded right in it
+                self.assertEqual(len(set(rows)), 4, (platform, question))
+                self.assertEqual(conditions["alone"], [["no-answer", None, 0]])
+                self.assertEqual(conditions["fetch"][0][2], 2)
+                self.assertEqual(conditions["fetch-guided"], [["wrong", None, 1]])
+                self.assertEqual(conditions["mcp"][0][2], 3)
+            outcomes = {conditions["fetch"][0][0] for conditions in expected["trials"].values()}
+            self.assertEqual(outcomes, {"correct", "wrong"})  # some graded right and some wrong, so a swap of two questions shows
         made = tasks_table.script({"questions": [{"id": "q1", "inputs": {"resource": "r"}}]}, "ckan")
         self.assertEqual(made["trials"]["q1"]["fetch-guided"][0]["calls"][0]["arguments"],
                          {"url": "/api/3/action/datastore_search?resource_id=r&limit=1"})
+        # A question over several datasets names no one table: it has no steps of its own, and the default declines.
+        several = tasks_table.script({"questions": [{"id": "q2", "inputs": {"datasets": ["a", "b"], "column": "c"}}]}, "dkan")
+        self.assertEqual((several["trials"], several["default"]), ({}, [{"text": "NO ANSWER"}]))
 
     def test_the_task_script_fails_when_the_table_differs(self):
         script = (ROOT / "tools" / "wheel_tasks_check.sh").read_text()

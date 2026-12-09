@@ -18,28 +18,8 @@
   },
   "skipped": 0,
   "trials": {
-    "distinct-values": {
+    "q1850367d2b803e24": {
       "alone": [
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
         [
           "no-answer",
           null,
@@ -51,49 +31,9 @@
           "correct",
           null,
           2
-        ],
-        [
-          "correct",
-          null,
-          2
-        ],
-        [
-          "correct",
-          null,
-          2
-        ],
-        [
-          "correct",
-          null,
-          2
-        ],
-        [
-          "correct",
-          null,
-          2
         ]
       ],
       "fetch-guided": [
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
         [
           "wrong",
           null,
@@ -105,46 +45,12 @@
           "correct",
           null,
           3
-        ],
-        [
-          "correct",
-          null,
-          3
-        ],
-        [
-          "correct",
-          null,
-          3
-        ],
-        [
-          "correct",
-          null,
-          3
-        ],
-        [
-          "correct",
-          null,
-          3
         ]
-      ]
+      ],
+      "template": "row-count"
     },
-    "keyed-value": {
+    "q19f88ad5283c3a93": {
       "alone": [
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
         [
           "no-answer",
           null,
@@ -153,22 +59,7 @@
       ],
       "fetch": [
         [
-          "wrong",
-          null,
-          2
-        ],
-        [
-          "wrong",
-          null,
-          2
-        ],
-        [
-          "wrong",
-          null,
-          2
-        ],
-        [
-          "wrong",
+          "correct",
           null,
           2
         ]
@@ -178,68 +69,19 @@
           "wrong",
           null,
           1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
         ]
       ],
       "mcp": [
         [
-          "wrong",
-          null,
-          3
-        ],
-        [
-          "wrong",
-          null,
-          3
-        ],
-        [
-          "wrong",
-          null,
-          3
-        ],
-        [
-          "wrong",
+          "correct",
           null,
           3
         ]
-      ]
+      ],
+      "template": "row-count"
     },
-    "row-count": {
+    "q3f7c9f03edabdcb8": {
       "alone": [
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
-        [
-          "no-answer",
-          null,
-          0
-        ],
         [
           "no-answer",
           null,
@@ -251,49 +93,9 @@
           "correct",
           null,
           2
-        ],
-        [
-          "correct",
-          null,
-          2
-        ],
-        [
-          "correct",
-          null,
-          2
-        ],
-        [
-          "correct",
-          null,
-          2
-        ],
-        [
-          "wrong",
-          null,
-          2
         ]
       ],
       "fetch-guided": [
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
-        [
-          "wrong",
-          null,
-          1
-        ],
         [
           "wrong",
           null,
@@ -305,28 +107,350 @@
           "correct",
           null,
           3
-        ],
+        ]
+      ],
+      "template": "distinct-values"
+    },
+    "q4ebe69c4c4421fee": {
+      "alone": [
         [
-          "correct",
+          "no-answer",
           null,
-          3
-        ],
+          0
+        ]
+      ],
+      "fetch": [
         [
-          "correct",
+          "wrong",
           null,
-          3
-        ],
+          2
+        ]
+      ],
+      "fetch-guided": [
         [
-          "correct",
+          "wrong",
           null,
-          3
-        ],
+          1
+        ]
+      ],
+      "mcp": [
         [
           "wrong",
           null,
           3
         ]
-      ]
+      ],
+      "template": "keyed-value"
+    },
+    "q52b3684286f3395d": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ]
+      ],
+      "template": "distinct-values"
+    },
+    "q58cd52013d8ca87a": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "wrong",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "wrong",
+          null,
+          3
+        ]
+      ],
+      "template": "keyed-value"
+    },
+    "q64998bbfb9fc4f2b": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "wrong",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "wrong",
+          null,
+          3
+        ]
+      ],
+      "template": "keyed-value"
+    },
+    "q72b3f8b222f37b54": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ]
+      ],
+      "template": "row-count"
+    },
+    "q98b5e30cef9ea961": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ]
+      ],
+      "template": "row-count"
+    },
+    "q9c40dddee44cf66c": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ]
+      ],
+      "template": "distinct-values"
+    },
+    "qa13f8e5c3ed5f2e9": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "wrong",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "wrong",
+          null,
+          3
+        ]
+      ],
+      "template": "row-count"
+    },
+    "qbd617d6f027cb298": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ]
+      ],
+      "template": "distinct-values"
+    },
+    "qc9cb74588f285336": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "wrong",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "wrong",
+          null,
+          3
+        ]
+      ],
+      "template": "keyed-value"
+    },
+    "qd41a2a23a4ec48b7": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ]
+      ],
+      "template": "distinct-values"
     }
   }
 }

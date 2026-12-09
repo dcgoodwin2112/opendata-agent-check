@@ -14450,7 +14450,7 @@
   {
     "id": "rn-admit-no-platform",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            elif source is None:\n                key = q.Ungradable(\"no-platform\")\n",
+    "old": "            elif source is None:\n                key = q.Ungradable(self.stopped or \"no-platform\")\n",
     "new": "            elif source is None:\n                key = question.hand\n",
     "tests": [
       "tests.test_task_runner"
@@ -14504,8 +14504,8 @@
   {
     "id": "rn-ended-no-question",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "result.ended = (\"no-question\" if not asked else \"time\"",
-    "new": "result.ended = (\"time\"",
+    "old": "                        \"no-question\" if not asked else \"time\" if self.budget.expired() else",
+    "new": "                        \"time\" if self.budget.expired() else",
     "tests": [
       "tests.test_task_runner"
     ]
@@ -15407,8 +15407,8 @@
   {
     "id": "r9-complete-skipped",
     "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "return tasks[\"ended\"] is None and not tasks[\"skipped\"]",
-    "new": "return tasks[\"ended\"] is None",
+    "old": "return (tasks[\"ended\"] is None and not tasks[\"skipped\"]\n",
+    "new": "return (tasks[\"ended\"] is None\n",
     "tests": [
       "tests.test_task_record"
     ]
@@ -15416,8 +15416,8 @@
   {
     "id": "r9-complete-ended",
     "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "return tasks[\"ended\"] is None and not tasks[\"skipped\"]",
-    "new": "return not tasks[\"skipped\"]",
+    "old": "return (tasks[\"ended\"] is None and not tasks[\"skipped\"]\n",
+    "new": "return (not tasks[\"skipped\"]\n",
     "tests": [
       "tests.test_task_record"
     ]
@@ -15880,7 +15880,7 @@
   {
     "id": "c9-max-tokens",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "if not 1000 <= args.max_tokens <= 1_000_000_000:",
+    "old": "if not MIN_TOKENS <= args.max_tokens <= 1_000_000_000:",
     "new": "if False:",
     "tests": [
       "tests.test_task_command"
@@ -16069,8 +16069,8 @@
   {
     "id": "c9-no-platform",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if run.adapter is None:\n        raise UrlError(\"no supported platform was detected at that address",
-    "new": "    if False:\n        raise UrlError(\"no supported platform was detected at that address",
+    "old": "        if stopped is None:\n            raise UrlError(\"no supported platform",
+    "new": "        if False:\n            raise UrlError(\"no supported platform",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16258,8 +16258,8 @@
   {
     "id": "c9-platform-found",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if run.adapter.platform != portal.get(\"platform\"):",
-    "new": "    if False:",
+    "old": "    elif run.adapter.platform != portal.get(\"platform\"):",
+    "new": "    elif False:",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16304,8 +16304,8 @@
   {
     "id": "c9-time-one-end",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "judge=judge,\n                   until=until)",
-    "new": "judge=judge)",
+    "old": "judge=judge,\n                   until=until, stopped=stopped)",
+    "new": "judge=judge, stopped=stopped)",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16313,8 +16313,8 @@
   {
     "id": "c9-time-said",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if run.adapter is None and any(entry.get(\"outcome\") == \"deadline\" for entry in fetcher.log.entries):",
-    "new": "    if False:",
+    "old": "stopped = (\"time\" if \"deadline\" in outcomes else",
+    "new": "stopped = (\"budget\" if \"deadline\" in outcomes else",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16396,6 +16396,179 @@
     "file": "src/opendata_agent_check/tasks/commands.py",
     "old": "\"sha256\": grant[\"sha256\"] if whole else None}",
     "new": "\"sha256\": None}",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-model-cap",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "model_limits = None if scripted else ModelLimits(max_requests=most, max_connects=2 * most)",
+    "new": "model_limits = None if scripted else ModelLimits()",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-model-cap-judge",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "(TrialLimits().turns + (1 if args.judge_model is not None else 0))",
+    "new": "(TrialLimits().turns)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-model-cap-given",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "model=target, model_limits=model_limits)",
+    "new": "model=target)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-script-rename",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "            model.rename({question.id: question.ask_id for question in questions})\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-script-unknown",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "            if model.named() - {question.ask_id for question in questions}:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-prepare-budget",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "\"budget\" if \"budget\" in outcomes else\n",
+    "new": "None if \"budget\" in outcomes else\n",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-prepare-refused",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "\"refused\" if any(state[\"stopped\"] for state in fetcher.state_summary().values()) else None)",
+    "new": "None)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-stopped-given",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "until=until, stopped=stopped)",
+    "new": "until=until)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-ungraded-said",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "(f\"{row['ungraded']} not graded, \" if row[\"ungraded\"] else \"\")",
+    "new": "\"\"",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-portal-left-said",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "{bounds['portal_requests']} portal requests left; ",
+    "new": "",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-min-tokens",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "MIN_TOKENS = 10_000",
+    "new": "MIN_TOKENS = 1_000",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-ungraded-not-cut",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "if trial.outcome not in COMPLETED and trial.outcome != \"ungraded\":",
+    "new": "if trial.outcome not in COMPLETED:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe-ungraded-count",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"ungraded\": sum(trial.outcome == \"ungraded\" for trial in trials),",
+    "new": "\"ungraded\": 0,",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-complete-conditions",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "            and all(state[\"available\"] is True for state in tasks[\"conditions\"].values()))",
+    "new": "            )",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe-mcp-sentence",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if \"mcp\" in tasks[\"conditions\"]:",
+    "new": "    if True:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe-model-limits-written",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"model_requests\": None if model_limits is None else model_limits.max_requests,",
+    "new": "\"model_requests\": None,",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-version-plain",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "({jsonio.text(a['tool']['version'], 40)} and {jsonio.text(b['tool']['version'], 40)})",
+    "new": "({a['tool']['version']} and {b['tool']['version']})",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe-stopped-reason",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "q.Ungradable(self.stopped or \"no-platform\")",
+    "new": "q.Ungradable(\"no-platform\")",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe-stopped-ends",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "result.ended = (_PREPARATION[self.stopped] if self.stopped else\n",
+    "new": "result.ended = (\n",
     "tests": [
       "tests.test_task_command"
     ]

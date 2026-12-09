@@ -21,7 +21,9 @@ CONDITIONS = ("alone", "fetch", "fetch-guided", "mcp")
 def script(questions: dict, platform: str) -> dict:
     trials = {}
     for question in questions["questions"]:
-        table = question["inputs"]["resource"]
+        table = question["inputs"].get("resource")
+        if table is None:  # a question over several datasets has no one table: it gets the default, which declines
+            continue
         fetch = lambda limit: {"name": "fetch", "arguments": {"url": QUERY[platform].format(table, limit)}}
         trials[question["id"]] = {
             "alone": [{"text": "NO ANSWER"}],
@@ -30,19 +32,15 @@ def script(questions: dict, platform: str) -> dict:
             "mcp": [{"calls": [{"name": "query_rows", "arguments": {"resource": table, "limit": 1}},
                                {"name": "get_schema", "arguments": {"resource": table}},
                                {"name": "sample_rows", "arguments": {"resource": table}}]}, {"answer": "7"}]}
-    return {"format": "opendata-agent-check/model-script/1", "trials": trials}
+    return {"format": "opendata-agent-check/model-script/1", "default": [{"text": "NO ANSWER"}], "trials": trials}
 
 
 def table(results: dict) -> dict:
     tasks = results["tasks"]
-    template = {question["id"]: question["template"] for question in tasks["questions"]}
-    rows = {}
+    # By question: a question's id is made from its template and what it asks about, not from where the portal is.
+    rows = {question["id"]: {"template": question["template"]} for question in tasks["questions"]}
     for trial in tasks["trials"]:
-        rows.setdefault(template[trial["question"]], {}).setdefault(trial["condition"], []).append(
-            [trial["outcome"], trial["reason"], trial["tool_calls"]])
-    for conditions in rows.values():
-        for outcomes in conditions.values():
-            outcomes.sort(key=json.dumps)
+        rows[trial["question"]].setdefault(trial["condition"], []).append([trial["outcome"], trial["reason"], trial["tool_calls"]])
     return {"questions": {status: sum(q["status"] == status for q in tasks["questions"]) for status in ("asked", "stale", "ungradable")},
             "conditions": {name: state["available"] for name, state in tasks["conditions"].items()},
             "trials": rows, "skipped": len(tasks["skipped"]), "ended": tasks["ended"],

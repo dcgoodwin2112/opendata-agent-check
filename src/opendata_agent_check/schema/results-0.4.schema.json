@@ -982,7 +982,9 @@
             "data_chars",
             "run_tokens",
             "run_seconds",
-            "attempts"
+            "attempts",
+            "model_requests",
+            "model_call_seconds"
           ],
           "properties": {
             "turns": {
@@ -1002,6 +1004,18 @@
             },
             "attempts": {
               "type": "integer"
+            },
+            "model_requests": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "model_call_seconds": {
+              "type": [
+                "number",
+                "null"
+              ]
             }
           }
         },
@@ -1217,7 +1231,8 @@
               "judge_requests",
               "judge_tokens_in",
               "judge_tokens_out",
-              "judge_tokens_estimated"
+              "judge_tokens_estimated",
+              "usage_estimated"
             ],
             "properties": {
               "question": {
@@ -1284,6 +1299,9 @@
               },
               "judge_tokens_estimated": {
                 "type": "integer"
+              },
+              "usage_estimated": {
+                "type": "boolean"
               }
             }
           },
@@ -1348,7 +1366,8 @@
                 "no_answer",
                 "judged",
                 "cut",
-                "skipped"
+                "skipped",
+                "ungraded"
               ],
               "properties": {
                 "completed": {
@@ -1373,6 +1392,9 @@
                   }
                 },
                 "skipped": {
+                  "type": "integer"
+                },
+                "ungraded": {
                   "type": "integer"
                 }
               }
@@ -1387,7 +1409,8 @@
                 "no_answer",
                 "judged",
                 "cut",
-                "skipped"
+                "skipped",
+                "ungraded"
               ],
               "properties": {
                 "completed": {
@@ -1412,6 +1435,9 @@
                   }
                 },
                 "skipped": {
+                  "type": "integer"
+                },
+                "ungraded": {
                   "type": "integer"
                 }
               }
@@ -1426,7 +1452,8 @@
                 "no_answer",
                 "judged",
                 "cut",
-                "skipped"
+                "skipped",
+                "ungraded"
               ],
               "properties": {
                 "completed": {
@@ -1451,6 +1478,9 @@
                   }
                 },
                 "skipped": {
+                  "type": "integer"
+                },
+                "ungraded": {
                   "type": "integer"
                 }
               }
@@ -1465,7 +1495,8 @@
                 "no_answer",
                 "judged",
                 "cut",
-                "skipped"
+                "skipped",
+                "ungraded"
               ],
               "properties": {
                 "completed": {
@@ -1490,6 +1521,9 @@
                   }
                 },
                 "skipped": {
+                  "type": "integer"
+                },
+                "ungraded": {
                   "type": "integer"
                 }
               }

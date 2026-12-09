@@ -69,7 +69,9 @@ def _coverage(a, b) -> list:
     if a["schema_version"] != b["schema_version"]:
         notes.append(f"the results use different schema versions ({a['schema_version']} and {b['schema_version']})")
     if a["tool"]["version"] != b["tool"]["version"]:
-        notes.append(f"the runs were made by different tool versions ({a['tool']['version']} and {b['tool']['version']})")
+        # A version is free text in a file someone else may have written: one line of it, bounded.
+        notes.append("the runs were made by different tool versions "
+                     f"({jsonio.text(a['tool']['version'], 40)} and {jsonio.text(b['tool']['version'], 40)})")
     if a["client"]["user_agent"] != b["client"]["user_agent"]:
         notes.append("the runs identified themselves with different User-Agent values")
     if a["client"]["vantage"] != b["client"]["vantage"]:

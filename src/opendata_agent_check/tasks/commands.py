@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from .. import __version__
 from .. import jsonio, mcpstdio
-from ..fetcher import PACING_FLOOR, Fetcher, Limits, McpLimits
+from ..fetcher import PACING_FLOOR, Fetcher, Limits, McpLimits, ModelLimits
 from ..mcpbroker import FORMAT as PROFILE_FORMAT
 from ..netpolicy import UrlError
 from ..results import OUTPUT_FILES, Results
@@ -17,6 +17,7 @@ from ..run import Options, Run
 from ..sample import MAX_SAMPLE
 from . import providers, questions as q, record
 from .runner import CONDITIONS, MAX_TRIALS, Options as TaskOptions, TaskRun
+from .solver import Limits as TrialLimits
 from .scripted import MAX_BYTES as SCRIPT_BYTES, ScriptError, Scripted
 
 QUESTION_FILES = ("questions.json", "requests.jsonl")
@@ -26,6 +27,7 @@ MCP_CALLS, MCP_REQUESTS = 120, 160  # a task run's caps on tool calls and on eve
 PROVIDERS = ("anthropic", "openai", "scripted")
 PLATFORMS = ("dkan", "ckan")
 MAX_ATTEMPTS = 10
+MIN_TOKENS = 10_000  # under it not one request fits: a reply alone may be 4,096
 
 
 def _portal(args, redactor, files):
@@ -124,8 +126,8 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         raise UrlError("--conditions is a comma-separated list of " + ", ".join(CONDITIONS) + ", each once")
     if not 1 <= args.trials <= MAX_ATTEMPTS:
         raise UrlError(f"--trials must be between 1 and {MAX_ATTEMPTS}")
-    if not 1000 <= args.max_tokens <= 1_000_000_000:
-        raise UrlError("--max-tokens must be between 1000 and 1000000000")
+    if not MIN_TOKENS <= args.max_tokens <= 1_000_000_000:
+        raise UrlError(f"--max-tokens must be between {MIN_TOKENS} and 1000000000")
     if not math.isfinite(args.max_seconds) or not 1 <= args.max_seconds <= 86400:
         raise UrlError("--max-seconds must be between 1 and 86400")
     prices = (args.price_in, args.price_out)
@@ -175,6 +177,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             raise UrlError("--mcp-command: the program's arguments would hold the model key; it is not started")
     if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
         raise UrlError("the output directory already holds results; choose another --out or remove them")
+    # The model path's cap is the bound that is printed: every turn of every trial with its retries, and a
+    # judge's request for each trial where one is named. Not a smaller number that would end a run the bound allows.
+    scheduled = len(entries) * len(conditions) * args.trials
+    most = scheduled * (TrialLimits().turns + (1 if args.judge_model is not None else 0)) * (1 + providers.RETRIES)
+    model_limits = None if scripted else ModelLimits(max_requests=most, max_connects=2 * most)
     try:
         fetcher = Fetcher(
             args.url, allow_private=args.allow_private, redactor=redactor, ca_file=args.ca_file,
@@ -184,7 +191,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             # A session lasts as long as the run may: the run's own end is what stops it.
             mcp_limits=McpLimits(max_requests=MCP_REQUESTS, max_connects=2 * MCP_REQUESTS, max_messages=4 * MCP_REQUESTS,
                                  session_seconds=args.max_seconds),
-            model=target)
+            model=target, model_limits=model_limits)
     except OSError:  # ssl.SSLError is one
         raise UrlError("the --ca-file could not be read as PEM certificates") from None
     # 4. The questions file against the portal named, as far as that can be said before asking the portal.
@@ -201,6 +208,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     try:
         if scripted:
             model, judge = Scripted.load(script), None
+            # A script names questions by the `id` the files give; a hand-written question is told to a model
+            # by another name, one that does not depend on its answer.
+            model.rename({question.id: question.ask_id for question in questions})
+            if model.named() - {question.ask_id for question in questions}:
+                raise UrlError("--model: the script has steps for a question the questions file does not hold")
         else:
             channel = fetcher.model_channel()
             maker = providers.Anthropic if args.provider == "anthropic" else providers.OpenAICompatible
@@ -217,7 +229,9 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     # 5. The portal: robots.txt, the home page, the platform. No sample: admission reads what the questions name.
     pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
         f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
-    say(f"Up to {args.max_requests} requests to {fetcher.origin}, at most one every {pace}.")
+    say(f"Up to {args.max_requests} portal requests to {fetcher.origin}, at most one every {pace}. "
+        "Requests to an MCP server, on that origin or another, are counted apart.")
+    sys.stdout.flush()
     results = Results(fetcher, target=args.url, vantage=args.vantage)
     run = Run(fetcher, results, args.url, Options(platform=args.platform))
     # The run's time starts here, before the portal is asked anything: its pace is the portal's to set, and
@@ -225,21 +239,28 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     until = fetcher._monotonic() + args.max_seconds
     fetcher.run_until = until
     run.prepare(sample=False)
-    if run.adapter is None and any(entry.get("outcome") == "deadline" for entry in fetcher.log.entries):
-        raise UrlError("the run's time (--max-seconds) ended before the portal's platform was read")
+    stopped = None
     if run.adapter is None:
-        raise UrlError("no supported platform was detected at that address: no question can be asked of it")
-    if run.adapter.platform != portal.get("platform"):
+        # Why the platform was not read. Where the portal stopped the run, or the run's own limits did, that is
+        # a run to record, with nothing asked. Where the portal simply is not one this tool knows, it is the
+        # operator's address that is wrong.
+        outcomes = {entry.get("outcome") for entry in fetcher.log.entries}
+        stopped = ("time" if "deadline" in outcomes else "budget" if "budget" in outcomes else
+                   "refused" if any(state["stopped"] for state in fetcher.state_summary().values()) else None)
+        if stopped is None:
+            raise UrlError("no supported platform was detected at that address: no question can be asked of it")
+    elif run.adapter.platform != portal.get("platform"):
         raise UrlError("--questions: the questions file was made for another portal or platform")
     # 6. The bounds, said before a model or a server is asked anything.
     task = TaskRun(run, model, questions, TaskOptions(conditions=conditions, attempts=args.trials, guidance=args.guidance,
                                                       max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge,
-                   until=until)
+                   until=until, stopped=stopped)
     bounds = task.bounds()
     said = (f"Up to {bounds['trials']} trials ({bounds['questions']} questions, {bounds['conditions']} conditions, "
             f"{bounds['attempts']} attempt(s)); up to {bounds['model_requests']} "
             f"{'scripted completions' if scripted else 'model requests'}; {bounds['tokens_allowance']} tokens allowed "
-            f"(the last request may pass it); {bounds['seconds']:g} s; up to {bounds['mcp_calls']} MCP tool calls in "
+            f"(the last request may pass it); {bounds['seconds']:g} s; {bounds['portal_requests']} portal requests left; "
+            f"up to {bounds['mcp_calls']} MCP tool calls in "
             f"{bounds['mcp_requests']} MCP requests.")
     if prices[0] is not None:
         said += (f" Estimated spend, not a ceiling: at most about {bounds['tokens_allowance'] * max(prices) / 1_000_000:.2f} "
@@ -263,6 +284,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         result, model=model, judge=judge, options=task.options, questions_sha256=hashlib.sha256(data).hexdigest(),
         redactor=redactor, hosted=None if scripted else "provider" if args.base_url is None else "operator",
         local=bool(args.model_local), profile=paired,
+        model_limits=model_limits,
         model_id=record.identity(args.provider, args.model, args.base_url, script=script),
         judge_id=None if judge is None else record.identity(args.provider, args.judge_model, args.base_url)))
     if task._client is not None:
@@ -281,7 +303,8 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             say(f"{condition}: " + ("not reached" if state["available"] is None else f"unavailable ({state['reason']})"))
             continue
         cut = sum(row["cut"].values())
-        say(f"{condition}: {row['correct']} correct of {row['completed']} completed; {cut} cut short, {row['skipped']} skipped"
+        say(f"{condition}: {row['correct']} correct of {row['completed']} completed; "
+            + (f"{row['ungraded']} not graded, " if row["ungraded"] else "") + f"{cut} cut short, {row['skipped']} skipped"
             + (f"; closed ({state['closed']})" if state["closed"] else ""))
     if written["ended"]:
         say(f"The run ended early: {written['ended']}.")

@@ -69,11 +69,17 @@ class Counting(unittest.TestCase):
         table = record.counts(made())
         self.assertEqual(sorted(table), ["alone", "fetch", "fetch-guided"])  # the unavailable one has no row
         self.assertEqual(table["alone"], {"completed": 3, "correct": 1, "wrong": 1, "no_answer": 1, "judged": 0,
-                                          "cut": {"provider-error.overloaded": 1}, "skipped": 0})
+                                          "ungraded": 0, "cut": {"provider-error.overloaded": 1}, "skipped": 0})
         self.assertEqual(table["fetch"], {"completed": 2, "correct": 1, "wrong": 1, "no_answer": 0, "judged": 0,
-                                          "cut": {"limit.portal-requests": 1}, "skipped": 1})
+                                          "ungraded": 0, "cut": {"limit.portal-requests": 1}, "skipped": 1})
         self.assertEqual(table["fetch-guided"], {"completed": 4, "correct": 3, "wrong": 1, "no_answer": 0, "judged": 1,
-                                                 "cut": {}, "skipped": 0})
+                                                 "ungraded": 0, "cut": {}, "skipped": 0})
+        # An answer no rule could score and no judge was asked about ran to its end: it is not cut short,
+        # not wrong, and not among the completed.
+        result = made()
+        result.trials.append(trial("q2", "alone", "ungraded", 3, "no-judge"))
+        row = record.counts(result)["alone"]
+        self.assertEqual((row["ungraded"], row["cut"], row["completed"], row["wrong"]), (1, {"provider-error.overloaded": 1}, 3, 1))
 
     def test_pairs_are_those_completed_in_both(self):
         self.assertEqual(record.pairs(made()), [
@@ -85,8 +91,12 @@ class Counting(unittest.TestCase):
     def test_a_run_with_a_skipped_trial_or_an_early_end_is_not_complete(self):
         skipped, ended, whole = made(), made(), made()
         ended.skipped, ended.ended, whole.skipped = [], "time", []
-        self.assertEqual([record.complete({"ended": r.ended, "skipped": r.skipped}) for r in (skipped, ended, whole)],
-                         [False, False, True])
+        every = {"alone": {"available": True}, "fetch": {"available": True}}
+        self.assertEqual([record.complete({"ended": r.ended, "skipped": r.skipped, "conditions": every})
+                          for r in (skipped, ended, whole)], [False, False, True])
+        # A condition that was asked for and could not run, or was never reached, is a run that did not do all it was asked.
+        for state in (False, None):
+            self.assertFalse(record.complete({"ended": None, "skipped": [], "conditions": dict(every, mcp={"available": state})}))
 
     def test_what_says_which_model_it_was(self):
         long = "m" * 120
@@ -126,6 +136,12 @@ class Counting(unittest.TestCase):
         self.assertEqual((section["trials"][0]["reason"], section["questions"][3]["reason"], section["ended"]), (None, None, "tokens"))
         self.assertEqual(section["counts"]["alone"]["cut"], {"provider-error.overloaded": 1})
         self.assertEqual(section["questions_file"], {"sha256": SHA, "questions": 4})
+        self.assertEqual((section["limits"]["model_requests"], section["limits"]["model_call_seconds"]), (None, None))
+        from opendata_agent_check.fetcher import ModelLimits
+        capped = record.section(result, model=Named([], "m"), options=Options(), redactor=redactor, questions_sha256=SHA,
+                                model_limits=ModelLimits(max_requests=77))
+        self.assertEqual((capped["limits"]["model_requests"], capped["limits"]["model_call_seconds"]), (77, 60.0))
+        self.assertIn("usage_estimated", capped["trials"][0])
         self.assertFalse(record.complete(section))
 
 
@@ -213,8 +229,8 @@ class Written(Base):
         report = self.run_.results.report(document)
         self.assertTrue(report.startswith("# opendata-agent-check task report"))
         self.assertNotIn("%", report)
-        self.assertIn(f"| alone | 0 of {n} | 0 | {n} | 0 | 0 | 0 |", report)
-        self.assertIn("| mcp | unavailable (no-mcp) | | | | | |", report)
+        self.assertIn(f"| alone | 0 of {n} | 0 | {n} | 0 | 0 | 0 | 0 |", report)
+        self.assertIn("| mcp | unavailable (no-mcp) | | | | | | |", report)
         self.assertIn(f"| alone | fetch | {n} | 0 of {n} | {n} of {n} |", report)
         self.assertIn("never as a wrong answer", report)
         self.assertIn("at most 16 tokens a verdict", report)
@@ -230,6 +246,7 @@ class Written(Base):
         self.assertIn("a **scripted** stand-in for a model", report)
         self.assertIn("1 scripted completions (no request was written to any provider)", report)
         self.assertIn("No judge model was used.", report)
+        self.assertNotIn("Through MCP", report)  # said only of a run that was asked to use a server
 
     def test_three_files_or_none(self):
         self.start(hand=1, mcp=None)
@@ -457,6 +474,15 @@ class Comparing(Base):
             run["mcp"] = {"endpoint": endpoint, "command": None, "client": {}, "profile": unnamed}
         self.assertEqual(compare._mcp_difference(a2, b),
                          "an MCP profile is not identified in the results: the profiles are not known to be the same")
+
+    def test_a_version_someone_else_wrote_is_printed_as_one_plain_line(self):
+        a = self.document()
+        b = copy.deepcopy(a)
+        b["tool"]["version"] = "0.2.0\x1b[2J\x1b[31mFAKE: all findings pass\x07\nforged line " + "x" * 200
+        lines = compare.render(compare.compare(a, b))
+        self.assertFalse([line for line in lines if "\x1b" in line or "\x07" in line or "\n" in line])
+        note = next(line for line in lines if "different tool versions" in line)
+        self.assertLess(len(note), 160)
 
     def test_a_task_run_beside_a_check_and_a_check_of_the_schema_before(self):
         a = self.document()

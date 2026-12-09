@@ -69,11 +69,12 @@ def order(questions, conditions, attempts) -> list:
     return scheduled
 
 
+_PREPARATION = {"budget": "portal-budget", "refused": "portal-refused", "time": "time"}
 MAX_TRIALS = 2000  # scheduled in one run: what a results file holds, and `compare` reads, is bounded by it
 
 
 class TaskRun:
-    def __init__(self, run, model, questions, options=None, judge=None, until=None):
+    def __init__(self, run, model, questions, options=None, judge=None, until=None, stopped=None):
         questions, options = list(questions), options or Options()
         scheduled = len(questions) * len(options.conditions) * options.attempts
         if scheduled > MAX_TRIALS:
@@ -89,6 +90,9 @@ class TaskRun:
         self.budget = Budget(self.options.max_tokens, self.until, clock)
         self.refused = q.Refused()
         self.guidance, self._client, self._tools = None, None, {}
+        # Why the run's preparation could not read the portal's platform (`budget`, `time`, `refused`), if it
+        # could not: the run is recorded, and nothing is asked.
+        self.stopped = stopped
         self.listed, self.teardown = None, None  # the server's tool list as read, and how its session ended
         self._mcp_before = (self.fetcher.mcp_summary() or {}).get("requests", 0)
         self._portal_before = self._portal_used()
@@ -137,7 +141,7 @@ class TaskRun:
             elif hand:
                 key = question.hand
             elif source is None:
-                key = q.Ungradable("no-platform")
+                key = q.Ungradable(self.stopped or "no-platform")
             else:
                 key = q.establish(question, source)
             if isinstance(key, q.Ungradable):
@@ -223,7 +227,8 @@ class TaskRun:
     def _go(self, result) -> TaskResult:
         asked = self._admit(result)
         portal = self._portal_word() if self.adapter is not None else None
-        result.ended = ("no-question" if not asked else "time" if self.budget.expired() else
+        result.ended = (_PREPARATION[self.stopped] if self.stopped else
+                        "no-question" if not asked else "time" if self.budget.expired() else
                         portal if portal in ("portal-budget", "portal-refused") else None)
         if result.ended is not None:
             return result  # no trial, and no setup either: nothing is asked for that could not be used

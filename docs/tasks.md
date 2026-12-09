@@ -78,7 +78,7 @@ Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 to
 `report.md` gives, for each condition, **correct of completed**, with wrong, no answer, cut short and skipped beside it, and then each two conditions side by side over the question-and-attempt pairs both completed. There is no percentage and no score.
 
 - A trial cut short (a limit, a refusal by the portal or the server, a provider error), not graded (a `text` answer with no judge) or skipped is counted as that, never as a wrong answer. A reply the provider itself stopped or filtered is the model's: it counts as no answer.
-- `run.complete` is true only when every scheduled trial ran, every condition asked for was available, and no origin stopped.
+- `run.complete` is true only when every scheduled trial ran and every condition asked for was available. An origin that stopped makes one of those false.
 - `results.json` (schema 0.4, member `tasks`) holds counts, fixed words, identifiers and versions. It holds no question text, no answer, no prompt, and nothing a model, a portal or a server wrote.
 - A question's fingerprint lets a reader test a guess at its answer, and gives a small one away. Answers made from a public portal are public anyway; do not share results from hand-written questions whose answers must stay private.
 - `compare` sets two task runs side by side only for the same portal, model, prompt version, judge and trial limits, and then only over the pairs both runs completed. Everything else is listed as a difference in coverage. A model reached at an address whose path is anything but `/v1` (a gateway, say) is not identified in the results, because a path can hold an access code: such runs are never compared.
