@@ -131,7 +131,7 @@ class WheelCheck(unittest.TestCase):
     def test_the_fixture_portal_says_how_it_is_used(self):
         done = subprocess.run([sys.executable, str(ROOT / "tools" / "fixture_portal.py"), "dkan", "8765", "other"],
                               capture_output=True, text=True, timeout=30)
-        self.assertEqual((done.returncode, done.stdout.strip()), (2, "usage: fixture_portal.py dkan|ckan PORT [mcp] [bare|llms|home]   (a state is for dkan only)"))
+        self.assertEqual((done.returncode, done.stdout.strip()), (2, "usage: fixture_portal.py dkan|ckan PORT [mcp] [bare|anchor|llms|home]   (a state is for dkan only)"))
         refused = subprocess.run([sys.executable, str(ROOT / "tools" / "fixture_portal.py"), "ckan", "8765", "mcp", "bare"],
                                  capture_output=True, text=True, timeout=30)
         self.assertEqual(refused.returncode, 2)

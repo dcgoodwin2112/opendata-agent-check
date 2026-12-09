@@ -320,3 +320,10 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **The fixture check is not the place every rule is shown.** Five mutants pass it (a `--common-with` run with another answer for a question; exposure's sent and ordinal rules; any `rel` in a `Link` header or a `link` element). Each has a unit test and a mutation. The fixture's states now carry a decoy `link` element and ordinary anchors.
 - **Second audit.** The exposure reader streams the log and parses only lines that record a model's fetch. Logged, not fixed: over stdio the inbound-message cap is tested after the message is counted, so one more than the cap is taken in before the session closes (`mcpstdio.py`; Phase 2's code, HTTP refuses at the cap). `tools/mutation_check.py` refuses an id that matches no mutation.
 
+## 2026-12-09: Phase 4 stage 6, the first run and the fixture
+
+- **A decoy link on the `bare` home page led to the API,** so the first baseline run was a run of something else. Found by reading that run's log before the next was made. The cause: decoys were added to the fixture during the phase-end fixes to harden the check's tests, and nobody (no reviewer, and not the author) asked what a model would make of them. The fixture check could not show it: its model is scripted.
+- **Settled by the owner on 2026-12-09: the baseline is made again.** The finished run is kept as `anchor`, a post-hoc arm.
+- **The fixture has a fifth state, `anchor`,** pinned byte for byte to the page that run was served. `bare`, `llms` and `home` carry decoys that lead nowhere near the API. A test asserts which home pages mention `/api` at all.
+- **Lesson kept as a rule for this fixture:** a state's home page is part of the treatment. A change to it is a change to the experiment, whatever it was made for.
+

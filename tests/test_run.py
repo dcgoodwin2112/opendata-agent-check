@@ -554,6 +554,20 @@ class Checks(Case):
         self.assertEqual(differ("bare", "llms"), {"access.llms-txt": ("fail", "pass")})
         self.assertEqual(differ("bare", "home"), {"access.api-link": ("fail", "pass")})
         self.assertEqual(differ(None, "llms"), {})
+        self.assertEqual(differ("bare", "anchor"), {})  # an ordinary link is not the relation: no finding tells them apart
+        # What a model is shown on each home page. `bare` and `llms` say nothing of the API; `anchor` links to it with
+        # no relation; `home` names it by the relation. A decoy that led to the API made the first baseline run of
+        # 9 December 2026 an `anchor` run.
+        pages = {}
+        for state in fixtures.DKAN_STATES:
+            portal = self.portal("dkan", state=state)
+            pages[state] = self.run_on(portal, sample_size=1)[1].fetch(BASE + "/", purpose="home").response.body.decode()
+        self.assertEqual([state for state, markup in pages.items() if "/api" in markup], ["anchor", "home"])
+        self.assertEqual((pages["bare"], "service-desc" in pages["anchor"], pages["home"].count("/api/1")), (pages["llms"], False, 2))
+        self.assertEqual(pages["anchor"], '<!doctype html><html><head><title>Fixture DKAN portal</title><link rel="stylesheet" '
+                         'href="/site.css"><link rel="alternate" type="application/json" href="/api/1"></head><body><p>'
+                         '<a href="/about">About this portal</a> <a rel="help" href="/api/1">API</a></p><div id="root"></div>'
+                         '<script src="/app.js"></script></body></html>')
         with self.assertRaises(ValueError):
             fixtures.dkan_routes(BASE, state="described")
 

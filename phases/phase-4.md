@@ -259,3 +259,24 @@ In any of the four runs, for the conditions it touches: the run ended early (`ta
 
 The write-up (`docs/validation-fixture.md`) has the same sections whatever is found: what was run, the repeat difference, each arm with its exposure, what was inconclusive, and the limits (one model, one fixture, one day, fourteen questions; a model is shown no response header and 20,000 characters of a page).
 
+### Amendment, 9 December 2026, after the first run and before any other
+
+**The first baseline run was not a baseline, by an error in the fixture.** In the phase-end fixes every state's home page was given ordinary links, so that `access.api-link` could not pass by taking any link for the relation. Two of them pointed at `/api/1`. The prediction above was then written as if the `bare` page were the empty shell it had been. The first run (`v/bare-1`, 20:48 to 21:07 UTC) was read against its log before anything else was run: in 34 of 56 `fetch` trials the model asked for `/` and then for `/api/1`. `access.api-link` fails on that page, correctly: the links carry no service relation.
+
+What was done, before any other run:
+
+- The fixture's `bare`, `llms` and `home` pages no longer link to the API by any ordinary link (`HOME_DECOYS`: a stylesheet, a feed, "About", "Help").
+- The page that was served is kept as a state of its own, **`anchor`**, byte for byte (a test pins it). The run made on it is kept and renamed `v/anchor`. It is an arm nobody predicted: **an ordinary link to the API description, with no relation.** No check reports it. It is written up as post-hoc, beside the arms that were predicted.
+- The owner chose to make the baseline again (asked on 9 December 2026). Five runs in all: `anchor` (made), then `bare-1`, `llms`, `home`, `bare-2`.
+
+The prediction above stands as written for `bare`, `llms` and `home` as they now are. Nothing in it is changed in the light of the `anchor` run, whose `fetch` counts were seen before this amendment (24 correct of 26 completed, 30 cut short at the tool-call cap; `fetch-guided` 52 of 54; `mcp` 56 of 56; `alone` 0 of 56). That is a limit on the prediction for arm B, and the write-up says so: the author had seen a run in which an ordinary link was followed 34 times in 56.
+
+Commands, amended: the same `tasks` command, with `--out v/bare-1`, `v/llms`, `v/home`, `v/bare-2`; the comparisons name `v/anchor` too:
+
+```bash
+opendata-agent-check compare v/bare-1 v/llms   --common-with v/home --common-with v/bare-2 --common-with v/anchor
+opendata-agent-check compare v/bare-1 v/home   --common-with v/llms --common-with v/bare-2 --common-with v/anchor
+opendata-agent-check compare v/bare-1 v/anchor --common-with v/llms --common-with v/home --common-with v/bare-2
+opendata-agent-check compare v/bare-1 v/bare-2 --common-with v/llms --common-with v/home --common-with v/anchor
+```
+
