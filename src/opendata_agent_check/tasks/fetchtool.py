@@ -7,7 +7,7 @@ the client's own and, where there is a body to show, one field of data.
 """
 
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from ..netpolicy import UrlError, parse_url
 from .solver import Result, Tools
@@ -62,15 +62,18 @@ def destination(url, origin, redactor):
         url = f"{origin}{url}"  # "//host/x" becomes a path with an empty segment, which is refused below
     # White space, a control character, a backslash, a dot segment, an empty segment: refused where every URL is parsed.
     try:
-        named, _ = parse_url(url)
+        named, target = parse_url(url)
         authority = urlsplit(url).netloc
     except (UrlError, ValueError):
         return None, BAD_URL
     if named != origin or "@" in authority:
         return None, BAD_URL
-    if redactor.secrets(url) != url:
+    # Judged as it will be sent, not only as it was written: the request target the fetcher builds.
+    sent = f"{origin}{target}"
+    path, _, query = target.partition("?")
+    if redactor.secrets(url) != url or redactor.secrets(sent) != sent or (query and redactor.closed(path)):
         return None, SECRET  # a model is not a way to send one of this run's secrets to the portal
-    return url, None
+    return sent, None
 
 
 def _text(response):
@@ -104,6 +107,18 @@ class FetchTools(Tools):
             "schema": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"],
                        "additionalProperties": False}}]
 
+    def _target(self, response):
+        """Where a redirect points, as a full URL with this run's secrets removed, then cut: in that order, so a
+        secret is never left as a piece at the cut, and a relative target is read as the URL it means."""
+        location = response.headers.get("location")
+        if not isinstance(location, str) or not location:
+            return None
+        try:
+            full = urljoin(response.url, location)
+        except ValueError:
+            return None
+        return self._redactor.secrets(full)[:MAX_LOCATION]
+
     def run(self, name, arguments, until) -> Result:
         if name != NAME:
             raise KeyError(name)
@@ -124,9 +139,8 @@ class FetchTools(Tools):
         response = got.response
         line = f"HTTP {int(response.status)}, media type {_media(response)}"
         if 300 <= response.status < 400:
-            location = response.headers.get("location")
             return Result(note=f"{line}. A redirect, not followed. Its target, if it gave one, follows.",
-                          data=location[:MAX_LOCATION] if isinstance(location, str) else None)
+                          data=self._target(response))
         body = _text(response)
         if body is None:
             return Result(note=f"{line}. The body is not text this tool shows ({len(response.body)} bytes).")

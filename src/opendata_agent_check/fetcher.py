@@ -949,7 +949,7 @@ class Fetcher:
 
             # The marking holds for the URL the caller named, not for where a redirect led.
             hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st,
-                             auth_answer if redirects == 0 else None)
+                             auth_answer if redirects == 0 else None, unfollowed=task)
             # Paced from the end of a request: a slow connection does not eat the interval.
             st.last_request = self._monotonic()
             if hop.address is not None:
@@ -1130,7 +1130,7 @@ class Fetcher:
         except Exception:  # a body that is not the expected JSON, or a predicate that trips on it
             return False
 
-    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st, auth_answer=None):
+    def _send(self, origin, target, method, accept, cap, ranged, addresses, deadline, st, auth_answer=None, unfollowed=False):
         hop = _Hop()
         remaining = deadline - self._monotonic()
         if remaining <= 0:
@@ -1199,7 +1199,8 @@ class Fetcher:
                         st.stopped = ("refused-earlier", f"the portal asked for authentication {st.auth_answers} times")
                 else:
                     self._latch_on_headers(st, hop.status, hop.headers)
-            self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated)
+            # A redirect that will not be followed is the answer itself: its page is read for a challenge like any other.
+            self._latch_on_body(st, hop.status, hop.headers, hop.body, hop.truncated, redirects=unfollowed)
         except (OSError, http.client.HTTPException, zlib.error, _Deadline) as exc:
             hop.address = hop.address or conn.address
             if hop.auth_pending:
@@ -1231,7 +1232,7 @@ class Fetcher:
                                                  f"so a refusal cannot be ruled out ({hop.error})")
             elif hop.status is not None and hop.parts:
                 # The body failed part-way: what did arrive may still be a challenge page.
-                self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True)
+                self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True, redirects=unfollowed)
         finally:
             watchdog.cancel()
             conn.close()

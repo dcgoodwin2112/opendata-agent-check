@@ -121,6 +121,10 @@ class Redactor:
                 "(?:" + re.escape(c) + "|" + "".join(f"%(?i:{byte:02x})" for byte in c.encode("utf-8", "replace")) + ")" for c in value))))
             self._escaped.sort(key=lambda entry: entry[0], reverse=True)
 
+    def closed(self, path) -> bool:
+        """Whether a URL with this path is one whose query is never shown (an MCP endpoint's)."""
+        return unquote(str(path)) in self._closed
+
     def secrets(self, text: str) -> str:
         """The text with this run's own secrets replaced and nothing else touched: for data that is shown
         on, not written. What a portal published is the portal's; what was registered here is not."""

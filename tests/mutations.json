@@ -1330,8 +1330,8 @@
   {
     "id": "auth-unrecognised-not-latched",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                else:\n                    self._latch_on_headers(st, hop.status, hop.headers)\n            self._latch_on_body",
-    "new": "            self._latch_on_body",
+    "old": "                else:\n                    self._latch_on_headers(st, hop.status, hop.headers)\n            # A redirect that will not be followed",
+    "new": "            # A redirect that will not be followed",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -1456,8 +1456,8 @@
   {
     "id": "auth-marking-follows-redirect",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "auth_answer if redirects == 0 else None)",
-    "new": "auth_answer)",
+    "old": "auth_answer if redirects == 0 else None, unfollowed=task)",
+    "new": "auth_answer, unfollowed=task)",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -13367,15 +13367,6 @@
     ]
   },
   {
-    "id": "ft-url-secret",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "    if redactor.secrets(url) != url:\n        return None, SECRET",
-    "new": "    if False:\n        return None, SECRET",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
     "id": "ft-task",
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
     "old": "max_bytes=MAX_BODY, task=True, until=until,",
@@ -13452,15 +13443,6 @@
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
     "old": "        if 300 <= response.status < 400:",
     "new": "        if False:",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
-    "id": "ft-location-cut",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "data=location[:MAX_LOCATION] if isinstance(location, str) else None)",
-    "new": "data=location)",
     "tests": [
       "tests.test_task_fetch"
     ]
@@ -13650,6 +13632,78 @@
     "file": "src/opendata_agent_check/adapters/ckan.py",
     "old": "    marked_routes = re.compile(r\"/api/3/action/(?:package_show|datastore_search|datastore_search_sql)\\Z\")",
     "new": "    marked_routes = re.compile(r\"/api/3/action/.*\")",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-secret",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "if redactor.secrets(url) != url or redactor.secrets(sent) != sent or (query and redactor.closed(path)):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-secret-as-sent",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "if redactor.secrets(url) != url or redactor.secrets(sent) != sent or (query and redactor.closed(path)):",
+    "new": "if redactor.secrets(url) != url:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-closed-path",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "or (query and redactor.closed(path)):",
+    "new": ":",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-location-cut",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        return self._redactor.secrets(full)[:MAX_LOCATION]",
+    "new": "        return self._redactor.secrets(full)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-location-redact-first",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        return self._redactor.secrets(full)[:MAX_LOCATION]",
+    "new": "        return full[:MAX_LOCATION]",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-location-resolved",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "            full = urljoin(response.url, location)",
+    "new": "            full = location",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-challenge-redirect",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "hop.truncated, redirects=unfollowed)",
+    "new": "hop.truncated)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-unfollowed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "auth_answer if redirects == 0 else None, unfollowed=task)",
+    "new": "auth_answer if redirects == 0 else None)",
     "tests": [
       "tests.test_task_fetch"
     ]

@@ -9,7 +9,7 @@ from dataclasses import replace
 from .. import jsonio, netpolicy
 from ..jsonio import INVALID, as_dict, as_int, as_list, field_names, text, url_text
 from ..model import Dataset, DatasetRef, Distribution, Enumeration, Got, ResourceRef, Rows, valid_key
-from .base import ENUMERATION_LIMIT, JSON, MAX_DISTRIBUTIONS, Adapter, not_fetched
+from .base import ENUMERATION_LIMIT, JSON, MAX_DISTRIBUTIONS, Adapter
 
 PAGE_SIZE = 100
 _SQL_ID = re.compile(r"[A-Za-z0-9_\-]{1,100}\Z")
@@ -77,9 +77,8 @@ class DkanAdapter(Adapter):
 
     def api_guidance(self) -> Got:
         result = self.fetcher.fetch(self.url("/api/1"), purpose="api-guidance", accept=JSON, task=True)
-        failure = not_fetched(result)
-        if failure is not None:
-            return failure
+        if result.outcome != "fetched":  # a task request has outcomes of its own, which are not findings
+            return Got("not-tested", reason="not-requested", detail="the API description was not read", seqs=tuple(result.seqs))
         response, seqs = result.response, tuple(result.seqs)
         document = jsonio.loads(response.body) if response.status == 200 and not (response.truncated or response.undecoded) else None
         # Shown only when it is what it should be: an OpenAPI document, whole.
