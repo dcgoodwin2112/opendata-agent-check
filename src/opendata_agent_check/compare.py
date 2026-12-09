@@ -1,6 +1,5 @@
 """Compare two runs: what changed on the portal, apart from what the runs covered."""
 
-import json
 import os
 import re
 
@@ -263,11 +262,12 @@ def _asked(tasks) -> dict:
     return {q["id"]: q["fingerprint"] for q in tasks["questions"] if q["status"] == "asked" and q["id"]}
 
 
-def _done(tasks, condition, common) -> dict:
-    """(question, attempt) -> was it correct, for the trials of a condition that were completed."""
+def _done(tasks, condition, common, made) -> dict:
+    """(question, attempt) -> was it correct, for the trials of a condition that were completed, among the
+    attempts both runs set out to make."""
     return {(t["question"], t["attempt"]): t["outcome"] == "correct" for t in tasks["trials"]
             if t["condition"] == condition and t["outcome"] in _COMPLETED and t["question"] in common
-            and type(t["attempt"]) is int and 1 <= t["attempt"] <= MAX_ATTEMPT}
+            and type(t["attempt"]) is int and 1 <= t["attempt"] <= made}
 
 
 def _tasks(a, b, also=()):
@@ -303,13 +303,15 @@ def _tasks(a, b, also=()):
     if first["limits"]["attempts"] != second["limits"]["attempts"]:
         coverage.append("the runs made different numbers of attempts: only the attempts both made are counted")
     every_run = (a, b, *also)
+    # The attempts both runs set out to make: no more are counted or listed, whatever a trial's own number says.
+    made = min(MAX_ATTEMPT, *(run["limits"]["attempts"] if type(run["limits"]["attempts"]) is int else 0 for run in (first, second)))
     caps = {(run["tasks"]["bounds"].get("mcp_calls"), run["tasks"]["bounds"].get("mcp_requests")) for run in every_run}
     # What a run was allowed is not what a trial is, and does not make runs incomparable; but a run that could
     # end sooner than another is one the reader must know of. Over every run named, the first two and the rest.
     for name, of in (("token allowances", lambda run: run["tasks"]["limits"]["run_tokens"]),
                      ("time allowances", lambda run: run["tasks"]["limits"]["run_seconds"]),
                      ("portal request budgets", lambda run: run["run"]["limits"]["max_requests_per_origin"])):
-        if len({json.dumps(of(run)) for run in every_run}) > 1:
+        if any(of(run) != of(a) for run in every_run):
             coverage.append(f"the runs had different {name}")
     for condition in sorted(set(first["conditions"]) | set(second["conditions"])):
         reason = _condition_apart(a, b, condition)
@@ -323,7 +325,7 @@ def _tasks(a, b, also=()):
             continue
         if condition == "mcp" and len(caps) > 1:
             coverage.append("mcp: the runs had different caps on MCP tool calls or requests")
-        done = [_done(run["tasks"], condition, common) for run in (a, b, *also)]
+        done = [_done(run["tasks"], condition, common, made) for run in (a, b, *also)]
         both = set(done[0]) & set(done[1])
         left = len(set(done[0]) | set(done[1])) - len(both)
         if left:
@@ -334,7 +336,6 @@ def _tasks(a, b, also=()):
                             "a run named with --common-with: they are left out")
         # Every attempt both runs set out to make, one with no pair in common included: an attempt that
         # dropped out is shown as `0 of 0`, not passed over.
-        made = min(MAX_ATTEMPT, *(run["limits"]["attempts"] if type(run["limits"]["attempts"]) is int else 0 for run in (first, second)))
         attempts = [{"attempt": n, "pairs": len(pairs), "before": sum(done[0][pair] for pair in pairs),
                      "after": sum(done[1][pair] for pair in pairs)}
                     for n in range(1, made + 1) for pairs in [[pair for pair in every if pair[1] == n]]]
@@ -423,8 +424,9 @@ def _spread(row) -> list:
     attempts = row["attempts"]
     if len(attempts) > 1 and row["pairs"]:
         each = lambda side: ", ".join(f"{entry[side]} of {entry['pairs']}" for entry in attempts)
-        span = lambda side: f"{min(entry[side] for entry in attempts)} to {max(entry[side] for entry in attempts)}"
-        lines.append(f"      per attempt: {each('before')} -> {each('after')} (lowest to highest: {span('before')} -> {span('after')})")
+        held = [entry for entry in attempts if entry["pairs"]]  # an attempt with nothing in it has no count to be lowest
+        span = lambda side: f"{min(entry[side] for entry in held)} to {max(entry[side] for entry in held)}"
+        lines.append(f"      per attempt: {each('before')} -> {each('after')} (lowest to highest{'' if len(held) == len(attempts) else ', of the attempts with a pair'}: {span('before')} -> {span('after')})")
         if not row["same_questions"]:
             lines.append("      the attempts do not hold the same questions: a difference between them is partly which "
                          "questions were completed in each")

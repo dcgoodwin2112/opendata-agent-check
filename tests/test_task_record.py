@@ -481,6 +481,14 @@ class Comparing(Base):
         # The third attempt both runs set out to make is shown with nothing in it, not passed over.
         self.assertEqual(([(e["attempt"], e["pairs"]) for e in row["attempts"]], row["pairs"]), ([(1, n), (2, n), (3, 0)], 2 * n))
         self.assertIn(f"      per attempt: {n} of {n}, {n} of {n}, 0 of 0 -> {n} of {n}, {n} of {n}, 0 of 0 ", "\n".join(compare.render(compare.compare(a, far))))
+        # The lowest and highest are of the attempts that hold something.
+        self.assertIn(f"(lowest to highest, of the attempts with a pair: {n} to {n} -> {n} to {n})", "\n".join(compare.render(compare.compare(a, far))))
+        # A trial numbered past the attempts its run set out to make is in no count: the total and the list agree.
+        odd = copy.deepcopy(b)
+        for document in (b, odd):
+            document["tasks"]["limits"]["attempts"] = 2
+        row = self.row(b, odd)
+        self.assertEqual((row["pairs"], sum(e["pairs"] for e in row["attempts"]), len(row["attempts"])), (2 * n - 3, 2 * n - 3, 2))
         # A file's own number of attempts is no bound on what is listed.
         far["tasks"]["limits"]["attempts"] = a["tasks"]["limits"]["attempts"] = 10 ** 4
         self.assertEqual(len(self.row(a, far)["attempts"]), compare.MAX_ATTEMPT)
@@ -619,6 +627,9 @@ class Comparing(Base):
         # Seen the other way round, the same event; and two runs alike in their allowances have no such note.
         other = compare.compare(base, capped, also=[change])["tasks"]
         self.assertEqual([note for note in other["coverage"] if "different" in note], [note for note in result["tasks"]["coverage"] if "different" in note])
+        whole = copy.deepcopy(base)
+        whole["tasks"]["limits"]["run_seconds"] = int(base["tasks"]["limits"]["run_seconds"])  # 3600 is 3600.0
+        self.assertEqual(compare.compare(base, whole)["tasks"]["coverage"], [])
         timed = copy.deepcopy(base)
         timed["tasks"]["limits"]["run_seconds"] = 10.0
         self.assertEqual(compare.compare(base, timed)["tasks"]["coverage"], ["the runs had different time allowances"])

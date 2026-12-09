@@ -117,6 +117,36 @@ class ServiceLinks(unittest.TestCase):
         header = "<javascript:x()>; rel=service-desc, <#top>; rel=service-desc, </api/1>; rel=service-desc"
         self.assertEqual(htmlinfo.service_links(b"", header), [("service-desc", "/api/1", "header")])
 
+    def test_a_target_is_read_as_a_browser_reads_it(self):
+        page_url = "https://portal.example/"
+        body = page("", "".join(f'<a rel="service-desc" href="{target}">x</a>' for target in (
+            "jav&#9;ascript:alert(1)", "&#1;javascript:alert(1)", "java\nscript:alert(1)", "/#/api-docs", "./#api", "?#api",
+            "https://portal.example/#/docs", "/docs#section", "/a b", " /api/1\t ", "?format=openapi#top")))
+        self.assertEqual([target for _, target, _ in htmlinfo.service_links(body, "", page_url)],
+                         ["/docs#section", "/api/1", "?format=openapi#top"])  # another query is another page
+        self.assertEqual(htmlinfo.service_links(b"", "<\x01javascript:x()>; rel=service-desc, <\x01\x1f /api/1\x02>; rel=service-desc"),
+                         [("service-desc", "/api/1", "header")])
+        # Without the page's address a route of the page itself cannot be told from another page: it is kept.
+        self.assertIn("/#/api-docs", [target for _, target, _ in htmlinfo.service_links(body)])
+        self.assertEqual(htmlinfo.service_links(b"", "</#/docs>; rel=service-desc, <a> <b>; rel=service-desc, </ok#x>; rel=service-doc",
+                                                page_url), [("service-doc", "/ok#x", "header")])
+
+    def test_a_header_value_about_another_resource_and_one_that_was_cut(self):
+        self.assertEqual(htmlinfo.service_links(b"", '</openapi.json>; rel="service-desc"; anchor="https://other.example/", '
+                                                     '</mine>; rel=service-desc; Anchor'), [])
+        # A quote or an angle bracket inside a token is an ordinary character: the next value is still read.
+        self.assertEqual(htmlinfo.service_links(b"", '</a>; title=a"b, </b>; title=a<b, </api/1>; rel=service-desc'),
+                         [("service-desc", "/api/1", "header")])
+        self.assertEqual(htmlinfo.service_links(b"", r'</api/1>; rel="service\-desc"'), [("service-desc", "/api/1", "header")])
+        # The value the cut falls in is not read as if it were whole.
+        padding = "</x>; rel=next, " * 1021 + "</yyyyyyyyyyy>; rel=next, "
+        cut = padding + "</o>; rel=service-description-extension"
+        self.assertEqual((len(padding) + len("</o>; rel=service-desc"), htmlinfo.header_cut(cut)), (htmlinfo.MAX_LINK_HEADER, True))
+        self.assertEqual(htmlinfo.service_links(b"", cut), [])
+        whole = "</x>; rel=next, " * 1022 + "</o>; rel=service-desc"
+        self.assertEqual((htmlinfo.header_cut(whole), htmlinfo.service_links(b"", whole)), (False, [("service-desc", "/o", "header")]))
+        self.assertEqual((htmlinfo.header_cut(None), htmlinfo.header_cut("x" * htmlinfo.MAX_LINK_HEADER)), (False, False))
+
     def test_the_words_of_a_rel_are_split_as_html_splits_them(self):
         body = page("", '<a rel="service-desc\u00a0x" href="/nbsp">x</a><a rel="x\tservice-desc\nnext" href="/tab">x</a>')
         self.assertEqual(htmlinfo.service_links(body), [("service-desc", "/tab", "html")])
@@ -136,6 +166,7 @@ class ServiceLinks(unittest.TestCase):
         late = "</x>; rel=next, " * 2000 + "</api>; rel=service-desc"
         self.assertGreater(len(late), htmlinfo.MAX_LINK_HEADER)
         self.assertEqual(htmlinfo.service_links(b"", late), [])
+        self.assertEqual(htmlinfo.service_links(b"", late + ", </z>; rel=next"), [])  # nor is it found for not being last
         self.assertEqual(htmlinfo.service_links(b"", '</x>; rel=next , </api/1> ;rel = "service-desc" ;type="a;b,c"'),
                          [("service-desc", "/api/1", "header")])
         # A comma or a semicolon inside a target is part of the target.

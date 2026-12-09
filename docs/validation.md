@@ -57,7 +57,7 @@ Counts only: no percentage and no test of significance. The attempts repeat the 
 python -m opendata_agent_check.tasks.exposure after /llms.txt
 ```
 
-(`python tools/exposure.py after /llms.txt` from a source checkout.) It prints, per condition, how many trials sent the portal a request for that path, how many of those requests were answered 200, and, apart, requests this tool stopped before sending (`robots.txt`, the budget). A request made during a trial carries its condition and the trial's number in `requests.jsonl`. A change no trial read was available, not used: say so.
+(`python tools/exposure.py after /llms.txt` from a source checkout.) It prints, per condition, how many trials sent the portal a request for that path, how many of those requests were answered 200, and, apart, requests that were not sent: stopped by this tool (`robots.txt`, the budget) or with no connection made. The path is compared as it was written in the request: `/llms%2Etxt` is not `/llms.txt`. A request made during a trial carries its condition and the trial's number in `requests.jsonl`. A change no trial read was available, not used: say so.
 
 **A request for a page is not a reading of everything on it.** The fetch tool gives a model the status, the media type and the first 20,000 characters of the body. It gives no response header. So a change made in a `Link` header, or far down a long page, can pass its check (`access.api-link` reads headers and up to 5 MB) and still never be in front of the model. Put the change where the model can see it, or say that it was not.
 

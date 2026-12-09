@@ -80,21 +80,24 @@ def api_link(run, home) -> None:
         run.results.add_finding("access.api-link", 1, "not-tested", f"The page at the target URL answered {response.status}: "
                                 "it was not read for a link to an API description.", reason="error", requests=home.seqs)
         return
-    if response.undecoded and not htmlinfo.service_links(b"", response.headers.get("link", "")):
+    header = response.headers.get("link", "")
+    if response.undecoded and not htmlinfo.service_links(b"", header, response.url):
         run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL came in a content coding this "
                                 "tool does not decode, so its markup was not read; its Link header names no API description.",
                                 reason="error", requests=home.seqs)
         return
     # Markup is read only from a page served as markup: a link written out in a text file is not a link.
     markup = response.body if _is_html(response) and not response.undecoded else b""
-    links = htmlinfo.service_links(markup, response.headers.get("link", ""))
+    links = htmlinfo.service_links(markup, header, response.url)
     rel, target, where = links[0] if links else (None, None, None)
     # A target is a URL a portal wrote: its fragment is dropped and its query values are, as for any URL kept.
-    evidence = {"links": len(links), "truncated": response.truncated, "first_relation": rel, "first_in": where,
+    evidence = {"links": len(links), "truncated": response.truncated or htmlinfo.header_cut(header), "first_relation": rel,
+                "first_in": where,
                 "first_target": run.fetcher.redactor.url(target) if links else None}
-    if not links and response.truncated:
-        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL was longer than this tool reads, "
-                                "and the part read carries no service-desc or service-doc link.", reason="error",
+    # Cut short where a link could have been: markup (a page that is not markup has none), or a Link header.
+    if not links and ((response.truncated and _is_html(response)) or htmlinfo.header_cut(header)):
+        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL, or its Link header, was longer "
+                                "than this tool reads, and the part read carries no service-desc or service-doc link.", reason="error",
                                 evidence=evidence, requests=home.seqs)
         return
     if links:

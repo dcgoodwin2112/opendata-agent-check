@@ -225,6 +225,7 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
         head, body = HOME_API_LINK if state == "home" else ("", "")
         if state is not None:  # an ordinary link in every state: a check that took any link for the relation would pass on `bare`
             body += '<p><a href="/about">About this portal</a> <a rel="help" href="/api/1">API</a></p>'
+            head += '<link rel="stylesheet" href="/site.css"><link rel="alternate" type="application/json" href="/api/1">'
         send(handler, 200, _page("Fixture DKAN portal", f'{body}<div id="root"></div><script src="/app.js"></script>', head),
              "text/html; charset=utf-8", {"X-Generator": "Drupal 10 (https://www.drupal.org)", "X-RateLimit-Limit": "100"})
 

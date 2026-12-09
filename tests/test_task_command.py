@@ -123,8 +123,8 @@ class Arguments(Command):
             (model + ["--mcp-max-calls", "1001"], "--mcp-max-calls must be between 1 and 1000"),
             (model + ["--mcp-max-requests", "0"], "--mcp-max-requests must be between 1 and 1200"),
             (model + ["--mcp-max-requests", "1201"], "--mcp-max-requests must be between 1 and 1200"),
-            (model + ["--mcp-max-calls", "161"], "--mcp-max-calls must not be more than --mcp-max-requests"),
-            (model + ["--mcp-max-requests", "119"], "--mcp-max-calls must not be more than --mcp-max-requests"),
+            (model + self.mcp + ["--mcp-max-calls", "161"], "--mcp-max-calls must not be more than --mcp-max-requests"),
+            (model + self.mcp + ["--mcp-max-requests", "119"], "--mcp-max-calls must not be more than --mcp-max-requests"),
             (model + ["--trials", "0"], "--trials must be between 1 and 10"),
             (model + ["--trials", "11"], "--trials must be between 1 and 10"),
             (model + ["--max-tokens", "9999"], "--max-tokens must be between 10000 and"),
@@ -587,6 +587,17 @@ class Runs(Command):
         self.assertEqual((tasks["conditions"]["mcp"]["closed"], tasks["bounds"]["mcp_calls"]), ("mcp-requests", setup + 4))
         self.assertLessEqual(len([entry for entry in sent if entry["sent"]]), setup + 4)
         self.assertLess(len(calls), 7)
+        # With no server named the caps are of nothing, and are not held against each other. The bound that is
+        # printed is then of nothing too; with a server and no profile, requests can be made and no call can.
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", script, "--conditions", "alone", "--mcp-max-calls", "200",
+                                    questions=asked, out=self.dir / "none"), 0)
+        bounds = json.loads((self.dir / "none" / "results.json").read_text())["tasks"]["bounds"]
+        self.assertEqual((bounds["mcp_calls"], bounds["mcp_requests"], "up to 0 MCP tool calls in 0 MCP requests" in self.stdout), (0, 0, True))
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", script, "--mcp", self.mcp[1], questions=asked,
+                                    out=self.dir / "unpaired"), 0)
+        bounds = json.loads((self.dir / "unpaired" / "results.json").read_text())["tasks"]["bounds"]
+        self.assertEqual((bounds["mcp_calls"], bounds["mcp_requests"], "up to 0 MCP tool calls in 160 MCP requests" in self.stdout),
+                         (0, 160, True))
         # A cap too small for the session's own setup: the condition could not run for want of budget. The server
         # refused nothing, and is not said to have.
         document, sent, calls = run_with("--mcp-max-requests", "2", "--mcp-max-calls", "2", out="tiny")
@@ -676,6 +687,11 @@ class Runs(Command):
         (old / "requests.jsonl").write_text("".join(json.dumps({k: v for k, v in entry.items() if k not in ("condition", "trial")}) + "\n"
                                                     for entry in log))
         self.assertEqual((exposure.main([str(old), path], said.append), "before the log carried that" in said[-1]), (1, True))
+        # A long log of other requests is read a line at a time, and only a model's fetches are parsed.
+        seen = []
+        with mock.patch.object(exposure.jsonio, "loads", side_effect=lambda line, **limit: seen.append(line) or json.loads(line)):
+            rows = exposure.count(['{"purpose": "home"}'] * 1000 + self.written()["requests.jsonl"].splitlines(), tasks["trials"], path)
+        self.assertEqual((rows["fetch"]["asked"], len(seen)), (k, len([entry for entry in log if entry["purpose"] == "task-fetch"])))
         # A run whose models fetched nothing is a run of this version: counted, with nothing asked for.
         quiet = self.dir / "quiet"
         self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), questions=asked, out=quiet), 0)

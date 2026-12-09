@@ -140,6 +140,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **A production portal.** Neither adapter has met one. The owner would name it.
 - **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
 - **Phase 4, for the owner** (2026-12-09; `phases/phase-4.md`, "For the owner"): the real-model runs; the model; the public case study.
+- **A version for Phase 4's additions** (2026-12-09). `access.api-link`, the trial mark in the log and the new `compare` lines are on a tool that still says 0.3.0. Recommended: 0.4.0 when Phase 4 merges, tag after the runs are written up.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
 
@@ -275,7 +276,7 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 
 - **The API description cannot be the thing that changes.** The DKAN adapter detects the platform from it. It is served in every fixture state.
 - **`access.api-link` counts RFC 8631's relations only** (`service-desc`, `service-doc`), in the `Link` header or in `link` and `a` elements. An ordinary link to an API page is not counted: nothing platform-neutral says which link that is. Reverse: widen `htmlinfo.service_links`.
-- **It makes no request.** The home page's answer is read again. A home page that answered outside 2xx is `not-tested (missing)`; one that was not read takes the home finding's status.
+- **It makes no request.** The home page's answer is read again. A home page that answered outside 2xx is `not-tested` (reason `error`, since the phase-end pass below; first written as `missing`); one that was not read takes the home finding's status.
 - **Results from before this check have no such finding.** `compare` lists it as coverage, as for any finding one run lacks. No schema change: finding ids are not enumerated.
 - **The fixture with no state named is unchanged** (a one-line `llms.txt`, the JavaScript shell), so every existing expected table changes by the one new finding only.
 - **`compare` is pairwise and stays so;** `--common-with` restricts the pairs. The alternative, a command that takes N runs, was a new output format.
@@ -286,7 +287,7 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **`--mcp-max-calls` up to 1,000, `--mcp-max-requests` up to 1,200.** Connections and inbound messages stay at twice and four times the request cap. Recorded in `tasks.bounds` and `mcp.limits`, which schema 0.4 already has: no schema change.
 - **The exposure reader's logic is in the package** (`tasks/exposure.py`); `tools/exposure.py` is a wrapper. The mutation run copies `src` and `tests` only, so a test importing from `tools/` fails for every mutation there: a kill that proves nothing. No test run under mutation imports from `tools/`.
 - **Files handed to `compare` and to the exposure reader are opened without waiting** (`compare.read_file`), so a pipe under the name is an empty read, not a wait. An empty request log is not a run's.
-- **`access.api-link` on a page cut short with no link found is `not-tested (budget)`,** not `fail`. A link target is kept after URL redaction (fragment dropped, query values removed).
+- **`access.api-link` on a page cut short with no link found is `not-tested`,** not `fail` (reason `error` since the phase-end pass below; first written as `budget`). A link target is kept after URL redaction (fragment dropped, query values removed).
 - **A link inside `template` is not counted;** one inside `noscript` is, since that is what a client without JavaScript is shown.
 - **Whether a log predates the mark is judged from the log:** a model's fetch with no mark. The tool's version cannot say: the mark arrived without a version change.
 
@@ -298,4 +299,24 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **What left a comparison and the work done are over all of a run's trials,** labelled so, not over the common pairs: a cut trial is what the reader needs to see, and it is in no pair.
 - **The validation check's expected output is a file of printed lines** (`tests/fixtures_expected/validation.txt`), rewritten with `bash tools/validation_check.sh BIN --write`. A reworded line fails the check until the file is rewritten: that is the check.
 - **Not built: test models that react to what they fetch.** See the phase file. The shipped scripted model cannot react either; the fixture check shows commands and printed lines, and says so.
+
+## 2026-12-09: Phase 4, phase end
+
+- **`access.api-link` reads more than a model is shown,** and says so (`docs/checks.md`, `docs/validation.md`): the `Link` header and up to 5 MB, against no header and 20,000 characters in the fetch tool. The fetch tool is not changed: what a model is shown is part of how a trial is run (`prompt_version`). For arm B the fixture puts the link in the first few hundred characters of markup. Reverse: show `Link` in the fetch tool's note, with a new prompt version.
+- **A link's target must be one a client without scripts can follow:** a relative reference or `http(s)`. `javascript:`, `data:`, `mailto:` and a bare fragment are not links for this check.
+- **The `Link` header is split by a small tokenizer** (quotes, escapes, angle brackets), up to 16 KiB, not matched by a pattern: two malformed headers matched the pattern.
+- **A home page in an undecoded content coding, one outside 2xx, and one cut short with no link in the part read are `not-tested (error)`.** `missing` and `budget` mean other things in the README.
+- **Exposure counts requests that were sent.** Requests this tool stopped (`robots.txt`, the budget, a stopped portal) are counted apart.
+- **`compare` gives every run named with `--common-with` its own line,** and notes different token, time and portal allowances and MCP caps over all runs named. None of these makes runs incomparable: they are settings the protocol freezes, and a reader is told when they were not.
+- **A condition that a `--common-with` run cannot be compared on (other guidance, another MCP server, unavailable) is left out with the reason.** The plan said a usage error. Run-wide differences (model, prompt, judge, trial limits, portal) are still refused.
+- **`--mcp-max-calls` may not exceed `--mcp-max-requests`.** So lowering the request cap below 120 alone is refused until the call cap is lowered with it. Not checked: either option given with no server named (they are then unused).
+- **A client whose own request cap ended the session's setup is `unavailable (mcp-budget)`,** not `mcp-refused`.
+- **Not changed: the tool's version.** Results from this branch say 0.3.0, as the release does; a log with trial marks and one without carry the same version. A version for what Phase 4 adds is the owner's (parked).
+- **Logged, not fixed:** `used.mcp_calls` is the grant's count and can be one more than the server received; the bounds line says "connections" for a stdio server.
+- **Round 2.** A link's target is read as a browser reads it (tab and newline removed, control characters stripped) and is not a link when it is the page's own address with a fragment. A `Link` value with an `anchor` is about another resource and is not counted. A `Link` header past 16 KiB is cut at the last whole value, and a cut header with no link found is `not-tested (error)`. In a header a quote opens a string only after `=`, and `<` a target only where a value starts.
+- **`compare` counts and lists the attempts both runs set out to make** (`limits.attempts`, at most 10); a trial numbered past them is in no count. Lowest and highest are over attempts that hold a pair.
+- **MCP setup ended by the run's own time is `unavailable (time)`.** Untested: no test reaches that state without a clock to move; the mapping is two lines beside the tested `mcp-budget` case.
+- **The call cap is held against the request cap only when a server is named.**
+- **The fixture check is not the place every rule is shown.** Five mutants pass it (a `--common-with` run with another answer for a question; exposure's sent and ordinal rules; any `rel` in a `Link` header or a `link` element). Each has a unit test and a mutation. The fixture's states now carry a decoy `link` element and ordinary anchors.
+- **Second audit.** The exposure reader streams the log and parses only lines that record a model's fetch. Logged, not fixed: over stdio the inbound-message cap is tested after the message is counted, so one more than the cap is taken in before the session closes (`mcpstdio.py`; Phase 2's code, HTTP refuses at the cap). `tools/mutation_check.py` refuses an id that matches no mutation.
 

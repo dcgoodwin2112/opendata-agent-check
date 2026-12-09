@@ -2,6 +2,7 @@
 
 import re
 from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
 
 from . import jsonio
 
@@ -20,14 +21,31 @@ _ASCII_SPACE = re.compile(r"[\t\n\f\r ]+")  # what separates the words of a `rel
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
 
-def _followable(target: str) -> bool:
-    """Is this where a client that runs no script can go? A path or an http(s) address: not a fragment of the page
-    it is on, and not a script, data or mail address."""
-    target = target.strip()
-    if not target or target.startswith("#"):
+_URL_NOISE = re.compile(r"[\t\n\r]")  # removed from anywhere in a URL before it is read (WHATWG URL)
+_URL_EDGE = "".join(map(chr, range(0x21)))  # C0 controls and space, stripped from a URL's ends
+
+
+def _clean(target: str) -> str:
+    """A target as a browser reads it: no tab or newline inside it, no control character or space at its ends."""
+    return _URL_NOISE.sub("", target).strip(_URL_EDGE)
+
+
+def _followable(target: str, page: str = "") -> bool:
+    """Is this where a client that runs no script can go? A path or an http(s) address: not a script, data or mail
+    address, and not the page it is on (a bare fragment, or the page's own address with a fragment: the routes of
+    a script that the client does not run)."""
+    target = _clean(target)
+    if not target or target.startswith("#") or "<" in target or ">" in target or " " in target:
         return False
     scheme = _SCHEME.match(target)
-    return scheme is None or scheme.group(0).lower() in ("http:", "https:")
+    if scheme is not None and scheme.group(0).lower() not in ("http:", "https:"):
+        return False
+    if page and "#" in target:
+        try:
+            return urlsplit(urljoin(page, target))[:4] != urlsplit(page)[:4]  # the same address but for its fragment
+        except ValueError:
+            return False
+    return True
 
 
 def _rels(value: str) -> list:
@@ -35,8 +53,11 @@ def _rels(value: str) -> list:
 
 
 def _split(text: str, separator: str) -> list:
-    """The pieces of a header value between separators that stand outside a quoted string and outside <...>."""
-    pieces, piece, quoted, angled, escaped = [], [], False, False, False
+    """The pieces of a header value between separators. A separator inside a quoted string or inside <...> is not
+    one. As RFC 8288 reads a value: a quote opens a string only where a parameter's value starts (after `=`), and
+    `<` opens a target only where a link-value starts; anywhere else each is an ordinary character, so one
+    malformed value does not swallow the next."""
+    pieces, piece, quoted, angled, escaped, last, empty = [], [], False, False, False, "", True
     for char in text:
         if escaped:
             escaped = False
@@ -44,33 +65,47 @@ def _split(text: str, separator: str) -> list:
             quoted, escaped = char != '"', char == "\\"
         elif angled:
             angled = char != ">"
-        elif char == '"':
+        elif char == '"' and last == "=":
             quoted = True
-        elif char == "<":
+        elif char == "<" and empty:
             angled = True
         elif char == separator:
             pieces.append("".join(piece))
-            piece = []
+            piece, last, empty = [], "", True
             continue
         piece.append(char)
+        if not char.isspace():
+            last, empty = char, False
     return pieces + ["".join(piece)]  # a string or a target left open runs to the end: it is one piece, and names nothing
 
 
-def _header_links(header: str) -> list:
-    """(relation, target) for each value of a Link header (RFC 8288) whose first `rel` holds a service relation."""
+def header_cut(header) -> bool:
+    """Was a Link header longer than is read?"""
+    return len(header or "") > MAX_LINK_HEADER
+
+
+def _header_links(header: str, page: str = "") -> list:
+    """(relation, target) for each value of a Link header (RFC 8288) whose first `rel` holds a service relation
+    and which is about the page itself (no `anchor`)."""
     found = []
-    for value in _split((header or "")[:MAX_LINK_HEADER], ","):
+    values = _split((header or "")[:MAX_LINK_HEADER], ",")
+    for value in values[:-1] if header_cut(header) else values:  # the value the cut fell in is not read as if whole
         target, *params = _split(value.strip(), ";")
         target = target.strip()
         if not (target.startswith("<") and target.endswith(">")):
             continue
+        names = [param.partition("=")[0].strip().lower() for param in params]
+        if "anchor" in names:
+            continue  # a link from another resource (RFC 8288, 3.2), not from this page
         for param in params:
             name, _, word = param.partition("=")
             if name.strip().lower() == "rel":  # the first one counts; a word inside another parameter's value is not one
                 word = word.strip()
-                rels = _rels(word[1:-1] if len(word) > 1 and word[0] == word[-1] == '"' else word)
-                if rels and _followable(target[1:-1]):
-                    found.append((rels[0], target[1:-1].strip()))
+                if len(word) > 1 and word[0] == word[-1] == '"':
+                    word = re.sub(r"\\(.)", r"\1", word[1:-1])
+                rels = _rels(word)
+                if rels and _followable(target[1:-1], page):
+                    found.append((rels[0], _clean(target[1:-1])))
                 break
     return found
 
@@ -78,9 +113,9 @@ def _header_links(header: str) -> list:
 class _Links(HTMLParser):
     """`link` and `a` elements whose `rel` holds a service relation, with their targets."""
 
-    def __init__(self):
+    def __init__(self, page=""):
         super().__init__(convert_charrefs=True)
-        self.found, self._inert = [], 0
+        self.found, self._inert, self._page = [], 0, page
 
     def handle_endtag(self, tag):
         if tag == "template" and self._inert:
@@ -93,16 +128,17 @@ class _Links(HTMLParser):
             return
         attrs = {name: value or "" for name, value in attrs}
         rels = _rels(attrs.get("rel", ""))
-        if rels and _followable(attrs.get("href", "")):
-            self.found.append((rels[0], attrs["href"].strip()))
+        if rels and _followable(attrs.get("href", ""), self._page):
+            self.found.append((rels[0], _clean(attrs["href"])))
 
 
-def service_links(body: bytes, link_header: str = "") -> list:
+def service_links(body: bytes, link_header: str = "", page: str = "") -> list:
     """(relation, target, "header" or "html") for each service-desc or service-doc link a page gives a client
     that runs no JavaScript: in its `Link` header, then in its markup. At most MAX_SERVICE_LINKS. A link whose
-    target such a client cannot follow (a script address, a fragment of the same page) is not one."""
-    found = [(rel, target, "header") for rel, target in _header_links(link_header)]
-    reader = _Links()
+    target such a client cannot follow (a script address, a fragment of the same page) is not one. `page` is the
+    page's own address, where known: a target that is that address with a fragment is the page itself."""
+    found = [(rel, target, "header") for rel, target in _header_links(link_header, page)]
+    reader = _Links(page)
     try:
         reader.feed(body.decode("utf-8", "replace"))
         reader.close()

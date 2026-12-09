@@ -492,6 +492,12 @@ class Checks(Case):
                  "fail", "no service-desc"),
                 ((200, {"Content-Type": "application/json"}, b'{"note": "<a rel=\'service-desc\' href=\'/api/1\'>API</a>"}'),
                  "fail", "no service-desc"),
+                # A route of the page itself is not another page; nor is a script address written with a tab in it.
+                ((200, html, b'<html><a rel="service-doc" href="/#/api-docs">API</a><a rel="service-desc" href="jav&#9;ascript:x()">d</a></html>'),
+                 "fail", "no service-desc"),
+                # A Link header longer than is read, with no link in the part read: not a failure.
+                ((200, dict(html, Link="</x>; rel=next, " * 1100 + "</api/1>; rel=service-desc"), b"<html></html>"),
+                 "not-tested (error)", "longer than this tool reads"),
                 # A page in a content coding this tool does not decode was not read: its bytes are not scanned.
                 ((200, dict(html, **{"Content-Encoding": "br"}), b'<a rel="service-desc" href="/api/1">API</a>'),
                  "not-tested (error)", "does not decode"),
@@ -525,6 +531,11 @@ class Checks(Case):
             finding = self.by_id(document)["access.api-link"]
             got[name] = (label(finding), finding["evidence"]["truncated"])
         self.assertEqual(got, {"late": ("not-tested (error)", True), "early": ("pass", True)})
+        # A page that is not markup has no link to cut off: cut short, it fails as it does whole.
+        portal = self.portal("dkan")
+        portal.routes["/"] = (200, {"Content-Type": "application/json"}, b'{"x": "' + b"y" * 4000 + b'"}')
+        document, _ = self.run_on(portal, sample_size=1, limits=Limits(hop_timeout=5, io_timeout=3, max_bytes=2000))
+        self.assertEqual(label(self.by_id(document)["access.api-link"]), "fail")
 
     def test_a_home_page_that_was_not_read_leaves_the_link_untested(self):
         findings, _ = self._one("dkan", routes={"/": (403, {"Content-Type": "text/html"}, b"<h1>Forbidden</h1>")})

@@ -126,8 +126,9 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         raise UrlError(f"--mcp-max-calls must be between 1 and {MAX_MCP_CALLS}")
     if not 1 <= args.mcp_max_requests <= MAX_MCP_REQUESTS:
         raise UrlError(f"--mcp-max-requests must be between 1 and {MAX_MCP_REQUESTS}")
-    if args.mcp_max_calls > args.mcp_max_requests:
-        # Every call is a request, and so are the session's setup and its end: such a bound could not be reached.
+    if (args.mcp is not None or args.mcp_command is not None) and args.mcp_max_calls > args.mcp_max_requests:
+        # Every call is a request: such a bound could not be reached. (Setup and teardown are requests too, a few:
+        # a call cap equal to the request cap is allowed, and the request cap is then the one that ends the condition.)
         raise UrlError("--mcp-max-calls must not be more than --mcp-max-requests (raise --mcp-max-requests with it)")
     # Asked for by name, or all that can run: the fourth needs a server to have been named.
     served = args.mcp is not None or args.mcp_command is not None

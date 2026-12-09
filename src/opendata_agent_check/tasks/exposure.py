@@ -9,6 +9,7 @@ the trials that asked, of the trials the run made, and how many of those request
 A change to a portal that no trial read was available, not used (docs/validation.md).
 """
 
+import io
 import os
 import sys
 from urllib.parse import urlsplit
@@ -33,10 +34,9 @@ def count(log_lines, trials, path) -> dict:
     for trial in trials:
         if row_of(trial) is not None:
             row_of(trial)["trials"] += 1
-    for line in log_lines:
-        entry = _entry(line)
+    for entry in _fetches(log_lines):
         row = row_of(entry)
-        if row is None or entry.get("purpose") != "task-fetch":
+        if row is None:
             continue
         ordinal, url = entry.get("trial"), entry.get("url")
         # The ordinal is a trial's place in the record, from 1: a line that names a trial the record does not
@@ -58,9 +58,16 @@ def count(log_lines, trials, path) -> dict:
     return {condition: dict(row, asked=len(row["asked"])) for condition, row in table.items()}
 
 
-def _entry(line):
-    """One line of the log, or INVALID. Never raises on what a file holds."""
-    return jsonio.loads(line.encode("utf-8", "replace") if isinstance(line, str) else line, limit=1024 * 1024)
+def _fetches(log_lines):
+    """The log's lines that record a model's fetch, one at a time. Only a line that holds the purpose's own word is
+    parsed, and none is kept: a log is as long as its run, and most of it is other requests. Never raises on what a
+    file holds."""
+    for line in log_lines:
+        line = line.encode("utf-8", "replace") if isinstance(line, str) else line
+        if b"task-fetch" in line:
+            entry = jsonio.loads(line, limit=1024 * 1024)
+            if isinstance(entry, dict) and entry.get("purpose") == "task-fetch":
+                yield entry
 
 
 def main(argv, say=print) -> int:
@@ -77,22 +84,21 @@ def main(argv, say=print) -> int:
             raise ValueError("too long")
         if not body.strip():
             raise ValueError("empty")  # no run asks nothing of its portal; a pipe under the name reads as empty
-        lines = body.splitlines()
+        lines = lambda: io.BytesIO(body)  # read a line at a time, as often as asked: the lines are not all held at once
     except (OSError, ValueError):  # compare.CompareError is a ValueError
         say("exposure.py: not a task run's directory (results.json with a tasks record, and requests.jsonl)")
         return 2
-    table = count(lines, tasks["trials"], argv[1])
-    entries = [entry for entry in map(_entry, lines) if isinstance(entry, dict)]
+    table = count(lines(), tasks["trials"], argv[1])
     # A model's fetch with no mark on it was logged before the log carried one. A run whose models fetched nothing
     # has no such line, and is counted: nothing was asked for.
-    if any(entry.get("purpose") == "task-fetch" and "trial" not in entry for entry in entries):
+    if any("trial" not in entry for entry in _fetches(lines())):
         say("A model's request in this log does not say which trial made it: the run was made before the log carried that.")
         return 1
     say("Trials that asked the portal for this path, of the trials made:")
     for condition in CONDITIONS:
         row = table[condition]
         if row["trials"]:
-            unsent = f"; {row['unsent']} more not sent by this tool" if row["unsent"] else ""
+            unsent = f"; {row['unsent']} more not sent: stopped by this tool, or no connection was made" if row["unsent"] else ""
             say(f"  {condition}: {row['asked']} of {row['trials']} ({row['requests']} request(s), {row['ok']} answered 200{unsent})")
     return 0
 
