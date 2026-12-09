@@ -160,7 +160,7 @@ def report(document, cell) -> list:
         "- **These counts describe this model on this portal with these questions.** They are not a score of the portal, "
         "and not a statement about agents or models in general. Results from different models, prompts or question files "
         "are not comparable.",
-        "- Answers were scored by exact match: text after trimming and case folding, numbers as exact decimals within the "
+        "- Answers were scored by exact match: text after trimming, case folding and unquoting, numbers as exact decimals within the "
         "tolerance the question states. " + (
             f"{judged} outcome(s) were decided by a judge model ({cell(tasks['judge']['name'])}, judge prompt version "
             f"{tasks['judge']['version']}, at most {tasks['judge']['max_tokens']} tokens a verdict), for answers no rule can score. "

@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.2.0, a pre-release covering layers 1 to 5.** The tool checks access, the catalogue, dataset pages and the data API. `--mcp` or `--mcp-command` adds an MCP server, over Streamable HTTP or stdio: its tools are listed and judged, and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Profiles ship for two servers, `dkan_mcp_server` and `ondata/ckan-mcp-server` 0.4.147; each was run against one local install on 8 December 2026 (the DKAN module over HTTP and stdio, the CKAN server over stdio). Both generations of the protocol are spoken: the `initialize` handshake (2025-03-26 to 2025-11-25) and the stateless 2026-07-28 revision. The task test (layer 6) is not built.
+**Status: 0.2.0 was a pre-release covering layers 1 to 5; layer 6, the task test, is built and not yet released.** The tool checks access, the catalogue, dataset pages and the data API. `--mcp` or `--mcp-command` adds an MCP server, over Streamable HTTP or stdio: its tools are listed and judged, and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Profiles ship for two servers, `dkan_mcp_server` and `ondata/ckan-mcp-server` 0.4.147; each was run against one local install on 8 December 2026 (the DKAN module over HTTP and stdio, the CKAN server over stdio). Both generations of the protocol are spoken: the `initialize` handshake (2025-03-26 to 2025-11-25) and the stateless 2026-07-28 revision. The task test (layer 6: `questions` and `tasks`, below) has been run with a scripted model and a local fake of both providers only: no real model has been asked.
 
 **Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
 
@@ -40,7 +40,7 @@ It first prints a ceiling on the requests the run can make (not a prediction). A
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.3.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
+| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.4.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
@@ -147,6 +147,19 @@ Each argument is a `results.json` or the directory holding it. The output separa
 
 To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json`.
 
+Two task runs (below) are set side by side only for the same portal, model, prompt version, judge and trial limits, and only over the question-and-attempt pairs both completed.
+
+## Ask a model questions about the portal (layer 6)
+
+```bash
+opendata-agent-check questions https://data.example.gov/ --out questions
+opendata-agent-check tasks https://data.example.gov/ --questions questions/questions.json --provider anthropic --model MODEL_NAME --out tasks
+```
+
+`questions` writes questions with one checkable answer each, from the portal's own tables. `tasks` asks a model each of them under up to four conditions (`alone`; `fetch`, one GET tool on the portal's origin; `fetch-guided`, the same with a note on the API; `mcp`, the tools a paired profile approves) and reports, for each condition, correct of completed. It spends model tokens: the bounds are printed first, and there is no default provider or model. The key is read from the provider's environment variable and sent only to the model's address.
+
+A result describes one model on one portal with one set of questions. It is not a score. Everything else: [docs/tasks.md](docs/tasks.md).
+
 ## What the tool will and will not do
 
 - **One client.** Every request carries `opendata-agent-check/<version> (+repository URL)`. It never sends a browser's or another agent's name. Results describe this client, not agents in general.
@@ -159,6 +172,8 @@ To compare like with like, make the second run with `--same-sample` pointing at 
 - **Bounded.** A request budget, pacing, a redirect limit, a size cap, and a deadline for each hop (a redirect starts a new hop).
 - **Redacted output.** URL userinfo, query values (except paging and shape parameters such as `limit`), authentication headers and cookies are removed from everything written or printed. Response bodies, dataset titles and descriptions, and rows are not written. A secret with no marker in free text (a portal's error message, say) cannot be recognised; keep that in mind before sharing output.
 - **MCP.** With `--mcp` the tool POSTs `server/discover` (unless `--mcp-generation handshake`), then for an older server `initialize` and `notifications/initialized`, then `tools/list`, to the one endpoint named, answers a server's own requests with an error, and ends the session. Without `--profile` it cannot send `tools/call`; with one, it sends only calls the profile's bindings produce, for tools the server lists with exactly the schema the profile expects. A refusal on the portal stops MCP requests to the same origin, and the reverse. Of what a server sends, only counts, sizes, timings, fixed words and plainly shaped tool names are written; never a row, a title or an error's text.
+
+- **A model's tools are the client's.** In a task run a model can GET URLs on the portal's origin and call the MCP tools a profile approves, under the same robots rules, budget, pacing and refusals as a check. Portal and server text reaches it as labelled data. No question text, answer, prompt or model reply is written.
 
 Limits worth knowing:
 

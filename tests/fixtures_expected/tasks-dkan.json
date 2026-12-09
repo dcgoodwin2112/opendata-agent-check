@@ -1,0 +1,332 @@
+{
+  "completions": 98,
+  "conditions": {
+    "alone": true,
+    "fetch": true,
+    "fetch-guided": true,
+    "mcp": true
+  },
+  "ended": null,
+  "mcp_calls": 42,
+  "mcp_requests": 46,
+  "model_requests_written": null,
+  "portal_requests": 54,
+  "questions": {
+    "asked": 14,
+    "stale": 0,
+    "ungradable": 0
+  },
+  "skipped": 0,
+  "trials": {
+    "distinct-values": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ]
+      ]
+    },
+    "keyed-value": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "wrong",
+          null,
+          2
+        ],
+        [
+          "wrong",
+          null,
+          2
+        ],
+        [
+          "wrong",
+          null,
+          2
+        ],
+        [
+          "wrong",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "wrong",
+          null,
+          3
+        ],
+        [
+          "wrong",
+          null,
+          3
+        ],
+        [
+          "wrong",
+          null,
+          3
+        ],
+        [
+          "wrong",
+          null,
+          3
+        ]
+      ]
+    },
+    "row-count": {
+      "alone": [
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ],
+        [
+          "no-answer",
+          null,
+          0
+        ]
+      ],
+      "fetch": [
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "correct",
+          null,
+          2
+        ],
+        [
+          "wrong",
+          null,
+          2
+        ]
+      ],
+      "fetch-guided": [
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ],
+        [
+          "wrong",
+          null,
+          1
+        ]
+      ],
+      "mcp": [
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "correct",
+          null,
+          3
+        ],
+        [
+          "wrong",
+          null,
+          3
+        ]
+      ]
+    }
+  }
+}

@@ -67,6 +67,10 @@ What the protocol requires is taken from the Model Context Protocol specificatio
 | `mcp.consistent-total`, `mcp.consistent-fields`, `mcp.consistent-rows` | An MCP server is a second road to the same data. Where it and the portal's API disagree (a cache, a filter, another order), an agent gets another answer depending on the road. | **guidance**: no measurement found. Observed: the CKAN server caches its answers for up to an hour, by its own source. |
 | `mcp.robots` | An agent that follows `robots.txt` would not use an endpoint the file disallows. | **standard**: RFC 9309, applied to a path it was not written for; evidence only. |
 
+## Layer 6: the task test
+
+Not a list of checks. Layers 1 to 5 report preconditions, on guidance and convention; whether they matter is whether a model answers questions about the portal's data correctly. Layer 6 measures that for one model, one portal and one set of questions, with the conditions asked in turn so that they can be compared: without tools, with a GET tool, with the same and a note on the API, and through an MCP server. Evidence: **measured, by the run itself**, and of nothing wider. How it works and what limits it: [tasks.md](tasks.md).
+
 ## On scores
 
 Agent-readiness scores exist ([Cloudflare](https://blog.cloudflare.com/agent-readiness/), April 2026; [Lighthouse's agentic browsing audits](https://developer.chrome.com/docs/lighthouse/agentic-browsing/scoring), which give no weighted score). No published study was found, in either direction, testing whether such scores predict agent task success. This tool reports findings and no score for that reason.
