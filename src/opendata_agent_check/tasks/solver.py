@@ -41,12 +41,18 @@ class Trial:
 
 @dataclass(frozen=True)
 class Result:
-    """What a tool gave back. `client` text is the client's own words (a refusal); anything else is data.
-    `stop` ends the trial: ("limit", which) or ("refused", why)."""
+    """What a tool gave back, as one of three things.
 
-    text: str = ""
+    `refusal`: the client's own words for a call it did not run. Nothing was
+    requested, and the call is not sent back to the model.
+    `note` and `data`: a call that ran. The note is the client's own words about
+    what happened; the data, where there is any, is what came back, untrusted.
+    `stop`: the trial ends, ("limit", which) or ("refused", why)."""
+
+    note: str = ""
+    data: str = None
     error: bool = False
-    client: bool = False
+    refusal: str = None
     stop: tuple = None
 
 
@@ -92,7 +98,7 @@ def _size(history, definitions) -> int:
     return size
 
 
-def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1) -> Trial:
+def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1, guidance=None) -> Trial:
     trial = Trial(question.id, condition, attempt)
 
     def end(outcome, reason=None):
@@ -100,7 +106,7 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
         return trial
 
     model.trial(question.ask_id, condition, attempt)
-    text, shown_chars = shown.question(question.asked(), redactor)
+    text, shown_chars = shown.question(question.asked(), redactor, guidance)
     history = [{"role": "user", "text": text}]
     definitions = tools.definitions()
     names = {definition["name"] for definition in definitions}
@@ -135,19 +141,19 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             issued += 1
             call_id = f"c{issued}"  # the client's own: two calls never share one, and none is a provider's text
             if call.name not in names:
-                given = Result(shown.NO_SUCH_TOOL, error=True, client=True)
+                given = Result(refusal=shown.NO_SUCH_TOOL)
             elif not isinstance(call.arguments, dict):
-                given = Result(shown.BAD_ARGUMENTS, error=True, client=True)
+                given = Result(refusal=shown.BAD_ARGUMENTS)
             else:
                 given = tools.run(call.name, call.arguments, budget.until)
                 if given.stop is not None:
                     return end(*given.stop)
-            if given.client:
+            if given.refusal is not None:
                 # A call the client would not run is not sent back at all: its name and arguments are the
                 # model's own text, and can hold portal text copied out of a data field. The client says so.
-                refused.append(given.text)
+                refused.append(given.refusal)
                 continue
-            message, count = shown.result(call.name, given.text, redactor)
+            message, count = shown.result(call.name, given.note, given.data, redactor)
             shown_chars += count
             if shown_chars > limits.data_chars:
                 return end("limit", "data")

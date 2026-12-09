@@ -457,8 +457,8 @@
   {
     "id": "f-pacing-off",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            wait = self._pacing_wait(st, addresses)\n            if wait > 0:\n                self._sleep(wait)\n                deadline += wait",
-    "new": "            wait = self._pacing_wait(st, addresses)\n            if False:\n                self._sleep(wait)\n                deadline += wait",
+    "old": "            wait = self._pacing_wait(st, addresses)\n            if wait > 0:\n                if until is not None",
+    "new": "            wait = self._pacing_wait(st, addresses)\n            if False:\n                if until is not None",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -12856,8 +12856,8 @@
   {
     "id": "so-data-question",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "    text, shown_chars = shown.question(question.asked(), redactor)",
-    "new": "    text, shown_chars = shown.question(question.asked(), redactor)[0], 0",
+    "old": "    text, shown_chars = shown.question(question.asked(), redactor, guidance)",
+    "new": "    text, shown_chars = shown.question(question.asked(), redactor, guidance)[0], 0",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12892,8 +12892,8 @@
   {
     "id": "so-asked",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "shown.question(question.asked(), redactor)",
-    "new": "shown.question(question, redactor)",
+    "old": "shown.question(question.asked(), redactor, guidance)",
+    "new": "shown.question(question, redactor, guidance)",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -13144,8 +13144,8 @@
   {
     "id": "so-refused-not-replayed",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "                refused.append(given.text)\n                continue\n",
-    "new": "                refused.append(given.text)\n",
+    "old": "                refused.append(given.refusal)\n                continue\n",
+    "new": "                refused.append(given.refusal)\n",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -13202,6 +13202,456 @@
     "new": "        if not parts.query:\n            return raw\n        return raw.split",
     "tests": [
       "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "tp-get-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if task and method != \"GET\":\n            raise ValueError(\"a task request is a GET\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if task and origin != self.origin:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-stopped-first",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if st.stopped:\n                    return blocked(st.stopped[0], st.stopped[1], origin)\n                if self.limits.max_requests <= st.used:",
+    "new": "                if self.limits.max_requests <= st.used:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-budget-first",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if self.limits.max_requests <= st.used:\n                    return blocked(\"budget\", \"request budget for this origin is used up\", origin)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-robots-unread",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not st.robots_started:\n                    return blocked(\"robots-unread\"",
+    "new": "                if False:\n                    return blocked(\"robots-unread\"",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-no-redirect",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if not task and hop.status in REDIRECTS and (location or hop.repeated_location):",
+    "new": "            if hop.status in REDIRECTS and (location or hop.repeated_location):",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-until-past",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if started >= until:\n                    return blocked(\"deadline\", \"the run's time is up\", origin)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-until-bounds",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                deadline = min(deadline, until)\n            try:",
+    "new": "                pass\n            try:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-until-wait",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if until is not None and self._monotonic() + wait >= until:\n                    return blocked(\"deadline\", \"the run's time is up before the next request may be made\", origin)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-until-resolution",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if until is not None and self._monotonic() >= until:\n                    return blocked(\"deadline\", \"the run's time is up\", origin)\n                return blocked(\"error\", f\"name resolution failed",
+    "new": "                return blocked(\"error\", f\"name resolution failed",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-deadline-said",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "failed = \"deadline\" if until is not None and hop.error is not None and self._monotonic() >= until else \"error\"",
+    "new": "failed = \"error\"",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-until-task-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "task=bool(task), until=until if task else None)",
+    "new": "task=bool(task), until=until)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "tp-task-passed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "task=bool(task), until=until if task else None)",
+    "new": "task=False, until=until if task else None)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-only-url",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if set(arguments) != {\"url\"}:\n            return Result(refusal=BAD_URL)\n",
+    "new": "        if \"url\" not in arguments:\n            return Result(refusal=BAD_URL)\n",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-string",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "if not isinstance(url, str) or not 0 < len(url) <= MAX_URL or \"#\" in url:",
+    "new": "if not isinstance(url, str) or \"#\" in url:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-fragment",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": " or \"#\" in url:",
+    "new": ":",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-origin",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if named != origin or \"@\" in authority:",
+    "new": "    if \"@\" in authority:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-userinfo",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if named != origin or \"@\" in authority:",
+    "new": "    if named != origin:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-url-secret",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if redactor.secrets(url) != url:\n        return None, SECRET",
+    "new": "    if False:\n        return None, SECRET",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-task",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "max_bytes=MAX_BODY, task=True, until=until,",
+    "new": "max_bytes=MAX_BODY, until=until,",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-until",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "max_bytes=MAX_BODY, task=True, until=until,",
+    "new": "max_bytes=MAX_BODY, task=True,",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-cap",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "purpose=PURPOSE, max_bytes=MAX_BODY, task=True",
+    "new": "purpose=PURPOSE, task=True",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-marked",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "auth_answer=self._adapter.auth_answer if self._adapter.marked(target) else None)",
+    "new": "auth_answer=None)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-marked-everywhere",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "auth_answer=self._adapter.auth_answer if self._adapter.marked(target) else None)",
+    "new": "auth_answer=self._adapter.auth_answer)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-stops",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if got.outcome in STOPS:\n            return Result(stop=STOPS[got.outcome])\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-not-requested",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if got.outcome in NOT_REQUESTED:\n            return Result(refusal=NOT_REQUESTED[got.outcome])\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-media-list",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    return media if media in MEDIA else \"other\"",
+    "new": "    return media",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-redirect",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if 300 <= response.status < 400:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-location-cut",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "data=location[:MAX_LOCATION] if isinstance(location, str) else None)",
+    "new": "data=location)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-undecoded",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if response.undecoded or not textual or b\"\\x00\" in response.body:",
+    "new": "    if not textual or b\"\\x00\" in response.body:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-not-textual",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if response.undecoded or not textual or b\"\\x00\" in response.body:",
+    "new": "    if response.undecoded or b\"\\x00\" in response.body:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-nul",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if response.undecoded or not textual or b\"\\x00\" in response.body:",
+    "new": "    if response.undecoded or not textual:",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-trim",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    for trim in range(4 if response.truncated else 1):",
+    "new": "    for trim in range(1):",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-trim-truncated-only",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    for trim in range(4 if response.truncated else 1):",
+    "new": "    for trim in range(4):",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-cut-said",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "{', cut to its first bytes' if response.truncated else ''}",
+    "new": "{''}",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-error-flag",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "                      error=response.status >= 400)",
+    "new": "                      error=False)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-guidance-portal-ok",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "return Guidance(\"portal\", data=got.value) if got.ok and isinstance(got.value, str) else None",
+    "new": "return Guidance(\"portal\", data=str(got.value))",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-guidance-adapter-empty",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "return Guidance(\"adapter\", text=adapter.api_guide) if adapter.api_guide else None",
+    "new": "return Guidance(\"adapter\", text=adapter.api_guide)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "sh-guide-text",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "    if guidance is not None and guidance.text:\n        parts.append(f\"{GUIDE}\\n{guidance.text}\")",
+    "new": "    if False:\n        pass",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "sh-guide-data-field",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "        parts.append(described)\n        size = size + count",
+    "new": "        parts.append(guidance.data)\n        size = size + count",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "sh-guide-data-counted",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "        parts.append(described)\n        size = size + count",
+    "new": "        parts.append(described)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "sh-result-note-only-data",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "    return (f\"{note}\\n{text}\" if note else text), count",
+    "new": "    return (f\"{note}\\n{text}\" if note else text), count + len(note)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "sh-result-no-data",
+    "file": "src/opendata_agent_check/tasks/shown.py",
+    "old": "    if data is None:\n        return note, 0\n",
+    "new": "    if data is None:\n        data = \"\"\n",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-marked-path",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "self.marked_routes.match(target.split(\"?\", 1)[0]) is not None",
+    "new": "self.marked_routes.match(target) is not None",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-guidance-task",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "purpose=\"api-guidance\", accept=JSON, task=True)",
+    "new": "purpose=\"api-guidance\", accept=JSON)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-guidance-valid",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "        if not (isinstance(document, dict) and isinstance(document.get(\"openapi\"), str) and isinstance(document.get(\"paths\"), dict)):",
+    "new": "        if not isinstance(document, dict):",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-guidance-status",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "document = jsonio.loads(response.body) if response.status == 200 and not (response.truncated or response.undecoded) else None",
+    "new": "document = jsonio.loads(response.body) if not (response.truncated or response.undecoded) else None",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-guidance-undecoded",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "if response.status == 200 and not (response.truncated or response.undecoded) else None",
+    "new": "if response.status == 200 else None",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-marked-dkan",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "    marked_routes = re.compile(r\"/api/1/(?:metastore/schemas/dataset/items/[^/]+|datastore/query/[^/]+|datastore/sql)\\Z\")",
+    "new": "    marked_routes = re.compile(r\"/api/1/.*\")",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ad-marked-ckan",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "    marked_routes = re.compile(r\"/api/3/action/(?:package_show|datastore_search|datastore_search_sql)\\Z\")",
+    "new": "    marked_routes = re.compile(r\"/api/3/action/.*\")",
+    "tests": [
+      "tests.test_task_fetch"
     ]
   }
 ]

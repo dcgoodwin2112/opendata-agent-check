@@ -9,7 +9,7 @@ from dataclasses import replace
 from .. import jsonio, netpolicy
 from ..jsonio import INVALID, as_dict, as_int, as_list, field_names, text, url_text
 from ..model import Dataset, DatasetRef, Distribution, Enumeration, Got, ResourceRef, Rows, valid_key
-from .base import ENUMERATION_LIMIT, MAX_DISTRIBUTIONS, Adapter
+from .base import ENUMERATION_LIMIT, JSON, MAX_DISTRIBUTIONS, Adapter, not_fetched
 
 PAGE_SIZE = 100
 _SQL_ID = re.compile(r"[A-Za-z0-9_\-]{1,100}\Z")
@@ -22,6 +22,18 @@ _EMPTY_DATASTORE = "does not contain any data"
 class DkanAdapter(Adapter):
     platform = "dkan"
     row_numbers = frozenset({"record_number"})  # in a row only where the portal was set to show it
+    marked_routes = re.compile(r"/api/1/(?:metastore/schemas/dataset/items/[^/]+|datastore/query/[^/]+|datastore/sql)\Z")
+    api_guide = (
+        "This portal runs DKAN. Its API answers JSON under /api/1.\n"
+        "- Search datasets: /api/1/search?fulltext=WORD&page-size=10\n"
+        "- One dataset's metadata: /api/1/metastore/schemas/dataset/items/DATASET_ID?show-reference-ids "
+        "(each entry of \"distribution\" has an \"identifier\": that is the table's id)\n"
+        "- Rows of a table: /api/1/datastore/query/TABLE_ID?limit=100&offset=0 "
+        "(the answer has \"results\", the rows; \"count\", the number of rows in the table; and \"schema\")\n"
+        "- Chosen columns: add properties[0]=COLUMN&properties[1]=OTHER\n"
+        "- Rows where a column equals a value: add conditions[0][property]=COLUMN&conditions[0][value]=VALUE"
+        "&conditions[0][operator]=%3D"
+    )
 
     def __init__(self, fetcher):
         super().__init__(fetcher)
@@ -62,6 +74,18 @@ class DkanAdapter(Adapter):
         # DKAN exposes no version of its own; the Drupal major version is what the site sends.
         return Got("ok", value={"platform": "dkan", "version": None, "generator": root.value["generator"]},
                    seqs=root.seqs, status=root.status)
+
+    def api_guidance(self) -> Got:
+        result = self.fetcher.fetch(self.url("/api/1"), purpose="api-guidance", accept=JSON, task=True)
+        failure = not_fetched(result)
+        if failure is not None:
+            return failure
+        response, seqs = result.response, tuple(result.seqs)
+        document = jsonio.loads(response.body) if response.status == 200 and not (response.truncated or response.undecoded) else None
+        # Shown only when it is what it should be: an OpenAPI document, whole.
+        if not (isinstance(document, dict) and isinstance(document.get("openapi"), str) and isinstance(document.get("paths"), dict)):
+            return Got("unsupported", detail="/api/1 did not answer with an OpenAPI document", seqs=seqs, status=response.status)
+        return Got("ok", value=response.body.decode("utf-8", "replace"), seqs=seqs, status=response.status)
 
     def api_description(self) -> Got:
         root = self._api_root()

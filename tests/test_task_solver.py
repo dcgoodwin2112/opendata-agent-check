@@ -36,7 +36,7 @@ class Table(Tools):
         self.ran.append((name, arguments, until))
         if name == "stop":
             return Result(stop=self.stop or ("refused", "portal"))
-        return Result(arguments.get("text", "") if name == "echo" else self.texts.get("look", "seven rows"))
+        return Result(data=arguments.get("text", "") if name == "echo" else self.texts.get("look", "seven rows"))
 
 
 class Base(unittest.TestCase):
@@ -96,7 +96,7 @@ class Outcomes(Base):
         class Strict(Table):
             def run(self, name, arguments, until):
                 if "bad" in arguments:
-                    return Result("That argument is not accepted. Nothing was run.", error=True, client=True)
+                    return Result(refusal="That argument is not accepted. Nothing was run.")
                 return super().run(name, arguments, until)
 
         self.solve([calls((marker.split()[0], {"x": marker}), ("echo", {"bad": marker}), ("look", {marker: 1}, ) if False else ("echo", None)),
@@ -162,7 +162,7 @@ class TheKey(Base):
         from unittest import mock
         seen = []
         real = shown.question
-        with mock.patch.object(shown, "question", lambda asked, redactor: seen.append(asked) or real(asked, redactor)):
+        with mock.patch.object(shown, "question", lambda asked, *rest: seen.append(asked) or real(asked, *rest)):
             self.solve([answer("7")])
         self.assertEqual([type(asked) for asked in seen], [q.Asked])
         self.assertFalse(hasattr(seen[0], "hand") or hasattr(seen[0], "id") or hasattr(seen[0], "fingerprint"))

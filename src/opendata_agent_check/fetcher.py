@@ -319,7 +319,8 @@ class Response:
 class FetchResult:
     """Outcome is one of: fetched, refused, refused-earlier, robots-disallowed,
     robots-unreachable, off-origin, budget, blocked-address, blocked-url,
-    too-many-redirects, auth-required, error."""
+    too-many-redirects, auth-required, error; and for a task request also
+    robots-unread and deadline."""
 
     outcome: str
     response: Response = None
@@ -654,12 +655,18 @@ class Fetcher:
         return ModelChannel(self)
 
     def fetch(self, url, *, purpose, accept=None, max_bytes=None, ranged=False, method="GET",
-              extra_safe=(), auth_answer=None) -> FetchResult:
+              extra_safe=(), auth_answer=None, task=False, until=None) -> FetchResult:
         """Request a URL. GET and HEAD only; nothing is retried.
 
         `extra_safe` names query parameters of `url` that the caller built and
         knows to be public, so the log may show them; it is not applied to
         redirect targets.
+
+        `task` is a request a model asked for. It is one request: to the portal's
+        own origin and no other, with no redirect followed and no robots.txt
+        fetched for it (the rules the run already read are applied; with none
+        read, nothing is sent). What stops every request is reported before what
+        is true of this URL alone. `until` is an absolute time it must not outlive.
 
         `auth_answer` marks a request where the application may answer that
         authentication is required (an API endpoint). It is called with the
@@ -672,13 +679,15 @@ class Fetcher:
         """
         if method not in ("GET", "HEAD"):
             raise ValueError("the fetcher only sends GET and HEAD")
+        if task and method != "GET":
+            raise ValueError("a task request is a GET")
         if accept is not None and not (0 < len(accept) <= 200 and all(" " <= c <= "~" for c in accept)):
             raise ValueError("invalid Accept value")
         cap = self.limits.max_bytes if max_bytes is None else max(0, min(int(max_bytes), self.limits.max_bytes))
         if auth_answer is not None and not callable(auth_answer):
             raise ValueError("auth_answer must be callable")
         return self._run(url, purpose, accept or "*/*", cap, bool(ranged), method, tuple(extra_safe), discovery_for=None,
-                         auth_answer=auth_answer)
+                         auth_answer=auth_answer, task=bool(task), until=until if task else None)
 
     def upper_bound(self) -> int:
         """The most requests this run can send."""
@@ -859,7 +868,8 @@ class Fetcher:
 
     # -- one call ---------------------------------------------------------
 
-    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for, auth_answer=None) -> FetchResult:
+    def _run(self, url, purpose, accept, cap, ranged, method, extra_safe, *, discovery_for, auth_answer=None,
+             task=False, until=None) -> FetchResult:
         seqs = []
         redirects = 0
         current = url
@@ -879,7 +889,19 @@ class Fetcher:
                 return blocked("blocked-url", "plain http is only requested with --allow-private", origin)
             if origin not in self.allowed:
                 return blocked("off-origin", "not the portal's origin and not allowed with --allow-origin", origin)
+            if task and origin != self.origin:
+                # What --allow-origin adds is for the checks. A model reaches the portal and nothing else.
+                return blocked("off-origin", "a task request goes to the portal's own origin only", origin)
             st = self._states.setdefault(origin, _OriginState())
+            if task:
+                # What stops every request is said first: a spent budget is not reported as one path's robots rule.
+                if st.stopped:
+                    return blocked(st.stopped[0], st.stopped[1], origin)
+                if self.limits.max_requests <= st.used:
+                    return blocked("budget", "request budget for this origin is used up", origin)
+                if not st.robots_started:
+                    return blocked("robots-unread", "robots.txt was not read for this origin, and a task request does not fetch it",
+                                   origin)
             # A robots.txt request skips the robots check only on the origin it is
             # for; a redirect to another allowed origin obeys that origin's rules.
             judge = origin != discovery_for
@@ -901,6 +923,10 @@ class Fetcher:
 
             started = self._monotonic()
             deadline = started + self.limits.hop_timeout
+            if until is not None:
+                if started >= until:
+                    return blocked("deadline", "the run's time is up", origin)
+                deadline = min(deadline, until)
             try:
                 addresses = self._vetted_addresses(origin, deadline)
             except AddressBlocked as exc:
@@ -908,12 +934,16 @@ class Fetcher:
                 st.address_refused = True
                 return blocked("blocked-address", str(exc), origin)
             except (OSError, _Deadline) as exc:
+                if until is not None and self._monotonic() >= until:
+                    return blocked("deadline", "the run's time is up", origin)
                 return blocked("error", f"name resolution failed: {self.redactor.exception(exc)}", origin)
 
             wait = self._pacing_wait(st, addresses)
             if wait > 0:
+                if until is not None and self._monotonic() + wait >= until:
+                    return blocked("deadline", "the run's time is up before the next request may be made", origin)
                 self._sleep(wait)
-                deadline += wait
+                deadline = deadline + wait if until is None else min(deadline + wait, until)
             st.used += 1
             sent_at = self._monotonic()
 
@@ -929,9 +959,11 @@ class Fetcher:
             # "sent" means a connection was made; a failed dial still used budget.
             entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
                          elapsed_ms=elapsed, address=hop.address, extra_safe=safe)
+            # The run's time ending a request is the run's limit, not the portal's failure.
+            failed = "deadline" if until is not None and hop.error is not None and self._monotonic() >= until else "error"
             if hop.error is not None and hop.status is None:
-                seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
-                return FetchResult("error", None, self.redactor.text(hop.error), seqs, origin)
+                seqs.append(self.log.record(outcome=failed, detail=hop.error, **entry))
+                return FetchResult(failed, None, self.redactor.text(hop.error), seqs, origin)
 
             response = Response(url_now, hop.status, hop.headers, hop.body, hop.truncated,
                                 range_honoured=hop.status == 206, redirects=redirects, undecoded=hop.undecoded)
@@ -945,11 +977,12 @@ class Fetcher:
                 seqs.append(self.log.record(outcome="refused", detail=st.stopped[1], **entry))
                 return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs, origin)
             if hop.error is not None:
-                seqs.append(self.log.record(outcome="error", detail=hop.error, **entry))
-                return FetchResult("error", response, self.redactor.text(hop.error), seqs, origin)
+                seqs.append(self.log.record(outcome=failed, detail=hop.error, **entry))
+                return FetchResult(failed, response, self.redactor.text(hop.error), seqs, origin)
 
             location = hop.headers.get("location")
-            if hop.status in REDIRECTS and (location or hop.repeated_location):
+            # A task request is one request: a redirect is the answer it got, and is not followed.
+            if not task and hop.status in REDIRECTS and (location or hop.repeated_location):
                 seqs.append(self.log.record(outcome="redirect", **entry))
                 redirects += 1
                 current = "[redirect target]"
