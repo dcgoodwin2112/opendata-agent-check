@@ -117,7 +117,9 @@ class Counting(unittest.TestCase):
         redactor = Redactor()
         redactor.register_secret("sk-live-0123456789")
         section = record.section(result, model=Named([], "m-sk-live-0123456789"), options=Options(), redactor=redactor,
-                                 questions_sha256=SHA, hosted="provider", profile={"name": "p", "version": "1", "sha256": SHA})
+                                 questions_sha256=SHA, hosted="provider",
+                                 profile={"name": "sk-live-0123456789", "version": "1", "sha256": SHA})
+        self.assertEqual(section["profile"], {"name": "other", "version": "1", "sha256": SHA})
         text = json.dumps(section)
         for absent in ("a model wrote this", "internal.test", "sk-live-0123456789"):
             self.assertNotIn(absent, text)

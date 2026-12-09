@@ -141,8 +141,12 @@ class Arguments(Command):
             # and by a variable every program gets.
             (model + ["--mcp-command", str(tool), "--mcp-env", "OAC_ALIAS"], "the program's environment would hold the model key"),
             (model + ["--mcp-command", str(tool), "--mcp-env", "OAC_TASK_KEY"], "the program's environment would hold the model key"),
+            (model + ["--mcp-command", str(tool), "--mcp-arg", KEY], "the program's arguments would hold the model key"),
+            (model + ["--mcp-command", str(tool), f"--mcp-arg=--token={KEY}"], "the program's arguments would hold the model key"),
         ]
+        unsound = self.questions(generated=False, hand=[{}, {"kind": "no such kind"}])
         files = [("--questions", str(self.dir / "absent"), "--questions: the file could not be read"),
+                 ("--questions", unsound, "--questions: "),
                  ("--questions", not_questions, "--questions: not a questions file"),
                  ("--questions", another, "--questions: the file was made for another portal or platform"),
                  ("--questions", other_platform, None), ("--questions", many, "is more than 2000 trials")]
@@ -154,7 +158,7 @@ class Arguments(Command):
                 self.assertNotIn(MARKER, self.stderr)
         self.tasks(*model, "--mcp-command", str(tool), questions=good, env={"LANG": f"x{KEY}x"})
         self.assertIn("the program's environment would hold the model key", self.stderr)
-        for flag, path, message in files[:3] + files[4:]:
+        for flag, path, message in files[:4] + files[5:]:
             with self.subTest(message):
                 code = self.tasks(*scripted, "--trials", "10", questions=path)
                 self.assertEqual((code, self.stdout), (2, ""))
@@ -167,6 +171,31 @@ class Arguments(Command):
         fits = self.questions(generated=False, hand=[{"text": f"What is code {n}?"} for n in range(50)])
         self.assertEqual(self.tasks(*scripted, "--trials", "10", "--max-tokens", "1000", questions=fits), 0, self.stderr)
         self.assertIn(f"Up to {runner.MAX_TRIALS} trials", self.stdout)
+
+    def test_a_server_that_refused_and_a_profile_with_words_of_its_own(self):
+        from opendata_agent_check.mcpbroker import shipped
+
+        token = "PathTokenZq81Wm4Kd8"
+        self.start(routes={f"/hooks/{token}/mcp": (401, {"Content-Type": "text/plain"}, b"no")})
+        profile = json.loads(shipped("dkan_mcp_server"))
+        profile["version"] = "2026.12.09-build.0123456789abcdef0123456789abcdef"  # longer than a version is cut to
+        profile["name"] = token  # a name that is also this run's secret
+        path = self.dir / "profile.json"
+        path.write_text(json.dumps(profile))
+        code = self.tasks("--provider", "scripted", "--model", self.script(), "--mcp", f"{self.base}/hooks/{token}/mcp",
+                          "--mcp-hide-path", "--profile", str(path), "--conditions", "alone,mcp")
+        self.assertEqual((code, self.stderr), (0, ""))
+        document = self.document()
+        # The server was asked and said no: that is in the record, though no session was ever opened.
+        self.assertEqual(document["tasks"]["conditions"]["mcp"], {"available": False, "reason": "portal-refused", "closed": None})
+        self.assertEqual((document["mcp"]["mode"], document["mcp"]["endpoint"]["path"], document["mcp"]["tools"]["reason"]),
+                         ("tasks", None, "not-listed"))
+        self.assertNotIn(token, json.dumps(self.written()) + self.stdout)
+        self.assertTrue(document["mcp"]["transport"]["requests"] >= 1)
+        self.assertEqual((document["mcp"]["profile"]["version"], document["mcp"]["profile"]["name"]),
+                         (profile["version"], "other"))
+        self.assertEqual((document["tasks"]["profile"]["version"], document["tasks"]["profile"]["name"]),
+                         (profile["version"], "other"))
 
     def test_a_platform_found_to_be_another_or_not_found(self):
         self.start("ckan")
@@ -186,7 +215,7 @@ class Arguments(Command):
 
 class Runs(Command):
     def test_a_scripted_run_reads_no_key_and_writes_a_whole_record(self):
-        self.start()
+        self.start(session=True)
         asked = self.questions()
         before = len(self.portal.hits)
         with mock.patch.dict(os.environ):
@@ -212,6 +241,8 @@ class Runs(Command):
                          ("tasks", 160, "dkan_mcp_server"))
         self.assertEqual(document["mcp"]["limits"]["session_seconds"], 3600.0)  # a session may last as long as the run
         self.assertEqual(document["mcp"]["endpoint"]["path"], "/mcp")
+        self.assertEqual((document["mcp"]["tools"]["count"], document["mcp"]["tools"]["complete"], document["mcp"]["teardown"]),
+                         (len(self.fake.tools), True, "ended"))
         self.assertNotIn('"purpose": "model', self.written()["requests.jsonl"])
         lines = self.stdout.splitlines()
         self.assertTrue(lines[0].startswith(f"Up to 240 requests to {self.base}, at most one every "))

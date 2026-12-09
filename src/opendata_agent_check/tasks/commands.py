@@ -170,6 +170,8 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         if key is not None and any(key in value for value in command.env.values()):
             # Under whatever name: a program started as an MCP server is not given the key to the model.
             raise UrlError("--mcp-command: the program's environment would hold the model key; it is not started")
+        if key is not None and any(key in part for part in command.argv):
+            raise UrlError("--mcp-command: the program's arguments would hold the model key; it is not started")
     if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
         raise UrlError("the output directory already holds results; choose another --out or remove them")
     try:
@@ -188,6 +190,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     portal = jsonio.as_dict(document.get("portal"))
     if portal.get("origin") != str(fetcher.origin) or (args.platform != "auto" and portal.get("platform") != args.platform):
         raise UrlError("--questions: the file was made for another portal or platform")
+    try:
+        # Read whole, as the file of the platform it says it is for: a file that is not sound asks nothing of the portal.
+        questions = q.load(data, origin=str(fetcher.origin), platform=portal.get("platform"), redactor=redactor)
+    except q.QuestionsError as error:
+        raise UrlError(f"--questions: {error}") from None
     try:
         if scripted:
             model, judge = Scripted.load(script), None
@@ -213,10 +220,8 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     run.prepare(sample=False)
     if run.adapter is None:
         raise UrlError("no supported platform was detected at that address: no question can be asked of it")
-    try:
-        questions = q.load(data, origin=str(fetcher.origin), platform=run.adapter.platform, redactor=redactor)
-    except q.QuestionsError as error:
-        raise UrlError(f"--questions: {error}") from None
+    if run.adapter.platform != portal.get("platform"):
+        raise UrlError("--questions: the questions file was made for another portal or platform")
     # 6. The bounds, said before a model or a server is asked anything.
     task = TaskRun(run, model, questions, TaskOptions(conditions=conditions, attempts=args.trials, guidance=args.guidance,
                                                       max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge)
@@ -234,23 +239,24 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     # 7. The run, and its record.
     result = task.go()
     grant = fetcher.mcp_grant_summary()
+    # A profile's name and version are its author's words: written only as plain words that hold no secret.
+    plain = lambda value: value if isinstance(value, str) and record.word(value) and redactor.text(value) == value else "other"
+    paired = None if grant is None else {"name": plain(grant["name"]), "version": plain(grant["version"]), "sha256": grant["sha256"]}
     results.set_tasks(record.section(
         result, model=model, judge=judge, options=task.options, questions_sha256=hashlib.sha256(data).hexdigest(),
         redactor=redactor, hosted=None if scripted else "provider" if args.base_url is None else "operator",
-        local=bool(args.model_local), profile=grant,
+        local=bool(args.model_local), profile=paired,
         model_id=record.identity(args.provider, args.model, args.base_url, script=script),
         judge_id=None if judge is None else record.identity(args.provider, args.judge_model, args.base_url)))
-    if task.listed is not None or task.teardown is not None:
-        # A server was spoken to: who it was, and what was written to it, in the words a check uses.
+    if task._client is not None:
+        # A server was spoken to, or tried: who it was, and what was written to it, in the words a check uses.
         listed = task.listed
         results.set_mcp(
             endpoint=fetcher.mcp_identity(), command=fetcher.mcp_command_identity(), client=task._client.summary(),
             transport=fetcher.mcp_summary(), teardown=task.teardown, limits=asdict(fetcher.mcp_limits), tasks=True,
             tools={"count": len(listed.tools) if listed is not None else 0, "complete": bool(listed and listed.complete),
                    "reason": (listed.reason or None) if listed is not None else "not-listed", "approx_tokens": None},
-            profile=None if grant is None else {
-                "name": redactor.text(str(grant["name"]), limit=100), "version": redactor.text(str(grant["version"]), limit=40),
-                "format": PROFILE_FORMAT, "sha256": grant["sha256"], "tools": grant["tools"]})
+            profile=None if paired is None else dict(paired, format=PROFILE_FORMAT, tools=grant["tools"]))
     written = results.write(args.out)["tasks"]
     for condition, state in written["conditions"].items():
         row = written["counts"].get(condition)

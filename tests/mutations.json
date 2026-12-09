@@ -16150,8 +16150,8 @@
   {
     "id": "c9-local-said",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "local=bool(args.model_local), profile=grant,",
-    "new": "local=False, profile=grant,",
+    "old": "local=bool(args.model_local), profile=paired,",
+    "new": "local=False, profile=paired,",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16177,8 +16177,8 @@
   {
     "id": "c9-mcp-section",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if task.listed is not None or task.teardown is not None:",
-    "new": "    if False:",
+    "old": "    if task._client is not None:\n        # A server was spoken to, or tried:",
+    "new": "    if False:\n        # A server was spoken to, or tried:",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16235,6 +16235,61 @@
     "new": "self._client.list_tools()",
     "tests": [
       "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-key-in-args",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "        if key is not None and any(key in part for part in command.argv):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-questions-first",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "        questions = q.load(data, origin=str(fetcher.origin), platform=portal.get(\"platform\"), redactor=redactor)\n    except q.QuestionsError as error:\n        raise UrlError(f\"--questions: {error}\") from None",
+    "new": "        questions = q.load(data, origin=str(fetcher.origin), platform=portal.get(\"platform\"), redactor=redactor)\n    except q.QuestionsError as error:\n        questions = []",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-platform-found",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if run.adapter.platform != portal.get(\"platform\"):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-profile-plain",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "and record.word(value) and redactor.text(value) == value else \"other\"",
+    "new": "else \"other\"",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-mcp-section-tried",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if task._client is not None:\n        # A server was spoken to, or tried:",
+    "new": "    if task.listed is not None:\n        # A server was spoken to, or tried:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "r9-profile-words",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "if word(profile[name]) and redactor.text(profile[name]) == profile[name] else \"other\"",
+    "new": "if True else \"other\"",
+    "tests": [
+      "tests.test_task_command",
+      "tests.test_task_record"
     ]
   }
 ]
