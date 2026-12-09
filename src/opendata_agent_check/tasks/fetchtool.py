@@ -49,12 +49,12 @@ class Guidance:
     data: str = None  # untrusted
 
 
-def guidance(adapter, kind, redactor):
+def guidance(adapter, kind, redactor, until=None):
     """The guidance of one kind for a run, or None where there is none. The portal's costs one request:
     call it once."""
     if kind == "adapter":
         return Guidance("adapter", text=adapter.api_guide) if adapter.api_guide else None
-    got = adapter.api_guidance()
+    got = adapter.api_guidance(until)
     described = as_json(got.value, redactor) if got.ok and isinstance(got.value, str) else None
     return Guidance("portal", data=described) if described is not None else None
 

@@ -83,8 +83,8 @@ class DkanAdapter(Adapter):
         return Got("ok", value={"platform": "dkan", "version": None, "generator": root.value["generator"]},
                    seqs=root.seqs, status=root.status)
 
-    def api_guidance(self) -> Got:
-        result = self.fetcher.fetch(self.url("/api/1"), purpose="api-guidance", accept=JSON, task=True)
+    def api_guidance(self, until=None) -> Got:
+        result = self.fetcher.fetch(self.url("/api/1"), purpose="api-guidance", accept=JSON, task=True, until=until)
         if result.outcome != "fetched":  # a task request has outcomes of its own, which are not findings
             return Got("not-tested", reason="not-requested", detail="the API description was not read", seqs=tuple(result.seqs))
         response, seqs = result.response, tuple(result.seqs)

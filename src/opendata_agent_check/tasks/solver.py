@@ -37,6 +37,7 @@ class Trial:
     tokens_out: int = 0
     tokens_estimated: int = 0  # for requests whose usage the provider did not report
     usage_estimated: bool = False  # a reply came without usable usage
+    terminal: bool = False  # the path to the provider closed for good during this trial
 
 
 @dataclass(frozen=True)
@@ -120,8 +121,12 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
         try:
             reply = model.complete(shown.SYSTEM, history, definitions, limits.max_tokens, gate=gate, until=budget.until)
         except ProviderError as error:
+            trial.terminal = error.terminal
             if error.category != "budget":
                 return end("provider-error", error.category)
+            if error.reason == "retry-wait":
+                # A wait the path would not make inside one request: the provider's pace, not a cap. Capacity remains.
+                return end("provider-error", "rate-limit")
             # Why nothing was sent is carried, not guessed: the caller's own gate, the run's time, a cap of the path.
             return end("limit", budget.why if error.reason == "gate" else "time" if error.reason == "time" else "model-requests")
         trial.turns += 1

@@ -10588,7 +10588,7 @@
   {
     "id": "rb-origin-withheld",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if self.portal_api_disallowed:",
+    "old": "        if api and self.portal_api_disallowed:",
     "new": "        if False:",
     "tests": [
       "tests.test_mcp_phase_end"
@@ -12397,8 +12397,8 @@
   {
     "id": "pv-reason",
     "file": "src/opendata_agent_check/tasks/providers.py",
-    "old": "_REASONS.get(hop.detail, \"closed\") if category == \"budget\" else None)",
-    "new": "None)",
+    "old": "_REASONS.get(hop.detail, \"closed\") if category == \"budget\" else None,",
+    "new": "None,",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -13576,7 +13576,7 @@
   {
     "id": "ad-guidance-task",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "purpose=\"api-guidance\", accept=JSON, task=True)",
+    "old": "purpose=\"api-guidance\", accept=JSON, task=True, until=until)",
     "new": "purpose=\"api-guidance\", accept=JSON)",
     "tests": [
       "tests.test_task_fetch"
@@ -13819,8 +13819,8 @@
   {
     "id": "mt-portal-budget-word",
     "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "PORTAL = {\"portal-budget\": (\"limit\", \"portal-requests\")}",
-    "new": "PORTAL = {}",
+    "old": "PORTAL = {\"portal-budget\": (\"limit\", \"portal-requests\"), \"portal-robots\": (\"refused\", \"portal-robots\")}",
+    "new": "PORTAL = {\"portal-robots\": (\"refused\", \"portal-robots\")}",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14453,6 +14453,369 @@
     "new": "(hop.outcome == \"budget\")",
     "tests": [
       "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "rn-rotation",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "conditions[(attempt + index + step) % count]",
+    "new": "conditions[step % count]",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-rotation-attempt",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "conditions[(attempt + index + step) % count]",
+    "new": "conditions[(index + step) % count]",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-admit-time",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if self.budget.expired():\n                key = q.Ungradable(\"time\")\n            elif hand:",
+    "new": "            if hand:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-admit-no-platform",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            elif source is None:\n                key = q.Ungradable(\"no-platform\")\n",
+    "new": "            elif source is None:\n                key = question.hand\n",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-stale",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if not hand and mark != question.fingerprint:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-source-shares-refusals",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            source.refused = self.refused\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-source-remembers",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                    source.remember(entry.dataset.ref.key, entry.got)",
+    "new": "                    pass",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-api-flag",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "self.fetcher.portal_api_disallowed = self.fetcher.portal_api_disallowed or access.api_disallowed(self.run)",
+    "new": "pass",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-seed-run-refusals",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        self.refused.update(run.refused)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-ended-no-question",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "result.ended = (\"no-question\" if not asked else \"time\"",
+    "new": "result.ended = (\"time\"",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-ended-time",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "\"time\" if self.budget.expired() else\n                        portal",
+    "new": "portal",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-ended-portal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "portal if portal in (\"portal-budget\", \"portal-refused\") else None)",
+    "new": "None)",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-no-setup-when-ended",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if result.ended is not None:\n            return result  # no trial",
+    "new": "        if False:\n            return result  # no trial",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-guidance-until",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "self.guidance = fetchtool.guidance(self.adapter, self.options.guidance, redactor, self.until)",
+    "new": "self.guidance = fetchtool.guidance(self.adapter, self.options.guidance, redactor)",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-mcp-until",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            fetcher.mcp_until = self.until  #",
+    "new": "            pass  #",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-mcp-setup-portal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "and self.adapter is not None and self._portal_word(api=True) is None and not self.budget.expired()):",
+    "new": "and self.adapter is not None and not self.budget.expired()):",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-no-mcp",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if condition == \"mcp\" and fetcher.mcp_summary() is None:\n            return \"no-mcp\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-no-profile",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if condition == \"mcp\" and fetcher.mcp_grant_summary() is None:\n            return \"no-profile\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-portal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if word is not None:\n            return word\n        if condition == \"fetch-guided\"",
+    "new": "        if condition == \"fetch-guided\"",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-api",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "word = self._portal_word(api=condition == \"mcp\")",
+    "new": "word = self._portal_word()",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-guidance",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if condition == \"fetch-guided\" and self.guidance is None:\n            return \"no-guidance\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-mcp-ready",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if self._client is None or not self._client.ready:\n                return \"mcp-refused\"\n",
+    "new": "            if self._client is None:\n                return \"mcp-refused\"\n",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-unavailable-no-capability",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if not self._tools[\"mcp\"].definitions():\n                return \"no-capability\"  #",
+    "new": "            if False:\n                return \"no-capability\"  #",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-close-first-cause",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                if condition in available and condition not in closed:",
+    "new": "                if condition in available:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pre-time",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if result.ended is None and self.budget.expired():\n                result.ended = \"time\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pre-portal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                if word is not None:\n                    close(PORTAL_CONDITIONS, word)\n",
+    "new": "                pass\n",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pre-robots",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                if self.fetcher.portal_api_disallowed:\n                    close((\"mcp\",), \"robots-disallowed\")\n                elif not self._client.ready:",
+    "new": "                if not self._client.ready:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-pre-mcp-ready",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                elif not self._client.ready:\n                    close((\"mcp\",), _MCP_STOPPED[self._client.stopped or \"lost\"])",
+    "new": "                elif False:\n                    pass",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-skip-reason",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "closed.get(condition) or result.ended))",
+    "new": "result.ended or closed.get(condition)))",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-post-run-limits",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if outcome == \"limit\" and reason in (\"tokens\", \"time\", \"model-requests\"):\n                result.ended = reason\n            elif trial.terminal:",
+    "new": "            if trial.terminal:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-post-terminal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            elif trial.terminal:\n                result.ended = \"model-closed\"  #",
+    "new": "            elif False:\n                result.ended = \"model-closed\"  #",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-post-mcp",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            elif outcome in (\"limit\", \"refused\") and reason in (\"mcp-calls\", \"mcp-requests\", \"mcp\"):\n                close((\"mcp\",), reason)",
+    "new": "            elif False:\n                pass",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-teardown",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if self._client is not None:\n                self._client.close()",
+    "new": "            if False:\n                self._client.close()",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-guidance-only-guided",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "guidance=self.guidance if condition == \"fetch-guided\" else None)",
+    "new": "guidance=self.guidance)",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-used-portal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "\"portal_requests\": self._portal_used() - self._portal_before,",
+    "new": "\"portal_requests\": self._portal_used(),",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-bound-retries",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "trials * options.trial.turns * (1 + options.retries)",
+    "new": "trials * options.trial.turns",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "so-terminal",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            trial.terminal = error.terminal\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_solver",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "so-retry-wait",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if error.reason == \"retry-wait\":\n                # A wait",
+    "new": "            if False:\n                # A wait",
+    "tests": [
+      "tests.test_task_solver",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "mt-portal-robots-word",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "\"portal-robots\": (\"refused\", \"portal-robots\")}",
+    "new": "}",
+    "tests": [
+      "tests.test_task_mcp",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-portal-stop-api",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return self._portal_requested(api)",
+    "new": "        return self._portal_requested()",
+    "tests": [
+      "tests.test_task_runner"
     ]
   }
 ]

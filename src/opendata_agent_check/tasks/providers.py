@@ -28,6 +28,7 @@ _TURNED_AWAY = frozenset({429, 503, 529})
 _CLOSED = {"authentication": "auth", "rate-limited": "rate-limit", "redirected": "network"}
 _REASONS = {"deadline-before-send": "time", "run-deadline": "time", "request-budget": "requests",
             "connect-budget": "connects", "retry-wait": "retry-wait"}
+_TERMINAL = ("auth", "rate-limited", "redirect-refused", "closed")  # outcomes after which the path sends nothing more
 _UNSENT = ("connection", "name-resolution")  # failures known to come before the request was written
 
 
@@ -141,7 +142,8 @@ class _Http(Model):
                 return replace(self._read(hop.body, document, attempts), attempts=attempts, usage=usage)
             if not _again(hop) or tries >= self.retries:
                 category = _category(hop)
-                raise ProviderError(category, attempts, _REASONS.get(hop.detail, "closed") if category == "budget" else None)
+                raise ProviderError(category, attempts, _REASONS.get(hop.detail, "closed") if category == "budget" else None,
+                                    terminal=hop.outcome in _TERMINAL)
             tries += 1
 
     def _read(self, body, document, attempts) -> Reply:

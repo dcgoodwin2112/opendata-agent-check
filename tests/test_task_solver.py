@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
 class Outcomes(Base):
     def test_a_right_a_wrong_and_no_answer(self):
         trial = self.solve([answer("7")])
-        self.assertEqual(trial, Trial("%s" % COUNT.id, "alone", 1, "correct", None, False, 1, 0, 1, 10, 5, 0, False))
+        self.assertEqual(trial, Trial("%s" % COUNT.id, "alone", 1, "correct", None, False, 1, 0, 1, 10, 5, 0, False, False))
         self.assertEqual((self.solve([answer("8")]).outcome, self.solve([Reply(text="It is 7.", usage=(1, 1))]).outcome),
                          ("wrong", "no-answer"))
         declined = self.solve([Reply(text="I cannot tell.\nNO ANSWER", usage=(1, 1))])
@@ -360,9 +360,16 @@ class Allowance(Base):
 
     def test_why_nothing_was_sent_is_carried(self):
         for reason, limit in (("time", "time"), ("requests", "model-requests"), ("connects", "model-requests"),
-                              ("retry-wait", "model-requests"), ("closed", "model-requests")):
+                              ("closed", "model-requests")):
             trial = self.solve([ProviderError("budget", 0, reason)])
-            self.assertEqual((trial.outcome, trial.reason), ("limit", limit), reason)
+            self.assertEqual((trial.outcome, trial.reason, trial.terminal), ("limit", limit, False), reason)
+        # A wait the path would not make inside one request is the provider's pace, not a cap.
+        waited = self.solve([ProviderError("budget", 0, "retry-wait")])
+        self.assertEqual((waited.outcome, waited.reason), ("provider-error", "rate-limit"))
+        # A path closed for good is said, whatever the category: the run reads it.
+        self.assertTrue(self.solve([ProviderError("auth", 1, terminal=True)]).terminal)
+        self.assertTrue(self.solve([ProviderError("budget", 0, "closed", terminal=True)]).terminal)
+        self.assertFalse(self.solve([ProviderError("overloaded", 1)]).terminal)
 
 
 class ProviderErrors(Base):

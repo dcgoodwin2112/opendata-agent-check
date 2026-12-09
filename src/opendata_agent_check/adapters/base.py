@@ -104,7 +104,7 @@ class Adapter:
         path = unquote(target.split("?", 1)[0])
         return bool(self.api_root) and (path == self.api_root or path.startswith(self.api_root + "/"))
 
-    def api_guidance(self) -> Got:
+    def api_guidance(self, until=None) -> Got:
         """The portal's own description of its API, as text, for showing to a model. One request, made as a
         task request is: the portal's origin, no redirect."""
         return Got("unsupported", detail="this platform publishes no description of its API")

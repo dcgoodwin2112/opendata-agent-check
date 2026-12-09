@@ -228,11 +228,11 @@ class PortalStops(Base):
             self.assertEqual(len(self.wire()), before)
 
     def test_robots_never_read(self):
-        for _ in self.stopped(("refused", "portal"), read=False):
+        for _ in self.stopped(("refused", "portal-robots"), read=False):
             pass
 
     def test_robots_keeps_this_client_from_the_api(self):
-        for _ in self.stopped(("refused", "portal")):
+        for _ in self.stopped(("refused", "portal-robots")):
             self.fetcher.portal_api_disallowed = True
 
     def test_the_portal_refused_this_client(self):
@@ -264,7 +264,7 @@ class PortalStops(Base):
         client = McpClient(channel, fresh.redactor)
         client.initialize(), client.list_tools()
         tools = McpTools(client, channel, fresh, fresh.redactor)
-        self.assertEqual((tools.run("search", {"keyword": "air"}, None), self.wire()), (Result(stop=("refused", "portal")), []))
+        self.assertEqual((tools.run("search", {"keyword": "air"}, None), self.wire()), (Result(stop=("refused", "portal-robots")), []))
 
     def test_a_resource_this_client_was_refused_is_not_asked_of_the_server(self):
         self.start(platform="dkan")
@@ -607,7 +607,7 @@ class Stdio(StdioBase):
         self.assertEqual(len(self.calls()), 1)
         os.remove(self.record)
         self.ready(read=False)
-        self.assertEqual((self.tools.run("search", {"keyword": "air"}, None), self.calls()), (Result(stop=("refused", "portal")), []))
+        self.assertEqual((self.tools.run("search", {"keyword": "air"}, None), self.calls()), (Result(stop=("refused", "portal-robots")), []))
 
     def test_a_refused_resource_and_the_runs_end(self):
         self.ready()

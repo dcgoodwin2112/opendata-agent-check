@@ -711,13 +711,18 @@ class Fetcher:
         self._mcp.taken = True
         return McpChannel(self)
 
-    def _portal_requested(self):
+    def model_summary(self):
+        """How much of the model path's caps was used: every request charged, written or not. None without one."""
+        m = self._model
+        return None if m is None else {"requests": m.used, "connects": m.connects, "closed": m.closed}
+
+    def _portal_requested(self, api=True):
         """Why this tool would not request the portal's origin now, as a fixed word, or None when it would: its
         scheme is one it sends to, nothing (a refusal, robots.txt out of reach) has stopped requests to it, its
         name has not been seen to resolve to an address this tool refuses, and its request budget is not spent.
         The server resolves the name for itself: that much cannot be held to here."""
         state = self._states.get(self.origin)
-        if self.portal_api_disallowed:
+        if api and self.portal_api_disallowed:
             return "portal-robots"  # robots.txt keeps this tool from the portal's API: no server is asked to go there for it
         if not (self.origin.scheme == "https" or self.allow_private):
             return "portal-not-requested"
@@ -727,13 +732,14 @@ class Fetcher:
             return "portal-budget"  # a cap, and said as one
         return None
 
-    def portal_stop(self):
+    def portal_stop(self, api=True):
         """As `_portal_requested`, for a call a model asked for: and a robots.txt that was never read for the
-        portal is no permission either."""
+        portal is no permission either. With `api` unset, what robots.txt says of the API is left out: the
+        question is then whether any path of the portal may be asked for."""
         state = self._states.get(self.origin)
         if state is None or not state.robots_started:
             return "portal-robots"
-        return self._portal_requested()
+        return self._portal_requested(api)
 
     def mcp_unpieced(self, text) -> str:
         """A text with every run of token characters that is, alone, a piece of the MCP endpoint's address

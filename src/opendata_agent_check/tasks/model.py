@@ -15,13 +15,14 @@ class ProviderError(Exception):
     """A model call that produced no reply. The category is one of a fixed list
     and is all the text there is: nothing a provider wrote is carried."""
 
-    def __init__(self, category, attempts=0, reason=None):
+    def __init__(self, category, attempts=0, reason=None, terminal=False):
         if category not in CATEGORIES or (reason is not None and reason not in REASONS):
             raise ValueError("unknown provider error category or reason")
         super().__init__(category)
         self.category = category
         self.attempts = attempts  # requests made for this call, each of which may have been billed
         self.reason = reason
+        self.terminal = bool(terminal)  # the path to the provider is closed for good: no later call can succeed
 
 
 @dataclass(frozen=True)
