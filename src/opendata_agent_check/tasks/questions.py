@@ -171,6 +171,25 @@ def _rank(seed, text) -> str:
 
 # -- the portal, as questions see it --------------------------------------------
 
+class Refused(set):
+    """The identifiers of datasets and tables a direct request for which this client was refused. A dataset
+    the run knows by two names (CKAN's id and its name) is refused under both, whichever was learnt first."""
+
+    def __init__(self):
+        super().__init__()
+        self._same = {}
+
+    def know(self, *names) -> None:
+        group = {name for name in names if name}
+        for name in list(group):
+            group |= self._same.get(name, set())
+        for name in group:
+            self._same[name] = group
+
+    def holds(self, name) -> bool:
+        return name in self or bool(self._same.get(name, set()) & self)
+
+
 class Source:
     """Each table read whole once, each dataset's metadata once."""
 
@@ -178,7 +197,7 @@ class Source:
         self.adapter = adapter
         self.page = page
         self._whole, self._columns, self._datasets = {}, {}, {}
-        self.refused = set()  # identifiers a direct request for which was refused or asked for a login
+        self.refused = Refused()  # identifiers a direct request for which was refused or asked for a login
 
     def whole(self, resource, dataset):
         if resource not in self._whole:
@@ -196,11 +215,8 @@ class Source:
         got = self._datasets[key]
         if got.outcome == "refused":
             self.refused.add(key)
-        elif got.ok and got.value.ref.name:
-            # A dataset known by two names: a refusal of one is a refusal of the other.
-            both = {got.value.ref.key, got.value.ref.name}
-            if both & self.refused:
-                self.refused |= both
+        elif got.ok:
+            self.refused.know(key, got.value.ref.key, got.value.ref.name)  # whichever is refused later, both are
         return got
 
     def columns(self, resource, dataset):
@@ -208,6 +224,8 @@ class Source:
         for a resource that is no table, or (None, reason)."""
         if resource not in self._columns:
             self._columns[resource] = self._read_columns(resource, dataset)
+            if self._columns[resource][1] == "refused":
+                self.refused.add(resource)
         return self._columns[resource]
 
     def _read_columns(self, resource, dataset):

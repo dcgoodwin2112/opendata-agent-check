@@ -1,7 +1,7 @@
 """What every adapter shares: how a request is made and how its answer is read."""
 
 from dataclasses import dataclass
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, unquote, urlencode
 
 from .. import jsonio
 from ..fetcher import www_authenticate_only
@@ -100,7 +100,8 @@ class Adapter:
         return ()
 
     def api_path(self, target) -> bool:
-        path = target.split("?", 1)[0]
+        # Read as robots.txt rules are matched: with percent escapes undone, so "/%61pi/1" is "/api/1".
+        path = unquote(target.split("?", 1)[0])
         return bool(self.api_root) and (path == self.api_root or path.startswith(self.api_root + "/"))
 
     def api_guidance(self) -> Got:

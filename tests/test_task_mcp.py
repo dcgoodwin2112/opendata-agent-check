@@ -152,6 +152,9 @@ class Calls(Base):
                 ("search", {"keyword": "two\nlines"}), ("search", {"keyword": " padded"}), ("search", {"keyword": ["air"]}),
                 ("get_dataset", {"dataset": "x/y"}), ("get_dataset", {"dataset": AIR["id"], "resource": R1})):
             self.assertEqual(self.tools.run(name, arguments, None), Result(refusal=mcptool.BAD), arguments)
+        # A name that is this program's own word is refused like any other the tool does not define.
+        for extra in ({"capability": 5}, {"self": 1}, {"inputs": 2}, {"extra": 3}):
+            self.assertEqual(self.tools.run("query_rows", {"resource": R1, **extra}, None), Result(refusal=mcptool.BAD), extra)
         self.assertEqual(self.wire(), [])
         self.assertIsNone(self.run_tool("search", keyword="air quality's 2-day_avg v1.0").refusal)
 
@@ -165,7 +168,11 @@ class Calls(Base):
     def test_an_argument_that_holds_a_secret_of_this_run(self):
         redactor = Redactor()
         redactor.register_secret("operator-secret-9Zq")
-        self.start(endpoint=ELSEWHERE + "?k=ab1&token=longer-token-77Qx&v=1", redactor=redactor, session=True)
+        self.start(endpoint=ELSEWHERE + "?k=ab1&token=longer-token-77Qx&v=1&pin=71234", redactor=redactor, session=True)
+        for numbered in ({"resource": R1, "offset": 71234}, {"resource": R1, "limit": 1, "offset": 71234}):
+            self.assertEqual(self.tools.run("query_rows", numbered, None), Result(refusal=mcptool.SECRET), numbered)
+        self.assertIsNone(self.tools.run("query_rows", {"resource": R1, "offset": 1}, None).refusal)
+        self.fake.received.clear()
         self.assertEqual(self.fetcher.mcp_unpieced("v 1 and ab1, not cab1 or ab12"), "v 1 and REDACTED, not cab1 or ab12")
         session = next(iter(self.fake.sessions))
         for arguments in ({"keyword": "operator-secret-9Zq"}, {"keyword": "longer-token-77Qx"}, {"keyword": "ab1"},
@@ -233,7 +240,8 @@ class PortalStops(Base):
         self.assertFalse(fresh.portal_api_disallowed)
         self.assertIsNotNone(fetch.run("fetch", {"url": "/other/x"}, None).refusal)
         self.assertFalse(fresh.portal_api_disallowed)  # disallowed, and not an API path
-        self.assertIsNotNone(fetch.run("fetch", {"url": "/api/1/search"}, None).refusal)
+        # The path is read as robots.txt rules are matched: an escaped letter does not hide the API.
+        self.assertIsNotNone(fetch.run("fetch", {"url": "/%61pi/1/search"}, None).refusal)
         self.assertTrue(fresh.portal_api_disallowed)
         channel = fresh.mcp_channel()
         client = McpClient(channel, fresh.redactor)
@@ -258,6 +266,11 @@ class PortalStops(Base):
         source.whole(LOCKED, fixtures._uuid(6))
         self.assertEqual(source.refused, {LOCKED})
         self.assertEqual(adapter.named(f"/api/1/datastore/query/{LOCKED}?limit=1"), (LOCKED,))
+        self.assertEqual(adapter.named(f"/api/1/datastore/query/%30{LOCKED[1:]}"), (LOCKED,))  # as the portal reads it
+        self.assertEqual(adapter.named("/api/1/datastore/query/sql"), ("sql",))  # a table may be called that
+        # A table refused when only its columns were asked for is remembered too.
+        columns = q.Source(adapter)
+        self.assertEqual((columns.columns(LOCKED, fixtures._uuid(6)), columns.refused), ((None, "refused"), {LOCKED}))
         self.assertEqual((adapter.named("/api/1/datastore/sql?query=x"), adapter.named("/api/1/search?fulltext=x")), ((), ()))
         ckan = ADAPTERS["ckan"](self.fetcher)
         self.assertEqual(ckan.named(f"/api/3/action/datastore_search?resource_id={LOCKED}&limit=1"), (LOCKED,))
@@ -265,6 +278,26 @@ class PortalStops(Base):
         self.assertEqual((ckan.named("/api/3/action/package_list?id=x"), ckan.named("/api/3/action/package_show?id=a%20b")), ((), ()))
         self.assertTrue(ckan.api_path("/api/3/action/x") and ckan.api_path("/api") and adapter.api_path("/api/1/search?x=1"))
         self.assertFalse(ckan.api_path("/apis/x") or adapter.api_path("/api/2/x") or adapter.api_path("/dataset/api/1"))
+
+    def test_a_dataset_known_by_two_names_is_refused_under_both(self):
+        refused = q.Refused()
+        refused.know("id-1", "name-1")
+        refused.know("id-2", "")
+        self.assertFalse(refused.holds("id-1") or refused.holds("name-1"))
+        refused.add("name-1")  # learnt after the two names were
+        self.assertTrue(refused.holds("id-1") and refused.holds("name-1") and not refused.holds("id-2") and not refused.holds("x"))
+        late = q.Refused()
+        late.add("id-3")
+        late.know("id-3", "name-3")  # and before
+        self.assertTrue(late.holds("name-3"))
+        self.start()
+        from opendata_agent_check.adapters import ADAPTERS
+        source = q.Source(ADAPTERS["ckan"](self.fetcher))
+        self.assertTrue(source.dataset("air-quality").ok)
+        source.refused.add("air-quality")  # a fetch trial's refusal, by the name the model used
+        tools = McpTools(self.client, self.channel, self.fetcher, self.fetcher.redactor, refused=source.refused)
+        self.assertEqual((tools.run("get_dataset", {"dataset": AIR["id"]}, None), self.wire()), (Result(refusal=mcptool.LOCKED), []))
+        self.assertIsNone(tools.run("get_dataset", {"dataset": BUDGET["id"]}, None).refusal)
 
     def test_counters_are_not_shared_and_stops_are(self):
         self.start(endpoint=BASE + "/mcp")
@@ -341,6 +374,13 @@ class Ends(Base):
         self.assertEqual(self.run_tool("search", keyword="air"), Result(stop=("limit", "mcp-requests")))
         self.assertEqual(self.client.stopped, "requests")
 
+    def test_time_running_out_in_the_resolver_is_the_runs_limit(self):
+        self.start()
+        time.sleep(1.1)
+        self.wiring.names["second.test"] = lambda count: time.sleep(1.0) or [SECOND_IP]
+        self.assertEqual(self.run_tool("search", until=time.monotonic() + 0.3, keyword="air"), Result(stop=("limit", "time")))
+        self.assertEqual((self.client.stopped, self.wire()), ("time", []))
+
     def test_a_reply_to_the_servers_own_request_is_not_written_past_the_end(self):
         self.start()
         posts = self.fake.posts
@@ -406,6 +446,11 @@ class Shown(Base):
             self.assertNotIn(hidden, got.data + got.note)
         tools[1]["handler"] = lambda args: {"content": [{"type": "text", "text": f"id {session} key ab1 operator-secret-9Zq"}]}
         self.assertEqual(self.run_tool("get_dataset", dataset=AIR["id"]).data, "id REDACTED key REDACTED REDACTED")
+        # A text item that is JSON is decoded first: a secret spelt with escapes is the secret.
+        spelt = "".join(f"\\u{ord(c):04x}" for c in "operator-secret-9Zq")
+        tools[1]["handler"] = lambda args: {"content": [{"type": "text", "text": '{"note": "%s", "n": 0.10000000000000001}' % spelt}]}
+        got = self.run_tool("get_dataset", dataset=AIR["id"])
+        self.assertEqual(got.data, '{"note": "REDACTED", "n": 0.10000000000000001}')
 
     def test_a_partial_answer_is_said_and_structured_content_is_shown_where_there_is_no_text(self):
         doc = profile()
@@ -505,6 +550,22 @@ class Stdio(StdioBase):
         last = self.fetcher.log.entries[-1]
         self.assertEqual((last["sent"], last["outcome"], last["detail"]), (False, "budget", "run-deadline"))  # nothing was written
         self.assertEqual(self.tools.run("search", {"keyword": "air"}, None), Result(stop=("limit", "time")))
+
+    def test_the_time_is_looked_at_again_where_the_write_is(self):
+        self.ready()
+        self.assertIsNone(self.tools.run("search", {"keyword": "air"}, None).stop)
+        real, seen = self.channel._monotonic, []
+
+        def clock():
+            # The message is gated and its deadline set on the first calls; the pipe is ready; then the time is up.
+            seen.append(1)
+            return real() + (10 ** 6 if len(seen) >= 4 else 0)
+
+        self.channel._monotonic = clock
+        written = self.channel.written
+        self.assertEqual(self.tools.run("search", {"keyword": "air"}, None).stop, ("limit", "mcp-requests"))  # the session's time
+        self.channel._monotonic = real
+        self.assertEqual((self.channel.written, len(self.calls())), (written, 1))
 
     def test_a_slow_program_ends_at_the_runs_end(self):
         self.ready(silent="tools/call")

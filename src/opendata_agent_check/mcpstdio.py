@@ -249,6 +249,10 @@ class StdioChannel:
                         # The last frame the budget allows was the last answer: nothing is written after it.
                         hop.outcome, hop.detail = "budget", "message-budget"
                         return
+                    if self._monotonic() >= deadline:
+                        # The pipe became writable as the time ran out: looked at again here, where the write is.
+                        hop.outcome, hop.detail = "deadline", "write-deadline"
+                        return
                     done += os.write(descriptor, frame[done:])
             except BlockingIOError:
                 continue

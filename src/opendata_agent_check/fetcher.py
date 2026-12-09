@@ -1533,7 +1533,12 @@ class Fetcher:
             if m.pinned is not None:
                 m.closed = "peer-changed"  # the name no longer answers with the session's peer
             return blocked("blocked-address", "address-not-allowed")
-        except (OSError, _Deadline):
+        except _Deadline:
+            # Time ran out in the resolver. Whose time it was is said, as it is for an exchange cut short.
+            late = self._monotonic()
+            return blocked("deadline", "run-deadline" if run_end is not None and late >= run_end else
+                           "session-deadline" if late >= session_deadline else "name-resolution")
+        except OSError:
             return blocked("error", "name-resolution")
         if m.pinned is not None:
             if m.pinned not in addresses:

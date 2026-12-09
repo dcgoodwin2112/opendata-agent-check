@@ -4,6 +4,7 @@ Shapes were read from DKAN's source; see phases/phase-1.md, "Platform facts".
 """
 
 import re
+from urllib.parse import unquote
 from dataclasses import replace
 
 from .. import jsonio, netpolicy
@@ -27,8 +28,8 @@ class DkanAdapter(Adapter):
 
     def named(self, target) -> tuple:
         path = target.split("?", 1)[0]
-        last = path.rsplit("/", 1)[-1]
-        return (last,) if self.marked(target) and not path.endswith("/sql") and valid_key(last) else ()
+        last = unquote(path.rsplit("/", 1)[-1])  # as the portal reads it: "%61bc" is "abc"
+        return (last,) if self.marked(target) and path != "/api/1/datastore/sql" and valid_key(last) else ()
 
     api_guide = (
         "This portal runs DKAN. Its API answers JSON under /api/1.\n"

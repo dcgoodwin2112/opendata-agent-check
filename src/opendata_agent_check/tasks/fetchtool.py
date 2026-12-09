@@ -12,6 +12,7 @@ from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 from .. import jsonio
 from ..netpolicy import UrlError, parse_url
+from .questions import Refused
 from .solver import Result, Tools
 
 NAME = "fetch"
@@ -141,7 +142,7 @@ def _media(response) -> str:
 class FetchTools(Tools):
     def __init__(self, fetcher, adapter, redactor, refused=None):
         self._fetcher, self._adapter, self._redactor = fetcher, adapter, redactor
-        self.refused = set() if refused is None else refused  # identifiers this client was refused, shared with the run
+        self.refused = Refused() if refused is None else refused  # identifiers this client was refused, shared with the run
 
     def definitions(self) -> list:
         return [{"name": NAME, "description": (

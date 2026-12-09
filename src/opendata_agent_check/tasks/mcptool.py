@@ -11,6 +11,7 @@ import re
 
 from .. import jsonio, mcpbroker
 from ..model import valid_key
+from .questions import Refused
 from .shown import FIELD_MAX
 from .solver import Result, Tools
 
@@ -79,7 +80,7 @@ def written(value, clean, depth=MAX_DEPTH) -> str:
 class McpTools(Tools):
     def __init__(self, client, channel, fetcher, redactor, refused=None):
         self._client, self._channel, self._fetcher, self._redactor = client, channel, fetcher, redactor
-        self.refused = set() if refused is None else refused  # identifiers this client was refused, shared with the run
+        self.refused = Refused() if refused is None else refused  # identifiers this client was refused, shared with the run
         self._defined = {}
         for name, (_, properties, required) in TOOLS.items():
             shape = channel.capability(name)
@@ -97,6 +98,9 @@ class McpTools(Tools):
         return self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))
 
     def _strings(self, value):
+        """What of an argument is looked through for a secret: its strings, and a number as its digits."""
+        if type(value) is int:
+            return [str(value)]
         return [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
     def run(self, name, arguments, until) -> Result:
@@ -109,13 +113,13 @@ class McpTools(Tools):
             return Result(stop=PORTAL.get(stop, ("refused", "portal")))
         if not self._client.ready:
             return Result(stop=STOPPED[self._client.stopped or "lost"])
-        # The form of each value is checked here, more narrowly than the grant checks its own. Which arguments
-        # there may be, and which there must be, is the grant's to say: it refuses any its bindings do not use.
-        if not all(_valid(key, value) for key, value in arguments.items()):
+        # Only the names this tool defines, before they are used as names of anything: a model's own are not
+        # this program's keywords. Then the form of each value, more narrowly than the grant checks its own.
+        if not set(arguments) <= set(self._defined[name]) or not all(_valid(key, value) for key, value in arguments.items()):
             return Result(refusal=BAD)
         if any(self._clean(text) != text for value in arguments.values() for text in self._strings(value)):
             return Result(refusal=SECRET)
-        if {arguments.get("dataset"), arguments.get("resource")} & self.refused:
+        if any(self.refused.holds(arguments[key]) for key in ("dataset", "resource") if key in arguments):
             return Result(refusal=LOCKED)
         if until is not None:
             self._fetcher.mcp_until = until  # the run's end: nothing is written to the server past it
@@ -151,7 +155,11 @@ class McpTools(Tools):
         text = next((item.get("text") for item in items if isinstance(item, dict) and item.get("type") == "text"), None) \
             if isinstance(items, list) and len(items) <= 100 else None
         if isinstance(text, str) and len(text) <= MAX_TEXT:
-            return Result(note=note, data=self._clean(text), error=failed)
+            try:
+                # Text that is JSON is shown decoded and written out again: a secret spelt with escapes is found.
+                return Result(note=note, data=written(mcpbroker.loads(text.encode("utf-8")), self._clean), error=failed)
+            except (ValueError, RecursionError):
+                return Result(note=note, data=self._clean(text), error=failed)
         return Result(note=note + " Nothing of its answer could be shown.", error=failed)
 
     def _reading(self, rows, reading):

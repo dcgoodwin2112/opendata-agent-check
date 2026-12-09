@@ -13844,15 +13844,6 @@
     ]
   },
   {
-    "id": "mt-arguments-valid",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "        if not all(_valid(key, value) for key, value in arguments.items()):\n            return Result(refusal=BAD)\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
     "id": "mt-keyword-shape",
     "file": "src/opendata_agent_check/tasks/mcptool.py",
     "old": "return isinstance(value, str) and _KEYWORD.match(value) is not None and value == value.strip()",
@@ -13893,15 +13884,6 @@
     "file": "src/opendata_agent_check/tasks/mcptool.py",
     "old": "return [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] if isinstance(value, list) else []",
     "new": "return [value] if isinstance(value, str) else []",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "mt-locked",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "        if {arguments.get(\"dataset\"), arguments.get(\"resource\")} & self.refused:\n            return Result(refusal=LOCKED)\n",
-    "new": "",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14055,15 +14037,6 @@
     "file": "src/opendata_agent_check/tasks/mcptool.py",
     "old": "            if isinstance(content, dict):\n                return Result(note=note, data=written(content, self._clean), error=failed)",
     "new": "            if False:\n                return Result(note=note, data=written(content, self._clean), error=failed)",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "mt-text-cleaned",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "            return Result(note=note, data=self._clean(text), error=failed)",
-    "new": "            return Result(note=note, data=text, error=failed)",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14240,15 +14213,6 @@
     ]
   },
   {
-    "id": "t5-dkan-named-sql",
-    "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "and not path.endswith(\"/sql\") and valid_key(last)",
-    "new": "and valid_key(last)",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
     "id": "t5-ckan-named-key",
     "file": "src/opendata_agent_check/adapters/ckan.py",
     "old": "        return tuple(value for value in values if valid_key(value))",
@@ -14262,6 +14226,132 @@
     "file": "src/opendata_agent_check/adapters/ckan.py",
     "old": "        if not self.marked(target):\n            return ()\n        values",
     "new": "        values",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-arguments-defined",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "if not set(arguments) <= set(self._defined[name]) or not all(",
+    "new": "if not all(",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-arguments-valid",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "or not all(_valid(key, value) for key, value in arguments.items()):",
+    "new": ":",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-secret-number",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if type(value) is int:\n            return [str(value)]\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-locked",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if any(self.refused.holds(arguments[key]) for key in (\"dataset\", \"resource\") if key in arguments):\n            return Result(refusal=LOCKED)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-locked-alias",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "if any(self.refused.holds(arguments[key]) for key",
+    "new": "if any(arguments[key] in self.refused for key",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-text-json",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                return Result(note=note, data=written(mcpbroker.loads(text.encode(\"utf-8\")), self._clean), error=failed)",
+    "new": "                raise ValueError",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-text-cleaned",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                return Result(note=note, data=self._clean(text), error=failed)",
+    "new": "                return Result(note=note, data=text, error=failed)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-source-columns-refused",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            if self._columns[resource][1] == \"refused\":\n                self.refused.add(resource)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-aliases-known",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            self.refused.know(key, got.value.ref.key, got.value.ref.name)  #",
+    "new": "            pass  #",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-api-path-decoded",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "        path = unquote(target.split(\"?\", 1)[0])\n        return bool(self.api_root)",
+    "new": "        path = target.split(\"?\", 1)[0]\n        return bool(self.api_root)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-dkan-named-decoded",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "        last = unquote(path.rsplit(\"/\", 1)[-1])",
+    "new": "        last = path.rsplit(\"/\", 1)[-1]",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-dkan-named-sql",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "and path != \"/api/1/datastore/sql\" and valid_key(last)",
+    "new": "and valid_key(last)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-resolution-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            return blocked(\"deadline\", \"run-deadline\" if run_end is not None and late >= run_end else\n                           \"session-deadline\" if late >= session_deadline else \"name-resolution\")",
+    "new": "            return blocked(\"error\", \"name-resolution\")",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-stdio-write-recheck",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                    if self._monotonic() >= deadline:\n                        # The pipe became writable",
+    "new": "                    if False:\n                        # The pipe became writable",
     "tests": [
       "tests.test_task_mcp"
     ]
