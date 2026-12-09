@@ -246,3 +246,14 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **A fetch outcome of `deadline` is `not-tested (error)`** where a check meets one.
 - **Portal text shown to a model is not redacted beyond this run's own secrets** (unchanged from stage 4; restated because T16's test shows it).
 
+## 2026-12-09: Phase 3, phase end
+
+- **The model path's cap is the printed bound** (turns and a judge's request for every trial, each with its retries), not a fixed 400. Reverse: pass no `model_limits`.
+- **A run that preparation could not finish is recorded with nothing asked** when the cause is the run's budget or time or the portal's refusal; an address that does not answer, or is not a supported portal, is a usage error.
+- **`run.complete` for a task run** means every question of the file asked, every condition asked for able to run, every scheduled trial run, and no origin stopped. The report says which failed.
+- **`mcp` is a default condition only when a server is named.**
+- **`--max-tokens` is at least 10,000.**
+- **A script names questions by `id`**, and is refused for an unknown question or condition, or for a hand-written question another repeats word for word.
+- **Kept as they are, and now documented** (`docs/tasks.md`): `alone` is not run when admission leaves the portal refused or spent; a model's fetch of a robots-disallowed path closes `mcp` whatever the profile; a reply the provider stopped or filtered is `no-answer`; `number` answers have a relative tolerance of 0.000001 unless the question states one; a `key` answer is the identifier exactly or the title as a string; a model's fetch paths are written to `requests.jsonl`; a stdio MCP program can outlive `--max-seconds` by 4 s; a model behind an address path other than `/v1` has no identity and its runs are not compared.
+- **A 0.4 results file written during development before these fixes no longer validates** (`ungraded`, `usage_estimated`, the model caps). 0.4 has not been released.
+
