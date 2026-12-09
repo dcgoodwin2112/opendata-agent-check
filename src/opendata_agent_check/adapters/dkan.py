@@ -23,6 +23,13 @@ class DkanAdapter(Adapter):
     platform = "dkan"
     row_numbers = frozenset({"record_number"})  # in a row only where the portal was set to show it
     marked_routes = re.compile(r"/api/1/(?:metastore/schemas/dataset/items/[^/]+|datastore/query/[^/]+|datastore/sql)\Z")
+    api_root = "/api/1"
+
+    def named(self, target) -> tuple:
+        path = target.split("?", 1)[0]
+        last = path.rsplit("/", 1)[-1]
+        return (last,) if self.marked(target) and not path.endswith("/sql") and valid_key(last) else ()
+
     api_guide = (
         "This portal runs DKAN. Its API answers JSON under /api/1.\n"
         "- Search datasets: /api/1/search?fulltext=WORD&page-size=10\n"

@@ -522,7 +522,7 @@ class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
                  mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
-                 mcp_generation=None, model=None, model_limits=None):
+                 mcp_generation=None, model=None, model_limits=None, mcp_max_calls=None):
         self.origin, _ = netpolicy.parse_url(target_url)
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
@@ -544,6 +544,8 @@ class Fetcher:
         self._mcp_grant = None
         self._mcp_command, self._mcp_stdio = mcp_command, None
         self.portal_api_disallowed = False  # set by the run once robots.txt has stopped one of its own API requests
+        self.mcp_until = None  # an absolute time, set by a task run: nothing is written to the MCP server past it
+        calls = {} if mcp_max_calls is None else {"max_calls": mcp_max_calls}
         self.mcp_generation = MCP_GENERATION if mcp_generation is None else mcp_generation
         if self.mcp_generation not in MCP_GENERATIONS:
             raise ValueError("the MCP generation is auto, handshake or stateless")
@@ -561,7 +563,8 @@ class Fetcher:
             # ... nor repeated by the program as a tool's name, however short.
             self._mcp_pieces = frozenset(piece for piece in supplied if piece)
             if mcp_profile is not None:
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested)
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested,
+                                                  **calls)
         if mcp_endpoint is not None:
             origin, target = netpolicy.parse_url(mcp_endpoint)
             if origin.scheme != "https" and not self.allow_private:
@@ -584,7 +587,7 @@ class Fetcher:
             self._mcp_hidden = bool(mcp_hide_path)
             if mcp_profile is not None:
                 # Made here, for this endpoint and this portal origin, and never handed in or replaced.
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested)
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested, **calls)
             # What of the address must not come back as a tool's name, however short: the query's values,
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
@@ -723,6 +726,24 @@ class Fetcher:
         if state is not None and state.used >= self.limits.max_requests:
             return "portal-budget"  # a cap, and said as one
         return None
+
+    def portal_stop(self):
+        """As `_portal_requested`, for a call a model asked for: and a robots.txt that was never read for the
+        portal is no permission either."""
+        state = self._states.get(self.origin)
+        if state is None or not state.robots_started:
+            return "portal-robots"
+        return self._portal_requested()
+
+    def mcp_unpieced(self, text) -> str:
+        """A text with every run of token characters that is, alone, a piece of the MCP endpoint's address
+        replaced: a query value of three characters is too short to be held as a secret, and a server can
+        send it back on its own. Shorter pieces are left: they are in too much ordinary text."""
+        pieces = getattr(self, "_mcp_pieces", frozenset())
+        if not pieces:
+            return text
+        return _QUERY_WORD.sub(lambda match: "REDACTED" if len(match.group(0)) >= 3 and match.group(0) in pieces
+                               else match.group(0), text)
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""
@@ -1490,6 +1511,9 @@ class Fetcher:
         if m.started is None:
             m.started = now
         session_deadline = m.started + self.mcp_limits.session_seconds
+        run_end = self.mcp_until
+        if run_end is not None and now >= run_end:
+            return blocked("budget", "run-deadline")  # a call, a reply to the server, a teardown: none is written past it
         if now >= session_deadline:
             return blocked("budget", "session-deadline")
         if m.used >= self.mcp_limits.max_requests:
@@ -1501,7 +1525,7 @@ class Fetcher:
         m.used += 1
         # One deadline for resolution, pacing, connecting, writing and reading; a
         # nested request also ends with the hop it runs inside.
-        deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)
+        deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer + ([run_end] if run_end is not None else []))
         try:
             addresses = self._vetted_addresses(origin, deadline)
         except AddressBlocked:
@@ -1519,7 +1543,7 @@ class Fetcher:
         wait = self._pacing_wait(st, addresses)
         if wait > 0:
             if self._monotonic() + wait >= deadline:
-                return blocked("budget", "deadline-before-send")
+                return blocked("budget", "run-deadline" if run_end is not None and deadline == run_end else "deadline-before-send")
             self._sleep(wait)
 
         # Held from the moment it is sent: a nested request is paced against this one.
@@ -1529,6 +1553,10 @@ class Fetcher:
         hop = self._mcp_send(origin, m.target, http_method, body, protocol_version, session, addresses, deadline, st, sink,
                              unanswered, extra)
         st.last_request = self._monotonic()
+        if hop.outcome == "deadline":
+            # Whose deadline it was is said: the run's end and the session's are limits, a slow hop is the server's.
+            hop.detail = ("run-deadline" if run_end is not None and st.last_request >= run_end else
+                          "session-deadline" if st.last_request >= session_deadline else hop.detail)
         if hop.address is not None:
             self._address_last[netpolicy.same_server_key(hop.address)] = st.last_request
         if purpose == f"mcp:{MCP_CALL}" and hop.sent:

@@ -187,8 +187,11 @@ class StdioChannel:
             else:
                 now = self._monotonic()
                 session_deadline = self._started + self._limits.session_seconds
-                deadline = min(now + self._fetcher.limits.hop_timeout, session_deadline)
-                if now >= session_deadline:
+                run_end = self._fetcher.mcp_until
+                deadline = min(now + self._fetcher.limits.hop_timeout, session_deadline, *([run_end] if run_end is not None else []))
+                if run_end is not None and now >= run_end:
+                    held = blocked("budget", "run-deadline")  # nothing is written to the program past the run's end
+                elif now >= session_deadline:
                     held = blocked("budget", "session-deadline")
                 elif self.written >= self._limits.max_requests:
                     held = blocked("budget", "request-budget")
@@ -211,6 +214,10 @@ class StdioChannel:
             else:
                 hop.outcome = "accepted"
         if hop.outcome not in ("answered", "accepted", "unanswered"):
+            ended = self._monotonic()
+            if hop.outcome == "deadline":
+                hop.detail = ("run-deadline" if self._fetcher.mcp_until is not None and ended >= self._fetcher.mcp_until else
+                              "session-deadline" if ended >= self._started + self._limits.session_seconds else hop.detail)
             # Nothing is retried and nothing more is written: the program is stopped.
             self._close(hop.detail or hop.outcome)
         hop.seq = log.record(purpose=purpose, method="STDIO", url=LABEL, origin=None, sent=hop.sent, outcome=hop.outcome,

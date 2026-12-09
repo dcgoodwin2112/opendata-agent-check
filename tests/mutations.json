@@ -3607,8 +3607,8 @@
   {
     "id": "mcp-deadline-ignores-session",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)",
-    "new": "deadline = min([now + self.limits.hop_timeout] + m.outer)",
+    "old": "deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer + ([run_end] if run_end is not None else []))",
+    "new": "deadline = min([now + self.limits.hop_timeout] + m.outer + ([run_end] if run_end is not None else []))",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -3616,8 +3616,8 @@
   {
     "id": "mcp-deadline-ignores-outer",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer)",
-    "new": "deadline = min([now + self.limits.hop_timeout, session_deadline])",
+    "old": "deadline = min([now + self.limits.hop_timeout, session_deadline] + m.outer + ([run_end] if run_end is not None else []))",
+    "new": "deadline = min([now + self.limits.hop_timeout, session_deadline] + ([run_end] if run_end is not None else []))",
     "tests": [
       "tests.test_mcp_client"
     ]
@@ -3670,7 +3670,7 @@
   {
     "id": "mcp-pacing-past-deadline",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if self._monotonic() + wait >= deadline:\n                return blocked(\"budget\", \"deadline-before-send\")\n",
+    "old": "            if self._monotonic() + wait >= deadline:\n                return blocked(\"budget\", \"run-deadline\" if run_end is not None and deadline == run_end else \"deadline-before-send\")\n",
     "new": "",
     "tests": [
       "tests.test_mcp_client"
@@ -9079,8 +9079,8 @@
   {
     "id": "s6-session-deadline",
     "file": "src/opendata_agent_check/mcpstdio.py",
-    "old": "                if now >= session_deadline:",
-    "new": "                if False:",
+    "old": "                elif now >= session_deadline:",
+    "new": "                elif False:",
     "tests": [
       "tests.test_mcp_stdio"
     ]
@@ -9700,8 +9700,8 @@
   {
     "id": "s7r-http-grant-asks",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested)",
-    "new": "mcpbroker.Grant(mcp_profile, str(self.origin))",
+    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested, **calls)",
+    "new": "mcpbroker.Grant(mcp_profile, str(self.origin), **calls)",
     "tests": [
       "tests.test_mcp_profiles"
     ]
@@ -13778,6 +13778,492 @@
     "new": "        if False:",
     "tests": [
       "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "mt-approved-only",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if shape[\"state\"] == \"approved\" and set(required) <= shape[\"takes\"]:",
+    "new": "            if set(required) <= shape[\"takes\"]:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-required-taken",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if shape[\"state\"] == \"approved\" and set(required) <= shape[\"takes\"]:",
+    "new": "            if shape[\"state\"] == \"approved\":",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-takes-only",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "{key: schema for key, schema in properties.items() if key in shape[\"takes\"]}",
+    "new": "dict(properties)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-portal-stop",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if stop is not None:\n            return Result(stop=PORTAL.get(stop, (\"refused\", \"portal\")))\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-portal-budget-word",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "PORTAL = {\"portal-budget\": (\"limit\", \"portal-requests\")}",
+    "new": "PORTAL = {}",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-not-ready",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if not self._client.ready:\n            return Result(stop=STOPPED[self._client.stopped or \"lost\"])\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-stopped-kept",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if not self._client.ready:\n            return Result(stop=STOPPED[self._client.stopped or \"lost\"])",
+    "new": "        if not self._client.ready:\n            return Result(stop=STOPPED[\"lost\"])",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-arguments-valid",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if not all(_valid(key, value) for key, value in arguments.items()):\n            return Result(refusal=BAD)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-keyword-shape",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "return isinstance(value, str) and _KEYWORD.match(value) is not None and value == value.strip()",
+    "new": "return isinstance(value, str) and 0 < len(value) <= 200",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-keyword-strip",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "_KEYWORD.match(value) is not None and value == value.strip()",
+    "new": "_KEYWORD.match(value) is not None",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-column-shape",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "and column.isprintable() and column == column.strip()",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-secret-argument",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if any(self._clean(text) != text for value in arguments.values() for text in self._strings(value)):\n            return Result(refusal=SECRET)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-secret-in-columns",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "return [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] if isinstance(value, list) else []",
+    "new": "return [value] if isinstance(value, str) else []",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-locked",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if {arguments.get(\"dataset\"), arguments.get(\"resource\")} & self.refused:\n            return Result(refusal=LOCKED)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-until",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            self._fetcher.mcp_until = until  #",
+    "new": "            pass  #",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-call-budget",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if denied == \"call-budget\":\n                return Result(stop=(\"limit\", \"mcp-calls\"))\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-rpc-error",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if denied is None and self._client.call_error is not None:\n                return Result(note=RPC_ERROR, error=True)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-input-asked",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if denied is None and self._client.incomplete:\n                return Result(note=INPUT, error=True)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-clean-sessions",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))",
+    "new": "self._fetcher.mcp_unpieced(self._redactor.secrets(text))",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-clean-secrets",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))",
+    "new": "self._fetcher.mcp_unpieced(self._client.without_sessions(text))",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-clean-pieces",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))",
+    "new": "self._redactor.secrets(self._client.without_sessions(text))",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-number-cleaned",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        return text if clean(text) == text else \"null\"",
+    "new": "        return text",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-number-as-written",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "text = value.text if isinstance(value, (mcpbroker.Exact, jsonio.Written)) else json.dumps(value, allow_nan=False)",
+    "new": "text = json.dumps(float(value) if isinstance(value, float) else value, allow_nan=False)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-names-cleaned",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "f\"{written(str(name), clean)}: {written(item, clean, depth - 1)}\"",
+    "new": "f\"{json.dumps(str(name))}: {written(item, clean, depth - 1)}\"",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-depth",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if depth <= 0:\n            raise ValueError(\"nested too deep\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-rows-fit",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                if size + len(text) + 2 > FIELD_MAX:\n                    break\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-rows-count-said",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if len(shown) < len(rows):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-total-cleaned",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "if reading.total is not None and self._clean(str(reading.total)) == str(reading.total):",
+    "new": "if reading.total is not None:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-partial-said",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if reading.truncated:\n            more += \" It says its answer is partial.\"",
+    "new": "        if False:\n            more += \" It says its answer is partial.\"",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-error-said",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        note = FAILED if failed else ANSWERED",
+    "new": "        note = ANSWERED",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-structured-fallback",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            if isinstance(content, dict):\n                return Result(note=note, data=written(content, self._clean), error=failed)",
+    "new": "            if False:\n                return Result(note=note, data=written(content, self._clean), error=failed)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-text-cleaned",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "            return Result(note=note, data=self._clean(text), error=failed)",
+    "new": "            return Result(note=note, data=text, error=failed)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-run-end-before",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if run_end is not None and now >= run_end:\n            return blocked(\"budget\", \"run-deadline\")  # a call",
+    "new": "        if False:\n            return blocked(\"budget\", \"run-deadline\")  # a call",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-run-end-bounds",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": " + m.outer + ([run_end] if run_end is not None else []))",
+    "new": " + m.outer)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-run-end-said",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            hop.detail = (\"run-deadline\" if run_end is not None and st.last_request >= run_end else",
+    "new": "            hop.detail = (\"run-deadline\" if False else",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-session-end-said",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "\"session-deadline\" if st.last_request >= session_deadline else hop.detail)",
+    "new": "hop.detail)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-portal-robots-unread",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if state is None or not state.robots_started:\n            return \"portal-robots\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-max-calls",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "calls = {} if mcp_max_calls is None else {\"max_calls\": mcp_max_calls}",
+    "new": "calls = {}",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-piece-length",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if len(match.group(0)) >= 3 and match.group(0) in pieces",
+    "new": "if match.group(0) in pieces",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-piece-alone",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "lambda match: \"REDACTED\" if len(match.group(0)) >= 3 and match.group(0) in pieces",
+    "new": "lambda match: \"REDACTED\" if len(match.group(0)) >= 3 and any(piece in match.group(0) for piece in pieces)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-time",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self._cause = (\"time\" if hop.detail == \"run-deadline\" else",
+    "new": "        self._cause = (\"requests\" if hop.detail == \"run-deadline\" else",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-requests",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "\"requests\" if hop.outcome == \"budget\" or hop.detail == \"session-deadline\" else None)",
+    "new": "None)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-kept",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "        self.stopped = self.stopped or self._cause or \"lost\"",
+    "new": "        self.stopped = self._cause or \"lost\"",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-stdio-run-end",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                if run_end is not None and now >= run_end:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-stdio-run-end-bounds",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "session_deadline, *([run_end] if run_end is not None else []))",
+    "new": "session_deadline)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-stdio-run-end-said",
+    "file": "src/opendata_agent_check/mcpstdio.py",
+    "old": "                hop.detail = (\"run-deadline\" if self._fetcher.mcp_until is not None and ended >= self._fetcher.mcp_until else",
+    "new": "                hop.detail = (\"run-deadline\" if False else",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-fetch-sets-robots",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "            self._fetcher.portal_api_disallowed = True",
+    "new": "            pass",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-fetch-robots-api-only",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if got.outcome == \"robots-disallowed\" and self._adapter.api_path(target):",
+    "new": "        if got.outcome == \"robots-disallowed\":",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-fetch-refused-kept",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "            self.refused.update(self._adapter.named(target))  #",
+    "new": "            pass  #",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-source-refused",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            if self._whole[resource] == Unread(\"refused\"):\n                self.refused.add(resource)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-api-path-boundary",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "(path == self.api_root or path.startswith(self.api_root + \"/\"))",
+    "new": "path.startswith(self.api_root)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-dkan-named-sql",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "and not path.endswith(\"/sql\") and valid_key(last)",
+    "new": "and valid_key(last)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-ckan-named-key",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "        return tuple(value for value in values if valid_key(value))",
+    "new": "        return tuple(values)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-ckan-named-marked",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "        if not self.marked(target):\n            return ()\n        values",
+    "new": "        values",
+    "tests": [
+      "tests.test_task_mcp"
     ]
   }
 ]

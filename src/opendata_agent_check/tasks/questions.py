@@ -178,10 +178,13 @@ class Source:
         self.adapter = adapter
         self.page = page
         self._whole, self._columns, self._datasets = {}, {}, {}
+        self.refused = set()  # identifiers a direct request for which was refused or asked for a login
 
     def whole(self, resource, dataset):
         if resource not in self._whole:
             self._whole[resource] = read_whole(self.adapter, ResourceRef(resource, dataset, 0), page=self.page)
+            if self._whole[resource] == Unread("refused"):
+                self.refused.add(resource)
         return self._whole[resource]
 
     def remember(self, key, got) -> None:
@@ -190,7 +193,15 @@ class Source:
     def dataset(self, key):
         if key not in self._datasets:
             self._datasets[key] = self.adapter.metadata(key)
-        return self._datasets[key]
+        got = self._datasets[key]
+        if got.outcome == "refused":
+            self.refused.add(key)
+        elif got.ok and got.value.ref.name:
+            # A dataset known by two names: a refusal of one is a refusal of the other.
+            both = {got.value.ref.key, got.value.ref.name}
+            if both & self.refused:
+                self.refused |= both
+        return got
 
     def columns(self, resource, dataset):
         """(names, None) for a table whose columns the portal described, ((), None)

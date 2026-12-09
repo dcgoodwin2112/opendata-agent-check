@@ -5,6 +5,7 @@ Shapes were read from CKAN's source; see phases/phase-1.md, "Platform facts".
 
 import json
 import re
+from urllib.parse import parse_qsl
 from dataclasses import replace
 
 from ..jsonio import as_dict, as_int, as_list, field_names, text, url_text
@@ -47,6 +48,14 @@ class CkanAdapter(Adapter):
     internal_columns = frozenset({"_id"})
     row_numbers = internal_columns
     marked_routes = re.compile(r"/api/3/action/(?:package_show|datastore_search|datastore_search_sql)\Z")
+    api_root = "/api"
+
+    def named(self, target) -> tuple:
+        if not self.marked(target):
+            return ()
+        values = [value for name, value in parse_qsl(target.partition("?")[2]) if name in ("id", "resource_id")]
+        return tuple(value for value in values if valid_key(value))
+
     api_guide = (
         "This portal runs CKAN. Its API answers JSON under /api/3/action; what was asked for is under \"result\".\n"
         "- Search datasets: /api/3/action/package_search?q=WORD&rows=10\n"

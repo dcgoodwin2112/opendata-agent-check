@@ -139,8 +139,9 @@ def _media(response) -> str:
 
 
 class FetchTools(Tools):
-    def __init__(self, fetcher, adapter, redactor):
+    def __init__(self, fetcher, adapter, redactor, refused=None):
         self._fetcher, self._adapter, self._redactor = fetcher, adapter, redactor
+        self.refused = set() if refused is None else refused  # identifiers this client was refused, shared with the run
 
     def definitions(self) -> list:
         return [{"name": NAME, "description": (
@@ -176,6 +177,11 @@ class FetchTools(Tools):
         target = parse_url(url)[1]
         got = self._fetcher.fetch(url, purpose=PURPOSE, max_bytes=MAX_BODY, task=True, until=until,
                                   auth_answer=self._adapter.auth_answer if self._adapter.marked(target) else None)
+        if got.outcome == "robots-disallowed" and self._adapter.api_path(target):
+            # robots.txt keeps this client from the portal's API: from here on no server is asked to go there for it.
+            self._fetcher.portal_api_disallowed = True
+        if got.outcome == "auth-required":
+            self.refused.update(self._adapter.named(target))  # nor is a server asked for what this client was refused
         if got.outcome in STOPS:
             return Result(stop=STOPS[got.outcome])
         if got.outcome in NOT_REQUESTED:

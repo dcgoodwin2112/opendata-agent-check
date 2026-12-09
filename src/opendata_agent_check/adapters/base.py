@@ -36,6 +36,7 @@ class Adapter:
     internal_columns = frozenset()  # row keys the platform adds that are not columns of the table
     row_numbers = frozenset()  # row keys that number the table's rows, where an answer carries them
     marked_routes = None  # a pattern for the paths of the requests this adapter marks as ones that may need a login
+    api_root = ""  # the path this platform's API lives under
     api_guide = ""  # how this platform's API is used, in this tool's own words: only what the adapter itself relies on
     auth_answer = staticmethod(www_authenticate_only)
 
@@ -93,6 +94,14 @@ class Adapter:
     def marked(self, target) -> bool:
         """Whether a request target is one of the routes this adapter itself asks with the authentication mark."""
         return self.marked_routes is not None and self.marked_routes.match(target.split("?", 1)[0]) is not None
+
+    def named(self, target) -> tuple:
+        """The dataset or resource identifiers a marked route's target names: what a refusal there is a refusal of."""
+        return ()
+
+    def api_path(self, target) -> bool:
+        path = target.split("?", 1)[0]
+        return bool(self.api_root) and (path == self.api_root or path.startswith(self.api_root + "/"))
 
     def api_guidance(self) -> Got:
         """The portal's own description of its API, as text, for showing to a model. One request, made as a
