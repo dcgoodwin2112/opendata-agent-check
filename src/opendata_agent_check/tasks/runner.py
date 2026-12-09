@@ -270,9 +270,13 @@ class TaskRun:
             if result.ended is not None or condition in closed:
                 result.skipped.append(Skipped(question.id, condition, attempt, closed.get(condition) or result.ended))
                 continue
-            trial = solve(self.model, question, key, condition, self._tools.get(condition) or Tools(), self.budget,
-                          self.options.trial, self.fetcher.redactor, attempt=attempt,
-                          guidance=self.guidance if condition == "fetch-guided" else None, judge=self.judge)
+            self.fetcher.log.mark(condition, len(result.trials) + 1)
+            try:
+                trial = solve(self.model, question, key, condition, self._tools.get(condition) or Tools(), self.budget,
+                              self.options.trial, self.fetcher.redactor, attempt=attempt,
+                              guidance=self.guidance if condition == "fetch-guided" else None, judge=self.judge)
+            finally:
+                self.fetcher.log.mark()
             result.trials.append(trial)
             outcome, reason = trial.outcome, trial.reason
             if (outcome, reason) == ("limit", "tool-time"):

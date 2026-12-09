@@ -110,9 +110,9 @@ Today: per condition, pairs completed in both, and correct in each. No comparabi
 
 ### The request log's trial marker (stage 1)
 
-A `task-fetch` line and an `mcp:tools/call` line made during a trial gain two client-written fields: `condition` (one of the four words) and `trial` (the trial's ordinal in the run). Nothing a model, portal or server wrote. Requests outside a trial (preparation, admission, guidance, session setup) carry neither. If the log's lines are held to a schema, it is versioned with this.
+Every request made during a trial (a model's fetch, an MCP tool call, the model request itself) gains two client-written fields in the log: `condition` (one of the four words) and `trial` (the trial's ordinal in the run). Nothing a model, portal or server wrote. Requests outside a trial (preparation, admission, guidance, session setup) carry neither. If the log's lines are held to a schema, it is versioned with this.
 
-Exposure is then counted by the tool, for fixed paths it names itself (`/llms.txt`, `/`, `/api/1`): `compare` does not read request logs; a small reader, `tools/exposure.py`, does, and the protocol uses it.
+Exposure is then counted by the tool, for fixed paths it names itself (`/llms.txt`, `/`, `/api/1`): `compare` does not read request logs; a small reader does (`opendata_agent_check.tasks.exposure`, run as `tools/exposure.py`), and the protocol uses it. Its logic is in the package because the mutation run copies `src` and `tests` only: a test that imports from `tools/` fails there for every mutation, which is a kill that proves nothing.
 
 ### MCP caps as options (stage 1)
 

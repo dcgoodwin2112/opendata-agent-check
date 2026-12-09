@@ -6,10 +6,25 @@ from datetime import datetime, timezone
 from . import USER_AGENT
 
 
+CONDITIONS = ("alone", "fetch", "fetch-guided", "mcp")  # the task test's; the only words a mark may hold
+
+
 class RequestLog:
     def __init__(self, redactor):
         self._redactor = redactor
         self.entries: list = []
+        self._mark = None
+
+    def mark(self, condition=None, trial=None) -> None:
+        """While a trial of the task test runs, every entry says whose it was: its condition (one of four fixed
+        words) and the trial's ordinal in the run. Both are this client's; nothing a model or a portal wrote.
+        Called with nothing, the mark is taken off."""
+        if condition is None:
+            self._mark = None
+        elif condition not in CONDITIONS or type(trial) is not int or trial < 1:
+            raise ValueError("a mark is one of the four conditions and a trial's ordinal")
+        else:
+            self._mark = (condition, trial)
 
     def record(self, *, purpose, method, url, origin, sent, outcome, status=None, size=None,
                truncated=False, elapsed_ms=None, address=None, headers=None, detail="", extra_safe=()) -> int:
@@ -35,6 +50,8 @@ class RequestLog:
                 "detail": self._redactor.text(detail),
             }
         )
+        if self._mark is not None:
+            self.entries[-1]["condition"], self.entries[-1]["trial"] = self._mark
         return seq
 
     def dumps(self) -> str:

@@ -124,6 +124,12 @@ def build_parser():
                           ("--platform", {"choices": ("auto", "dkan", "ckan"), "default": "auto"}),
                           ("--ca-file", {"default": None}), ("--vantage", {"default": "unspecified"})):
         tasks.add_argument(flag, help="as for check", **options)
+    tasks.add_argument("--mcp-max-calls", type=int, default=task_commands.MCP_CALLS, metavar="N",
+                       help=f"the most MCP tool calls the run may make (default {task_commands.MCP_CALLS}; "
+                            f"up to {task_commands.MAX_MCP_CALLS})")
+    tasks.add_argument("--mcp-max-requests", type=int, default=task_commands.MCP_REQUESTS, metavar="N",
+                       help="the most requests written to the MCP server, calls, setup and teardown together "
+                            f"(default {task_commands.MCP_REQUESTS}; up to {task_commands.MAX_MCP_REQUESTS})")
     tasks.add_argument("--out", default="oac-tasks", help="directory for results.json, requests.jsonl and report.md")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")

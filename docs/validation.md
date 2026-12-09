@@ -52,7 +52,7 @@ Counts only: no percentage and no test of significance. The attempts repeat the 
 ## 5. Was the change ever read?
 
 ```bash
-python tools/exposure.py after/requests.jsonl /llms.txt
+python tools/exposure.py after /llms.txt
 ```
 
 prints, per condition, how many trials asked the portal for that path. A request made during a trial carries its condition and the trial's number in `requests.jsonl`. A change no trial read was available, not used: say so.

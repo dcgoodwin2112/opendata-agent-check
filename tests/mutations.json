@@ -15880,8 +15880,8 @@
   {
     "id": "c9-task-max-requests",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if not 1 <= args.max_requests <= 1000:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    # Asked for by name",
-    "new": "    if False:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    # Asked for by name",
+    "old": "    if not 1 <= args.max_requests <= 1000:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    if not 1 <= args.mcp_max_calls",
+    "new": "    if False:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    if not 1 <= args.mcp_max_calls",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16060,7 +16060,7 @@
   {
     "id": "c9-mcp-calls-cap",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "mcp_max_calls=MCP_CALLS,",
+    "old": "mcp_max_calls=args.mcp_max_calls,",
     "new": "mcp_max_calls=None,",
     "tests": [
       "tests.test_task_command"
@@ -16069,7 +16069,7 @@
   {
     "id": "c9-mcp-requests-cap",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "mcp_limits=McpLimits(max_requests=MCP_REQUESTS,",
+    "old": "mcp_limits=McpLimits(max_requests=args.mcp_max_requests,",
     "new": "mcp_limits=McpLimits(max_requests=80,",
     "tests": [
       "tests.test_task_command"
@@ -16800,6 +16800,213 @@
     "new": "_OF_TARGET = frozenset({\"access.home\", \"access.markdown\"})",
     "tests": [
       "tests.test_compare"
+    ]
+  },
+  {
+    "id": "p4-mcp-calls-range",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not 1 <= args.mcp_max_calls <= MAX_MCP_CALLS:",
+    "new": "    if not 1 <= args.mcp_max_calls:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mcp-calls-low",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not 1 <= args.mcp_max_calls <= MAX_MCP_CALLS:",
+    "new": "    if not 0 <= args.mcp_max_calls <= MAX_MCP_CALLS:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mcp-requests-range",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not 1 <= args.mcp_max_requests <= MAX_MCP_REQUESTS:",
+    "new": "    if not 1 <= args.mcp_max_requests:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mcp-requests-low",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not 1 <= args.mcp_max_requests <= MAX_MCP_REQUESTS:",
+    "new": "    if not 0 <= args.mcp_max_requests <= MAX_MCP_REQUESTS:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mcp-connects",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "max_connects=2 * args.mcp_max_requests,",
+    "new": "max_connects=2 * MCP_REQUESTS,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mcp-messages",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "max_messages=4 * args.mcp_max_requests,",
+    "new": "max_messages=4 * MCP_REQUESTS,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mark-set",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            self.fetcher.log.mark(condition, len(result.trials) + 1)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mark-ordinal",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "self.fetcher.log.mark(condition, len(result.trials) + 1)",
+    "new": "self.fetcher.log.mark(condition, len(result.trials) + 2)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mark-off",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            finally:\n                self.fetcher.log.mark()",
+    "new": "            finally:\n                pass",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-mark-words",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "elif condition not in CONDITIONS or type(trial) is not int or trial < 1:",
+    "new": "elif type(trial) is not int or trial < 1:",
+    "tests": [
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "p4-mark-int",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "or type(trial) is not int or trial < 1:",
+    "new": "or not isinstance(trial, int) or trial < 1:",
+    "tests": [
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "p4-mark-positive",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "type(trial) is not int or trial < 1:",
+    "new": "type(trial) is not int:",
+    "tests": [
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "p4-mark-clear",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "        if condition is None:\n            self._mark = None",
+    "new": "        if condition is None:\n            pass",
+    "tests": [
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "p4-mark-written",
+    "file": "src/opendata_agent_check/requestlog.py",
+    "old": "        if self._mark is not None:\n            self.entries[-1]",
+    "new": "        if False:\n            self.entries[-1]",
+    "tests": [
+      "tests.test_requestlog"
+    ]
+  },
+  {
+    "id": "p4-exp-purpose",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "entry.get(\"purpose\") != \"task-fetch\" or entry.get(\"condition\") not in table:",
+    "new": "entry.get(\"condition\") not in table:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-condition",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "entry.get(\"purpose\") != \"task-fetch\" or entry.get(\"condition\") not in table:",
+    "new": "entry.get(\"purpose\") != \"task-fetch\":",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-ordinal",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "if type(ordinal) is not int or not isinstance(url, str):",
+    "new": "if not isinstance(url, str):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-path",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        if asked == path:",
+    "new": "        if asked.startswith(path):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-once",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "            row[\"asked\"].add(ordinal)",
+    "new": "            row[\"asked\"].add(entry[\"seq\"])",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-ok",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "row[\"ok\"] += entry.get(\"status\") == 200",
+    "new": "row[\"ok\"] += 1",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-usage",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "if len(argv) != 2 or not argv[1].startswith(\"/\"):",
+    "new": "if len(argv) != 2:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-json",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        except ValueError:\n            continue\n        if not isinstance(entry, dict)",
+    "new": "        except KeyError:\n            continue\n        if not isinstance(entry, dict)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-unmarked",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "    if not any('\"trial\"' in line for line in lines):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
     ]
   }
 ]
