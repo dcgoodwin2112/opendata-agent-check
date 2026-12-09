@@ -762,6 +762,12 @@ class Adapters(Base):
             with self.assertRaises(ProviderError) as caught:
                 self.model([{"body": unusable}], provider=provider).complete(SYSTEM, TALK[:1], [], 9, gate=gate)
             self.assertEqual((caught.exception.category, gate.events), ("malformed", ["before", ("after", True, (7000, 900))]))
+        # A key of digits sent back as a count is not carried into the record.
+        gate = Gate()
+        self.start([anthropic_reply("7", usage=(12345678, 5))], key="12345678")
+        with self.assertRaises(ProviderError):
+            providers.Anthropic(self.channel, "m").complete(SYSTEM, TALK[:1], [], 9, gate=gate)
+        self.assertEqual(gate.events[-1], ("after", True, None))
 
     def test_why_a_request_was_not_made_is_said(self):
         def reason(model, **kwargs):

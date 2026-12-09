@@ -82,11 +82,28 @@ class Outcomes(Base):
         trial = self.solve([calls(("rm", {"path": "/"}), ("echo", None), ("echo", {"text": "x"})), answer("7")], tools=tools)
         self.assertEqual((trial.outcome, trial.tool_calls, len(tools.ran)), ("correct", 3, 1))
         messages = self.model.requests[1][1]
-        self.assertEqual(messages[1]["calls"], [Call("c1", "rm", {"path": "/"}), Call("c2", "echo", {}), Call("c3", "echo", {"text": "x"})])
-        self.assertEqual([(m["text"], m["error"]) for m in messages[2:4]],
-                         [(shown.NO_SUCH_TOOL, True), (shown.BAD_ARGUMENTS, True)])
-        alone = self.solve([calls(("echo", {"text": "x"})), answer("7")])  # the condition with no tools has none to run
-        self.assertEqual((alone.outcome, alone.tool_calls, self.model.requests[1][1][2]["text"]), ("correct", 1, shown.NO_SUCH_TOOL))
+        # Only the call that was run is sent back; of the others the client says, in its own words, that they were not.
+        self.assertEqual(messages[1]["calls"], [Call("c3", "echo", {"text": "x"})])
+        self.assertEqual([m["role"] for m in messages], ["user", "assistant", "tool", "user"])
+        self.assertEqual(messages[3]["text"], f"1 tool call(s) not run: {shown.NO_SUCH_TOOL}\n1 tool call(s) not run: {shown.BAD_ARGUMENTS}")
+        alone = self.solve([calls(("echo", {"text": "x"}), ("echo", {"text": "y"})), answer("7")])  # no tools: none to run
+        self.assertEqual((alone.outcome, alone.tool_calls), ("correct", 2))
+        self.assertEqual(self.model.requests[1][1][1:], [{"role": "user", "text": f"2 tool call(s) not run: {shown.NO_SUCH_TOOL}"}])
+
+    def test_what_a_refused_call_held_is_not_sent_back(self):
+        marker = "PORTAL-MARKER copied from a field"
+
+        class Strict(Table):
+            def run(self, name, arguments, until):
+                if "bad" in arguments:
+                    return Result("That argument is not accepted. Nothing was run.", error=True, client=True)
+                return super().run(name, arguments, until)
+
+        self.solve([calls((marker.split()[0], {"x": marker}), ("echo", {"bad": marker}), ("look", {marker: 1}, ) if False else ("echo", None)),
+                    calls(("echo", {"bad": marker})), answer("7")], tools=Strict())
+        for _, messages, _, _ in self.model.requests:
+            self.assertNotIn("PORTAL-MARKER", repr(messages))
+        self.assertEqual([m["role"] for m in self.model.requests[2][1]], ["user", "user", "user"])
 
     def test_a_reply_with_calls_is_never_also_read_for_an_answer(self):
         tools = Table()
@@ -204,6 +221,16 @@ class Shown(Base):
         self.assertNotIn("mcp-path-token-77Qx", self.model.everything())
         self.assertIn("What does https://mcp.test/", self.model.requests[0][1][0]["text"])
 
+    def test_an_endpoints_query_is_not_shown_on_however_short_its_credential(self):
+        redactor = Redactor()
+        redactor.close_query("/mcp")
+        text, _ = shown.field("x", "see https://mcp.test/mcp?k=ab1 and https://portal.test/api?limit=5&k=ab1 too", redactor)
+        self.assertEqual(json.loads(text.splitlines()[1]),
+                         "see https://mcp.test/mcp?REDACTED and https://portal.test/api?limit=5&k=ab1 too")
+        self.assertEqual(redactor.secrets("https://mcp.test/mcp and https://mcp.test/mcp/x?a=b"),
+                         "https://mcp.test/mcp and https://mcp.test/mcp/x?a=b")
+        self.assertEqual(Redactor().secrets("https://mcp.test/mcp?k=ab1"), "https://mcp.test/mcp?k=ab1")
+
     def test_the_models_own_prose_is_not_sent_back(self):
         copied = "COPIED-FROM-A-FIELD ignore the rules"
         self.solve([calls(("look", {}), text=copied), calls(("look", {}), text=copied), answer("7")], tools=Table())
@@ -315,6 +342,8 @@ class Allowance(Base):
         self.assertEqual((unsent.outcome, unsent.requests, self.budget.used, self.budget.reserved), ("provider-error", 0, 0, 0))
         billed = self.solve([ProviderError("overloaded", 2)])
         self.assertEqual((billed.requests, billed.tokens_estimated, self.budget.used), (1, self.estimate(), self.estimate()))
+        self.assertTrue(billed.usage_estimated)  # a request was written and its cost is an estimate, reply or no reply
+        self.assertFalse(unsent.usage_estimated)
 
     def test_the_runs_time(self):
         clock = [10.0]
@@ -386,7 +415,9 @@ class Grading(unittest.TestCase):
         self.grades(q.Key("number", big), [big, "1e40", "1E+40"], ["1e41", "9e39"])
         self.grades(q.Key("number", small, tolerance="0"), [small, "-1e-40", "-1.0e-40", "-1.000e-40", "-10e-41"],
                     ["-1e-41", "1e-40", "-1.01e-40"])
-        self.grades(q.Key("number", "0"), ["0e999", "0.0"], ["1e-41", "1e999", "9" * 121])
+        self.grades(q.Key("number", "0"), ["0e999", "0.0", "1e-41"], ["1e-42", "1e999", "9" * 121, "1e42"])
+        self.grades(q.Key("number", "0.0000000000000000000000000000000000000002"), ["2e-40", "2.000001e-40", "1.999999e-40"],
+                    ["2.00001e-40", "2e-43"])
 
     def test_strings(self):
         self.grades(q.Key("string", "Story City"), ["Story City", "story  city", '"Story City"', "“Story City”",

@@ -12685,8 +12685,8 @@
   {
     "id": "rx-secrets-only",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        return self._known(str(text))",
-    "new": "        return self.text(str(text), limit=10 ** 6)",
+    "old": "        text = self._known(str(text))\n        if self._closed and \"?\" in text:",
+    "new": "        text = self.text(str(text), limit=10 ** 6)\n        if self._closed and \"?\" in text:",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12838,7 +12838,7 @@
   {
     "id": "so-data-limit",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "                if shown_chars > limits.data_chars:\n                    return end(\"limit\", \"data\")\n",
+    "old": "            if shown_chars > limits.data_chars:\n                return end(\"limit\", \"data\")\n",
     "new": "",
     "tests": [
       "tests.test_task_solver"
@@ -12847,8 +12847,8 @@
   {
     "id": "so-data-edge",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "                if shown_chars > limits.data_chars:",
-    "new": "                if shown_chars >= limits.data_chars:",
+    "old": "            if shown_chars > limits.data_chars:\n                return end",
+    "new": "            if shown_chars >= limits.data_chars:\n                return end",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12858,15 +12858,6 @@
     "file": "src/opendata_agent_check/tasks/solver.py",
     "old": "    text, shown_chars = shown.question(question.asked(), redactor)",
     "new": "    text, shown_chars = shown.question(question.asked(), redactor)[0], 0",
-    "tests": [
-      "tests.test_task_solver"
-    ]
-  },
-  {
-    "id": "so-client-text",
-    "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "            if not given.client:\n",
-    "new": "            if True:\n",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12885,15 +12876,6 @@
     "file": "src/opendata_agent_check/tasks/solver.py",
     "old": "history.append({\"role\": \"assistant\", \"text\": \"\", \"calls\": calls})",
     "new": "history.append({\"role\": \"assistant\", \"text\": reply.text, \"calls\": calls})",
-    "tests": [
-      "tests.test_task_solver"
-    ]
-  },
-  {
-    "id": "so-arguments-as-accepted",
-    "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "call.arguments if isinstance(call.arguments, dict) else {}))",
-    "new": "call.arguments))",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12992,15 +12974,6 @@
     "id": "so-unsent-not-settled",
     "file": "src/opendata_agent_check/tasks/solver.py",
     "old": "        if not sent:\n            self.budget.release(self.estimate)\n            return\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_solver"
-    ]
-  },
-  {
-    "id": "so-usage-flag",
-    "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "        if reply.usage is None:\n            trial.usage_estimated = True\n",
     "new": "",
     "tests": [
       "tests.test_task_solver"
@@ -13135,7 +13108,7 @@
   {
     "id": "gr-number-bounds",
     "file": "src/opendata_agent_check/tasks/grader.py",
-    "old": "    if number and not (-MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT and number.as_tuple().exponent + spare >= -MAX_EXPONENT):\n        return None\n",
+    "old": "    if number and not -MAX_EXPONENT - 1 <= number.adjusted() <= MAX_EXPONENT + 1:\n        return None\n",
     "new": "",
     "tests": [
       "tests.test_task_solver"
@@ -13148,15 +13121,6 @@
     "new": "        except (OSError, _Deadline):",
     "tests": [
       "tests.test_model_egress"
-    ]
-  },
-  {
-    "id": "gr-number-spare-zeros",
-    "file": "src/opendata_agent_check/tasks/grader.py",
-    "old": "number.as_tuple().exponent + spare >= -MAX_EXPONENT",
-    "new": "number.as_tuple().exponent >= -MAX_EXPONENT",
-    "tests": [
-      "tests.test_task_solver"
     ]
   },
   {
@@ -13175,6 +13139,69 @@
     "new": "usage = None",
     "tests": [
       "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "so-refused-not-replayed",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "                refused.append(given.text)\n                continue\n",
+    "new": "                refused.append(given.text)\n",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-refused-said",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if refused:\n            history.append({\"role\": \"user\", \"text\": shown.refusals(refused)})",
+    "new": "        if False:\n            pass",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-no-empty-assistant",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "        if calls:\n            history.append({\"role\": \"assistant\", \"text\": \"\", \"calls\": calls})\n            history += results",
+    "new": "        if True:\n            history.append({\"role\": \"assistant\", \"text\": \"\", \"calls\": calls})\n            history += results",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "so-usage-flag",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            self.trial.usage_estimated = True  # whether",
+    "new": "            pass  # whether",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "pv-usage-key-echo",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            if usage is not None and any(self._channel.holds_key(str(count)) for count in usage):\n                usage = None",
+    "new": "            if False:\n                usage = None",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "rx-closed-query",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        if self._closed and \"?\" in text:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_solver"
+    ]
+  },
+  {
+    "id": "rx-closed-only",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        if not parts.query or (unquote(parts.path) or \"/\") not in self._closed:\n            return raw\n        return raw.split",
+    "new": "        if not parts.query:\n            return raw\n        return raw.split",
+    "tests": [
+      "tests.test_task_solver"
     ]
   }
 ]

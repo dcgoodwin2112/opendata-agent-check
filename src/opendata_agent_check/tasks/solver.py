@@ -77,6 +77,7 @@ class _Gate:
         self.budget.settle(self.estimate, usage)
         if usage is None:
             self.trial.tokens_estimated += self.estimate
+            self.trial.usage_estimated = True  # whether or not a reply came of it
         else:
             self.trial.tokens_in += usage[0]
             self.trial.tokens_out += usage[1]
@@ -118,15 +119,13 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             # Why nothing was sent is carried, not guessed: the caller's own gate, the run's time, a cap of the path.
             return end("limit", budget.why if error.reason == "gate" else "time" if error.reason == "time" else "model-requests")
         trial.turns += 1
-        if reply.usage is None:
-            trial.usage_estimated = True
         if reply.stop == "length":
             return end("limit", "output-tokens")  # cut short: "ANSWER: 7" may have been on its way to "70"
         if not reply.calls:
             break
         if trial.turns >= limits.turns:
             return end("limit", "turns")  # no turn is left to read what these calls would return
-        calls, results = [], []
+        calls, results, refused = [], [], []
         for call in reply.calls:
             if trial.tool_calls >= limits.tool_calls:
                 return end("limit", "tool-calls")
@@ -143,17 +142,23 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
                 given = tools.run(call.name, call.arguments, budget.until)
                 if given.stop is not None:
                     return end(*given.stop)
-            message = given.text
-            if not given.client:
-                message, count = shown.result(call.name, given.text, redactor)
-                shown_chars += count
-                if shown_chars > limits.data_chars:
-                    return end("limit", "data")
-            calls.append(Call(call_id, call.name, call.arguments if isinstance(call.arguments, dict) else {}))
+            if given.client:
+                # A call the client would not run is not sent back at all: its name and arguments are the
+                # model's own text, and can hold portal text copied out of a data field. The client says so.
+                refused.append(given.text)
+                continue
+            message, count = shown.result(call.name, given.text, redactor)
+            shown_chars += count
+            if shown_chars > limits.data_chars:
+                return end("limit", "data")
+            calls.append(Call(call_id, call.name, call.arguments))
             results.append({"role": "tool", "id": call_id, "text": message, "error": bool(given.error)})
-        # The model's own prose on this turn is not sent back: it can hold portal text copied out of a data field.
-        history.append({"role": "assistant", "text": "", "calls": calls})
-        history += results
+        # Nor is the model's own prose on this turn sent back, for the same reason.
+        if calls:
+            history.append({"role": "assistant", "text": "", "calls": calls})
+            history += results
+        if refused:
+            history.append({"role": "user", "text": shown.refusals(refused)})
     kind, answer = grader.read(reply.text)
     if kind != "answer":
         trial.declined = kind == "declined"

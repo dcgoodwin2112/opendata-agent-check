@@ -42,9 +42,9 @@ def _exact(text):
         return None
     number = Decimal(text)
     # The bounds an established answer has, on the value and not on how it was spelt: 1e40 written out is 41 digits.
-    digits = number.as_tuple().digits
-    spare = len(digits) - len("".join(map(str, digits)).rstrip("0"))  # zeros that say nothing: 1.0e-40 is 1e-40
-    if number and not (-MAX_EXPONENT <= number.adjusted() <= MAX_EXPONENT and number.as_tuple().exponent + spare >= -MAX_EXPONENT):
+    # Bounded in size, as an established answer is, and in length above; not in how many digits it gives:
+    # 2.000001e-40 is a fair answer to a key of 2e-40.
+    if number and not -MAX_EXPONENT - 1 <= number.adjusted() <= MAX_EXPONENT + 1:
         return None
     return Fraction(number)
 

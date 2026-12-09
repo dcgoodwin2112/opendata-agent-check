@@ -133,6 +133,8 @@ class _Http(Model):
             # What an answer says it cost is read on its own: a reply that cannot be used was still paid for.
             document = jsonio.loads(hop.body) if hop.outcome == "answered" else None
             usage = self._usage(document) if isinstance(document, dict) else None
+            if usage is not None and any(self._channel.holds_key(str(count)) for count in usage):
+                usage = None  # a key of digits, sent back as a count: it is not carried into the record
             if gate is not None:  # each attempt is accounted for on its own, before any other is asked for
                 gate.after(hop.sent, usage)
             if hop.outcome == "answered":

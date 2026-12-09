@@ -124,7 +124,22 @@ class Redactor:
     def secrets(self, text: str) -> str:
         """The text with this run's own secrets replaced and nothing else touched: for data that is shown
         on, not written. What a portal published is the portal's; what was registered here is not."""
-        return self._known(str(text))
+        text = self._known(str(text))
+        if self._closed and "?" in text:
+            # A URL whose path was closed (an MCP endpoint's) loses its query whole: a credential there can be
+            # too short to be held as a secret. Every other URL is left as it came.
+            text = _URL.sub(self._closed_in_text, text)
+        return text
+
+    def _closed_in_text(self, match) -> str:
+        raw = match.group(0)
+        try:
+            parts = urlsplit(raw.replace("\\", "/"))
+        except ValueError:
+            return raw
+        if not parts.query or (unquote(parts.path) or "/") not in self._closed:
+            return raw
+        return raw.split("?", 1)[0] + "?" + MARK
 
     def _known(self, text: str) -> str:
         for secret in self._secrets:

@@ -32,6 +32,12 @@ NO_SUCH_TOOL = "This tool does not exist. Nothing was run."
 BAD_ARGUMENTS = "The arguments were not a JSON object. Nothing was run."
 
 
+def refusals(texts) -> str:
+    """Client text for the calls of one reply that were not run."""
+    lines = [f"{texts.count(text)} tool call(s) not run: {text}" for text in dict.fromkeys(texts)]
+    return "\n".join(lines)
+
+
 def field(label, value, redactor):
     """(text, characters of data) for one data field. `label` is the client's; `value` is not."""
     if not isinstance(value, str):
