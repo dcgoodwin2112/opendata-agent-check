@@ -38,7 +38,8 @@ NOT_REQUESTED = {
     "blocked-url": "That URL is not one this tool requests. Nothing was requested.",
     "blocked-address": "The portal's address is not one this tool connects to. Nothing was requested.",
 }
-STOPS = {"budget": ("limit", "portal-requests"), "deadline": ("limit", "time"), "refused": ("refused", "portal"),
+# "tool-time": this tool could not make its request before the run's end. The run reads whose time it was.
+STOPS = {"budget": ("limit", "portal-requests"), "deadline": ("limit", "tool-time"), "refused": ("refused", "portal"),
          "refused-earlier": ("refused", "portal"), "robots-unreachable": ("refused", "portal")}
 
 

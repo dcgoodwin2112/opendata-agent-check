@@ -387,10 +387,10 @@ class Ends(Base):
         self.start()
         time.sleep(1.1)  # no pacing wait is owed: the run's end is what stops it, before anything is charged
         used = self.fetcher.mcp_summary()["requests"]
-        self.assertEqual(self.run_tool("search", until=time.monotonic() - 1, keyword="air"), Result(stop=("limit", "time")))
+        self.assertEqual(self.run_tool("search", until=time.monotonic() - 1, keyword="air"), Result(stop=("limit", "tool-time")))
         self.assertEqual(self.fetcher.mcp_summary()["requests"], used)
         self.assertEqual((self.wire(), self.client.stopped), ([], "time"))
-        self.assertEqual(self.run_tool("search", keyword="air"), Result(stop=("limit", "time")))  # and the trial after it
+        self.assertEqual(self.run_tool("search", keyword="air"), Result(stop=("limit", "tool-time")))  # and the trial after it
         posts = self.fake.posts
         self.client.close()
         self.assertEqual(self.fake.posts, posts)  # nor is a teardown written past it
@@ -398,7 +398,7 @@ class Ends(Base):
         self.fake.switches["never_complete"] = 3
         time.sleep(1.1)  # past the pacing floor: the exchange itself is what the run's end cuts
         started = time.monotonic()
-        self.assertEqual(self.run_tool("search", until=started + 0.5, keyword="air"), Result(stop=("limit", "time")))
+        self.assertEqual(self.run_tool("search", until=started + 0.5, keyword="air"), Result(stop=("limit", "tool-time")))
         self.assertLess(time.monotonic() - started, 2.0)
         self.assertEqual((self.client.stopped, len(self.wire())), ("time", 1))
         # The session's own time ending an exchange is a cap of the path, not a lost session.
@@ -413,7 +413,7 @@ class Ends(Base):
         self.start()
         time.sleep(1.1)
         self.wiring.names["second.test"] = lambda count: time.sleep(1.0) or [SECOND_IP]
-        self.assertEqual(self.run_tool("search", until=time.monotonic() + 0.3, keyword="air"), Result(stop=("limit", "time")))
+        self.assertEqual(self.run_tool("search", until=time.monotonic() + 0.3, keyword="air"), Result(stop=("limit", "tool-time")))
         self.assertEqual((self.client.stopped, self.wire()), ("time", []))
 
     def test_a_reply_the_runs_end_prevented_is_the_runs_limit(self):
@@ -423,7 +423,7 @@ class Ends(Base):
         self.fake.switches.update(server_request="wait")
         time.sleep(1.1)
         got = self.run_tool("search", until=time.monotonic() + 0.6, keyword="air")
-        self.assertEqual((got, self.client.stopped, self.fake.replies), (Result(stop=("limit", "time")), "time", []))
+        self.assertEqual((got, self.client.stopped, self.fake.replies), (Result(stop=("limit", "tool-time")), "time", []))
         self.assertEqual([(e["outcome"], e["detail"], e["sent"]) for e in self.fetcher.log.entries[-2:]][0],
                          ("budget", "run-deadline", False))
 
@@ -615,11 +615,11 @@ class Stdio(StdioBase):
         self.assertEqual(self.tools.run("query_rows", {"resource": R2}, None), Result(refusal=mcptool.LOCKED))
         self.assertIsNone(self.tools.run("query_rows", {"resource": R1}, None).refusal)
         self.assertEqual(len(self.calls()), 1)
-        self.assertEqual(self.tools.run("search", {"keyword": "air"}, time.monotonic() - 1), Result(stop=("limit", "time")))
+        self.assertEqual(self.tools.run("search", {"keyword": "air"}, time.monotonic() - 1), Result(stop=("limit", "tool-time")))
         self.assertEqual((len(self.calls()), self.client.stopped), (1, "time"))
         last = self.fetcher.log.entries[-1]
         self.assertEqual((last["sent"], last["outcome"], last["detail"]), (False, "budget", "run-deadline"))  # nothing was written
-        self.assertEqual(self.tools.run("search", {"keyword": "air"}, None), Result(stop=("limit", "time")))
+        self.assertEqual(self.tools.run("search", {"keyword": "air"}, None), Result(stop=("limit", "tool-time")))
 
     def test_the_time_is_looked_at_again_where_the_write_is(self):
         self.ready()
@@ -646,7 +646,7 @@ class Stdio(StdioBase):
     def test_a_slow_program_ends_at_the_runs_end(self):
         self.ready(silent="tools/call")
         started = time.monotonic()
-        self.assertEqual(self.tools.run("search", {"keyword": "air"}, started + 0.5), Result(stop=("limit", "time")))
+        self.assertEqual(self.tools.run("search", {"keyword": "air"}, started + 0.5), Result(stop=("limit", "tool-time")))
         self.assertLess(time.monotonic() - started, 2.5)
 
 

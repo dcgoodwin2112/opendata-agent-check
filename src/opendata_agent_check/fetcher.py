@@ -748,8 +748,13 @@ class Fetcher:
         grant, summary = self._mcp_grant, self.mcp_summary()
         if grant is not None and grant.calls >= grant._max_calls:
             return "mcp-calls"
-        if summary is not None and summary["requests"] >= self.mcp_limits.max_requests:
-            return "mcp-requests"
+        if summary is not None and (summary["requests"] >= self.mcp_limits.max_requests
+                                    or summary["messages"] >= self.mcp_limits.max_messages
+                                    or summary["connects"] >= self.mcp_limits.max_connects):
+            return "mcp-requests"  # any cap of the path: the next call would be refused before it was written
+        m = self._mcp
+        if m is not None and m.started is not None and self._monotonic() >= m.started + self.mcp_limits.session_seconds:
+            return "mcp-requests"  # and so would one after the session's own time
         return None
 
     def mcp_unpieced(self, text) -> str:
@@ -946,7 +951,9 @@ class Fetcher:
             # for; a redirect to another allowed origin obeys that origin's rules.
             judge = origin != discovery_for
             if judge and not st.stopped and not st.robots_started:
-                self._discover_robots(origin, st)
+                self._discover_robots(origin, st, until)  # which asks for nothing past the run's end either
+                if not st.robots_started:
+                    return blocked("deadline", "the run's time was up before robots.txt was read", origin)
             # What robots.txt says is recorded for a request a stopped origin never
             # gets too (None when the file was not read): asking the rules costs no request.
             allowed = self._judge(st, purpose, target) if judge else True
@@ -1060,11 +1067,14 @@ class Fetcher:
 
     # -- robots -----------------------------------------------------------
 
-    def _discover_robots(self, origin: Origin, st: _OriginState) -> None:
+    def _discover_robots(self, origin: Origin, st: _OriginState, until=None) -> None:
         """Fetch robots.txt for an origin. Rules apply to the origin that asked."""
         st.robots_started = True
         result = self._run(f"{origin}/robots.txt", "robots", "text/plain, */*;q=0.1", robots.MAX_BYTES,
-                           False, "GET", (), discovery_for=origin)
+                           False, "GET", (), discovery_for=origin, until=until)
+        if result.outcome == "deadline":
+            st.robots_started = False  # cut short by the run's end: the file is unread, not unreachable
+            return
         response = result.response
         if result.outcome == "fetched" and 200 <= response.status < 300 and response.undecoded:
             st.robots_status = "unreachable"

@@ -37,7 +37,7 @@ ANSWERED = "The server answered."
 FAILED = "The server said the call failed."
 RPC_ERROR = "The server refused the call."
 INPUT = "The server asked for input, which this tool does not give."
-STOPPED = {"time": ("limit", "time"), "requests": ("limit", "mcp-requests"), "lost": ("refused", "mcp")}
+STOPPED = {"time": ("limit", "tool-time"), "requests": ("limit", "mcp-requests"), "lost": ("refused", "mcp")}
 # The fetcher's word for why the portal is not requested now. Any other word: ("refused", "portal").
 PORTAL = {"portal-budget": ("limit", "portal-requests"), "portal-robots": ("refused", "portal-robots")}
 

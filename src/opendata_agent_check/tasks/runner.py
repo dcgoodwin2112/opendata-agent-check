@@ -91,7 +91,8 @@ class TaskRun:
         self.refused.update(run.refused)
 
     def _portal_used(self) -> int:
-        return self.fetcher.state_summary().get(str(self.fetcher.origin), {}).get("requests", 0)
+        """Every request of the portal path, to whichever origin it was allowed to go: the count the cap is on."""
+        return sum(state.get("requests", 0) for state in self.fetcher.state_summary().values())
 
     def bounds(self) -> dict:
         """Upper bounds, known before anything is sent."""
@@ -102,7 +103,7 @@ class TaskRun:
                 # By the model's own retry count: a bound made from another number would not be one.
                 "trials": trials, "model_requests": trials * options.trial.turns * (1 + getattr(self.model, "retries", 0)),
                 "tokens_allowance": options.max_tokens, "seconds": options.max_seconds,
-                "portal_requests": max(0, self.fetcher.limits.max_requests - self._portal_used()),
+                "portal_requests": max(0, self.fetcher.limits.max_requests * len(self.fetcher.allowed) - self._portal_used()),
                 "mcp_requests": limits.max_requests if self.fetcher.mcp_summary() is not None else 0,
                 "mcp_calls": (self.fetcher._mcp_grant._max_calls if self.fetcher._mcp_grant is not None else 0)}
 
@@ -254,14 +255,18 @@ class TaskRun:
                           guidance=self.guidance if condition == "fetch-guided" else None)
             result.trials.append(trial)
             outcome, reason = trial.outcome, trial.reason
-            if (outcome, reason) == ("limit", "time") and not self.budget.expired():
-                # A tool could not fit its next request before the run's end (a portal's pace, a server's): the
-                # run's time is not yet up. What asks that way is closed; the rest goes on until it is.
-                close(PORTAL_CONDITIONS if condition in PORTAL_CONDITIONS else (condition,), "time")
-                if condition == "alone":
+            if (outcome, reason) == ("limit", "tool-time"):
+                # A tool could not make its request before the run's end. Where the run's time is itself up, that
+                # is the end. Where it is not (a portal's pace, a server's, longer than what is left), what asks
+                # that way is closed and the rest goes on: the portal's pace is both fetch conditions', a server's
+                # is its own.
+                trial.reason = "time"
+                if self.budget.expired():
                     result.ended = "time"
+                else:
+                    close(("mcp",) if condition == "mcp" else ("fetch", "fetch-guided"), "time")
             elif outcome == "limit" and reason in ("tokens", "time", "model-requests"):
-                result.ended = reason
+                result.ended = reason  # the model's side: its allowance, its cap, or no request left before the end
             elif trial.terminal:
                 result.ended = "model-closed"  # the path to the provider is closed for good
             elif outcome in ("limit", "refused") and reason in ("mcp-calls", "mcp-requests", "mcp"):

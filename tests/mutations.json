@@ -14886,15 +14886,6 @@
     ]
   },
   {
-    "id": "t6-mcp-room-requests",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if summary is not None and summary[\"requests\"] >= self.mcp_limits.max_requests:\n            return \"mcp-requests\"\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_runner"
-    ]
-  },
-  {
     "id": "t6-deadline-is-time",
     "file": "src/opendata_agent_check/adapters/base.py",
     "old": "    if result.outcome == \"deadline\":  # the run's end",
@@ -14931,21 +14922,131 @@
     ]
   },
   {
-    "id": "rn-post-run-limits",
+    "id": "rn-pacing-not-run-end",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            elif outcome == \"limit\" and reason in (\"tokens\", \"time\", \"model-requests\"):\n                result.ended = reason\n            elif trial.terminal:",
-    "new": "            elif trial.terminal:",
+    "old": "                if self.budget.expired():\n                    result.ended = \"time\"\n                else:\n                    close((\"mcp\",) if condition == \"mcp\" else (\"fetch\", \"fetch-guided\"), \"time\")",
+    "new": "                result.ended = \"time\"",
     "tests": [
       "tests.test_task_runner"
     ]
   },
   {
-    "id": "rn-pacing-not-run-end",
+    "id": "rn-tool-time-run-end",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            if (outcome, reason) == (\"limit\", \"time\") and not self.budget.expired():",
-    "new": "            if False:",
+    "old": "                if self.budget.expired():\n                    result.ended = \"time\"\n                else:",
+    "new": "                if False:\n                    result.ended = \"time\"\n                else:",
     "tests": [
       "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-tool-time-whose",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "close((\"mcp\",) if condition == \"mcp\" else (\"fetch\", \"fetch-guided\"), \"time\")",
+    "new": "close(PORTAL_CONDITIONS, \"time\")",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-tool-time-word",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                trial.reason = \"time\"\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-post-run-limits",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            elif outcome == \"limit\" and reason in (\"tokens\", \"time\", \"model-requests\"):\n                result.ended = reason  # the model's side",
+    "new": "            elif False:\n                result.ended = reason  # the model's side",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-used-all-origins",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "return sum(state.get(\"requests\", 0) for state in self.fetcher.state_summary().values())",
+    "new": "return self.fetcher.state_summary().get(str(self.fetcher.origin), {}).get(\"requests\", 0)",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "rn-bound-all-origins",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "self.fetcher.limits.max_requests * len(self.fetcher.allowed) - self._portal_used()",
+    "new": "self.fetcher.limits.max_requests - self._portal_used()",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-mcp-room-requests",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if summary is not None and (summary[\"requests\"] >= self.mcp_limits.max_requests\n",
+    "new": "        if summary is not None and (False\n",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-mcp-room-messages",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                                    or summary[\"messages\"] >= self.mcp_limits.max_messages\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-mcp-room-connects",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                                    or summary[\"connects\"] >= self.mcp_limits.max_connects):",
+    "new": "                                    ):",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-mcp-room-session",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if m is not None and m.started is not None and self._monotonic() >= m.started + self.mcp_limits.session_seconds:\n            return \"mcp-requests\"  # and so would one",
+    "new": "        if False:\n            return \"mcp-requests\"  # and so would one",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "t6-robots-until",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                self._discover_robots(origin, st, until)  #",
+    "new": "                self._discover_robots(origin, st)  #",
+    "tests": [
+      "tests.test_task_runner",
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "t6-robots-unread-not-unreachable",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            st.robots_started = False  # cut short",
+    "new": "            pass  # cut short",
+    "tests": [
+      "tests.test_task_runner",
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "t6-robots-cut-is-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if not st.robots_started:\n                    return blocked(\"deadline\", \"the run's time was up before robots.txt was read\", origin)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
     ]
   }
 ]

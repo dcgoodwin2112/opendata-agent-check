@@ -520,8 +520,80 @@ class Time(Base):
         result = self.go(max_seconds=0.5, conditions=("alone", "fetch"))
         self.assertEqual((result.ended, result.conditions["fetch"]["closed"]), (None, "time"))
         self.assertEqual(self.by_condition(), {"alone": 3, "fetch": 1})
-        self.assertIn(("fetch", "limit", "time"), self.outcomes())
+        self.assertIn(("fetch", "limit", "time"), self.outcomes())  # recorded in the one word for it
         self.assertEqual(self.fetches()[-1]["sent"], False)
+        # The portal's pace is both fetch conditions' and not a server's; a server's is its own.
+        now = [0.0]
+        self.start(hand=3, clock=lambda: now[0])
+        result = self.go(max_seconds=0.5)
+        closed = {c: v["closed"] for c, v in result.conditions.items()}
+        self.assertEqual((closed["alone"], closed["fetch"], closed["fetch-guided"], closed["mcp"]), (None, "time", "time", None))
+        self.assertEqual(len([t for t in result.trials if t.outcome == "limit"]), 1)  # one trial found it, for both
+        # Where the run's time is itself up when the tool says so, that is the end of the run.
+        now = [0.0]
+        self.start(hand=3, mcp=None, clock=lambda: now[0])
+        model = Oracle({}, plan=lambda condition, number: now.__setitem__(0, 99.0) if condition == "fetch" else None)
+        result = self.go(model=model, max_seconds=5, conditions=("fetch", "alone"))
+        self.assertEqual((result.ended, len(result.trials)), ("time", 2))
+        self.assertIsNone(result.conditions["fetch"]["closed"])  # the run ended: the condition did not close first
+
+    def test_whose_pace_it_was_decides_what_closes(self):
+        from unittest import mock
+        from opendata_agent_check.tasks.fetchtool import FetchTools
+        from opendata_agent_check.tasks.mcptool import McpTools
+        from opendata_agent_check.tasks.solver import Result
+        late = lambda *args: Result(stop=("limit", "tool-time"))
+        self.start(hand=3)
+        with mock.patch.object(McpTools, "run", late):
+            result = self.go()
+        self.assertEqual({c: v["closed"] for c, v in result.conditions.items()},
+                         {"alone": None, "fetch": None, "fetch-guided": None, "mcp": "time"})
+        self.start(hand=3)
+        with mock.patch.object(FetchTools, "run", late):
+            result = self.go()
+        self.assertEqual({c: v["closed"] for c, v in result.conditions.items()},
+                         {"alone": None, "fetch": "time", "fetch-guided": "time", "mcp": None})
+        self.assertEqual(result.ended, None)
+        # The run's time running out while the tool was at work is the end of the run, not of a condition.
+        now = [0.0]
+        self.start(hand=3, mcp=None, clock=lambda: now[0])
+        with mock.patch.object(FetchTools, "run", lambda *args: (now.__setitem__(0, 99.0), late())[1]):
+            result = self.go(max_seconds=5, conditions=("fetch", "alone"))
+        self.assertEqual((result.ended, result.conditions["fetch"]["closed"], len(result.trials)), ("time", None, 2))
+
+    def test_a_provider_wait_past_the_runs_end_is_the_end_of_the_run(self):
+        self.start(hand=3, mcp=None)
+        model = Oracle({}, plan=lambda c, n: ProviderError("budget", 0, "time") if n == 2 else None)
+        result = self.go(model=model, conditions=("fetch", "fetch-guided"))
+        self.assertEqual((result.ended, len(result.trials), {v["closed"] for v in result.conditions.values()}), ("time", 1, {None}))
+
+    def test_requests_are_counted_wherever_the_portal_path_was_allowed_to_go(self):
+        self.start(hand=1, mcp=None)
+        other = Portal(routes={"/robots.txt": ROBOTS_NONE, "/x": (200, {"Content-Type": "text/plain"}, b"x")})
+        self.addCleanup(other.close)
+        wiring = Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: other.port})
+        fetcher = make_fetcher(self.portal, wiring, allow_origins=["https://files.test"],
+                               limits=Limits(hop_timeout=5, io_timeout=3, min_interval=0, max_requests=50))
+        run = Run(fetcher, Results(fetcher, target=BASE + "/"), BASE + "/", RunOptions(sample_size=9))
+        run.prepare()
+        task = TaskRun(run, Oracle({}), self.questions, Options(conditions=("alone",)))
+        used = sum(state["requests"] for state in fetcher.state_summary().values())
+        self.assertEqual(task.bounds()["portal_requests"], 100 - used)
+        fetcher.fetch("https://files.test/x", purpose="download")  # as a redirect from the portal would
+        self.assertEqual(task.go().used["portal_requests"], 2)  # the file and its origin's robots.txt
+
+    def test_the_servers_other_caps_leave_no_room_either(self):
+        self.start(hand=1)
+        task = TaskRun(self.run_, Oracle({}), self.questions, Options())
+        task._setup()
+        self.assertIsNone(self.fetcher.mcp_room())
+        summary = self.fetcher.mcp_summary()
+        for limits in (McpLimits(max_messages=summary["messages"]), McpLimits(max_connects=summary["connects"]),
+                       McpLimits(session_seconds=0)):
+            self.fetcher.mcp_limits = limits
+            self.assertEqual(self.fetcher.mcp_room(), "mcp-requests", limits)
+        self.fetcher.mcp_limits = McpLimits()
+        self.assertIsNone(self.fetcher.mcp_room())
 
     def test_a_session_whose_opening_took_all_there_was_has_no_trial(self):
         self.start(hand=2)
