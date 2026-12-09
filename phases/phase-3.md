@@ -141,7 +141,7 @@ What a model is shown: markers planted in MCP metadata appear in no message; mar
 | T14 | Counts are over completed trials; a cut midway through a repeated pass is paired by (question, attempt); `compare` reports staleness, unequal trial counts and a changed model or prompt as coverage, not as a changed finding | `test_task_record.Counting`, `.Comparing` |
 | T15 | With the scripted model, per-question outcomes in all four conditions match the expected table, on both fixture portals | `test_wheel_check.WheelCheck.test_the_task_run_on_both_fixtures_is_the_expected_table`, `.test_the_tables_tell_the_conditions_apart`, `.test_the_task_script_fails_when_the_table_differs` |
 | T16 | Results 0.4 validates; 0.3 files still read; planted secrets (portal, MCP, and a model key in the environment) appear in none of the outputs | `test_task_record.Written`, `.Comparing`; `test_task_command.Runs.test_a_provider_run_and_what_is_never_written`; `test_cli.McpOptions.test_a_sample_is_reused_from_a_file_of_the_earlier_schema` |
-| T17 | The bare wheel runs a scripted task run against the fixture portal on Python 3.11 | `tools/wheel_tasks_check.sh`: by `test_wheel_check` on the source tree; on the installed wheel by the CI wheel job, which is started by hand (phase gate) |
+| T17 | The bare wheel runs a scripted task run against the fixture portal on Python 3.11 | `tools/wheel_tasks_check.sh`: by `test_wheel_check` on the source tree; on the installed wheel by the CI wheel job, which has not run for this phase (CI gate waived by the owner, 9 December 2026; owed before a release) |
 
 ## Stages
 

@@ -258,3 +258,8 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **A 0.4 results file written during development before these fixes no longer validates** (`ungraded`, `usage_estimated`, the model caps). 0.4 has not been released.
 - **A 403 (or any refusal) met while the platform is being read is a refusal**, and the run is recorded as `portal-refused` with nothing asked, exit 0, even where the address is not a portal at all: this tool does not tell a refusing portal from a refusing something-else. A `robots.txt` that keeps this client from everything, an address that does not answer, and a portal that answers but is not a supported platform are usage errors (exit 2).
 
+## 2026-12-09: The CI gate is waived until nearer a stable release
+
+Settled by the owner on 2026-12-09. The hand-started run on the Phase 3 head `8bbb501` (run 48284119144) did not start: GitHub refused every job for the account's billing state, so it says nothing about the code. The owner waived the CI gate for now; `AGENTS.md` no longer requires a CI run to merge a phase. Phase 3 merges on the local suite (1,357 tests) and the full local mutation run (1,828 of 1,828), both on Python 3.14 and 3.15.
+
+Not verified for Phase 3 as a result: the suite on Python 3.11 to 3.13, and `tools/wheel_tasks_check.sh` on an installed wheel (ledger T17's second half). Both are owed before a release. Reverse: restore the CI sentence in `AGENTS.md`'s phase gates.
