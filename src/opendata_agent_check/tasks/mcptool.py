@@ -101,7 +101,7 @@ class McpTools(Tools):
     def _clean(self, text) -> str:
         """A server's text as it may be shown: without a session's id, this run's secrets, or a piece of the
         endpoint's address standing alone."""
-        return self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))
+        return self._redactor.secrets(self._client.without_sessions(text))  # the redactor knows the short pieces too
 
     def _strings(self, value):
         """What of an argument is looked through for a secret: its strings, and a number as its digits."""

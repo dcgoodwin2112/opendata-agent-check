@@ -118,6 +118,21 @@ class Verdicts(Base):
         trial = self.solve([answer("fine")], [says("CORRECT")], redactor=redactor)
         self.assertEqual(trial.outcome, "correct")
 
+    def test_a_short_credential_of_the_servers_address_is_not_sent_to_a_judge_either(self):
+        from .support import ROBOTS_NONE, Portal, make_fetcher
+        portal = Portal(routes={"/robots.txt": ROBOTS_NONE})
+        self.addCleanup(portal.close)
+        fetcher = make_fetcher(portal, mcp_endpoint="https://second.test/mcp?k=ab1")
+        redactor = fetcher.redactor
+        self.assertEqual(redactor.secrets("the code ab1 opens it"), "the code REDACTED opens it")
+        keyed = q.Question("qtext", q.HAND, "text", ESSAY.sentence, hand=q.Key("text", "the code ab1 opens it"))
+        for question, candidate in ((keyed, "a plain candidate"), (ESSAY, "it is ab1")):
+            trial = self.solve([answer(candidate)], [says("CORRECT")], question=question, redactor=redactor)
+            self.assertEqual((trial.outcome, trial.reason, self.judge_model.requests), ("ungraded", "redacted", []))
+        self.assertEqual(self.solve([answer("cab1 is a word")], [says("CORRECT")], redactor=redactor).outcome, "correct")
+        text, _ = shown.field("x", "ab1", redactor)  # and so for every field a model is shown
+        self.assertEqual(text.splitlines()[1], '"REDACTED"')
+
     def test_nothing_of_a_judges_reply_is_kept(self):
         echo = says("WRONG. Expected was Stations and their readings; candidate was CANDIDATE-MARKER")
         trial = self.solve([answer("CANDIDATE-MARKER")], [echo])

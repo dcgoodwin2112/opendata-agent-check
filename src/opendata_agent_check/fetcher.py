@@ -607,6 +607,8 @@ class Fetcher:
                 self.redactor.close_query(path)
             self._mcp_pieces = frozenset(piece for piece in (pieces if mcp_hide_path else set()) | bare | values if piece)
 
+        # Wherever this run's secrets are removed from what is shown on, so are the endpoint's short pieces.
+        self.redactor.also(self.mcp_unpieced)
         self.model_limits = model_limits or ModelLimits()
         self._model = self._model_state(model) if model is not None else None
 

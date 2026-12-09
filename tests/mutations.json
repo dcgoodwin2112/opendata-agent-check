@@ -12667,8 +12667,8 @@
   {
     "id": "rx-secrets-only",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        return self._known(text)",
-    "new": "        return self.text(text, limit=10 ** 6)",
+    "old": "        text = self._known(text)\n        for clean in self._also:",
+    "new": "        text = self.text(text, limit=10 ** 6)\n        for clean in self._also:",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -13711,8 +13711,8 @@
   {
     "id": "rx-closed-before-known",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "            text = _URL.sub(self._closed_in_text, text)\n        return self._known(text)",
-    "new": "            text = _URL.sub(self._closed_in_text, self._known(text))\n        return self._known(text)",
+    "old": "            text = _URL.sub(self._closed_in_text, text)\n        text = self._known(text)",
+    "new": "            text = _URL.sub(self._closed_in_text, self._known(text))\n        text = self._known(text)",
     "tests": [
       "tests.test_task_fetch"
     ]
@@ -13900,8 +13900,8 @@
   {
     "id": "mt-clean-sessions",
     "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))",
-    "new": "self._fetcher.mcp_unpieced(self._redactor.secrets(text))",
+    "old": "return self._redactor.secrets(self._client.without_sessions(text))",
+    "new": "return self._redactor.secrets(text)",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -13909,17 +13909,8 @@
   {
     "id": "mt-clean-secrets",
     "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))",
-    "new": "self._fetcher.mcp_unpieced(self._client.without_sessions(text))",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "mt-clean-pieces",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "self._fetcher.mcp_unpieced(self._redactor.secrets(self._client.without_sessions(text)))",
-    "new": "self._redactor.secrets(self._client.without_sessions(text))",
+    "old": "return self._redactor.secrets(self._client.without_sessions(text))",
+    "new": "return self._client.without_sessions(text)",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -15299,6 +15290,25 @@
     "new": "    if False:\n        return end(\"no-answer\")  # stopped some other way",
     "tests": [
       "tests.test_task_solver",
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "rx-also",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        for clean in self._also:\n            text = clean(text)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_judge",
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t7-fetcher-also",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self.redactor.also(self.mcp_unpieced)\n",
+    "new": "",
+    "tests": [
       "tests.test_task_judge"
     ]
   }
