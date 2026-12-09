@@ -29,8 +29,10 @@ The file holds no answer: each question carries a fingerprint of its answer, and
 
 | `kind` | Scored by |
 |---|---|
-| `integer`, `number` | exact decimal value; `number` may add `"tolerance"`, a number from 0 up to 1 |
-| `string`, `key` | exact text, after trimming, case folding and removing one pair of surrounding quotes |
+| `integer` | the exact whole number. The answer in the file is a JSON number (`42`, not `"42"`) |
+| `number` | within a relative tolerance of 0.000001 of the answer (a JSON number), or of `"tolerance"` where the question states one (0 up to 1; 0 is exact). Compared as exact decimals |
+| `string` | exact text, after trimming, case folding and removing one pair of surrounding quotes |
+| `key` | a dataset's identifier exactly as the portal writes it, or its title compared as a `string` |
 | `text` | a judge model (`--judge-model`); without one the trial is `ungraded` |
 
 A hand-written answer is in the file in the clear. Keep the file as you would the answers.
@@ -67,16 +69,20 @@ Options beyond `check`'s:
 | `--max-requests N` | Portal request budget (default 240) |
 | `--price-in`, `--price-out` | Per million tokens. With both, an estimate of spend is printed. The tool ships no prices |
 
-Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 120 MCP tool calls and 160 MCP requests a run; at most 2,000 trials scheduled.
+Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request (a slow local model that takes longer fails each trial with `provider-error (timeout)`); 120 MCP tool calls and 160 MCP requests a run; at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
+
+`--max-seconds` is the end for every request. A program started with `--mcp-command` that does not stop when asked is given up to 4 more seconds before it is killed.
 
 ## 3. Read the result
 
 `report.md` gives, for each condition, **correct of completed**, with wrong, no answer, cut short and skipped beside it, and then each two conditions side by side over the question-and-attempt pairs both completed. There is no percentage and no score.
 
-- A trial cut short (a limit, a refusal, a provider error) or skipped is counted as that, never as a wrong answer.
+- A trial cut short (a limit, a refusal by the portal or the server, a provider error), not graded (a `text` answer with no judge) or skipped is counted as that, never as a wrong answer. A reply the provider itself stopped or filtered is the model's: it counts as no answer.
+- `run.complete` is true only when every scheduled trial ran, every condition asked for was available, and no origin stopped.
 - `results.json` (schema 0.4, member `tasks`) holds counts, fixed words, identifiers and versions. It holds no question text, no answer, no prompt, and nothing a model, a portal or a server wrote.
 - A question's fingerprint lets a reader test a guess at its answer, and gives a small one away. Answers made from a public portal are public anyway; do not share results from hand-written questions whose answers must stay private.
-- `compare` sets two task runs side by side only for the same portal, model, prompt version, judge and trial limits, and then only over the pairs both runs completed. Everything else is listed as a difference in coverage.
+- `compare` sets two task runs side by side only for the same portal, model, prompt version, judge and trial limits, and then only over the pairs both runs completed. Everything else is listed as a difference in coverage. A model reached at an address whose path is anything but `/v1` (a gateway, say) is not identified in the results, because a path can hold an access code: such runs are never compared.
+- `requests.jsonl` holds every URL a model asked the portal for, query values removed. A model writes those paths: words of a question, or of its guess at an answer, can be in one. The expected answer cannot: no model is given it.
 
 ## What a model can and cannot do
 
@@ -85,7 +91,7 @@ Enforcement is the client's, not the model's.
 - **The portal's text is data.** Titles, column names, cells, pages and tool results reach a model inside labelled fields, as one quoted string each. Tool descriptions and other words an MCP server says of itself are never shown.
 - **`fetch` is GET, to the portal's origin only.** Not to an origin allowed for the checks, not to a private address, not through a redirect (the target is returned as data). `robots.txt`, the request budget, pacing and refusals apply as they do to a check.
 - **MCP calls are the profile's.** A model names a capability and its arguments; the client builds the call. Unapproved tools, other arguments, and identifiers that are not keys are refused before anything is sent.
-- **A refusal ends requests to that origin** for every condition that uses it. `alone` goes on.
+- **A refusal ends requests to that origin** for every condition that uses it. `alone` goes on. Two things to know: a model's fetch of a path `robots.txt` disallows closes `mcp` for the rest of the run, whatever the profile, because what this client may not fetch it does not have fetched for it; and when reading the answers before the first trial already leaves the portal refused or its budget spent, the run ends there and `alone` is not run by itself.
 - **The key goes to the model's address and nowhere else.** It is never an argument, never written, and a program started as an MCP server is not started if its environment or arguments would hold it.
 - **An expected answer is the grader's.** No solver is sent anything that depends on one; only a judge sees one, with the candidate answer, and must reply with one word.
 
@@ -101,4 +107,4 @@ For trying the plumbing without a model:
  "trials": {"QUESTION_ID": {"fetch": [{"calls": [{"name": "fetch", "arguments": {"url": "/api/1/search"}}]}, {"answer": "12"}]}}}
 ```
 
-Each step is one reply: `answer` (the answer line), `text` (a whole reply), `calls` (tool calls) or `error` (a provider error category). A scripted run reads no key and writes no request to any provider; its report says so. `tools/wheel_tasks_check.sh` runs one against each fixture portal and compares the outcome with `tests/fixtures_expected/tasks-*.json`.
+`QUESTION_ID` is a question's `id` as `questions.json` or `results.json` gives it; a script that names a question the file does not hold is refused. Each step is one reply: `answer` (the answer line), `text` (a whole reply), `calls` (tool calls) or `error` (a provider error category). A scripted run reads no key and writes no request to any provider; its report says so. `tools/wheel_tasks_check.sh` runs one against each fixture portal and compares the outcome with `tests/fixtures_expected/tasks-*.json`.
