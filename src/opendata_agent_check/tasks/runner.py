@@ -136,12 +136,14 @@ class TaskRun:
                     source.remember(entry.dataset.ref.key, entry.got)
         for question in self.questions:
             hand = question.template == q.HAND
-            if self.budget.expired():
+            if self.stopped:
+                key = q.Ungradable(self.stopped)  # nothing was read of the portal: no question of any kind is asked
+            elif self.budget.expired():
                 key = q.Ungradable("time")
             elif hand:
                 key = question.hand
             elif source is None:
-                key = q.Ungradable(self.stopped or "no-platform")
+                key = q.Ungradable("no-platform")
             else:
                 key = q.establish(question, source)
             if isinstance(key, q.Ungradable):

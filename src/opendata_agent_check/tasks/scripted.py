@@ -72,6 +72,9 @@ class Scripted(Model):
         """The questions the script has steps for, by the name it gives them."""
         return {ask_id for ask_id, _ in self._trials}
 
+    def conditions(self) -> set:
+        return {condition for _, condition in self._trials}
+
     def rename(self, names) -> None:
         """Steps written under one name are found under another: a question's `id`, which is what an
         operator can see, to the name a model is told it by."""

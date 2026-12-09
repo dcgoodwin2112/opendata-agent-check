@@ -102,7 +102,8 @@ def build_parser():
                        help="the environment variable that holds the model key (default: the provider's own, for its own address)")
     tasks.add_argument("--judge-model", default=None, metavar="NAME",
                        help="a model, on the same provider, to score answers to hand-written questions of kind text")
-    tasks.add_argument("--conditions", default=",".join(task_commands.CONDITIONS), help="which to run, comma-separated (default: all four)")
+    tasks.add_argument("--conditions", default=None,
+                       help="which to run, comma-separated (default: alone, fetch and fetch-guided, and mcp when a server is named)")
     tasks.add_argument("--trials", type=int, default=1, metavar="N", help="attempts at each question in each condition (default 1; 1 to 10)")
     tasks.add_argument("--guidance", choices=("adapter", "portal"), default="adapter",
                        help="what fetch-guided is given: this tool's note on the platform's API, or the portal's own description of it")

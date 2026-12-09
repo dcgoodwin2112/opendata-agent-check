@@ -128,11 +128,28 @@ def section(result, *, model, options, questions_sha256, redactor, judge=None, h
     }
 
 
-def complete(tasks) -> bool:
-    """Every scheduled trial ran, in every condition asked for: nothing ended the run, none was skipped,
-    and no condition was unavailable."""
-    return (tasks["ended"] is None and not tasks["skipped"]
-            and all(state["available"] is True for state in tasks["conditions"].values()))
+def incomplete(tasks, origins=None) -> list:
+    """Why the run is not all that was asked for, in this tool's words; empty when it is."""
+    why = []
+    if tasks["ended"] is not None:
+        why.append(f"the run ended early ({tasks['ended']})")
+    if tasks["skipped"]:
+        why.append(f"{len(tasks['skipped'])} scheduled trial(s) were not run")
+    missing = [name for name, state in tasks["conditions"].items() if state["available"] is not True]
+    if missing:
+        why.append("not every condition asked for could run (" + ", ".join(missing) + ")")
+    unasked = sum(question["status"] != "asked" for question in tasks["questions"])
+    if unasked:
+        why.append(f"{unasked} question(s) of the file were not asked")
+    if any(state["stopped"] for state in (origins or {}).values()):
+        why.append("an origin stopped answering this client, or was stopped")
+    return why
+
+
+def complete(tasks, origins=None) -> bool:
+    """Everything asked for was done: every question of the file asked, in every condition asked for,
+    every scheduled trial run, and no origin stopped."""
+    return not incomplete(tasks, origins)
 
 
 def _of(correct, completed) -> str:
@@ -183,8 +200,10 @@ def report(document, cell) -> list:
         "- A question's fingerprint in `results.json` lets a reader test a guess at its answer. Do not share results "
         "from hand-written questions whose answers must stay private.",
     ]
-    if tasks["ended"]:
-        lines.append(f"- **The run ended early** ({tasks['ended']}). Trials not run are listed as skipped.")
+    why = incomplete(tasks, document["origins"])
+    if why:
+        lines.append("- **The run is incomplete:** " + "; ".join(why) + ". Trials that were scheduled and not run are counted "
+                     "as skipped; a run that ended before its first trial scheduled none.")
     lines += ["", "## Conditions", "", "| Condition | Correct of completed | Wrong | No answer | Judged | Not graded | Cut short | Skipped |",
               "|---|---|---|---|---|---|---|---|"]
     for condition, state in tasks["conditions"].items():

@@ -215,7 +215,7 @@ class Results:
         if tasks is not None:
             from .tasks import record  # here, not at the top: the task package imports this module
 
-            complete = record.complete(tasks)
+            complete = record.complete(tasks, origins)
         else:
             # Complete means every check ran: no origin stopped, nothing refused or left untested.
             complete = not any(state["stopped"] for state in origins.values()) and not self._untested

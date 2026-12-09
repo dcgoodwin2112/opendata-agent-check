@@ -121,7 +121,10 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         raise UrlError("--max-requests must be between 1 and 1000")
     if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
         raise UrlError("--interval must be a number of seconds between 0 and 3600")
-    conditions = tuple(args.conditions.split(","))
+    # Asked for by name, or all that can run: the fourth needs a server to have been named.
+    served = args.mcp is not None or args.mcp_command is not None
+    conditions = tuple(args.conditions.split(",")) if args.conditions is not None else tuple(
+        name for name in CONDITIONS if name != "mcp" or served)
     if len(set(conditions)) != len(conditions) or not set(conditions) <= set(CONDITIONS):
         raise UrlError("--conditions is a comma-separated list of " + ", ".join(CONDITIONS) + ", each once")
     if not 1 <= args.trials <= MAX_ATTEMPTS:
@@ -210,9 +213,17 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             model, judge = Scripted.load(script), None
             # A script names questions by the `id` the files give; a hand-written question is told to a model
             # by another name, one that does not depend on its answer.
+            told = [question.ask_id for question in questions]
+            twice = {question.id for question in questions if told.count(question.ask_id) > 1}
+            if model.named() & twice:
+                # Two hand-written questions with the same words are one question to a model: steps for one
+                # would be used for both.
+                raise UrlError("--model: the script has steps for a question that another question repeats word for word")
             model.rename({question.id: question.ask_id for question in questions})
-            if model.named() - {question.ask_id for question in questions}:
+            if model.named() - set(told):
                 raise UrlError("--model: the script has steps for a question the questions file does not hold")
+            if model.conditions() - set(CONDITIONS):
+                raise UrlError("--model: the script has steps for a condition that is not one of " + ", ".join(CONDITIONS))
         else:
             channel = fetcher.model_channel()
             maker = providers.Anthropic if args.provider == "anthropic" else providers.OpenAICompatible
@@ -245,8 +256,13 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         # a run to record, with nothing asked. Where the portal simply is not one this tool knows, it is the
         # operator's address that is wrong.
         outcomes = {entry.get("outcome") for entry in fetcher.log.entries}
+        states = {state["stopped"] for state in fetcher.state_summary().values()}
         stopped = ("time" if "deadline" in outcomes else "budget" if "budget" in outcomes else
-                   "refused" if any(state["stopped"] for state in fetcher.state_summary().values()) else None)
+                   "refused" if "refused-earlier" in states else None)
+        if stopped is None and states - {None}:
+            # Not a refusal: the address did not answer, or is one this tool does not request.
+            raise UrlError("the portal could not be asked (its robots.txt was not read, or its address is not one this "
+                           "tool requests): no question can be asked of it")
         if stopped is None:
             raise UrlError("no supported platform was detected at that address: no question can be asked of it")
     elif run.adapter.platform != portal.get("platform"):

@@ -63,7 +63,7 @@ Options beyond `check`'s:
 | `--model-local` | Allow a private or loopback address for the model, and plain `http` to loopback |
 | `--model-key-env NAME` | The environment variable that holds the key. Default: the provider's own (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), and only for the provider's own address: an address you give is sent no key unless you name the variable |
 | `--judge-model NAME` | A model on the same provider, for `text` questions |
-| `--conditions a,b` | Default: all four |
+| `--conditions a,b` | Default: `alone`, `fetch` and `fetch-guided`, and `mcp` when a server is named |
 | `--trials N` | Attempts at each question in each condition (1 to 10; default 1) |
 | `--max-tokens N`, `--max-seconds S` | The run's allowance (default 2,000,000 tokens in and out together; 3,600 s). The last request can pass the token allowance |
 | `--max-requests N` | Portal request budget (default 240) |
@@ -75,10 +75,10 @@ Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 to
 
 ## 3. Read the result
 
-`report.md` gives, for each condition, **correct of completed**, with wrong, no answer, cut short and skipped beside it, and then each two conditions side by side over the question-and-attempt pairs both completed. There is no percentage and no score.
+`report.md` gives, for each condition, **correct of completed**, with wrong, no answer, judged, not graded, cut short and skipped beside it, and then each two conditions side by side over the question-and-attempt pairs both completed. There is no percentage and no score.
 
-- A trial cut short (a limit, a refusal by the portal or the server, a provider error), not graded (a `text` answer with no judge) or skipped is counted as that, never as a wrong answer. A reply the provider itself stopped or filtered is the model's: it counts as no answer.
-- `run.complete` is true only when every scheduled trial ran and every condition asked for was available. An origin that stopped makes one of those false.
+- A trial cut short (a limit, a refusal by the portal or the server, a provider error), not graded (a `text` answer with no judge, or whose judge gave no verdict; the reason is on the trial in `results.json`) or skipped is counted as that, never as a wrong answer. A reply the provider itself stopped or filtered is the model's: it counts as no answer.
+- `run.complete` is true only when every question of the file was asked, every condition asked for could run, every scheduled trial ran and no origin stopped. Where it is false the report says which.
 - `results.json` (schema 0.4, member `tasks`) holds counts, fixed words, identifiers and versions. It holds no question text, no answer, no prompt, and nothing a model, a portal or a server wrote.
 - A question's fingerprint lets a reader test a guess at its answer, and gives a small one away. Answers made from a public portal are public anyway; do not share results from hand-written questions whose answers must stay private.
 - `compare` sets two task runs side by side only for the same portal, model, prompt version, judge and trial limits, and then only over the pairs both runs completed. Everything else is listed as a difference in coverage. A model reached at an address whose path is anything but `/v1` (a gateway, say) is not identified in the results, because a path can hold an access code: such runs are never compared.
@@ -107,4 +107,4 @@ For trying the plumbing without a model:
  "trials": {"QUESTION_ID": {"fetch": [{"calls": [{"name": "fetch", "arguments": {"url": "/api/1/search"}}]}, {"answer": "12"}]}}}
 ```
 
-`QUESTION_ID` is a question's `id` as `questions.json` or `results.json` gives it; a script that names a question the file does not hold is refused. Each step is one reply: `answer` (the answer line), `text` (a whole reply), `calls` (tool calls) or `error` (a provider error category). A scripted run reads no key and writes no request to any provider; its report says so. `tools/wheel_tasks_check.sh` runs one against each fixture portal and compares the outcome with `tests/fixtures_expected/tasks-*.json`.
+`QUESTION_ID` is a question's `id`: in `questions.json` for a generated question, and for a hand-written one (whose id is made from its text, kind and answer) in the `results.json` of an earlier run. A script that names a question the file does not hold, or a condition that is not one of the four, is refused; so is one with steps for a hand-written question that another repeats word for word. Each step is one reply: `answer` (the answer line), `text` (a whole reply), `calls` (tool calls) or `error` (a provider error category). A scripted run reads no key and writes no request to any provider; its report says so. `tools/wheel_tasks_check.sh` runs one against each fixture portal and compares the outcome with `tests/fixtures_expected/tasks-*.json`.

@@ -14441,8 +14441,8 @@
   {
     "id": "rn-admit-time",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            if self.budget.expired():\n                key = q.Ungradable(\"time\")\n            elif hand:",
-    "new": "            if hand:",
+    "old": "            elif self.budget.expired():\n                key = q.Ungradable(\"time\")\n            elif hand:",
+    "new": "            elif hand:",
     "tests": [
       "tests.test_task_runner"
     ]
@@ -14450,7 +14450,7 @@
   {
     "id": "rn-admit-no-platform",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            elif source is None:\n                key = q.Ungradable(self.stopped or \"no-platform\")\n",
+    "old": "            elif source is None:\n                key = q.Ungradable(\"no-platform\")\n",
     "new": "            elif source is None:\n                key = question.hand\n",
     "tests": [
       "tests.test_task_runner"
@@ -15405,24 +15405,6 @@
     ]
   },
   {
-    "id": "r9-complete-skipped",
-    "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "return (tasks[\"ended\"] is None and not tasks[\"skipped\"]\n",
-    "new": "return (tasks[\"ended\"] is None\n",
-    "tests": [
-      "tests.test_task_record"
-    ]
-  },
-  {
-    "id": "r9-complete-ended",
-    "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "return (tasks[\"ended\"] is None and not tasks[\"skipped\"]\n",
-    "new": "return (not tasks[\"skipped\"]\n",
-    "tests": [
-      "tests.test_task_record"
-    ]
-  },
-  {
     "id": "r9-skipped-column",
     "file": "src/opendata_agent_check/tasks/record.py",
     "old": "\"skipped\": sum(skipped.condition == condition for skipped in result.skipped)}",
@@ -15465,7 +15447,7 @@
   {
     "id": "r9-tasks-complete",
     "file": "src/opendata_agent_check/results.py",
-    "old": "            complete = record.complete(tasks)\n",
+    "old": "            complete = record.complete(tasks, origins)\n",
     "new": "            complete = True\n",
     "tests": [
       "tests.test_task_record",
@@ -15898,8 +15880,8 @@
   {
     "id": "c9-task-max-requests",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if not 1 <= args.max_requests <= 1000:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    conditions",
-    "new": "    if False:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    conditions",
+    "old": "    if not 1 <= args.max_requests <= 1000:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    # Asked for by name",
+    "new": "    if False:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    # Asked for by name",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16430,8 +16412,8 @@
   {
     "id": "pe-script-rename",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "            model.rename({question.id: question.ask_id for question in questions})\n",
-    "new": "",
+    "old": "            model.rename({question.id: question.ask_id for question in questions})\n            if model.named() - set(told):",
+    "new": "            if model.named() - set(told):",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16439,7 +16421,7 @@
   {
     "id": "pe-script-unknown",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "            if model.named() - {question.ask_id for question in questions}:",
+    "old": "            if model.named() - set(told):",
     "new": "            if False:",
     "tests": [
       "tests.test_task_command"
@@ -16457,7 +16439,7 @@
   {
     "id": "pe-prepare-refused",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "\"refused\" if any(state[\"stopped\"] for state in fetcher.state_summary().values()) else None)",
+    "old": "\"refused\" if \"refused-earlier\" in states else None)",
     "new": "None)",
     "tests": [
       "tests.test_task_command"
@@ -16519,15 +16501,6 @@
     ]
   },
   {
-    "id": "pe-complete-conditions",
-    "file": "src/opendata_agent_check/tasks/record.py",
-    "old": "            and all(state[\"available\"] is True for state in tasks[\"conditions\"].values()))",
-    "new": "            )",
-    "tests": [
-      "tests.test_task_record"
-    ]
-  },
-  {
     "id": "pe-mcp-sentence",
     "file": "src/opendata_agent_check/tasks/record.py",
     "old": "    if \"mcp\" in tasks[\"conditions\"]:",
@@ -16556,19 +16529,121 @@
     ]
   },
   {
-    "id": "pe-stopped-reason",
+    "id": "pe-stopped-ends",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "q.Ungradable(self.stopped or \"no-platform\")",
-    "new": "q.Ungradable(\"no-platform\")",
+    "old": "result.ended = (_PREPARATION[self.stopped] if self.stopped else\n",
+    "new": "result.ended = (\n",
     "tests": [
       "tests.test_task_command"
     ]
   },
   {
-    "id": "pe-stopped-ends",
+    "id": "pe2-complete-ended",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if tasks[\"ended\"] is not None:\n        why.append",
+    "new": "    if False:\n        why.append",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe2-complete-skipped",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if tasks[\"skipped\"]:\n        why.append",
+    "new": "    if False:\n        why.append",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe2-complete-conditions",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if missing:\n        why.append",
+    "new": "    if False:\n        why.append",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "pe2-complete-questions",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if unasked:\n        why.append",
+    "new": "    if False:\n        why.append",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-complete-origins",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if any(state[\"stopped\"] for state in (origins or {}).values()):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-complete-origins-given",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "complete = record.complete(tasks, origins)",
+    "new": "complete = record.complete(tasks)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-incomplete-said",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    why = incomplete(tasks, document[\"origins\"])\n    if why:",
+    "new": "    why = incomplete(tasks, document[\"origins\"])\n    if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-default-conditions",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "name for name in CONDITIONS if name != \"mcp\" or served)",
+    "new": "name for name in CONDITIONS)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-unreachable",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "        if stopped is None and states - {None}:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-stopped-hand",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "result.ended = (_PREPARATION[self.stopped] if self.stopped else\n",
-    "new": "result.ended = (\n",
+    "old": "            if self.stopped:\n                key = q.Ungradable(self.stopped)",
+    "new": "            if False:\n                key = q.Ungradable(self.stopped)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-script-twice",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "            if model.named() & twice:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe2-script-conditions",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "            if model.conditions() - set(CONDITIONS):",
+    "new": "            if False:",
     "tests": [
       "tests.test_task_command"
     ]

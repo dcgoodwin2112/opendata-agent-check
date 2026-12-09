@@ -99,6 +99,7 @@ class Arguments(Command):
     def test_a_usage_error_asks_nothing_of_anyone(self):
         self.start()
         good = self.questions()
+        first_id = json.loads(Path(good).read_text())["questions"][0]["id"]
         hits = len(self.portal.hits)
         model = self.provider([anthropic_reply("ANSWER: 7")])
         scripted = ["--provider", "scripted", "--model", self.script()]
@@ -121,6 +122,8 @@ class Arguments(Command):
             (model + ["--max-tokens", "9999"], "--max-tokens must be between 10000 and"),
             (["--provider", "scripted", "--model", self.script(dict(SCRIPT, trials={"q0000000000000000": {"alone": [{"answer": "1"}]}}))],
              "--model: the script has steps for a question the questions file does not hold"),
+            (["--provider", "scripted", "--model", self.script(dict(SCRIPT, trials={first_id: {"fecth": [{"answer": "1"}]}}))],
+             "--model: the script has steps for a condition that is not one of alone, fetch, fetch-guided, mcp"),
             (model + ["--max-seconds", "0"], "--max-seconds must be between"),
             (model + ["--max-seconds", "nan"], "--max-seconds must be between"),
             (model + ["--max-requests", "0"], "--max-requests must be between"),
@@ -167,7 +170,7 @@ class Arguments(Command):
         self.assertIn("the program's environment would hold the model key", self.stderr)
         for flag, path, message in files[:4] + files[5:]:
             with self.subTest(message):
-                code = self.tasks(*scripted, "--trials", "10", questions=path)
+                code = self.tasks(*scripted, "--trials", "10", "--conditions", "alone,fetch,fetch-guided,mcp", questions=path)
                 self.assertEqual((code, self.stdout), (2, ""))
                 self.assertIn(message, self.stderr)
         self.assertEqual((len(self.portal.hits), self.model.requests, self.fake.received), (hits, [], []))
@@ -176,7 +179,8 @@ class Arguments(Command):
         self.assertFalse(self.out.exists())
         # The boundary: 50 questions, four conditions, ten attempts is the most a run schedules.
         fits = self.questions(generated=False, hand=[{"text": f"What is code {n}?"} for n in range(50)])
-        self.assertEqual(self.tasks(*scripted, "--trials", "10", "--max-tokens", "10000", questions=fits), 0, self.stderr)
+        self.assertEqual(self.tasks(*scripted, "--trials", "10", "--max-tokens", "10000", "--conditions", "alone,fetch,fetch-guided,mcp", questions=fits), 0,
+                         self.stderr)
         self.assertIn(f"Up to {runner.MAX_TRIALS} trials", self.stdout)
 
     def test_a_server_that_refused_and_a_profile_with_words_of_its_own(self):
@@ -276,9 +280,48 @@ class Arguments(Command):
                 document = json.loads((out / "results.json").read_text())
                 tasks = document["tasks"]
                 self.assertEqual((tasks["ended"], tasks["trials"], document["run"]["complete"]), (ended, [], False))
-                self.assertEqual({(q["status"], q["reason"]) for q in tasks["questions"] if q["template"] != "hand"},
-                                 {("ungradable", name)})
+                # Hand-written ones too: nothing was read of the portal, and no question of any kind was asked.
+                self.assertEqual({(q["status"], q["reason"]) for q in tasks["questions"]}, {("ungradable", name)})
+                self.assertIn("hand", {q["template"] for q in tasks["questions"]})
                 self.assertEqual((self.model.requests, self.fake.received), ([], []))  # no model and no server was asked
+
+    def test_an_address_that_does_not_answer_is_the_operators_to_correct(self):
+        self.start()
+        questions = self.questions(generated=False, hand=[{}])
+        self.portal.close()
+        code = self.tasks("--provider", "scripted", "--model", self.script(), questions=questions)
+        self.assertEqual((code, self.written()), (2, {}))
+        self.assertIn("the portal could not be asked", self.stderr)
+
+    def test_an_origin_that_stopped_on_the_last_trial_is_still_an_incomplete_run(self):
+        self.start(routes={"/blocked": (403, {"Content-Type": "text/plain"}, b"no")})
+        script = self.script({"format": SCRIPT["format"], "default": [{"calls": [{"name": "fetch", "arguments": {"url": "/blocked"}}]},
+                                                                    {"answer": "blue"}]})
+        # The rotation asks alone first and fetch last: nothing is skipped and nothing closed after the refusal.
+        code = self.tasks("--provider", "scripted", "--model", script, "--conditions", "fetch,alone",
+                          questions=self.questions(generated=False, hand=[{}]))
+        self.assertEqual((code, self.stderr), (0, ""))
+        document = self.document()
+        tasks = document["tasks"]
+        self.assertEqual((tasks["ended"], tasks["skipped"], [t["condition"] for t in tasks["trials"]]), (None, [], ["alone", "fetch"]))
+        self.assertFalse(document["run"]["complete"])
+        self.assertIn("**The run is incomplete:** an origin stopped answering this client, or was stopped.", self.written()["report.md"])
+
+    def test_two_questions_with_the_same_words_cannot_be_scripted_apart(self):
+        self.start()
+        from opendata_agent_check.tasks import questions as q
+        from opendata_agent_check.redact import Redactor
+
+        path = self.questions(generated=False, hand=[{"answer": "blue"}, {"answer": "red"}])
+        blue, red = q.load(Path(path).read_bytes(), origin=self.base, platform="dkan", redactor=Redactor())
+        self.assertEqual((blue.ask_id == red.ask_id, blue.id == red.id), (True, False))
+        script = self.script({"format": SCRIPT["format"], "trials": {blue.id: {"alone": [{"answer": "blue"}]}}})
+        hits = len(self.portal.hits)
+        code = self.tasks("--provider", "scripted", "--model", script, questions=path)
+        self.assertEqual((code, len(self.portal.hits)), (2, hits))
+        self.assertIn("--model: the script has steps for a question that another question repeats word for word", self.stderr)
+        # With no steps of their own, both are asked by the default.
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), "--conditions", "alone", questions=path), 0)
 
     def test_a_platform_found_to_be_another_or_not_found(self):
         self.start("ckan")
@@ -339,11 +382,22 @@ class Runs(Command):
         self.assertEqual(lines[2], f"alone: {correct} correct of {n} completed; 0 cut short, 0 skipped")
         self.assertEqual((tasks["limits"]["model_requests"], tasks["limits"]["model_call_seconds"]), (None, None))
         self.assertEqual(lines[-1], f"Wrote results.json, requests.jsonl and report.md to {self.out}")
-        # A run with no server asked for has no MCP section, and says why the condition did not run.
-        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), out=self.dir / "second"), 0)
+        self.assertTrue(document["run"]["complete"])
+        # With no server named, the fourth condition is not one of those asked for: the run is whole without it.
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), out=self.dir / "second", questions=asked), 0)
         second = json.loads((self.dir / "second" / "results.json").read_text())
-        self.assertEqual((second["mcp"], second["tasks"]["conditions"]["mcp"]), (None, {"available": False, "reason": "no-mcp", "closed": None}))
+        self.assertEqual((second["mcp"], list(second["tasks"]["conditions"]), second["run"]["complete"]),
+                         (None, ["alone", "fetch", "fetch-guided"], True))
+        self.assertNotIn("incomplete", (self.dir / "second" / "report.md").read_text())
+        # Asked for by name with no server, it is a condition that could not run, and the run says so.
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), "--conditions", "alone,mcp",
+                                    out=self.dir / "third", questions=asked), 0)
+        third = json.loads((self.dir / "third" / "results.json").read_text())
+        self.assertEqual((third["tasks"]["conditions"]["mcp"], third["run"]["complete"]),
+                         ({"available": False, "reason": "no-mcp", "closed": None}, False))
         self.assertIn("mcp: unavailable (no-mcp)", self.stdout)
+        self.assertIn("**The run is incomplete:** not every condition asked for could run (mcp).",
+                      (self.dir / "third" / "report.md").read_text())
 
     def test_the_bounds_are_said_before_anyone_is_asked(self):
         self.start()

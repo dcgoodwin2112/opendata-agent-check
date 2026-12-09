@@ -156,7 +156,7 @@ opendata-agent-check questions https://data.example.gov/ --out questions
 opendata-agent-check tasks https://data.example.gov/ --questions questions/questions.json --provider anthropic --model MODEL_NAME --out tasks
 ```
 
-`questions` writes questions with one checkable answer each, from the portal's own tables. `tasks` asks a model each of them under up to four conditions (`alone`; `fetch`, one GET tool on the portal's origin; `fetch-guided`, the same with a note on the API; `mcp`, the tools a paired profile approves) and reports, for each condition, correct of completed. It spends model tokens: the bounds are printed first, and there is no default provider or model. The key is read from the provider's environment variable and sent only to the model's address.
+`questions` writes questions with one checkable answer each, from the portal's own tables. `tasks` asks a model each of them under up to four conditions (the fourth when an MCP server is named) (`alone`; `fetch`, one GET tool on the portal's origin; `fetch-guided`, the same with a note on the API; `mcp`, the tools a paired profile approves) and reports, for each condition, correct of completed. It spends model tokens: the bounds are printed first, and there is no default provider or model. The key is read from the provider's environment variable and sent only to the model's address.
 
 A result describes one model on one portal with one set of questions. It is not a score. Everything else: [docs/tasks.md](docs/tasks.md).
 
