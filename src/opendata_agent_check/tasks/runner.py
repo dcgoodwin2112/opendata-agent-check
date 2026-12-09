@@ -203,6 +203,8 @@ class TaskRun:
         if condition == "fetch-guided" and self.guidance is None:
             return "no-guidance"
         if condition == "mcp":
+            if self._client is not None and not self._client.ready and self._client.stopped == "requests":
+                return "mcp-budget"  # this client's own cap ended the setup: the server refused nothing
             if self._client is None or not self._client.ready:
                 return "mcp-refused"
             if not self._tools["mcp"].definitions():

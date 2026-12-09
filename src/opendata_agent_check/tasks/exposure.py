@@ -20,9 +20,10 @@ MAX_BYTES = 64 * 1024 * 1024
 
 
 def count(log_lines, trials, path) -> dict:
-    """{condition: {"trials": made, "asked": trials with a request for the path, "requests": n, "ok": answered 200}}.
+    """{condition: {"trials": made, "asked": trials with a request for the path that was sent, "requests": sent,
+    "ok": answered 200, "unsent": requests for it that this client did not send}}.
     Both inputs are files a run wrote, read as untrusted: a line or a field that is not what it should be is skipped."""
-    table = {condition: {"trials": 0, "asked": set(), "requests": 0, "ok": 0} for condition in CONDITIONS}
+    table = {condition: {"trials": 0, "asked": set(), "requests": 0, "ok": 0, "unsent": 0} for condition in CONDITIONS}
 
     def row_of(record):
         name = record.get("condition") if isinstance(record, dict) else None
@@ -46,7 +47,11 @@ def count(log_lines, trials, path) -> dict:
             asked = urlsplit(url).path or "/"
         except ValueError:
             continue
-        if asked == path:
+        if asked != path:
+            continue
+        if entry.get("sent") is not True:
+            row["unsent"] += 1  # this client stopped it (robots.txt, the budget, a stopped portal): the portal was not asked
+        else:
             row["asked"].add(ordinal)
             row["requests"] += 1
             row["ok"] += entry.get("status") == 200
@@ -81,13 +86,14 @@ def main(argv, say=print) -> int:
     # A model's fetch with no mark on it was logged before the log carried one. A run whose models fetched nothing
     # has no such line, and is counted: nothing was asked for.
     if any(entry.get("purpose") == "task-fetch" and "trial" not in entry for entry in entries):
-        say("A model's request in this log does not say which trial made it: the run was made before the log carried that (0.3.0 or earlier).")
+        say("A model's request in this log does not say which trial made it: the run was made before the log carried that.")
         return 1
     say("Trials that asked the portal for this path, of the trials made:")
     for condition in CONDITIONS:
         row = table[condition]
         if row["trials"]:
-            say(f"  {condition}: {row['asked']} of {row['trials']} ({row['requests']} request(s), {row['ok']} answered 200)")
+            unsent = f"; {row['unsent']} more not sent by this tool" if row["unsent"] else ""
+            say(f"  {condition}: {row['asked']} of {row['trials']} ({row['requests']} request(s), {row['ok']} answered 200{unsent})")
     return 0
 
 

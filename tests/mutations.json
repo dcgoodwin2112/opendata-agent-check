@@ -16678,8 +16678,8 @@
   {
     "id": "al-html-rel",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "rels = [rel for rel in attrs.get(\"rel\", \"\").lower().split() if rel in SERVICE_RELS]\n        if rels and attrs.get(\"href\", \"\").strip():",
-    "new": "rels = [rel for rel in attrs.get(\"rel\", \"\").lower().split()]\n        if rels and attrs.get(\"href\", \"\").strip():",
+    "old": "return [rel for rel in _ASCII_SPACE.split(value.lower()) if rel in SERVICE_RELS]",
+    "new": "return [rel for rel in _ASCII_SPACE.split(value.lower()) if rel]",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -16687,8 +16687,8 @@
   {
     "id": "al-html-href",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "if rels and attrs.get(\"href\", \"\").strip():",
-    "new": "if rels:",
+    "old": "        if rels and _followable(attrs.get(\"href\", \"\")):",
+    "new": "        if rels:",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -16705,8 +16705,8 @@
   {
     "id": "al-html-lower",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "attrs.get(\"rel\", \"\").lower().split() if rel in SERVICE_RELS]",
-    "new": "attrs.get(\"rel\", \"\").split() if rel in SERVICE_RELS]",
+    "old": "_ASCII_SPACE.split(value.lower()) if rel in SERVICE_RELS]",
+    "new": "_ASCII_SPACE.split(value) if rel in SERVICE_RELS]",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -16714,29 +16714,10 @@
   {
     "id": "al-header-rel",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "rels = [rel for rel in named.lower().split() if rel in SERVICE_RELS]",
-    "new": "rels = [rel for rel in named.lower().split()]",
+    "old": "                if rels and _followable(target[1:-1]):",
+    "new": "                if _followable(target[1:-1]):",
     "tests": [
       "tests.test_htmlinfo"
-    ]
-  },
-  {
-    "id": "al-header-target",
-    "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "if rels and target.strip():\n            found.append((rels[0], target.strip(), \"header\"))",
-    "new": "if rels:\n            found.append((rels[0], target.strip(), \"header\"))",
-    "tests": [
-      "tests.test_htmlinfo"
-    ]
-  },
-  {
-    "id": "al-header-read",
-    "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "_LINK_VALUE.findall(link_header or \"\"):",
-    "new": "_LINK_VALUE.findall(\"\"):",
-    "tests": [
-      "tests.test_htmlinfo",
-      "tests.test_run"
     ]
   },
   {
@@ -16787,8 +16768,8 @@
   {
     "id": "al-header-passed",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "response.body if _is_html(response) else b\"\", response.headers.get(\"link\", \"\"))",
-    "new": "response.body if _is_html(response) else b\"\", \"\")",
+    "old": "    links = htmlinfo.service_links(markup, response.headers.get(\"link\", \"\"))",
+    "new": "    links = htmlinfo.service_links(markup, \"\")",
     "tests": [
       "tests.test_run"
     ]
@@ -16949,8 +16930,8 @@
   {
     "id": "p4-exp-path",
     "file": "src/opendata_agent_check/tasks/exposure.py",
-    "old": "        if asked == path:",
-    "new": "        if asked.startswith(path):",
+    "old": "        if asked != path:\n            continue",
+    "new": "        if not asked.startswith(path):\n            continue",
     "tests": [
       "tests.test_task_command"
     ]
@@ -17012,8 +16993,8 @@
   {
     "id": "p4-rel-first",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "if name.lower() == \"rel\"), \"\")",
-    "new": "if name.lower() in (\"rel\", \"title\")), \"\")",
+    "old": "            if name.strip().lower() == \"rel\":  # the first one counts",
+    "new": "            if name.strip().lower() in (\"rel\", \"title\"):  # the first one counts",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -17021,8 +17002,8 @@
   {
     "id": "p4-rel-name-case",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "if name.lower() == \"rel\"), \"\")",
-    "new": "if name == \"rel\"), \"\")",
+    "old": "            if name.strip().lower() == \"rel\":  # the first one counts",
+    "new": "            if name.strip() == \"rel\":  # the first one counts",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -17322,7 +17303,7 @@
   {
     "id": "p4-caps",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        if condition == \"mcp\" and caps[0] != caps[1]:",
+    "old": "        if condition == \"mcp\" and len(caps) > 1:",
     "new": "        if False:",
     "tests": [
       "tests.test_task_record"
@@ -17331,8 +17312,8 @@
   {
     "id": "p4-caps-requests",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "caps = [(run[\"bounds\"].get(\"mcp_calls\"), run[\"bounds\"].get(\"mcp_requests\")) for run in (first, second)]",
-    "new": "caps = [(run[\"bounds\"].get(\"mcp_calls\"),) for run in (first, second)]",
+    "old": "caps = {(run[\"tasks\"][\"bounds\"].get(\"mcp_calls\"), run[\"tasks\"][\"bounds\"].get(\"mcp_requests\")) for run in every_run}",
+    "new": "caps = {(run[\"tasks\"][\"bounds\"].get(\"mcp_calls\"),) for run in every_run}",
     "tests": [
       "tests.test_task_record"
     ]
@@ -17530,7 +17511,7 @@
     "id": "p4-attempts-bound",
     "file": "src/opendata_agent_check/compare.py",
     "old": "made = min(MAX_ATTEMPT, *(",
-    "new": "made = min(10 ** 9, *(",
+    "new": "made = min(10 ** 4, *(",
     "tests": [
       "tests.test_task_record"
     ]
@@ -17538,8 +17519,8 @@
   {
     "id": "p4-link-html-only",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "response.body if _is_html(response) else b\"\", response.headers",
-    "new": "response.body, response.headers",
+    "old": "    markup = response.body if _is_html(response) and not response.undecoded else b\"\"",
+    "new": "    markup = response.body if not response.undecoded else b\"\"",
     "tests": [
       "tests.test_run"
     ]
@@ -17558,6 +17539,259 @@
     "file": "src/opendata_agent_check/tasks/exposure.py",
     "old": "or not 1 <= ordinal <= len(trials) or row_of",
     "new": "or not 1 <= ordinal or row_of",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p5-follow-fragment",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "    if not target or target.startswith(\"#\"):",
+    "new": "    if not target:",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-follow-empty",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "    if not target or target.startswith(\"#\"):",
+    "new": "    if target.startswith(\"#\"):",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-follow-scheme",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "return scheme is None or scheme.group(0).lower() in (\"http:\", \"https:\")",
+    "new": "return True",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-follow-scheme-case",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "scheme.group(0).lower() in (\"http:\", \"https:\")",
+    "new": "scheme.group(0) in (\"http:\", \"https:\")",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-rel-ascii",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "_ASCII_SPACE.split(value.lower()) if rel in SERVICE_RELS]",
+    "new": "value.lower().split() if rel in SERVICE_RELS]",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-split-quoted",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "            quoted, escaped = char != '\"', char == \"\\\\\"",
+    "new": "            quoted, escaped = False, False",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-split-escape",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "            quoted, escaped = char != '\"', char == \"\\\\\"",
+    "new": "            quoted, escaped = char != '\"', False",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-split-angled",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "        elif char == \"<\":\n            angled = True",
+    "new": "        elif char == \"<\":\n            angled = False",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-header-bound",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "_split((header or \"\")[:MAX_LINK_HEADER], \",\")",
+    "new": "_split((header or \"\"), \",\")",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-header-angle",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "        if not (target.startswith(\"<\") and target.endswith(\">\")):\n            continue",
+    "new": "        if False:\n            continue",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-header-first-rel",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "                    found.append((rels[0], target[1:-1].strip()))\n                break",
+    "new": "                    found.append((rels[0], target[1:-1].strip()))\n                    break",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-header-unquote",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "rels = _rels(word[1:-1] if len(word) > 1 and word[0] == word[-1] == '\"' else word)",
+    "new": "rels = _rels(word)",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-header-source",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "found = [(rel, target, \"header\") for rel, target in _header_links(link_header)]",
+    "new": "found = [(rel, target, \"header\") for rel, target in _header_links(\"\")]",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p5-undecoded",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if response.undecoded and not htmlinfo.service_links(b\"\", response.headers.get(\"link\", \"\")):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p5-undecoded-header",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if response.undecoded and not htmlinfo.service_links(b\"\", response.headers.get(\"link\", \"\")):",
+    "new": "    if response.undecoded:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p5-undecoded-markup",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if _is_html(response) and not response.undecoded else b\"\"",
+    "new": "if _is_html(response) else b\"\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p5-also-sides",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"runs\": [_side(run[\"tasks\"], condition) for run in every_run]})",
+    "new": "\"runs\": [_side(run[\"tasks\"], condition) for run in (a, b)]})",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-caps-all",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": ".get(\"mcp_requests\")) for run in every_run}",
+    "new": ".get(\"mcp_requests\")) for run in (a, b)}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-allowances",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if len({json.dumps(of(run)) for run in every_run}) > 1:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-allowances-all",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if len({json.dumps(of(run)) for run in every_run}) > 1:",
+    "new": "        if len({json.dumps(of(run)) for run in (a, b)}) > 1:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-allow-tokens",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(\"token allowances\", lambda run: run[\"tasks\"][\"limits\"][\"run_tokens\"]),",
+    "new": "(\"token allowances\", lambda run: 0),",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-allow-time",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(\"time allowances\", lambda run: run[\"tasks\"][\"limits\"][\"run_seconds\"]),",
+    "new": "(\"time allowances\", lambda run: 0),",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-allow-portal",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(\"portal request budgets\", lambda run: run[\"run\"][\"limits\"][\"max_requests_per_origin\"])):",
+    "new": "(\"portal request budgets\", lambda run: 0)):",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p5-header-also",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"every run named completed:\" if tasks[\"also\"] else \"both runs completed:\"))",
+    "new": "\"both runs completed:\"))",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p5-exp-sent",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        if entry.get(\"sent\") is not True:\n            row[\"unsent\"] += 1",
+    "new": "        if False:\n            row[\"unsent\"] += 1",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p5-exp-sent-strict",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        if entry.get(\"sent\") is not True:",
+    "new": "        if not entry.get(\"sent\"):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p5-calls-le-requests",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if args.mcp_max_calls > args.mcp_max_requests:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p5-mcp-budget",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "if self._client is not None and not self._client.ready and self._client.stopped == \"requests\":",
+    "new": "if False:",
     "tests": [
       "tests.test_task_command"
     ]

@@ -32,12 +32,15 @@ serve() {  # state: the portal in that state, on the port the first one was give
   port="${base##*:}"
 }
 tool() { (cd "$work" && "$bin/opendata-agent-check" "$@"); }
-run() {  # name: check, the questions this state gives, then the task run, on the portal as it now is
+ask() {  # name, MCP call cap: the task run on the portal as it now is. What it printed is kept, less the port.
+  tool tasks "$base/" --allow-private --interval 0 --questions "$work/questions/questions.json" \
+      --provider scripted --model "$work/script.json" --trials 2 --max-requests 1000 --mcp-max-calls "$2" --mcp-max-requests 480 \
+      --mcp "$base/mcp" --profile dkan_mcp_server --out "$work/$1" | sed -e "s#$base#PORTAL#g" -e "s#$work#WORK#g" >"$work/$1.txt"
+}
+run() {  # name: check, the questions this state gives, then the task run
   tool questions "$base/" --allow-private --interval 0 --out "$work/questions-$1" >/dev/null
   tool check "$base/" --allow-private --interval 0 --out "$work/check-$1" >/dev/null || true  # findings fail; that is not an error here
-  tool tasks "$base/" --allow-private --interval 0 --questions "$work/questions/questions.json" \
-      --provider scripted --model "$work/script.json" --trials 2 --max-requests 1000 --mcp-max-calls 448 --mcp-max-requests 480 \
-      --mcp "$base/mcp" --profile dkan_mcp_server --out "$work/$1" >/dev/null
+  ask "$1" 448
 }
 serve bare
 tool questions "$base/" --allow-private --interval 0 --out "$work/questions" >/dev/null
@@ -57,6 +60,9 @@ serve home
 run home
 serve bare
 run bare-2
+# A run that could not finish one condition: its cap on MCP calls is under what two attempts make (84). Named with
+# --common-with, it takes pairs out of the comparison, and the lines must say which run closed and why.
+ask capped 50
 {
   for state in llms home; do
     echo "== check: bare-1 against $state"
@@ -66,6 +72,12 @@ run bare-2
   tool compare "$work/check-bare-1" "$work/check-bare-2" | grep -E "^Findings that changed"
   echo "== tasks: bare-1 against llms, over the pairs all four runs completed"
   tool compare "$work/bare-1" "$work/llms" --common-with "$work/home" --common-with "$work/bare-2" | sed -n '/^Task results/,$p'
+  echo "== tasks: what a run prints before it asks anything (bare-1, then the capped run)"
+  sed -n 2p "$work/bare-1.txt"
+  sed -n 2p "$work/capped.txt"
+  grep "^mcp:" "$work/capped.txt"
+  echo "== tasks: bare-1 against home, with the capped run named: the mcp condition only"
+  tool compare "$work/bare-1" "$work/home" --common-with "$work/capped" | awk '/^Task results/ {print} /^  mcp:/ {on=1} on && /^  - / {on=0} on {print} /^  - / {print}'
   echo "== tasks: bare-1 against bare-2, over the same pairs"
   tool compare "$work/bare-1" "$work/bare-2" --common-with "$work/llms" --common-with "$work/home" | sed -n '/^Task results/,$p'
   for state in bare-1 llms home; do

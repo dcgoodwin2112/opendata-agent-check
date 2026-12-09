@@ -18,7 +18,7 @@ One thing a check reports (`check` before and after: one finding differs), and n
 |---|---|
 | `--max-requests` | 2 x questions x trials x 8, plus what `questions` used (at most 1,000: choose `--trials` to fit) |
 | `--mcp-max-calls` | questions x trials x 8 |
-| `--mcp-max-requests` | the line above, plus 32 |
+| `--mcp-max-requests` | the line above, plus 32 (it may not be less than `--mcp-max-calls`) |
 | `--max-tokens` | about twice what one run is expected to use |
 
 Write the commands down before the first run. Do not change a setting after looking at a result.
@@ -45,17 +45,21 @@ opendata-agent-check compare before-1 before-2 --common-with after
 - correct of those pairs, in each run;
 - the same per attempt, with the lowest and highest;
 - how many questions were right more often, less often and as often;
-- what left the comparison in each run (trials cut short and skipped, by reason), and the work done (tokens, tool calls attempted, model requests) over all of a run's trials.
+- for each run, the first two and each one named with `--common-with`: its trials cut short and skipped, by reason, whether the condition closed, and the work done (tokens, tool calls attempted, model requests), over all of that run's trials. A pair left out because another run lacked it is counted in a note below the conditions.
+
+Notes also say when the runs had different token or time allowances, portal request budgets or MCP caps: none of these stops a comparison, and each is a setting that was meant to be frozen.
 
 Counts only: no percentage and no test of significance. The attempts repeat the same questions, so a spread between attempts is never a sample of questions. Where the attempts of a condition do not hold the same questions (some were cut short in one attempt and not another), `compare` says so: part of that spread is which questions were completed.
 
 ## 5. Was the change ever read?
 
 ```bash
-python tools/exposure.py after /llms.txt
+python -m opendata_agent_check.tasks.exposure after /llms.txt
 ```
 
-prints, per condition, how many trials asked the portal for that path. A request made during a trial carries its condition and the trial's number in `requests.jsonl`. A change no trial read was available, not used: say so.
+(`python tools/exposure.py after /llms.txt` from a source checkout.) It prints, per condition, how many trials sent the portal a request for that path, how many of those requests were answered 200, and, apart, requests this tool stopped before sending (`robots.txt`, the budget). A request made during a trial carries its condition and the trial's number in `requests.jsonl`. A change no trial read was available, not used: say so.
+
+**A request for a page is not a reading of everything on it.** The fetch tool gives a model the status, the media type and the first 20,000 characters of the body. It gives no response header. So a change made in a `Link` header, or far down a long page, can pass its check (`access.api-link` reads headers and up to 5 MB) and still never be in front of the model. Put the change where the model can see it, or say that it was not.
 
 ## 6. Read it
 

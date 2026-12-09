@@ -485,7 +485,18 @@ class Checks(Case):
                 ((200, {"Content-Type": "text/plain"}, b'Example: link rel="service-desc" href="/api/1" goes in the head.\n'
                   b'<link rel="service-desc" href="/api/1">'[:66]), "fail", "no service-desc"),
                 ((200, {"Content-Type": "text/plain", "Link": "</api/1>; rel=service-desc"}, b"plain"), "pass", "1 link"),
-                ((404, html, b'<html><link rel="service-desc" href="/api/1"></html>'), "not-tested (missing)", "answered 404")):
+                ((404, html, b'<html><link rel="service-desc" href="/api/1"></html>'), "not-tested (error)", "answered 404"),
+                # A link a client without scripts cannot follow is not one; nor is one in a page that is not markup.
+                ((200, html, b'<html><a rel="service-desc" href="javascript:void(0)" onclick="openApi()">API</a>'
+                             b'<a rel="service-desc" href="#api">API</a><a rel="service-doc" href="data:text/html,x">d</a></html>'),
+                 "fail", "no service-desc"),
+                ((200, {"Content-Type": "application/json"}, b'{"note": "<a rel=\'service-desc\' href=\'/api/1\'>API</a>"}'),
+                 "fail", "no service-desc"),
+                # A page in a content coding this tool does not decode was not read: its bytes are not scanned.
+                ((200, dict(html, **{"Content-Encoding": "br"}), b'<a rel="service-desc" href="/api/1">API</a>'),
+                 "not-tested (error)", "does not decode"),
+                ((200, dict(html, **{"Content-Encoding": "br", "Link": "</api/1>; rel=service-desc"}),
+                  b'\x8b\x03\x80<a rel="service-doc" href="/docs">in bytes that were not decoded</a>'), "pass", "1 link")):
             findings, portal = self._one("dkan", routes={"/": route})
             finding = findings["access.api-link"]
             self.assertEqual((label(finding), word in finding["summary"]), (status, True), finding["summary"])
@@ -513,7 +524,7 @@ class Checks(Case):
             document, _ = self.run_on(portal, sample_size=1, limits=Limits(hop_timeout=5, io_timeout=3, max_bytes=2000))
             finding = self.by_id(document)["access.api-link"]
             got[name] = (label(finding), finding["evidence"]["truncated"])
-        self.assertEqual(got, {"late": ("not-tested (budget)", True), "early": ("pass", True)})
+        self.assertEqual(got, {"late": ("not-tested (error)", True), "early": ("pass", True)})
 
     def test_a_home_page_that_was_not_read_leaves_the_link_untested(self):
         findings, _ = self._one("dkan", routes={"/": (403, {"Content-Type": "text/html"}, b"<h1>Forbidden</h1>")})

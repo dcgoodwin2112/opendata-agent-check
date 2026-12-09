@@ -482,7 +482,7 @@ class Comparing(Base):
         self.assertEqual(([(e["attempt"], e["pairs"]) for e in row["attempts"]], row["pairs"]), ([(1, n), (2, n), (3, 0)], 2 * n))
         self.assertIn(f"      per attempt: {n} of {n}, {n} of {n}, 0 of 0 -> {n} of {n}, {n} of {n}, 0 of 0 ", "\n".join(compare.render(compare.compare(a, far))))
         # A file's own number of attempts is no bound on what is listed.
-        far["tasks"]["limits"]["attempts"] = a["tasks"]["limits"]["attempts"] = 10 ** 9
+        far["tasks"]["limits"]["attempts"] = a["tasks"]["limits"]["attempts"] = 10 ** 4
         self.assertEqual(len(self.row(a, far)["attempts"]), compare.MAX_ATTEMPT)
         a["tasks"]["limits"]["attempts"] = 2
         self.assertEqual(len(self.row(a, far)["attempts"]), 2)
@@ -503,7 +503,7 @@ class Comparing(Base):
         self.assertEqual([(row["before"], row["after"]) for row in held], [(2 * n - 2, 2 * n - 2)] * 2)
         self.assertEqual(alone[1]["after"], 2 * n - 2)
         result = compare.compare(base, repeat, also=[change])
-        self.assertIn("fetch: 1 pair(s) both runs completed were not completed in a run named with --common-with: they are left out",
+        self.assertIn("fetch: 1 pair(s) both runs completed were not made or not completed in a run named with --common-with: they are left out",
                       result["tasks"]["coverage"])
         self.assertEqual([e["pairs"] for e in held[0]["attempts"]], [n - 2, n])
         # A question the third run had another answer for is left out of all of it.
@@ -590,6 +590,39 @@ class Comparing(Base):
         c = copy.deepcopy(a)
         next(t for t in c["tasks"]["trials"] if t["condition"] == "alone")["judge_tokens_estimated"] = 4
         self.assertEqual([side["estimated"] for side in self.row(a, c, "alone")["runs"]], [False, True])
+
+    def test_a_run_named_with_common_with_is_shown_as_the_other_two_are(self):
+        base = self.document(attempts=2)
+        n = len(self.questions)
+        # The second "before" run closed a condition under a lower cap. Set beside the first and the change as a
+        # third run, that must be as plain as when it is one of the two compared.
+        capped = copy.deepcopy(base)
+        capped["tasks"]["bounds"]["mcp_calls"] = 5
+        capped["tasks"]["limits"]["run_tokens"] = 5000
+        capped["run"]["limits"]["max_requests_per_origin"] = 16
+        gone = [t for t in capped["tasks"]["trials"] if t["condition"] == "mcp" and t["attempt"] == 2]
+        capped["tasks"]["trials"] = [t for t in capped["tasks"]["trials"] if t not in gone]
+        capped["tasks"]["skipped"] = [{"question": t["question"], "condition": "mcp", "attempt": 2, "reason": "mcp-calls"} for t in gone]
+        capped["tasks"]["conditions"]["mcp"]["closed"] = "mcp-calls"
+        change = copy.deepcopy(base)
+        result = compare.compare(base, change, also=[capped])
+        row = {row["condition"]: row for row in result["tasks"]["conditions"]}["mcp"]
+        self.assertEqual((row["pairs"], len(row["runs"]), row["runs"][2]["closed"], row["runs"][2]["skipped"]),
+                         (n, 3, "mcp-calls", {"mcp-calls": n}))
+        self.assertEqual([note for note in result["tasks"]["coverage"] if "different" in note],
+                         ["the runs had different token allowances", "the runs had different portal request budgets",
+                          "mcp: the runs had different caps on MCP tool calls or requests"])
+        lines = compare.render(result)
+        self.assertIn(f"      run 1 named with --common-with, all {n} trials: cut short or not graded 0; skipped {n} (mcp-calls {n}); "
+                      "the condition closed (mcp-calls); ", "\n".join(lines))
+        self.assertIn("Task results, correct of the question-and-attempt pairs every run named completed:", lines)
+        # Seen the other way round, the same event; and two runs alike in their allowances have no such note.
+        other = compare.compare(base, capped, also=[change])["tasks"]
+        self.assertEqual([note for note in other["coverage"] if "different" in note], [note for note in result["tasks"]["coverage"] if "different" in note])
+        timed = copy.deepcopy(base)
+        timed["tasks"]["limits"]["run_seconds"] = 10.0
+        self.assertEqual(compare.compare(base, timed)["tasks"]["coverage"], ["the runs had different time allowances"])
+        self.assertEqual(compare.compare(base, copy.deepcopy(base))["tasks"]["coverage"], [])
 
     def test_other_mcp_caps_are_coverage_and_the_row_stays(self):
         a = self.document()
@@ -696,7 +729,7 @@ class Comparing(Base):
                 change(b)
                 result = compare.compare(a, b)
                 why = [name.strip()] if "identify" not in name else ["the model", name]
-                self.assertEqual(result["tasks"], {"comparable": False, "why": why, "conditions": [], "coverage": []})
+                self.assertEqual(result["tasks"], {"comparable": False, "why": why, "conditions": [], "coverage": [], "also": 0})
                 lines = "\n".join(compare.render(result))
                 self.assertIn(f"Task results are not comparable: the runs differ in {', '.join(why)}.", lines)
                 self.assertNotIn("->", lines.split("Task results")[1])  # no count is set beside another

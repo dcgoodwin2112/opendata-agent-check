@@ -107,6 +107,41 @@ class ServiceLinks(unittest.TestCase):
         self.assertEqual(htmlinfo.service_links(b"", header),
                          [("service-desc", "/api/1", "header"), ("service-doc", "https://docs.example/api", "header")])
 
+    def test_a_target_no_client_without_scripts_can_follow_is_not_a_link(self):
+        body = page("", "".join(f'<a rel="service-desc" href="{target}">x</a>' for target in (
+            "javascript:void(0)", " JavaScript:openApi()", "#", "#api", "data:text/html,x", "mailto:api@example.org", "",
+            "/api/1", "api/openapi.json", "?format=openapi", "https://docs.example/api", "HTTP://docs.example/api", "//docs.example/api")))
+        self.assertEqual([target for _, target, _ in htmlinfo.service_links(body)],
+                         ["/api/1", "api/openapi.json", "?format=openapi", "https://docs.example/api", "HTTP://docs.example/api",
+                          "//docs.example/api"])
+        header = "<javascript:x()>; rel=service-desc, <#top>; rel=service-desc, </api/1>; rel=service-desc"
+        self.assertEqual(htmlinfo.service_links(b"", header), [("service-desc", "/api/1", "header")])
+
+    def test_the_words_of_a_rel_are_split_as_html_splits_them(self):
+        body = page("", '<a rel="service-desc\u00a0x" href="/nbsp">x</a><a rel="x\tservice-desc\nnext" href="/tab">x</a>')
+        self.assertEqual(htmlinfo.service_links(body), [("service-desc", "/tab", "html")])
+        self.assertEqual(htmlinfo.service_links(b"", '</a>; rel="service-desc\u00a0x", </b>; rel="next service-doc"'),
+                         [("service-doc", "/b", "header")])
+
+    def test_a_header_that_is_not_well_formed_names_nothing_it_did_not_mean_to(self):
+        for header in ('</a>; title="</api>; rel=service-desc',            # a quoted string left open
+                       '</a>; title=foo"</api>; rel=service-desc"',        # a quote opened mid-value
+                       '</a>; title="x \\"</api>; rel=service-desc',       # an escaped quote, and the string left open
+                       '</a; rel=service-desc',                             # a target left open
+                       'rel=service-desc; </api>', '; rel=service-desc', '</api>', '</api>; rel', '</api>; rel=',
+                       'x/api/1y; rel=service-desc', '/api/1; rel=service-desc',   # a target that is not in angle brackets
+                       '</api>; rel="service-desc', "x" * 100000, "," * 100000, ";" * 100000, "<" * 100000, '"' * 100001):
+            self.assertEqual(htmlinfo.service_links(b"", header), [], header[:60])
+        # Past what is read of a header, nothing is found.
+        late = "</x>; rel=next, " * 2000 + "</api>; rel=service-desc"
+        self.assertGreater(len(late), htmlinfo.MAX_LINK_HEADER)
+        self.assertEqual(htmlinfo.service_links(b"", late), [])
+        self.assertEqual(htmlinfo.service_links(b"", '</x>; rel=next , </api/1> ;rel = "service-desc" ;type="a;b,c"'),
+                         [("service-desc", "/api/1", "header")])
+        # A comma or a semicolon inside a target is part of the target.
+        self.assertEqual(htmlinfo.service_links(b"", '<https://docs.example/a,b;rel=next>; rel=service-desc, </c>; rel=service-doc'),
+                         [("service-desc", "https://docs.example/a,b;rel=next", "header"), ("service-doc", "/c", "header")])
+
     def test_a_link_in_a_template_is_not_on_the_page(self):
         body = page("", '<template><a rel="service-desc" href="/hidden">x</a><template></template>'
                         '<link rel="service-doc" href="/hidden2"></template><a rel="service-doc" href="/shown">x</a></template>')

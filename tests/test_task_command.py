@@ -123,6 +123,8 @@ class Arguments(Command):
             (model + ["--mcp-max-calls", "1001"], "--mcp-max-calls must be between 1 and 1000"),
             (model + ["--mcp-max-requests", "0"], "--mcp-max-requests must be between 1 and 1200"),
             (model + ["--mcp-max-requests", "1201"], "--mcp-max-requests must be between 1 and 1200"),
+            (model + ["--mcp-max-calls", "161"], "--mcp-max-calls must not be more than --mcp-max-requests"),
+            (model + ["--mcp-max-requests", "119"], "--mcp-max-calls must not be more than --mcp-max-requests"),
             (model + ["--trials", "0"], "--trials must be between 1 and 10"),
             (model + ["--trials", "11"], "--trials must be between 1 and 10"),
             (model + ["--max-tokens", "9999"], "--max-tokens must be between 10000 and"),
@@ -580,11 +582,16 @@ class Runs(Command):
         self.assertEqual(len(skipped) + len([t for t in tasks["trials"] if t["condition"] == "mcp"]), len(trials))
         self.assertEqual(tasks["counts"]["alone"]["completed"], len(trials))  # the other condition goes on
         # The request cap alone, setup counted: what is left after setup is what the calls get.
-        document, sent, calls = run_with("--mcp-max-requests", str(setup + 4), out="requests")
+        document, sent, calls = run_with("--mcp-max-requests", str(setup + 4), "--mcp-max-calls", str(setup + 4), out="requests")
         tasks = document["tasks"]
-        self.assertEqual((tasks["conditions"]["mcp"]["closed"], tasks["bounds"]["mcp_calls"]), ("mcp-requests", commands.MCP_CALLS))
+        self.assertEqual((tasks["conditions"]["mcp"]["closed"], tasks["bounds"]["mcp_calls"]), ("mcp-requests", setup + 4))
         self.assertLessEqual(len([entry for entry in sent if entry["sent"]]), setup + 4)
         self.assertLess(len(calls), 7)
+        # A cap too small for the session's own setup: the condition could not run for want of budget. The server
+        # refused nothing, and is not said to have.
+        document, sent, calls = run_with("--mcp-max-requests", "2", "--mcp-max-calls", "2", out="tiny")
+        self.assertEqual((document["tasks"]["conditions"]["mcp"], calls),
+                         ({"available": False, "reason": "mcp-budget", "closed": None}, []))
 
     def test_a_request_made_in_a_trial_says_whose_it_was(self):
         self.start(session=True)
@@ -626,14 +633,27 @@ class Runs(Command):
         # as asked and not answered.
         fetch_trial = next(entry["trial"] for entry in marked if entry["condition"] == "fetch" and path in entry["url"])
         more = exposure.count(self.written()["requests.jsonl"].splitlines() + [
-            json.dumps({"purpose": "model", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 200}),
-            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 404}),
+            json.dumps({"purpose": "model", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 200, "sent": True}),
+            # A longer path that starts with this one is another path.
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "status": 200, "sent": True,
+                        "url": first["url"].split("?")[0] + "/schema"}),
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 404, "sent": True}),
             # A line that names a trial the record does not hold, or a trial of another condition, is not this run's.
-            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": len(tasks["trials"]) + 1, "url": first["url"], "status": 200}),
-            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": 0, "url": first["url"], "status": 200}),
-            json.dumps({"purpose": "task-fetch", "condition": "alone", "trial": fetch_trial, "url": first["url"], "status": 200}),
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": len(tasks["trials"]) + 1, "url": first["url"], "status": 200, "sent": True}),
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": 0, "url": first["url"], "status": 200, "sent": True}),
+            json.dumps({"purpose": "task-fetch", "condition": "alone", "trial": fetch_trial, "url": first["url"], "status": 200, "sent": True}),
         ], tasks["trials"], path)
-        self.assertEqual(more["alone"]["asked"], 0)
+        self.assertEqual((more["alone"]["asked"], more["alone"]["requests"], more["alone"]["unsent"], more["fetch"]["unsent"]), (0, 0, 0, 0))
+        # A request this client stopped before sending (robots.txt, the budget) did not ask the portal anything: it
+        # is counted apart, and a trial that made only such requests did not ask.
+        guided = next(n for n, t in enumerate(tasks["trials"], 1) if t["condition"] == "fetch-guided" and not any(
+            entry["trial"] == n and path in entry["url"] for entry in marked))
+        blocked = [json.dumps({"purpose": "task-fetch", "condition": "fetch-guided", "trial": guided, "url": first["url"],
+                               "status": None, "sent": sent, "outcome": "robots-disallowed"}) for sent in (False, None, "true", 1)]
+        stopped = exposure.count(self.written()["requests.jsonl"].splitlines() + blocked, tasks["trials"], path)["fetch-guided"]
+        self.assertEqual((stopped["unsent"], stopped["asked"] - table["fetch-guided"]["asked"],
+                          stopped["requests"] - table["fetch-guided"]["requests"]), (4, 0, 0))
+        self.assertEqual(table["fetch-guided"]["unsent"], 0)
         self.assertEqual((more["fetch"]["requests"] - table["fetch"]["requests"], more["fetch"]["ok"] - table["fetch"]["ok"],
                           more["fetch"]["asked"] - table["fetch"]["asked"]), (1, 0, 0))
         # One table, and every question that rests on it: asked for twice in each fetch trial, once in each guided
@@ -642,8 +662,8 @@ class Runs(Command):
                 q["inputs"]["resource"] in path)
         self.assertGreater(k, 0)
         self.assertEqual((table["fetch"], table["fetch-guided"], table["mcp"]["asked"]),
-                         ({"trials": n, "asked": k, "requests": 2 * k, "ok": 2 * k},
-                          {"trials": n, "asked": k, "requests": k, "ok": k}, 0))
+                         ({"trials": n, "asked": k, "requests": 2 * k, "ok": 2 * k, "unsent": 0},
+                          {"trials": n, "asked": k, "requests": k, "ok": k, "unsent": 0}, 0))
         said = []
         self.assertEqual((exposure.main([str(self.out), path], said.append), said[1:3]),
                          (0, [f"  alone: 0 of {n} (0 request(s), 0 answered 200)", f"  fetch: {k} of {n} ({2 * k} request(s), {2 * k} answered 200)"]))
@@ -708,13 +728,16 @@ class Runs(Command):
         self.assertIn(f"  alone: 0 of {2 * n} -> 0 of {2 * n}", out)
         self.assertIn("      per attempt: ", out)
         self.assertIn(f"      first run, all {2 * n} trials: cut short or not graded 0; skipped 0; ", out)
+        self.assertIn(f"      run 1 named with --common-with, all {2 * n} trials: cut short or not graded 0; skipped 0; ", out)
+        self.assertIn("Task results, correct of the question-and-attempt pairs every run named completed:", out)
+        self.assertIn("pairs both runs completed:", run(["compare", runs[0], runs[1]])[1])
         # The third run is counted in: with a pair it did not complete, there is one pair fewer.
         third = json.loads(Path(runs[2], "results.json").read_text())
         cut = next(t for t in third["tasks"]["trials"] if t["condition"] == "alone")
         cut["outcome"], cut["reason"] = "limit", "tokens"
         Path(runs[2], "results.json").write_text(json.dumps(third))
         code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
-        self.assertEqual((code, f"  alone: 0 of {2 * n - 1} -> 0 of {2 * n - 1}" in out, "not completed in a run named with --common-with" in out),
+        self.assertEqual((code, f"  alone: 0 of {2 * n - 1} -> 0 of {2 * n - 1}" in out, "not made or not completed in a run named with --common-with" in out),
                          (0, True, True))
         # Refused: a run that is not comparable, a file that is not a run, and more runs than are read.
         third["tasks"]["prompt_version"] = "2"

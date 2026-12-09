@@ -15,10 +15,64 @@ MAX_NODES = 5000
 
 SERVICE_RELS = ("service-desc", "service-doc")  # RFC 8631: a machine-readable and a human-readable API description
 MAX_SERVICE_LINKS = 20
-# One parameter of a Link value (RFC 8288): a name, then a token or a quoted string in which a backslash escapes.
-_VALUE = r'"(?:[^"\\]|\\.)*"|[^;,"]*'
-_LINK_VALUE = re.compile(r'<([^<>]*)>((?:\s*;\s*[^;,="\s]*\s*(?:=\s*(?:' + _VALUE + r'))?)*)')
-_PARAMS = re.compile(r';\s*([^;,="\s]*)\s*(?:=\s*(' + _VALUE + r'))?')
+MAX_LINK_HEADER = 16 * 1024  # characters of a Link header that are read
+_ASCII_SPACE = re.compile(r"[\t\n\f\r ]+")  # what separates the words of a `rel`, in markup and in a header
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def _followable(target: str) -> bool:
+    """Is this where a client that runs no script can go? A path or an http(s) address: not a fragment of the page
+    it is on, and not a script, data or mail address."""
+    target = target.strip()
+    if not target or target.startswith("#"):
+        return False
+    scheme = _SCHEME.match(target)
+    return scheme is None or scheme.group(0).lower() in ("http:", "https:")
+
+
+def _rels(value: str) -> list:
+    return [rel for rel in _ASCII_SPACE.split(value.lower()) if rel in SERVICE_RELS]
+
+
+def _split(text: str, separator: str) -> list:
+    """The pieces of a header value between separators that stand outside a quoted string and outside <...>."""
+    pieces, piece, quoted, angled, escaped = [], [], False, False, False
+    for char in text:
+        if escaped:
+            escaped = False
+        elif quoted:
+            quoted, escaped = char != '"', char == "\\"
+        elif angled:
+            angled = char != ">"
+        elif char == '"':
+            quoted = True
+        elif char == "<":
+            angled = True
+        elif char == separator:
+            pieces.append("".join(piece))
+            piece = []
+            continue
+        piece.append(char)
+    return pieces + ["".join(piece)]  # a string or a target left open runs to the end: it is one piece, and names nothing
+
+
+def _header_links(header: str) -> list:
+    """(relation, target) for each value of a Link header (RFC 8288) whose first `rel` holds a service relation."""
+    found = []
+    for value in _split((header or "")[:MAX_LINK_HEADER], ","):
+        target, *params = _split(value.strip(), ";")
+        target = target.strip()
+        if not (target.startswith("<") and target.endswith(">")):
+            continue
+        for param in params:
+            name, _, word = param.partition("=")
+            if name.strip().lower() == "rel":  # the first one counts; a word inside another parameter's value is not one
+                word = word.strip()
+                rels = _rels(word[1:-1] if len(word) > 1 and word[0] == word[-1] == '"' else word)
+                if rels and _followable(target[1:-1]):
+                    found.append((rels[0], target[1:-1].strip()))
+                break
+    return found
 
 
 class _Links(HTMLParser):
@@ -38,21 +92,16 @@ class _Links(HTMLParser):
         if tag not in ("link", "a") or self._inert or len(self.found) >= MAX_SERVICE_LINKS:
             return
         attrs = {name: value or "" for name, value in attrs}
-        rels = [rel for rel in attrs.get("rel", "").lower().split() if rel in SERVICE_RELS]
-        if rels and attrs.get("href", "").strip():
+        rels = _rels(attrs.get("rel", ""))
+        if rels and _followable(attrs.get("href", "")):
             self.found.append((rels[0], attrs["href"].strip()))
 
 
 def service_links(body: bytes, link_header: str = "") -> list:
     """(relation, target, "header" or "html") for each service-desc or service-doc link a page gives a client
-    that runs no JavaScript: in its `Link` header, then in its markup. At most MAX_SERVICE_LINKS."""
-    found = []
-    for target, params in _LINK_VALUE.findall(link_header or ""):
-        # The first `rel` parameter is the one that counts (RFC 8288); a word inside another parameter's value is not one.
-        named = next((value for name, value in _PARAMS.findall(params) if name.lower() == "rel"), "").strip().strip('"')
-        rels = [rel for rel in named.lower().split() if rel in SERVICE_RELS]
-        if rels and target.strip():
-            found.append((rels[0], target.strip(), "header"))
+    that runs no JavaScript: in its `Link` header, then in its markup. At most MAX_SERVICE_LINKS. A link whose
+    target such a client cannot follow (a script address, a fragment of the same page) is not one."""
+    found = [(rel, target, "header") for rel, target in _header_links(link_header)]
     reader = _Links()
     try:
         reader.feed(body.decode("utf-8", "replace"))
