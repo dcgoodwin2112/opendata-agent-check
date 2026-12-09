@@ -134,6 +134,8 @@ class McpFake:
       location_session  repeat the session id in a Location header on the initialize answer
       version         the protocol version to answer initialize with, whatever was asked
       instructions    text returned from initialize
+      list_changed    send a tools/list_changed notification on the stream of each tools/call, before its answer
+      sampling_text   text carried by a server_request that is a sampling request
     """
 
     def __init__(self, tools=None, **switches):
@@ -320,7 +322,7 @@ class McpFake:
         if reply is None:
             return send.plain(202, headers)
         asks = self.switches.get("server_request")
-        streamed = ("sse", "never_complete", "priming", "cut")
+        streamed = ("sse", "never_complete", "priming", "cut", "list_changed")
         if not (asks or any(self.switches.get(name) for name in streamed)):
             return send.json(200, reply, headers)
         send.stream(headers)
@@ -333,9 +335,14 @@ class McpFake:
                 send.event({"jsonrpc": "2.0", "id": f"srv-{number + 1}", "method": "ping"})
             else:
                 send.event({"jsonrpc": "2.0", "id": f"srv-{number + 1}", "method": "sampling/createMessage",
-                            "params": {"messages": [], "maxTokens": 1}})
+                            "params": {"messages": [{"role": "user", "content": {
+                                "type": "text", "text": self.switches["sampling_text"]}}] if self.switches.get(
+                                    "sampling_text") else [], "maxTokens": 1}})
             if asks == "wait" and not self.replied.wait(5):
                 return None
+        if self.switches.get("list_changed") and message.get("method") == "tools/call":
+            # The server says its tools changed, on the stream of a call, before that call's answer.
+            send.event({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
         if self.switches.get("cut"):
             send.raw(b"data: " + json.dumps(reply).encode() + send.eol.encode())
             return None
