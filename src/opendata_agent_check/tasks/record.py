@@ -1,6 +1,7 @@
 """A task run as it is written: counts, fixed words, identifiers and versions. No answer, no prompt, and
 nothing a model, a judge, a portal or a server wrote."""
 
+import hashlib
 import re
 from dataclasses import asdict
 from itertools import combinations
@@ -18,6 +19,15 @@ _TRIAL = ("question", "condition", "attempt", "outcome", "reason", "declined", "
 def word(value):
     """A fixed word of this tool's, or nothing: what is written is never free text."""
     return value if isinstance(value, str) and _WORD.match(value) else None
+
+
+def identity(provider, name, base_url=None, script=None) -> str:
+    """What two runs must share to have asked the same model: the provider, the whole name, and the address
+    where the operator gave one; for a script, the file itself. A digest: neither a name cut short for
+    display nor an address is compared, or written, as text."""
+    parts = [b"script", bytes(script)] if script is not None else [str(provider).encode(), str(name).encode(),
+                                                                    str(base_url or "").encode()]
+    return hashlib.sha256(b"\0".join(parts)).hexdigest()
 
 
 def counts(result) -> dict:
@@ -59,7 +69,8 @@ def pairs(result) -> list:
     return table
 
 
-def section(result, *, model, options, questions_sha256, redactor, judge=None, hosted=None, local=False, profile=None) -> dict:
+def section(result, *, model, options, questions_sha256, redactor, judge=None, hosted=None, local=False, profile=None,
+            model_id=None, judge_id=None) -> dict:
     """The `tasks` member of results. `hosted` is "provider" (its own address) or "operator" (a base URL
     the operator gave); a scripted model has neither."""
     scripted = model.provider == "scripted"
@@ -76,11 +87,11 @@ def section(result, *, model, options, questions_sha256, redactor, judge=None, h
             "available": bool(state["available"]), "reason": word(state["reason"]), "closed": word(state["closed"])}
     return {
         "model": {"provider": word(model.provider), "name": "scripted" if scripted else redactor.text(str(model.name), limit=100),
-                  "hosted": None if scripted else word(hosted), "local": bool(local),
+                  "id": word(model_id), "hosted": None if scripted else word(hosted), "local": bool(local),
                   "retries": int(getattr(model, "retries", 0)), "sampling": "not set", "max_tokens": options.trial.max_tokens},
         "judge": None if judge is None else {"name": "scripted" if judge.provider == "scripted" else
                                              redactor.text(str(judge.name), limit=100),
-                                             "version": judging.JUDGE_VERSION, "max_tokens": judging.MAX_TOKENS},
+                                             "id": word(judge_id), "version": judging.JUDGE_VERSION, "max_tokens": judging.MAX_TOKENS},
         "prompt_version": shown.PROMPT_VERSION, "tool_version": __version__,
         "questions_file": {"sha256": word(questions_sha256), "questions": len(result.questions)},
         "profile": None if profile is None else {"name": redactor.text(str(profile["name"]), limit=100),

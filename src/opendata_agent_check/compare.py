@@ -148,9 +148,9 @@ def _mcp_difference(a, b):
 
 _COMPLETED = ("correct", "wrong", "no-answer")
 # What must be the same for two task runs' counts to be set side by side at all.
-_TASK_SETTINGS = (("the model", lambda t: [t["model"][name] for name in ("provider", "name", "hosted", "local", "max_tokens")]),
+_TASK_SETTINGS = (("the model", lambda t: [t["model"][name] for name in ("id", "provider", "hosted", "local", "max_tokens")]),
                   ("the prompt version", lambda t: t["prompt_version"]),
-                  ("the judge", lambda t: t["judge"]),
+                  ("the judge", lambda t: t["judge"] and [t["judge"][name] for name in ("id", "version", "max_tokens")]),
                   ("the limits of a trial", lambda t: [t["limits"][name] for name in ("turns", "tool_calls", "data_chars")]))
 
 
@@ -164,13 +164,18 @@ def _tasks(a, b):
     if a["run"]["origin"] != b["run"]["origin"] or (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
         why.append("the portal or its platform")
     why += [name for name, of in _TASK_SETTINGS if of(first) != of(second)]
+    # A name is written for a reader and may be cut short; a script has none. Without the digest that says
+    # which model or script it was, two runs are not known to have asked the same one.
+    if not all(who is None or who["id"] for run in (first, second) for who in (run["model"], run["judge"])):
+        why.append("a model that results do not identify")
     if why:
         return {"comparable": False, "why": why, "conditions": [], "coverage": []}
     coverage, rows = [], []
     asked = [{q["id"]: q["fingerprint"] for q in run["questions"] if q["status"] == "asked" and q["id"]} for run in (first, second)]
     common = {name for name in asked[0] if name in asked[1] and asked[0][name] == asked[1][name]}
-    apart = len(set(asked[0]) | set(asked[1])) - len(common)
-    if apart or len(first["questions"]) != len(second["questions"]):
+    # Counted over every question either file records, whatever became of it in each.
+    apart = len({q["id"] for run in (first, second) for q in run["questions"]} - common)
+    if apart:
         coverage.append(f"{apart} question(s) were asked in one run only, or had another answer in each "
                         "(stale, ungradable, absent or changed): they are left out")
     if first["limits"]["attempts"] != second["limits"]["attempts"]:

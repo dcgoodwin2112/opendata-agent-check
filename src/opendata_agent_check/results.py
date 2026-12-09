@@ -3,6 +3,8 @@
 import json
 import os
 import re
+import shutil
+import tempfile
 from datetime import datetime, timezone
 from importlib import resources
 
@@ -371,7 +373,9 @@ class Results:
             raise FileExistsError(f"the output directory already holds {existing[0]}")
         # All three or none. Each is written whole under a name of this process's own, then given its real
         # name by a link, which never replaces a file and never follows one someone else left there.
-        staged = {name: os.path.join(directory, f".{name}.{os.getpid()}.part") for name in OUTPUT_FILES}
+        # The staging directory is this call's own: made new, with a name no one else has, and private.
+        workspace = tempfile.mkdtemp(prefix=".writing-", dir=directory)
+        staged = {name: os.path.join(workspace, name) for name in OUTPUT_FILES}
         published = []
         try:
             for name in OUTPUT_FILES:
@@ -385,7 +389,5 @@ class Results:
                 os.unlink(os.path.join(directory, name))
             raise
         finally:
-            for path in staged.values():
-                if os.path.lexists(path):
-                    os.unlink(path)
+            shutil.rmtree(workspace, ignore_errors=True)  # only what this call made
         return document

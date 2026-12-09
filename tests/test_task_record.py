@@ -3,6 +3,7 @@
 import copy
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -87,6 +88,15 @@ class Counting(unittest.TestCase):
         self.assertEqual([record.complete({"ended": r.ended, "skipped": r.skipped}) for r in (skipped, ended, whole)],
                          [False, False, True])
 
+    def test_what_says_which_model_it_was(self):
+        long = "m" * 120
+        ids = [record.identity("anthropic", long), record.identity("anthropic", long + "x"),  # the same when cut to 100
+               record.identity("openai", "m", "https://one.test/v1"), record.identity("openai", "m", "https://two.test/v1"),
+               record.identity("scripted", "script", script=b"one"), record.identity("scripted", "script", script=b"two")]
+        self.assertEqual(len(set(ids)), 6)
+        self.assertTrue(all(record.word(value) and len(value) == 64 for value in ids))
+        self.assertNotIn("one.test", "".join(ids))
+
     def test_only_fixed_words_are_written(self):
         result = made()
         result.trials[0].reason = "a model wrote this"  # no such reason exists: were one to, it is not written
@@ -112,7 +122,8 @@ class Written(Base):
     def section(self, result=None, model=None, judge=None, **options):
         result = result if result is not None else self.result
         section = record.section(result, model=model or self.model, options=self.task.options, questions_sha256=SHA,
-                                 redactor=self.fetcher.redactor, hosted="provider", judge=judge)
+                                 redactor=self.fetcher.redactor, hosted="provider", judge=judge,
+                                 model_id=record.identity("anthropic", "oracle"), judge_id=judge and record.identity("anthropic", judge.name))
         self.run_.results.set_tasks(section)
         document = json.loads(json.dumps(self.run_.results.document()))
         self.assertEqual(validate(document, load_schema()), [])
@@ -211,6 +222,14 @@ class Written(Base):
             with mock.patch("os.link", second_fails), self.assertRaises(OSError):
                 self.run_.results.write(out)
             self.assertEqual(os.listdir(out), [])  # the one that was published is taken back, and no part file is left
+            # What someone else left in the directory is not this call's to remove, whatever it is called.
+            os.mkdir(os.path.join(out, ".writing-theirs"))
+            Path(out, ".writing-theirs", "results.json").write_text("theirs")
+            linked.clear()
+            with mock.patch("os.link", second_fails), self.assertRaises(OSError):
+                self.run_.results.write(out)
+            self.assertEqual((os.listdir(out), os.listdir(os.path.join(out, ".writing-theirs"))), ([".writing-theirs"], ["results.json"]))
+            shutil.rmtree(os.path.join(out, ".writing-theirs"))
             # A file that was there before is not replaced, and is still there after.
             Path(out, "report.md").write_text("mine")
             with self.assertRaises(FileExistsError) as refused:
@@ -232,7 +251,7 @@ class Comparing(Base):
         options.setdefault("conditions", ("alone", "fetch", "fetch-guided", "mcp"))
         self.go(model=Hosted(self.answers, wrong=wrong), **options)
         section = record.section(self.result, model=self.model, options=self.task.options, questions_sha256=SHA,
-                                 redactor=self.fetcher.redactor, hosted="provider",
+                                 redactor=self.fetcher.redactor, hosted="provider", model_id=record.identity("anthropic", "oracle"),
                                  profile={"name": "p", "version": "1", "sha256": SHA})
         self.run_.results.set_tasks(section)
         document = json.loads(json.dumps(self.run_.results.document()))
@@ -270,6 +289,11 @@ class Comparing(Base):
         result = self.tasks(a, b)
         self.assertEqual({row["pairs"] for row in result["conditions"]}, {(n - 3) * 2})
         self.assertIn("3 question(s) were asked in one run only", result["coverage"][0])
+        # A question neither run could ask, for another reason in each, is still said to be left out.
+        a2, b2 = copy.deepcopy(a), copy.deepcopy(a)
+        a2["tasks"]["questions"][0].update(status="stale")
+        b2["tasks"]["questions"][0].update(status="ungradable", reason="budget")
+        self.assertIn("1 question(s) were asked in one run only", self.tasks(a2, b2)["coverage"][0])
         # The same number of attempts asked for, and one run cut midway through its second pass.
         b = copy.deepcopy(a)
         cut = [t for t in b["tasks"]["trials"] if t["attempt"] == 2 and t["condition"] == "mcp"]
@@ -290,11 +314,12 @@ class Comparing(Base):
     def test_what_makes_two_runs_not_comparable(self):
         a = self.document()
         changes = {
-            "the model": lambda d: d["tasks"]["model"].update(name="another"),
+            "the model": lambda d: d["tasks"]["model"].update(id=record.identity("anthropic", "another")),
+            "a model that results do not identify": lambda d: d["tasks"]["model"].update(id=None),
             "the model ": lambda d: d["tasks"]["model"].update(hosted="operator"),
             "the model  ": lambda d: d["tasks"]["model"].update(max_tokens=1),
             "the prompt version": lambda d: d["tasks"].update(prompt_version="2"),
-            "the judge": lambda d: d["tasks"].update(judge={"name": "j", "version": "1", "max_tokens": 16}),
+            "the judge": lambda d: d["tasks"].update(judge={"name": "j", "id": "c" * 64, "version": "1", "max_tokens": 16}),
             "the limits of a trial": lambda d: d["tasks"]["limits"].update(tool_calls=3),
             "the portal or its platform": lambda d: d["run"].update(origin="https://files.test"),
             "the portal or its platform ": lambda d: d["platform"].update(name="ckan"),
@@ -304,9 +329,10 @@ class Comparing(Base):
                 b = copy.deepcopy(a)
                 change(b)
                 result = compare.compare(a, b)
-                self.assertEqual(result["tasks"], {"comparable": False, "why": [name.strip()], "conditions": [], "coverage": []})
+                why = [name.strip()] if "identify" not in name else ["the model", name]
+                self.assertEqual(result["tasks"], {"comparable": False, "why": why, "conditions": [], "coverage": []})
                 lines = "\n".join(compare.render(result))
-                self.assertIn(f"Task results are not comparable: the runs differ in {name.strip()}.", lines)
+                self.assertIn(f"Task results are not comparable: the runs differ in {', '.join(why)}.", lines)
                 self.assertNotIn("->", lines.split("Task results")[1])  # no count is set beside another
 
     def test_what_touches_one_condition_only(self):
@@ -357,6 +383,23 @@ class Comparing(Base):
         result = compare.compare(old, new)
         self.assertEqual(([entry["id"] for entry in result["changed"]], result["coverage"]), (["access.home"], []))
         self.assertIn("the results use different schema versions (0.3 and 0.4)", result["notes"])
+
+    def test_a_file_with_a_condition_of_its_own_is_not_read(self):
+        a = self.document()
+        for where in ("conditions", "counts"):
+            bad = copy.deepcopy(a)
+            bad["tasks"][where]["alone\x1b[2J\nforged: 9 of 9"] = bad["tasks"][where]["alone"]
+            directory = Path(self.tmp.name) / where
+            directory.mkdir()
+            (directory / "results.json").write_text(json.dumps(bad))
+            code, out, err = cli(["compare", str(directory), str(directory)])
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("does not match the results schema, version 0.4", err)
+            self.assertNotIn("forged", err)
+        for change in (lambda d: d["tasks"]["trials"][0].update(condition="x"), lambda d: d["tasks"]["pairs"][0].update(a="x")):
+            bad = copy.deepcopy(a)
+            change(bad)
+            self.assertTrue(validate(bad, load_schema()))
 
     def test_a_task_runs_file_is_read_by_compare_and_is_no_sample(self):
         a = self.document()

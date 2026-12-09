@@ -15487,8 +15487,8 @@
   {
     "id": "r9-write-parts",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                if os.path.lexists(path):\n                    os.unlink(path)",
-    "new": "                if False:\n                    os.unlink(path)",
+    "old": "            shutil.rmtree(workspace, ignore_errors=True)  # only what this call made",
+    "new": "            pass",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15531,8 +15531,8 @@
   {
     "id": "r9-cmp-model",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "(\"the model\", lambda t: [t[\"model\"][name] for name in (\"provider\", \"name\", \"hosted\", \"local\", \"max_tokens\")])",
-    "new": "(\"the model\", lambda t: [t[\"model\"][name] for name in (\"provider\",)])",
+    "old": "for name in (\"id\", \"provider\", \"hosted\", \"local\", \"max_tokens\")])",
+    "new": "for name in (\"provider\",)])",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15553,8 +15553,8 @@
   {
     "id": "r9-cmp-judge",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "(\"the judge\", lambda t: t[\"judge\"])",
-    "new": "(\"the judge\", lambda t: None)",
+    "old": "t[\"judge\"] and [t[\"judge\"][name] for name in (\"id\", \"version\", \"max_tokens\")]",
+    "new": "None",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15722,6 +15722,42 @@
     "new": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\")",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "r9-cmp-unidentified",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        why.append(\"a model that results do not identify\")",
+    "new": "        pass",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-cmp-coverage-all",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "for run in (first, second) for q in run[\"questions\"]} - common)",
+    "new": "for run in (first, second) for q in run[\"questions\"] if q[\"status\"] == \"asked\"} - common)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-id-address",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "str(base_url or \"\").encode()]",
+    "new": "b\"\"]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-id-script",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "parts = [b\"script\", bytes(script)] if script is not None else",
+    "new": "parts = [b\"script\"] if script is not None else",
+    "tests": [
+      "tests.test_task_record"
     ]
   }
 ]
