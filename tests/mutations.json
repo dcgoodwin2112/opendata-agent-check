@@ -15142,7 +15142,7 @@
   {
     "id": "jd-run-stop",
     "file": "src/opendata_agent_check/tasks/judge.py",
-    "old": "            return Verdict(\"ungraded\", reason, reason, error.terminal)",
+    "old": "            return Verdict(\"ungraded\", reason, None if reason == \"tokens\" else reason, error.terminal)",
     "new": "            return Verdict(\"ungraded\", reason)",
     "tests": [
       "tests.test_task_judge"
@@ -15280,6 +15280,25 @@
     "old": "                + (trials * (1 + getattr(self.judge.model, \"retries\", 0)) if self.judge is not None else 0),",
     "new": "                ,",
     "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "jd-tokens-not-run-stop",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "None if reason == \"tokens\" else reason, error.terminal)",
+    "new": "reason, error.terminal)",
+    "tests": [
+      "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "so-answer-needs-normal-stop",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "    if reply.stop != \"end\":\n        return end(\"no-answer\")  # stopped some other way",
+    "new": "    if False:\n        return end(\"no-answer\")  # stopped some other way",
+    "tests": [
+      "tests.test_task_solver",
       "tests.test_task_judge"
     ]
   }

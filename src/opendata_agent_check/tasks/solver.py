@@ -179,6 +179,8 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             history += results
         if refused:
             history.append({"role": "user", "text": shown.refusals(refused)})
+    if reply.stop != "end":
+        return end("no-answer")  # stopped some other way (filtered, refused): what it holds is not read as an answer
     kind, answer = grader.read(reply.text)
     if kind != "answer":
         trial.declined = kind == "declined"

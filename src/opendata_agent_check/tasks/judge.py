@@ -57,10 +57,11 @@ class Judge:
         except ProviderError as error:
             if error.category != "budget" or error.reason == "retry-wait":
                 return Verdict("ungraded", "judge-error", "model-closed" if error.terminal else None, error.terminal)
-            # Why nothing was sent, in the words of the layer that stopped it. Each of these ends the run: a
-            # solver's request is larger than a judge's, and uses the same path.
+            # Why nothing was sent, in the words of the layer that stopped it. The run's time and the path's caps
+            # end the run for every request. The allowance does not: a judge's request can be the larger one (a
+            # long candidate), and the next solver's may still fit.
             reason = budget.why if error.reason == "gate" else "time" if error.reason == "time" else "model-requests"
-            return Verdict("ungraded", reason, reason, error.terminal)
+            return Verdict("ungraded", reason, None if reason == "tokens" else reason, error.terminal)
         # A verdict is one word from a reply that ended as replies end. Nothing else of the reply is kept.
         if reply.stop != "end" or reply.calls or reply.text.strip() not in VERDICTS:
             return Verdict("ungraded", "judge-verdict")

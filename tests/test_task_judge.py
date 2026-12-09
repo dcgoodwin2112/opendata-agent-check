@@ -58,7 +58,8 @@ class Asked(Base):
         self.assertEqual((wrong.outcome, wrong.judged, self.judge_model.requests), ("wrong", False, []))  # a rule's "wrong" stands
         trial = self.solve([answer("anything")], None)
         self.assertEqual((trial.outcome, trial.reason, trial.judged, trial.judge_requests), ("ungraded", "no-judge", False, 0))
-        for reply in (Reply(text="no answer line", usage=(1, 1), stop="end"), Reply(text="NO ANSWER", usage=(1, 1), stop="end")):
+        for reply in (Reply(text="no answer line", usage=(1, 1), stop="end"), Reply(text="NO ANSWER", usage=(1, 1), stop="end"),
+                      answer("filtered part-way", stop="other"), answer("with a tool stop and no call", stop="tool")):
             trial = self.solve([reply], [says("CORRECT")])
             self.assertEqual((trial.outcome, self.judge_model.requests), ("no-answer", []))
 
@@ -146,7 +147,8 @@ class LimitsAndErrors(Base):
         judge_estimate = probe.judge_tokens_in + probe.judge_tokens_out  # 31; the reservation is larger
         self.assertEqual((judge_estimate, self.budget.used), (31, 131))
         trial = self.solve([answer("x", usage=(5000, 0))], [says("CORRECT")], budget=Budget(5000 + 10))
-        self.assertEqual((trial.outcome, trial.reason, trial.run_stop, self.judge_model.requests), ("ungraded", "tokens", "tokens", []))
+        # The allowance is not the run's end: a judge's request can be the larger one, and the next solver's may fit.
+        self.assertEqual((trial.outcome, trial.reason, trial.run_stop, self.judge_model.requests), ("ungraded", "tokens", None, []))
         clock = [0.0]
         model = Recording([lambda request: clock.__setitem__(0, 99.0) or answer("x")])
         judge_model = Recording([says("CORRECT")])

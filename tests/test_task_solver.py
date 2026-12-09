@@ -54,11 +54,13 @@ class Outcomes(Base):
         self.assertEqual(trial, Trial("%s" % COUNT.id, "alone", 1, "correct", None, False, 1, 0, 1, 10, 5, 0, False, False))
         self.assertEqual((self.solve([answer("8")]).outcome, self.solve([Reply(text="It is 7.", usage=(1, 1))]).outcome),
                          ("wrong", "no-answer"))
-        declined = self.solve([Reply(text="I cannot tell.\nNO ANSWER", usage=(1, 1))])
+        declined = self.solve([Reply(text="I cannot tell.\nNO ANSWER", usage=(1, 1), stop="end")])
         self.assertEqual((declined.outcome, declined.declined), ("no-answer", True))
         self.assertFalse(self.solve([Reply(text="", usage=(1, 1))]).declined)
         self.assertEqual(self.solve([answer("anything")], key=q.Key("text", "x")).outcome, "ungraded")
         self.assertEqual(self.solve([answer("7")], attempt=3).attempt, 3)
+        # A reply that did not end as replies end is not read for an answer, whatever its last line says.
+        self.assertEqual([self.solve([answer("7", stop=stop)]).outcome for stop in ("other", "tool")], ["no-answer", "no-answer"])
 
     def test_the_model_is_told_which_trial_by_an_id_that_follows_no_answer(self):
         self.solve([answer("7")], condition="fetch", attempt=2)
