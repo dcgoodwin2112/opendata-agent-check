@@ -117,7 +117,7 @@ def _profile(path):
         raise UrlError(f"--profile: {exc}") from None
 
 
-SAMPLE_SCHEMAS = ("0.2", "0.3")  # results a sample can be reused from
+SAMPLE_SCHEMAS = ("0.2", "0.3", "0.4")  # results a sample can be reused from
 
 
 def _saved_sample(path) -> list:
@@ -130,6 +130,8 @@ def _saved_sample(path) -> list:
     version = document.get("schema_version") if isinstance(document, dict) else None
     if not isinstance(version, str) or version not in SAMPLE_SCHEMAS or validate(document, load_schema(version)):
         raise UrlError("--same-sample: not a results.json of schema version " + " or ".join(SAMPLE_SCHEMAS))
+    if document.get("tasks") is not None:
+        raise UrlError("--same-sample: that file is a task run's, which samples nothing")
     sample = document["sample"]
     if not sample or not sample["datasets"]:
         raise UrlError("--same-sample: that run sampled no dataset")

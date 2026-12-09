@@ -793,8 +793,8 @@
   {
     "id": "res-incomplete-not-flagged",
     "file": "src/opendata_agent_check/results.py",
-    "old": "\"complete\": not any(state[\"stopped\"] for state in origins.values())\n",
-    "new": "\"complete\": True\n",
+    "old": "complete = not any(state[\"stopped\"] for state in origins.values()) and not self._untested",
+    "new": "complete = True",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -910,7 +910,8 @@
       "tests.test_results",
       "tests.test_cli",
       "tests.test_secrets_e2e",
-      "tests.test_redact"
+      "tests.test_redact",
+      "tests.test_task_record"
     ]
   },
   {
@@ -5705,8 +5706,8 @@
   {
     "id": "s2-cli-old-schema-refused",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\")",
-    "new": "SAMPLE_SCHEMAS = (\"0.3\",)",
+    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\")",
+    "new": "SAMPLE_SCHEMAS = (\"0.3\", \"0.4\")",
     "tests": [
       "tests.test_cli"
     ]
@@ -15329,6 +15330,398 @@
     "new": "redactor.secrets(text) != text for text in (url, *read))",
     "tests": [
       "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "r9-unavailable-counted",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "        if not state[\"available\"]:\n            continue  # it did not run",
+    "new": "        if False:\n            continue  # it did not run",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-cut-as-wrong",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"wrong\": sum(trial.outcome == \"wrong\" for trial in trials)",
+    "new": "\"wrong\": sum(trial.outcome != \"correct\" for trial in trials)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-completed-all",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"completed\": sum(trial.outcome in COMPLETED for trial in trials)",
+    "new": "\"completed\": len(trials)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-pairs-any",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "        if trial.outcome in COMPLETED:\n            done.setdefault",
+    "new": "        if True:\n            done.setdefault",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-word",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "return value if isinstance(value, str) and _WORD.match(value) else None",
+    "new": "return value",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-name-redacted",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"scripted\" if scripted else redactor.text(str(model.name), limit=100)",
+    "new": "\"scripted\" if scripted else str(model.name)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-scripted-requests",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "used.get(\"model_requests_written\", 0), None",
+    "new": "used.get(\"model_requests_written\", 0), used.get(\"model_requests_written\", 0)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-not-reached",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "{\"available\": None, \"reason\": None, \"closed\": None} if state is None",
+    "new": "{\"available\": False, \"reason\": None, \"closed\": None} if state is None",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-complete-skipped",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "return tasks[\"ended\"] is None and not tasks[\"skipped\"]",
+    "new": "return tasks[\"ended\"] is None",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-complete-ended",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "return tasks[\"ended\"] is None and not tasks[\"skipped\"]",
+    "new": "return not tasks[\"skipped\"]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-skipped-column",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"skipped\": sum(skipped.condition == condition for skipped in result.skipped)}",
+    "new": "\"skipped\": len(result.skipped)}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-judged-column",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "\"judged\": sum(trial.judged for trial in trials)",
+    "new": "\"judged\": 0",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-tasks-findings",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"findings\": self._findings if tasks is None else [],",
+    "new": "\"findings\": self._findings,",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-tasks-sample",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"sample\": self._sample if tasks is None else None,",
+    "new": "\"sample\": self._sample,",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-tasks-complete",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            complete = record.complete(tasks)\n",
+    "new": "            complete = True\n",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-write-rollback",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            for name in published:\n                os.unlink(os.path.join(directory, name))\n            raise",
+    "new": "            raise",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-write-parts",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "                if os.path.lexists(path):\n                    os.unlink(path)",
+    "new": "                if False:\n                    os.unlink(path)",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-write-link",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "os.link(staged[name], os.path.join(directory, name))",
+    "new": "os.replace(staged[name], os.path.join(directory, name))",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-origin",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"] or (a.get(\"platform\") or {}).get(\"name\") != (b.get(\"platform\") or {}).get(\"name\"):\n        why.append",
+    "new": "if (a.get(\"platform\") or {}).get(\"name\") != (b.get(\"platform\") or {}).get(\"name\"):\n        why.append",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-platform",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"] or (a.get(\"platform\") or {}).get(\"name\") != (b.get(\"platform\") or {}).get(\"name\"):\n        why.append",
+    "new": "if a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"]:\n        why.append",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-model",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(\"the model\", lambda t: [t[\"model\"][name] for name in (\"provider\", \"name\", \"hosted\", \"local\", \"max_tokens\")])",
+    "new": "(\"the model\", lambda t: [t[\"model\"][name] for name in (\"provider\",)])",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-prompt",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(\"the prompt version\", lambda t: t[\"prompt_version\"])",
+    "new": "(\"the prompt version\", lambda t: None)",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-judge",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(\"the judge\", lambda t: t[\"judge\"])",
+    "new": "(\"the judge\", lambda t: None)",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-limits",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "lambda t: [t[\"limits\"][name] for name in (\"turns\", \"tool_calls\", \"data_chars\")]",
+    "new": "lambda t: None",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-fingerprint",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if name in asked[1] and asked[0][name] == asked[1][name]}",
+    "new": "if name in asked[1]}",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-asked",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if q[\"status\"] == \"asked\" and q[\"id\"]}",
+    "new": "if q[\"id\"]}",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-completed",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "and t[\"outcome\"] in _COMPLETED and t[\"question\"] in common}",
+    "new": "and t[\"question\"] in common}",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-common",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "and t[\"outcome\"] in _COMPLETED and t[\"question\"] in common}",
+    "new": "and t[\"outcome\"] in _COMPLETED}",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-mcp",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if condition == \"mcp\" and mcp_differs:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-guidance",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if condition == \"fetch-guided\" and first[\"guidance_requested\"] != second[\"guidance_requested\"]:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-profile",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(None if first[\"profile\"] == second[\"profile\"] else",
+    "new": "(None if True else",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-one-only",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "            if any(state and state[\"available\"] for state in states):\n",
+    "new": "            if False:\n",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-ground",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "findings_of = lambda run: \"0.3\" if run[\"schema_version\"] == \"0.4\" else run[\"schema_version\"]",
+    "new": "findings_of = lambda run: run[\"schema_version\"]",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-kind-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if bool(a.get(\"tasks\")) != bool(b.get(\"tasks\")):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-attempts-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if first[\"limits\"][\"attempts\"] != second[\"limits\"][\"attempts\"]:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-cmp-not-comparable-shown",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if tasks is not None and not tasks[\"comparable\"]:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-same-sample-tasks",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    if document.get(\"tasks\") is not None:\n        raise UrlError",
+    "new": "    if False:\n        raise UrlError",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_cli",
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "r9-sample-04",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\")",
+    "new": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\")",
+    "tests": [
+      "tests.test_cli"
     ]
   }
 ]

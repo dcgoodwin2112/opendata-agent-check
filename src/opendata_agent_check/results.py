@@ -8,7 +8,7 @@ from importlib import resources
 
 from . import USER_AGENT, __version__
 
-SCHEMA_VERSION = "0.3"
+SCHEMA_VERSION = "0.4"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 MAX_ITEMS = 60  # rows kept under one finding
@@ -37,7 +37,7 @@ _TYPES = {
 }
 
 
-SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3")
+SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3", "0.4")
 
 
 def load_schema(version: str = SCHEMA_VERSION) -> dict:
@@ -105,6 +105,7 @@ class Results:
         self._platform = None
         self._sample = None
         self._mcp = None
+        self._tasks = None
         self._untested = set()  # findings with something refused or not tested, counted before rows are capped
 
     def _clean(self, value, limit=200):
@@ -179,6 +180,10 @@ class Results:
                      "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}
         self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
 
+    def set_tasks(self, section) -> None:
+        """A task run's record (`tasks.record.section`). Such a run's file holds no findings and no sample."""
+        self._tasks = section
+
     def add_fetch_failure(self, finding_id, layer, result, what) -> None:
         """Record a finding for a fetch that gave no usable response."""
         status, reason = OUTCOME_TO_FINDING[result.outcome]
@@ -189,6 +194,14 @@ class Results:
         fetcher = self._fetcher
         origins = fetcher.state_summary()
         limits = fetcher.limits
+        tasks = self._tasks
+        if tasks is not None:
+            from .tasks import record  # here, not at the top: the task package imports this module
+
+            complete = record.complete(tasks)
+        else:
+            # Complete means every check ran: no origin stopped, nothing refused or left untested.
+            complete = not any(state["stopped"] for state in origins.values()) and not self._untested
         return {
             "schema_version": SCHEMA_VERSION,
             "tool": {"name": "opendata-agent-check", "version": __version__},
@@ -200,9 +213,7 @@ class Results:
                 "origin": str(fetcher.origin),
                 "allowed_origins": sorted(str(origin) for origin in fetcher.allowed),
                 "allow_private": fetcher.allow_private,
-                # Complete means every check ran: no origin stopped, nothing refused or left untested.
-                "complete": not any(state["stopped"] for state in origins.values())
-                and not self._untested,
+                "complete": complete,
                 "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"]),
                 "limits": {
                     "max_requests_per_origin": limits.max_requests,
@@ -214,13 +225,18 @@ class Results:
                 },
             },
             "platform": self._platform,
-            "sample": self._sample,
+            "sample": self._sample if tasks is None else None,
             "mcp": self._mcp,
             "origins": origins,
-            "findings": self._findings,
+            "findings": self._findings if tasks is None else [],
+            "tasks": tasks,
         }
 
     def report(self, document) -> str:
+        if document["tasks"] is not None:
+            from .tasks import record
+
+            return "\n".join(record.report(document, _cell))
         run = document["run"]
         lines = [
             "# opendata-agent-check report",
@@ -353,8 +369,23 @@ class Results:
         existing = [name for name in OUTPUT_FILES if os.path.lexists(os.path.join(directory, name))]
         if existing:
             raise FileExistsError(f"the output directory already holds {existing[0]}")
-        # "x" creates each file exclusively and never follows a link someone else left there.
-        for name in OUTPUT_FILES:
-            with open(os.path.join(directory, name), "x", encoding="utf-8") as handle:
-                handle.write(contents[name])
+        # All three or none. Each is written whole under a name of this process's own, then given its real
+        # name by a link, which never replaces a file and never follows one someone else left there.
+        staged = {name: os.path.join(directory, f".{name}.{os.getpid()}.part") for name in OUTPUT_FILES}
+        published = []
+        try:
+            for name in OUTPUT_FILES:
+                with open(staged[name], "x", encoding="utf-8") as handle:
+                    handle.write(contents[name])
+            for name in OUTPUT_FILES:
+                os.link(staged[name], os.path.join(directory, name))
+                published.append(name)
+        except BaseException:
+            for name in published:
+                os.unlink(os.path.join(directory, name))
+            raise
+        finally:
+            for path in staged.values():
+                if os.path.lexists(path):
+                    os.unlink(path)
         return document
