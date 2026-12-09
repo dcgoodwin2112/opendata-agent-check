@@ -1,0 +1,176 @@
+# Phase 4: validation
+
+Tier: Full for the request log's trial marker and the task run's MCP caps (stage 1: the fetcher, and what a run may send to a server); Medium for `compare` and reporting (stages 2, 3); Small for the fixture states and docs (stages 0, 4). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for this work, and the session does not switch). Branch: `phase-4`. Source: `PLAN.md` revision 8, the Phase 4 row, "Why" (third point), "Layers" 6 (order, record, reporting), "Output" (`compare`).
+
+Status: **draft for the owner; nothing is built.** Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
+
+## Goal and scope fence
+
+`PLAN.md`'s claim for this tool is that it measures agent success directly and reports the other layers as findings. Phase 4 tests the link between the two, once, under control: **when a portal changes in a way a check reports, does the task test's outcome move, and by more than it moved between two runs of the unchanged portal?**
+
+Delivered:
+
+1. A fixture portal in states that each differ from the baseline in one published thing and in no data.
+2. `compare` for two task runs reports the difference per condition with its spread, and can be held to the pairs that other runs also completed.
+3. The request log says which condition a model's request belonged to, so "did the model ever read the thing that changed" has an answer.
+4. A written protocol (`docs/validation.md`) an operator can follow on a portal they control.
+5. One real-model experiment on the fixture, run by the owner, with the prediction and every setting written down first, and the result written up whatever it is.
+
+The release gate is, as before, a model that needs no provider.
+
+Out of scope: a significance test or any single number for "the effect"; a claim about any other model, portal or change; a real DKAN or CKAN install; the public case study (parked); changes to how a trial is run, prompted or scored (`prompt_version` stays 1).
+
+## For the owner
+
+1. **Which change is tested.** The smoke run's log decides a lot here. Without guidance the model asked for the home page 13 times and for `/llms.txt` and `/api/1` never; the fixture's home page is an empty JavaScript shell, as a decoupled DKAN front end is. Two arms are proposed:
+   - **Arm A, `llms`: `/llms.txt` appears.** An existing check (`access.llms-txt`) reports it. Nothing else is needed. On the smoke run's evidence it will probably show no movement: that is a real result about a contested convention, and a cheap one.
+   - **Arm B, `home`: the home page's HTML names the API description** (a plain link, and a `service-desc` link relation, RFC 8631). It is on the path the model actually took. **No check reports it today.** Testing it as "a change a check reports" means a new layer 1 check, which is a change to `PLAN.md`'s check list and so yours to approve.
+   - Recommended: both arms, sharing one baseline. Without a yes to the new check, arm A alone.
+2. **The real-model runs** (stage 6). They spend money. The smoke run used about 5,300 tokens a trial. Recommended: 14 questions, 4 conditions, 4 attempts (224 trials, about 1.2 million tokens a run). Four runs (baseline, arm A, arm B, baseline again): about 4.7 million tokens expected, 10 million at the caps. Arm A alone: three runs, about 3.6 million. `--price-in` and `--price-out` print the figure before anything is sent.
+3. **Which model.** Recommended: the smoke run's (`claude-haiku-5-5`). One model only; a second is a second experiment.
+4. **The public case study** (`PLAN.md`: "written up as a case study, not as proof"). Parked: it needs a portal of the owner's choosing that can be changed, requests to a host that is not a fixture, and a public write-up that names it.
+
+Stages 0 to 4 do not wait for answers 2 to 4. Arm B's fixture state and check wait for answer 1.
+
+## Design
+
+### The controlled change
+
+The first draft removed the OpenAPI document at `/api/1`. That cannot be done: the DKAN adapter detects the platform from that document, forced or not, so a portal without it gets no questions and no task run. `api.description` therefore cannot be the thing that changes. `/api/1` is served in every state.
+
+| State | `/llms.txt` | Home page HTML | Check that changes |
+|---|---|---|---|
+| `bare` (baseline) | 404 | the JavaScript shell | n/a |
+| `llms` (arm A) | a text file that names the API description and the two query paths | as `bare` | `access.llms-txt`: `fail` to `pass` |
+| `home` (arm B, if approved) | 404 | the shell, plus a link to `/api/1` and `<link rel="service-desc">` | the new check: `fail` to `pass` |
+
+- Today's fixture serves a one-line `llms.txt`. The `llms` state's file is written out in stage 0 and is the whole treatment: what a model can gain from it is what it says.
+- No data changes in any state, so every question keeps its id and fingerprint.
+- **The claim is about the bundle that changed, named exactly.** Arm A's result is about this `llms.txt` on this fixture, not about `llms.txt` files.
+- The CKAN fixture is not used.
+
+### What is run
+
+The same `tasks` command four times, in this order: `bare`, `llms`, `home`, `bare`. The two baselines bracket the arms, so a drift over the session shows as a baseline difference and is not all in the last run. Same questions file, model, attempts, limits, port (the same origin), profile and tool version. All four conditions, `fetch-guided` on `--guidance adapter`.
+
+| Condition | What the change can reach | Role |
+|---|---|---|
+| `fetch` | the model may find what changed for itself | **under test** |
+| `fetch-guided` | little: the model is already told the API | reference near the top |
+| `alone` | nothing: no tool | reference at the bottom |
+| `mcp` | nothing through its own tools | reference at the top |
+
+**What the references can and cannot show.** In the smoke run `alone` was 0 of 14 and `mcp` 14 of 14: each can move one way only. They show a run that broke; they do not show that two runs were alike. And `mcp` shares state with the fetch conditions (the portal budget, a refusal, the `robots.txt` latch): a change in what `fetch` asks for can close `mcp`. So:
+
+- the settings below are chosen so no shared cap can be reached;
+- a run in which any condition closed, any trial was skipped, or the portal's origin stopped is **reported as inconclusive for the conditions it touched**, with the event named. Settings are not changed after a run has been looked at.
+
+### Reading the result
+
+- **The anchor is the first `bare` run.** Each arm is compared with it.
+- **`bare` against `bare` is one observed repeat difference,** not a noise floor: one draw of how far two identical runs can differ. An arm's difference being larger than it is described as that, and no more.
+- **All four runs are read over the same pairs:** the question-and-attempt pairs completed in every run, per condition. Pairs left out are counted and shown by what left them out (cut short by reason, skipped).
+- **Exposure is reported beside the outcome.** From the request log's trial marker: in how many `fetch` trials the model asked for `/llms.txt` (arm A) or the home page and then `/api/1` (arm B). An arm in which the model never read what changed measured availability, not usefulness, and the write-up says so.
+
+### The prediction, written before the runs (stage 5)
+
+Committed to this file before stage 6 and not edited after: the exact command line and every setting; which condition is expected to move in each arm and which way; exposure expected; the sentence that will be used for "no difference seen" (the arm's `fetch` difference from the anchor is no larger than the repeat difference, or questions that moved up do not outnumber those that moved down); the events that make a condition inconclusive; and that either outcome is written up the same way.
+
+### Settings fixed for the runs
+
+Chosen so that no shared cap can be reached even if every trial uses every tool call (8 a trial).
+
+| Setting | Value | Why |
+|---|---|---|
+| `--trials` | 4 | two fetch conditions x 14 questions x 4 attempts x 8 calls = 896 portal requests at most; preparation and admission took 15 in the smoke run; the command's ceiling is 1,000 |
+| `--max-requests` | 1000 | above |
+| `--mcp-max-calls` | 448 | 14 x 4 x 8 |
+| `--mcp-max-requests` | 480 | calls, plus session setup and teardown |
+| `--max-tokens` | 2,500,000 | about twice what is expected; a run that ends on it is inconclusive for what it skipped |
+| `--interval`, `--max-seconds` | written into the prediction | the same in every run |
+
+Five attempts cannot be guaranteed under the portal ceiling, so four.
+
+### `compare` for two task runs: what is added
+
+Today: per condition, pairs completed in both, and correct in each. No comparability rule is loosened.
+
+| Addition | What it is |
+|---|---|
+| Per attempt | For each attempt both runs made (read from the trial records, attempts 1 to 10 only): correct of the pairs both completed, in each run, each with its own denominator |
+| Questions that moved | Over questions with a pair completed in both: correct more often in the second run, less often, the same |
+| `--common-with FILE` (repeatable) | Counts only the pairs also completed in each named run. The same comparability rules apply to every named file; one that fails them is a usage error. This is how four runs are read over one set of pairs |
+| What left the comparison | Per run and condition, over **all** recorded trials, not the common pairs: cut short by reason, skipped by reason, the condition's closing reason |
+| Work done | Per run and condition, over all recorded trials: tokens (marked where any trial's usage was estimated), tool calls **attempted** (a call refused before any request is counted, and the label says so), model requests |
+
+- **Counts only.** No percentage, mean, interval or test statistic.
+- **Attempts are not draws from a population of questions.** The same questions are asked each time; the spread is over a model's sampling. The report says so.
+- A run with one attempt has no per-attempt spread: the line says so.
+- **Results files are untrusted input.** Every label the new lines print is one of a fixed list or is cleaned as `tool.version` is; a reason that is not a known word is shown as `other`. Nothing iterates up to a number a file declares.
+
+### The request log's trial marker (stage 1)
+
+A `task-fetch` line and an `mcp:tools/call` line made during a trial gain two client-written fields: `condition` (one of the four words) and `trial` (the trial's ordinal in the run). Nothing a model, portal or server wrote. Requests outside a trial (preparation, admission, guidance, session setup) carry neither. If the log's lines are held to a schema, it is versioned with this.
+
+Exposure is then counted by the tool, for fixed paths it names itself (`/llms.txt`, `/`, `/api/1`): `compare` does not read request logs; a small reader, `tools/exposure.py`, does, and the protocol uses it.
+
+### MCP caps as options (stage 1)
+
+`--mcp-max-calls` (1 to 1,000; default 120) and `--mcp-max-requests` (1 to 1,200; default 160). The transport's connection and inbound-message caps stay derived from the request cap as today (two and four times it); the bounds line says so. Recorded in `tasks.bounds`, which already holds the effective MCP bounds and is open in schema 0.4: **no schema change.** `compare` reads them from there; a difference is a coverage line, as a difference in attempts is, and the `mcp` row is still shown.
+
+### The fixture's states
+
+`fixtures.dkan_routes(base, state="llms")`, default today's behaviour; `tools/fixture_portal.py dkan PORT [mcp] [bare|llms|home]`. Stage 0 shows, by running `check` and `questions` on each state: the findings differ from `bare` in the one named check only; the platform is detected in every state; the questions' ids and fingerprints are identical.
+
+### The protocol (`docs/validation.md`)
+
+For an operator with a portal they can change: pick one change a check reports; freeze the questions file; fix every setting so no shared cap can be reached; baseline, change, baseline; `compare --common-with`; exposure; read the arm against the repeat difference and name anything inconclusive. And what it does not show. One page, cross-referenced from `docs/tasks.md` and the README.
+
+## Ledger
+
+| # | Claim | Test |
+|---|---|---|
+| V1 | Each state differs from `bare` in one finding and no data | `check` on each state against expected tables; `questions` gives the same ids and fingerprints on all; the platform is detected on all |
+| V2 | Per-attempt counts are over pairs both runs completed, each with its denominator | Two runs of three attempts with a pair completed in one only, a stale question and a cut trial |
+| V3 | Questions that moved | A callable test model that is right on a question only where a fetch of `/llms.txt` answered 200: `bare` against `llms` shows it moved up; `bare` against `bare` shows none |
+| V4a | Within-run spread is shown | A test model whose answer depends on the attempt: the per-attempt counts differ and the totals are equal |
+| V4b | A between-run difference on an unchanged portal is shown | Two runs on `bare` with test models that share an identity and differ in one answer: the repeat difference is not zero |
+| V5 | Comparability is unchanged | Every existing "not comparable" and coverage case gives its line; different MCP caps give a coverage line and the `mcp` row |
+| V6 | `--common-with` | A pair completed in A and B and cut in C is in no count; C failing a comparability rule is a usage error; the case the review found (the two deltas counting different trials) gives equal pair sets |
+| V7 | What left the comparison, and work done | A condition that closed between trials (losses in `skipped`), a cut trial with tokens spent, a refused tool call, an estimated usage: each under its label, over all trials |
+| V8 | The MCP caps | Defaults unchanged; out of range is a usage error with nothing requested; the call cap and the request cap each close `mcp` on their own, setup counted, and nothing is sent after; connections and messages scale as stated; `tasks.bounds` holds the values |
+| V9 | The trial marker | Every `task-fetch` and `mcp:tools/call` line of a trial has its condition and ordinal; no line outside a trial has either; `tools/exposure.py` counts a fixed path per condition on a run with both fetch conditions |
+| V10 | The protocol's commands work as written | `tools/validation_check.sh`: the fixture states, one fixed scripted model (it cannot react: it shows the commands and the printed lines, not an effect), the runs, the compares, against an expected file. Run by a test on the source tree, as `test_wheel_check` does; also in the wheel job |
+| V11 | Untrusted results | Control characters and secret-shaped text in a cut reason, a skip reason and a closing reason; an attempt number of a million: cleaned or `other`, and rendering stays bounded |
+| V12 | A run with one attempt | The per-attempt line says there is none |
+
+## Stages
+
+| # | Stage | Delivers | Ledger |
+|---|---|---|---|
+| 0 | Fixture states | `state=` in the fixture and `tools/fixture_portal.py`; the `llms` file; expected tables. Arm B's state and its check only after the owner's yes (the check is then a stage of its own, Medium, with its row in `docs/checks.md`) | V1 |
+| 1 | Trial marker and MCP caps | The two log fields; `tools/exposure.py`; the two options, bounds line, `tasks.bounds` | V8, V9 |
+| 2 | Spread in `compare` | Per attempt, questions moved, `--common-with`, what left, work done; render lines | V2 to V7, V11, V12 |
+| 3 | Protocol and gate | `docs/validation.md`, `tools/validation_check.sh` and its test, README and `docs/tasks.md` cross-references | V10 |
+| 4 | Phase end | The roles in `REVIEWERS.md` (stage 1 is Full: a second audit); merge | n/a |
+| 5 | Prediction | The "Prediction" section, with the exact commands and settings, committed | n/a |
+| 6 | The runs (waits for the owner) | `bare`, `llms`, `home`, `bare` with a real model; compares; exposure; each read against its request log | n/a |
+| 7 | Write-up | `docs/validation-fixture.md`: what was run, the repeat difference, each arm, exposure, what was inconclusive, the limits. `docs/checks.md`: the evidence line of each check tested gains this run, graded as what it is | n/a |
+
+Order matters: the marker and the caps before the spread, since both are read by it; the prediction before the runs. **The code merges at stage 4 without waiting for the runs:** stages 5 to 7 are docs on a follow-up branch, as the smoke run's record was. The gate for stage 4 is the suite, the full mutation run and V10's test, all local.
+
+## Risks
+
+- **Nothing moves, because the model never reads what changed.** Likely for arm A. Exposure makes that visible; it is written up as availability without use.
+- **Fourteen questions are few.** A difference of one or two questions is inside any plausible repeat difference. The design can show a large effect or fail to show one; it cannot rank small ones.
+- **One repeat is one draw.** Two baselines do not give a distribution. More baselines cost a run each.
+- **A fixture is not a portal.** The write-up says what transfers (the method) and what does not (the size of any effect).
+- **Provider drift.** Four runs on one day; the model's name is recorded, its served version is not knowable. The bracketing baselines are the only guard.
+- **A new check written to be tested** (arm B) is a check chosen because it might matter. The write-up says the check came from the smoke run's log, and its evidence grade is this one run.
+- **The spread additions could be read as statistics.** They are counts beside counts; the report's wording is reviewed for any sentence that claims more.
+- **`compare`'s rules are the phase's foundation.** V5 holds every existing case.
+
+## Stage log
+
+| Stage | Tests | Mutations | Review |
+|---|---|---|---|
