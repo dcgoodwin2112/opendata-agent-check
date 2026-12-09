@@ -481,6 +481,10 @@ class Checks(Case):
                 ((200, dict(html, Link='</api/1>; rel="service-doc"'), b"<html></html>"), "pass", "1 link"),
                 ((200, html, b'<html><a href="/api/1">API</a><script>var a = \'<link rel="service-desc" href="/x">\'</script></html>'),
                  "fail", "no service-desc"),
+                # A link written out in a page of text is text; the header of such a page is still a header.
+                ((200, {"Content-Type": "text/plain"}, b'Example: link rel="service-desc" href="/api/1" goes in the head.\n'
+                  b'<link rel="service-desc" href="/api/1">'[:66]), "fail", "no service-desc"),
+                ((200, {"Content-Type": "text/plain", "Link": "</api/1>; rel=service-desc"}, b"plain"), "pass", "1 link"),
                 ((404, html, b'<html><link rel="service-desc" href="/api/1"></html>'), "not-tested (missing)", "answered 404")):
             findings, portal = self._one("dkan", routes={"/": route})
             finding = findings["access.api-link"]

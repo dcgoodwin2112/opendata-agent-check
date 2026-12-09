@@ -286,7 +286,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             f"{'scripted completions' if scripted else 'model requests'}; {bounds['tokens_allowance']} tokens allowed "
             f"(the last request may pass it); {bounds['seconds']:g} s; {bounds['portal_requests']} portal requests left; "
             f"up to {bounds['mcp_calls']} MCP tool calls in "
-            f"{bounds['mcp_requests']} MCP requests (and twice that many connections).")
+            f"{bounds['mcp_requests']} MCP requests (and at most twice that many connections and four times that many messages from the server).")
     if prices[0] is not None:
         said += (f" Estimated spend, not a ceiling: at most about {bounds['tokens_allowance'] * max(prices) / 1_000_000:.2f} "
                  "at the dearer of the two prices given, plus one request's excess.")

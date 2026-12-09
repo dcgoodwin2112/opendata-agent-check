@@ -28,7 +28,8 @@ def count(log_lines, trials, path) -> dict:
         name = record.get("condition") if isinstance(record, dict) else None
         return table.get(name) if isinstance(name, str) else None
 
-    for trial in trials if isinstance(trials, list) else []:
+    trials = trials if isinstance(trials, list) else []
+    for trial in trials:
         if row_of(trial) is not None:
             row_of(trial)["trials"] += 1
     for line in log_lines:
@@ -37,7 +38,9 @@ def count(log_lines, trials, path) -> dict:
         if row is None or entry.get("purpose") != "task-fetch":
             continue
         ordinal, url = entry.get("trial"), entry.get("url")
-        if type(ordinal) is not int or not isinstance(url, str):
+        # The ordinal is a trial's place in the record, from 1: a line that names a trial the record does not
+        # hold, or one of another condition, is not this run's.
+        if type(ordinal) is not int or not isinstance(url, str) or not 1 <= ordinal <= len(trials) or row_of(trials[ordinal - 1]) is not row:
             continue
         try:
             asked = urlsplit(url).path or "/"

@@ -70,7 +70,7 @@ Options beyond `check`'s:
 | `--mcp-max-calls N`, `--mcp-max-requests N` | The most MCP tool calls (default 120; up to 1,000), and the most requests written to the server, setup and teardown included (default 160; up to 1,200). Connections are capped at twice the request cap. A run of several attempts needs more than the defaults: see [validation.md](validation.md) |
 | `--price-in`, `--price-out` | Per million tokens. With both, an estimate of spend is printed. The tool ships no prices |
 
-Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request (a slow local model that takes longer fails each trial with `provider-error (timeout)`); 120 MCP tool calls and 160 MCP requests a run; at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
+Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request (a slow local model that takes longer fails each trial with `provider-error (timeout)`); at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
 
 `--max-seconds` is the end for every request. A program started with `--mcp-command` that does not stop when asked is given up to 4 more seconds before it is killed.
 

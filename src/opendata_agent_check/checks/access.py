@@ -80,7 +80,8 @@ def api_link(run, home) -> None:
         run.results.add_finding("access.api-link", 1, "not-tested", f"The page at the target URL answered {response.status}: "
                                 "it was not read for a link to an API description.", reason="missing", requests=home.seqs)
         return
-    links = htmlinfo.service_links(response.body, response.headers.get("link", ""))
+    # Markup is read only from a page served as markup: a link written out in a text file is not a link.
+    links = htmlinfo.service_links(response.body if _is_html(response) else b"", response.headers.get("link", ""))
     rel, target, where = links[0] if links else (None, None, None)
     # A target is a URL a portal wrote: its fragment is dropped and its query values are, as for any URL kept.
     evidence = {"links": len(links), "truncated": response.truncated, "first_relation": rel, "first_in": where,

@@ -445,7 +445,7 @@ class Comparing(Base):
         self.set_outcome(easy, "fetch", "wrong", lambda q, attempt: q == 1)
         self.set_outcome(easy, "fetch", "limit", lambda q, attempt: (q, attempt) in ((0, 2), (1, 1)) or q > 1 or attempt == 3, "tokens")
         row = self.row(easy, copy.deepcopy(easy))
-        self.assertEqual(([(e["pairs"], e["before"]) for e in row["attempts"]], row["same_questions"]), ([(1, 1), (1, 0)], False))
+        self.assertEqual(([(e["pairs"], e["before"]) for e in row["attempts"]], row["same_questions"]), ([(1, 1), (1, 0), (0, 0)], False))
         lines = compare.render(compare.compare(easy, copy.deepcopy(easy)))
         self.assertIn("      the attempts do not hold the same questions: a difference between them is partly which questions were "
                       "completed in each", lines)
@@ -478,7 +478,14 @@ class Comparing(Base):
                 if t["attempt"] == 3:
                     t["attempt"] = 1_000_000
         row = self.row(a, far)
-        self.assertEqual(([e["attempt"] for e in row["attempts"]], row["pairs"]), ([1, 2], 2 * n))
+        # The third attempt both runs set out to make is shown with nothing in it, not passed over.
+        self.assertEqual(([(e["attempt"], e["pairs"]) for e in row["attempts"]], row["pairs"]), ([(1, n), (2, n), (3, 0)], 2 * n))
+        self.assertIn(f"      per attempt: {n} of {n}, {n} of {n}, 0 of 0 -> {n} of {n}, {n} of {n}, 0 of 0 ", "\n".join(compare.render(compare.compare(a, far))))
+        # A file's own number of attempts is no bound on what is listed.
+        far["tasks"]["limits"]["attempts"] = a["tasks"]["limits"]["attempts"] = 10 ** 9
+        self.assertEqual(len(self.row(a, far)["attempts"]), compare.MAX_ATTEMPT)
+        a["tasks"]["limits"]["attempts"] = 2
+        self.assertEqual(len(self.row(a, far)["attempts"]), 2)
 
     def test_common_with_holds_two_comparisons_to_the_same_pairs(self):
         base = self.document(attempts=2)
@@ -545,16 +552,33 @@ class Comparing(Base):
         b["tasks"]["skipped"].append({"question": gone["question"], "condition": "mcp", "attempt": 2, "reason": "mcp-calls"})
         b["tasks"]["conditions"]["fetch"]["closed"] = "portal-budget"
         mine = [t for t in b["tasks"]["trials"] if t["condition"] == "fetch"]
-        mine[0].update(tokens_in=1000, tokens_out=10, judge_tokens_in=5, judge_tokens_out=1, tool_calls=3, requests=2, judge_requests=1)
+        mine[0].update(tokens_in=1000, tokens_out=10, judge_tokens_in=5, judge_tokens_out=1, tool_calls=3, requests=2, judge_requests=1,
+                       tokens_estimated=0, judge_tokens_estimated=0)
         mine[1].update(usage_estimated=True)
         first, second = self.row(a, b)["runs"]
         self.assertEqual((first["cut"], first["skipped"], first["closed"], first["estimated"], first["trials"]), ({}, {}, None, False, 2 * n))
         self.assertEqual((second["cut"], second["skipped"], second["closed"], second["estimated"], second["trials"]),
                          ({"limit.tool-calls": 2, "ungraded.no-judge": 1}, {"portal-budget": 1}, "portal-budget", True, 2 * n - 1))
         rest = lambda key, *also: sum(sum(t[name] for name in (key, *also)) for t in mine[1:])
+        every = ("tokens_in", "tokens_out", "tokens_estimated", "judge_tokens_in", "judge_tokens_out", "judge_tokens_estimated")
         self.assertEqual((second["tokens"], second["tool_calls"], second["model_requests"]),
-                         (1016 + rest("tokens_in", "tokens_out", "judge_tokens_in", "judge_tokens_out"), 3 + rest("tool_calls"),
-                          3 + rest("requests", "judge_requests")))
+                         (1016 + rest(*every), 3 + rest("tool_calls"), 3 + rest("requests", "judge_requests")))
+        # What a provider did not report was estimated and charged: it is in the total, which is marked.
+        est = copy.deepcopy(a)
+        one = next(t for t in est["tasks"]["trials"] if t["condition"] == "mcp")
+        before = self.row(a, est, "mcp")["runs"][1]["tokens"]
+        one.update(tokens_estimated=150, judge_tokens_estimated=7)
+        side = self.row(a, est, "mcp")["runs"][1]
+        self.assertEqual((side["tokens"] - before, side["estimated"]), (157, True))
+        # A scripted run made no request of a model: its count is of completions, and is called that.
+        self.assertIn(" tool calls attempted, ", second_line := next(
+            line for line in compare.render(compare.compare(a, b)) if line.startswith("      second run")))
+        self.assertTrue(second_line.endswith(" model requests"))
+        s1, s2 = copy.deepcopy(a), copy.deepcopy(a)
+        for document in (s1, s2):
+            document["tasks"]["model"].update(provider="scripted")
+        self.assertTrue(all(line.endswith(" scripted completions") for line in compare.render(compare.compare(s1, s2))
+                            if " run, all " in line))
         lines = compare.render(compare.compare(a, b))
         second_line = next(line for line in lines if line.startswith(f"      second run, all {2 * n - 1} trials: "))
         self.assertIn("cut short or not graded 3 (limit.tool-calls 2, ungraded.no-judge 1); skipped 1 (portal-budget 1); "

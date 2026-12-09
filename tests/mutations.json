@@ -16787,8 +16787,8 @@
   {
     "id": "al-header-passed",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "htmlinfo.service_links(response.body, response.headers.get(\"link\", \"\"))",
-    "new": "htmlinfo.service_links(response.body, \"\")",
+    "old": "response.body if _is_html(response) else b\"\", response.headers.get(\"link\", \"\"))",
+    "new": "response.body if _is_html(response) else b\"\", \"\")",
     "tests": [
       "tests.test_run"
     ]
@@ -16940,8 +16940,8 @@
   {
     "id": "p4-exp-ordinal",
     "file": "src/opendata_agent_check/tasks/exposure.py",
-    "old": "if type(ordinal) is not int or not isinstance(url, str):",
-    "new": "if not isinstance(url, str):",
+    "old": "if type(ordinal) is not int or not isinstance(url, str) or not 1 <= ordinal",
+    "new": "if not isinstance(url, str) or not 1 <= ordinal",
     "tests": [
       "tests.test_task_command"
     ]
@@ -17211,8 +17211,8 @@
   {
     "id": "p4-side-judge-tokens",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "number(t, \"tokens_in\", \"tokens_out\", \"judge_tokens_in\", \"judge_tokens_out\")",
-    "new": "number(t, \"tokens_in\", \"tokens_out\")",
+    "old": "number(t, \"tokens_in\", \"tokens_out\", \"tokens_estimated\", \"judge_tokens_in\", \"judge_tokens_out\",\n                                 \"judge_tokens_estimated\")",
+    "new": "number(t, \"tokens_in\", \"tokens_out\", \"tokens_estimated\")",
     "tests": [
       "tests.test_task_record"
     ]
@@ -17238,8 +17238,8 @@
   {
     "id": "p4-side-judge-requests",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "sum(number(t, \"requests\", \"judge_requests\") for t in trials)}",
-    "new": "sum(number(t, \"requests\") for t in trials)}",
+    "old": "sum(number(t, \"requests\", \"judge_requests\") for t in trials),",
+    "new": "sum(number(t, \"requests\") for t in trials),",
     "tests": [
       "tests.test_task_record"
     ]
@@ -17340,8 +17340,8 @@
   {
     "id": "p4-attempt-pairs",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "for pairs in [[pair for pair in every if pair[1] == n]] if pairs]",
-    "new": "for pairs in [[pair for pair in both if pair[1] == n]] if pairs]",
+    "old": "for pairs in [[pair for pair in every if pair[1] == n]]]",
+    "new": "for pairs in [[pair for pair in both if pair[1] == n]]]",
     "tests": [
       "tests.test_task_record"
     ]
@@ -17376,7 +17376,7 @@
   {
     "id": "p4-render-one",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    if len(attempts) > 1:\n        each",
+    "old": "    if len(attempts) > 1 and row[\"pairs\"]:\n        each",
     "new": "    if True:\n        each",
     "tests": [
       "tests.test_task_record"
@@ -17385,7 +17385,7 @@
   {
     "id": "p4-render-note",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if any(len(row[\"attempts\"]) > 1 for row in tasks[\"conditions\"]):",
+    "old": "if any(len(row[\"attempts\"]) > 1 and row[\"pairs\"] for row in tasks[\"conditions\"]):",
     "new": "if True:",
     "tests": [
       "tests.test_task_record"
@@ -17493,10 +17493,73 @@
   {
     "id": "p4-render-none",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "    elif attempts:\n        lines.append(\"      per attempt: one attempt",
+    "old": "    elif row[\"pairs\"]:\n        lines.append(\"      per attempt: one attempt",
     "new": "    elif True:\n        lines.append(\"      per attempt: one attempt",
     "tests": [
       "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-tokens-estimated",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "number(t, \"tokens_in\", \"tokens_out\", \"tokens_estimated\", \"judge_tokens_in\", \"judge_tokens_out\",\n                                 \"judge_tokens_estimated\")",
+    "new": "number(t, \"tokens_in\", \"tokens_out\", \"judge_tokens_in\", \"judge_tokens_out\")",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-scripted-label",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"scripted\": tasks[\"model\"][\"provider\"] == \"scripted\"}",
+    "new": "\"scripted\": False}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-attempts-made",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "for n in range(1, made + 1)",
+    "new": "for n in range(1, MAX_ATTEMPT + 1)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-attempts-bound",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "made = min(MAX_ATTEMPT, *(",
+    "new": "made = min(10 ** 9, *(",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-link-html-only",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "response.body if _is_html(response) else b\"\", response.headers",
+    "new": "response.body, response.headers",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p4-exp-in-record",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "or not 1 <= ordinal <= len(trials) or row_of(trials[ordinal - 1]) is not row:",
+    "new": "or not 1 <= ordinal <= len(trials):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-range",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "or not 1 <= ordinal <= len(trials) or row_of",
+    "new": "or not 1 <= ordinal or row_of",
+    "tests": [
+      "tests.test_task_command"
     ]
   }
 ]

@@ -394,7 +394,7 @@ class Runs(Command):
         self.assertIn(f"{document['tasks']['bounds']['portal_requests']} portal requests left; ", lines[1])
         self.assertTrue(lines[1].startswith(f"Up to {4 * n} trials ({n} questions, 4 conditions, 1 attempt(s)); up to {48 * n} scripted completions; "
                                             "2000000 tokens allowed"))
-        self.assertIn("up to 120 MCP tool calls in 160 MCP requests (and twice that many connections).", lines[1])
+        self.assertIn("up to 120 MCP tool calls in 160 MCP requests (and at most twice that many connections and four times that many messages from the server).", lines[1])
         self.assertNotIn("Estimated spend", self.stdout)
         correct = tasks["counts"]["alone"]["correct"]
         self.assertEqual(lines[2], f"alone: {correct} correct of {n} completed; 0 cut short, 0 skipped")
@@ -568,7 +568,7 @@ class Runs(Command):
         self.assertEqual((tasks["bounds"]["mcp_calls"], tasks["bounds"]["mcp_requests"]), (1000, 1200))
         self.assertEqual((document["mcp"]["limits"]["max_requests"], document["mcp"]["limits"]["max_connects"],
                           document["mcp"]["limits"]["max_messages"]), (1200, 2400, 4800))
-        self.assertIn("up to 1000 MCP tool calls in 1200 MCP requests (and twice that many connections).", self.stdout)
+        self.assertIn("up to 1000 MCP tool calls in 1200 MCP requests (and at most twice that many connections and ", self.stdout)
         setup = len(sent) - len(calls)
         self.assertGreater(len(trials), 3)
         # The call cap alone: seven calls are two trials and one call of a third; no eighth is sent.
@@ -628,7 +628,12 @@ class Runs(Command):
         more = exposure.count(self.written()["requests.jsonl"].splitlines() + [
             json.dumps({"purpose": "model", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 200}),
             json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": fetch_trial, "url": first["url"], "status": 404}),
+            # A line that names a trial the record does not hold, or a trial of another condition, is not this run's.
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": len(tasks["trials"]) + 1, "url": first["url"], "status": 200}),
+            json.dumps({"purpose": "task-fetch", "condition": "fetch", "trial": 0, "url": first["url"], "status": 200}),
+            json.dumps({"purpose": "task-fetch", "condition": "alone", "trial": fetch_trial, "url": first["url"], "status": 200}),
         ], tasks["trials"], path)
+        self.assertEqual(more["alone"]["asked"], 0)
         self.assertEqual((more["fetch"]["requests"] - table["fetch"]["requests"], more["fetch"]["ok"] - table["fetch"]["ok"],
                           more["fetch"]["asked"] - table["fetch"]["asked"]), (1, 0, 0))
         # One table, and every question that rests on it: asked for twice in each fetch trial, once in each guided

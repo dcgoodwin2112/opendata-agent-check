@@ -3,7 +3,8 @@
 #
 #   tools/validation_check.sh /path/to/venv/bin
 #
-# `check` on each state (one finding differs from `bare`), one questions file, then the same scripted task run on
+# `check` on each state (one finding differs from `bare`), one questions file (and each state's own, which must be
+# the same questions), then the same scripted task run on
 # bare, llms, home and bare again; `compare --common-with` over the four; the exposure reader on each.
 # What is printed must be tests/fixtures_expected/validation.txt.
 # A scripted model cannot react to what it reads: this shows the commands and the lines, not an effect.
@@ -31,7 +32,8 @@ serve() {  # state: the portal in that state, on the port the first one was give
   port="${base##*:}"
 }
 tool() { (cd "$work" && "$bin/opendata-agent-check" "$@"); }
-run() {  # name: check, then the task run, on the portal as it now is
+run() {  # name: check, the questions this state gives, then the task run, on the portal as it now is
+  tool questions "$base/" --allow-private --interval 0 --out "$work/questions-$1" >/dev/null
   tool check "$base/" --allow-private --interval 0 --out "$work/check-$1" >/dev/null || true  # findings fail; that is not an error here
   tool tasks "$base/" --allow-private --interval 0 --questions "$work/questions/questions.json" \
       --provider scripted --model "$work/script.json" --trials 2 --max-requests 1000 --mcp-max-calls 448 --mcp-max-requests 480 \
@@ -70,6 +72,8 @@ run bare-2
     echo "== exposure: $state, /llms.txt"
     "$bin/python" -m opendata_agent_check.tasks.exposure "$work/$state" /llms.txt
   done
+  echo "== exposure: home, the home page"
+  "$bin/python" -m opendata_agent_check.tasks.exposure "$work/home" /
 } >"$work/said.txt"
 if [ "${2:-}" = "--write" ]; then cp "$work/said.txt" "$root/tests/fixtures_expected/validation.txt"; fi
 diff -u "$root/tests/fixtures_expected/validation.txt" "$work/said.txt" >&2 \
@@ -83,5 +87,8 @@ for name in ("bare-1", "llms", "home", "bare-2"):
     assert asked and (ids is None or asked == ids), f"{name}: the questions asked are not those of the first run"
     ids = asked
     assert not tasks["skipped"] and tasks["ended"] is None, f"{name}: the run did not finish"
+    # The questions each state gives when asked afresh are the first state's: no data differs between them.
+    fresh = json.load(open(f"{sys.argv[1]}/questions-{name}/questions.json"))["questions"]
+    assert sorted((q["id"], q["fingerprint"]) for q in fresh) == ids, f"{name}: this state gives other questions"
 PY
 echo "validation: the protocol's commands printed the expected lines"

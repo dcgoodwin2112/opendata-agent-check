@@ -216,11 +216,14 @@ def _side(tasks, condition) -> dict:
             "cut": _tally(f"{t['outcome'] if t['outcome'] in _OUTCOMES else 'other'}.{_word(t['reason'])}" for t in cut),
             "skipped": _tally(_word(s["reason"]) for s in skipped),
             "closed": None if closed is None else _word(closed),
-            "tokens": sum(number(t, "tokens_in", "tokens_out", "judge_tokens_in", "judge_tokens_out") for t in trials),
-            # A provider that reported no usage leaves an estimate; the total then holds estimates.
+            # What the run's allowance was charged: reported usage, and this tool's estimate for a request whose
+            # usage the provider did not report. The total then holds estimates, and is marked.
+            "tokens": sum(number(t, "tokens_in", "tokens_out", "tokens_estimated", "judge_tokens_in", "judge_tokens_out",
+                                 "judge_tokens_estimated") for t in trials),
             "estimated": any(t.get("usage_estimated") or number(t, "tokens_estimated", "judge_tokens_estimated") for t in trials),
             "tool_calls": sum(number(t, "tool_calls") for t in trials),
-            "model_requests": sum(number(t, "requests", "judge_requests") for t in trials)}
+            "model_requests": sum(number(t, "requests", "judge_requests") for t in trials),
+            "scripted": tasks["model"]["provider"] == "scripted"}
 
 
 def _settings_apart(a, b) -> list:
@@ -320,9 +323,12 @@ def _tasks(a, b, also=()):
         if len(every) != len(both):
             coverage.append(f"{condition}: {len(both) - len(every)} pair(s) both runs completed were not completed in a run named "
                             "with --common-with: they are left out")
+        # Every attempt both runs set out to make, one with no pair in common included: an attempt that
+        # dropped out is shown as `0 of 0`, not passed over.
+        made = min(MAX_ATTEMPT, *(run["limits"]["attempts"] if type(run["limits"]["attempts"]) is int else 0 for run in (first, second)))
         attempts = [{"attempt": n, "pairs": len(pairs), "before": sum(done[0][pair] for pair in pairs),
                      "after": sum(done[1][pair] for pair in pairs)}
-                    for n in range(1, MAX_ATTEMPT + 1) for pairs in [[pair for pair in every if pair[1] == n]] if pairs]
+                    for n in range(1, made + 1) for pairs in [[pair for pair in every if pair[1] == n]]]
         moved = {"up": 0, "down": 0, "same": 0}
         for question in {pair[0] for pair in every}:
             before = sum(done[0][pair] for pair in every if pair[0] == question)
@@ -406,14 +412,14 @@ def _spread(row) -> list:
     """The lines under one condition's row. Every label is a fixed word or one `_word` passed."""
     lines = []
     attempts = row["attempts"]
-    if len(attempts) > 1:
+    if len(attempts) > 1 and row["pairs"]:
         each = lambda side: ", ".join(f"{entry[side]} of {entry['pairs']}" for entry in attempts)
         span = lambda side: f"{min(entry[side] for entry in attempts)} to {max(entry[side] for entry in attempts)}"
         lines.append(f"      per attempt: {each('before')} -> {each('after')} (lowest to highest: {span('before')} -> {span('after')})")
         if not row["same_questions"]:
             lines.append("      the attempts do not hold the same questions: a difference between them is partly which "
                          "questions were completed in each")
-    elif attempts:
+    elif row["pairs"]:
         lines.append("      per attempt: one attempt in common, so no spread between attempts")
     else:
         lines.append("      per attempt: no pair in common")
@@ -426,7 +432,7 @@ def _spread(row) -> list:
         lines.append(f"      {name} run, all {side['trials']} trials: cut short or not graded {listed(side['cut'])}; "
                      f"skipped {listed(side['skipped'])}{closed}; {side['tokens']} tokens"
                      f"{' (some estimated)' if side['estimated'] else ''}, {side['tool_calls']} tool calls attempted, "
-                     f"{side['model_requests']} model requests")
+                     f"{side['model_requests']} {'scripted completions' if side['scripted'] else 'model requests'}")
     return lines
 
 
@@ -461,7 +467,7 @@ def render(result: dict, clean=str) -> list:
             lines.append(f"  {row['condition']}: {row['before']} of {row['pairs']} -> {row['after']} of {row['pairs']}")
             lines += _spread(row)
         lines += [f"  - {note}" for note in tasks["coverage"]]
-        if any(len(row["attempts"]) > 1 for row in tasks["conditions"]):
+        if any(len(row["attempts"]) > 1 and row["pairs"] for row in tasks["conditions"]):
             lines.append("  Counts, not rates. The attempts ask the same questions again: a spread between attempts is never "
                          "a sample of questions.")
     return lines
