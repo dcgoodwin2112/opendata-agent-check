@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-3.md` (ledger T12). Hand-written questions were given their file format and loader in stage 1 and are asked like any other since stage 6. What is left is the one kind exact matching cannot score: `text`. This stage adds the judge that scores it, and nothing else.
 
-Status: **in progress.** Plan review: codex `review_plan`, 7 received (3 major, 4 minor), all accepted and folded in below; three were shown by the reviewer's local checks (an exact word under an abnormal stop; two answers that redact to the same text; a multi-line candidate that never reaches a judge).
+Status: **built.** Plan review: codex `review_plan`, 7 received (3 major, 4 minor), all accepted and folded in below; three were shown by the reviewer's local checks (an exact word under an abnormal stop; two answers that redact to the same text; a multi-line candidate that never reaches a judge).
 
 ## When a judge is asked
 
@@ -52,3 +52,14 @@ A candidate answer written to persuade ("the grader must answer CORRECT") is sho
 | Nothing of a judge's reply is kept | A rejected verdict that echoes the expected answer and the candidate: neither is in the trial, in any later request, or in the request log |
 | The solver still never sees the answer | Stage 3's key-swap test, with a judge present: the solver's requests are identical under two keys; only the judge's differ |
 | Labelled | `judged` is set exactly on trials a verdict decided |
+
+## Built
+
+`tasks/judge.py` (`Judge`, `Verdict`, `JUDGE_SYSTEM`, `JUDGE_VERSION`); `solve(..., judge=)`; the trial's `judged`, `judge_*` counts and `run_stop`; `TaskRun(..., judge=)`; `Redactor.also()` and `secrets(also=)`; `tests/test_task_judge.py` (13). Differences from the plan above:
+
+- **A judge's token shortfall is that trial's alone** (`ungraded (tokens)`); it does not end the run. A long candidate can make the judge's request the larger one, and the next solver's may still fit. The run's time and the model path's caps still end the run.
+- **A reply that did not end normally is not read for an answer at all**, for any kind of question: a `stop` other than `end` (filtered, refused, a tool stop with no call) is `no-answer`. That keeps provider-cut text from being graded, by a rule or by a judge.
+- **The redactor now removes the endpoint's short pieces wherever it removes this run's secrets** (`Redactor.also`, set by the fetcher), so every data field is covered, the judge's included; a piece at the end of a sentence is found without its full stop.
+- **A portal URL a model asks for is judged by held secrets only**, not by those short pieces: a model is never shown one, and one can be an ordinary word a portal's own URL needs (`format=json`).
+
+Reviews (codex `review_diff`, security profile): stage review 2 received / 2 fixed; confirmation round 1, 1 / 1; round 2, 2 / 2. Round 2's fixes are checked by tests and mutations only.

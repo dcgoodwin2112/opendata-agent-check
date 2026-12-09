@@ -215,3 +215,12 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **Admission that leaves the portal spent or stopped, the time up, or nothing to ask ends the run before any setup**: no guidance is asked for and no MCP session opened. `alone` is not run on its own in that case (the parent plan's rule).
 - **`--max-seconds` starts when the task run does** (after the run's preparation) and is a hard end for every request after it.
 - **A closed condition is not `unavailable`:** its completed trials count, and each trial it missed is a `Skipped` with the first cause.
+
+## 2026-12-09: Phase 3 stage 7, the judge
+
+- **A judge is asked only for `text` questions, once, with no tools**, and only a reply that ended normally and is exactly `CORRECT` or `WRONG` is a verdict.
+- **The judge's grading rule** is in its prompt: the candidate means what the expected answer means; leaving out what is needed, or contradicting it beside the right thing, is wrong.
+- **An answer that redaction would change is not judged** (`ungraded (redacted)`).
+- **A reply whose stop is not `end` is `no-answer`** for every kind of question.
+- **The judge shares the solver's provider path** (one channel, one key, one set of caps); it may be another model on it.
+- **A model's fetch URL is refused for held secrets and closed paths, not for the short pieces** of an MCP endpoint's address.
