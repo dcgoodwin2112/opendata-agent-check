@@ -250,11 +250,15 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     result = task.go()
     grant = fetcher.mcp_grant_summary()
     # A profile's name and version are its author's words: written only as plain words that hold no secret.
-    plain = lambda value: value if isinstance(value, str) and record.word(value) and redactor.text(value) == value else "other"
-    paired = None if grant is None else {"name": plain(grant["name"]), "version": plain(grant["version"])}
-    if paired is not None:
-        # The digest is over the whole file, the withheld word included: with it, a guess at that word could be tested.
-        paired["sha256"] = grant["sha256"] if "other" not in (paired["name"], paired["version"]) else None
+    # Not a secret the redactor knows, and not a piece of a hidden endpoint address, however short.
+    shown = lambda value: (isinstance(value, str) and record.word(value) is not None and redactor.text(value) == value
+                           and not fetcher.mcp_hides(value))
+    paired = None
+    if grant is not None:
+        whole = shown(grant["name"]) and shown(grant["version"])
+        # The digest is over the whole file, a withheld word included: with it, a guess at that word could be tested.
+        paired = {"name": grant["name"] if shown(grant["name"]) else "other",
+                  "version": grant["version"] if shown(grant["version"]) else "other", "sha256": grant["sha256"] if whole else None}
     results.set_tasks(record.section(
         result, model=model, judge=judge, options=task.options, questions_sha256=hashlib.sha256(data).hexdigest(),
         redactor=redactor, hosted=None if scripted else "provider" if args.base_url is None else "operator",

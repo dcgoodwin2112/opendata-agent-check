@@ -16265,15 +16265,6 @@
     ]
   },
   {
-    "id": "c9-profile-plain",
-    "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "and record.word(value) and redactor.text(value) == value else \"other\"",
-    "new": "else \"other\"",
-    "tests": [
-      "tests.test_task_command"
-    ]
-  },
-  {
     "id": "c9-mcp-section-tried",
     "file": "src/opendata_agent_check/tasks/commands.py",
     "old": "    if task._client is not None:\n        # A server was spoken to, or tried:",
@@ -16329,15 +16320,6 @@
     ]
   },
   {
-    "id": "c9-digest-withheld",
-    "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "if \"other\" not in (paired[\"name\"], paired[\"version\"]) else None",
-    "new": "if True else None",
-    "tests": [
-      "tests.test_task_command"
-    ]
-  },
-  {
     "id": "r9-requests-sent-portal",
     "file": "src/opendata_agent_check/results.py",
     "old": "if entry[\"sent\"] and entry.get(\"purpose\") != \"model\"),",
@@ -16378,6 +16360,42 @@
     "file": "src/opendata_agent_check/results.py",
     "old": "    \"deadline\": (\"not-tested\", \"error\"),  # a task",
     "new": "    # a task",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-profile-plain",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "and redactor.text(value) == value\n                           and not fetcher.mcp_hides(value))",
+    "new": "\n                           and not fetcher.mcp_hides(value))",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-profile-hidden-piece",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "\n                           and not fetcher.mcp_hides(value))",
+    "new": ")",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-digest-withheld",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "\"sha256\": grant[\"sha256\"] if whole else None}",
+    "new": "\"sha256\": grant[\"sha256\"]}",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-digest-kept",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "\"sha256\": grant[\"sha256\"] if whole else None}",
+    "new": "\"sha256\": None}",
     "tests": [
       "tests.test_task_command"
     ]

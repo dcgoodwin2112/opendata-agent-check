@@ -202,6 +202,31 @@ class Arguments(Command):
         self.assertEqual({k: document["mcp"]["profile"][k] for k in withheld}, withheld)
         self.assertEqual(document["tasks"]["profile"], withheld)
 
+    def test_a_profile_word_that_is_a_short_piece_of_a_hidden_address_and_one_that_is_the_word_other(self):
+        from opendata_agent_check.mcpbroker import shipped
+
+        for name, written, digest in (("zq81", "other", False), ("other", "other", True), (KEY, "other", None)):
+            with self.subTest(name):
+                self.start(mcp_path="/hooks/zq81/mcp")
+                profile = json.loads(shipped("dkan_mcp_server"))
+                profile["name"] = name
+                path = self.dir / f"profile-{digest}.json"
+                path.write_text(json.dumps(profile))
+                out = self.dir / f"out-{digest}"
+                model = (self.provider([anthropic_reply("ANSWER: blue")]) if name == KEY  # a run that holds a key
+                         else ["--provider", "scripted", "--model", self.script()])
+                code = self.tasks(*model, "--mcp", f"{self.base}/hooks/zq81/mcp",
+                                  "--mcp-hide-path", "--profile", str(path), "--conditions", "mcp", out=out,
+                                  questions=self.questions(generated=False, hand=[{}]))
+                self.assertEqual((code, self.stderr), (0, ""))
+                document = json.loads((out / "results.json").read_text())
+                for record_ in (document["tasks"]["profile"], document["mcp"]["profile"]):
+                    self.assertEqual((record_["name"], record_["sha256"] is not None), (written, bool(digest)))
+                self.assertNotIn(MARKER, json.dumps(self.written(out)) + self.stdout)
+                blob = json.dumps(self.written(out)) + self.stdout
+                at = blob.find("zq81")
+                self.assertEqual(at, -1, blob[max(0, at - 200):at + 60])
+
     def test_the_runs_time_starts_before_the_portal_is_asked(self):
         self.start(routes={"/robots.txt": (200, {"Content-Type": "text/plain"}, b"User-agent: *\nCrawl-delay: 5\n")})
         questions = self.questions(generated=False, hand=[{}])
