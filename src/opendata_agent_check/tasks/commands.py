@@ -1,19 +1,30 @@
 """The task test's commands. Arguments are checked before anything is requested."""
 
+import hashlib
 import math
 import os
+import sys
+from dataclasses import asdict
 from datetime import datetime, timezone
 
 from .. import __version__
-from ..fetcher import Fetcher, Limits
+from .. import jsonio, mcpstdio
+from ..fetcher import PACING_FLOOR, Fetcher, Limits, McpLimits
+from ..mcpbroker import FORMAT as PROFILE_FORMAT
 from ..netpolicy import UrlError
-from ..results import Results
+from ..results import OUTPUT_FILES, Results
 from ..run import Options, Run
 from ..sample import MAX_SAMPLE
-from . import questions as q
+from . import providers, questions as q, record
+from .runner import CONDITIONS, MAX_TRIALS, Options as TaskOptions, TaskRun
+from .scripted import MAX_BYTES as SCRIPT_BYTES, ScriptError, Scripted
 
 QUESTION_FILES = ("questions.json", "requests.jsonl")
 QUESTIONS_BUDGET = 120
+TASKS_BUDGET = 240  # portal requests: admission reads each table a question rests on, then the fetch conditions' own
+MCP_CALLS, MCP_REQUESTS = 120, 160  # a task run's caps on tool calls and on everything written to the server
+PROVIDERS = ("anthropic", "openai", "scripted")
+MAX_ATTEMPTS = 10
 
 
 def _portal(args, redactor, files):
@@ -86,3 +97,170 @@ def questions(args, say, redactor) -> int:
         say("Not made a question, by reason: " + ", ".join(f"{reason} {count}" for reason, count in sorted(reasons.items())))
     say(f"Wrote questions.json and requests.jsonl to {args.out}")
     return 0 if made else 1
+
+
+def _read(path, limit, what):
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(limit + 1)
+    except OSError:
+        raise UrlError(f"{what}: the file could not be read") from None
+    if len(data) > limit:
+        raise UrlError(f"{what}: the file is larger than this tool reads")
+    return data
+
+
+def tasks(args, say, redactor, load_profile, environ=None) -> int:
+    """Ask a model the questions of a file about one portal, under each condition, and write what happened."""
+    environ = os.environ if environ is None else environ
+    # 1. Arguments. Nothing is requested, read from the environment or started until all of them stand.
+    if not 1 <= args.max_requests <= 1000:
+        raise UrlError("--max-requests must be between 1 and 1000")
+    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:
+        raise UrlError("--interval must be a number of seconds between 0 and 3600")
+    conditions = tuple(args.conditions.split(","))
+    if len(set(conditions)) != len(conditions) or not set(conditions) <= set(CONDITIONS):
+        raise UrlError("--conditions is a comma-separated list of " + ", ".join(CONDITIONS) + ", each once")
+    if not 1 <= args.trials <= MAX_ATTEMPTS:
+        raise UrlError(f"--trials must be between 1 and {MAX_ATTEMPTS}")
+    if not 1000 <= args.max_tokens <= 1_000_000_000:
+        raise UrlError("--max-tokens must be between 1000 and 1000000000")
+    if not math.isfinite(args.max_seconds) or not 1 <= args.max_seconds <= 86400:
+        raise UrlError("--max-seconds must be between 1 and 86400")
+    prices = (args.price_in, args.price_out)
+    if (prices[0] is None) != (prices[1] is None) or any(
+            price is not None and (not math.isfinite(price) or price < 0) for price in prices):
+        raise UrlError("--price-in and --price-out are given together, each a number that is not negative")
+    if args.provider not in PROVIDERS or not args.model:
+        raise UrlError("--provider is one of " + ", ".join(PROVIDERS) + ", and --model names the model (for scripted, a script file)")
+    scripted = args.provider == "scripted"
+    if scripted and (args.base_url is not None or args.model_key_env is not None or args.model_local or args.judge_model is not None):
+        raise UrlError("a scripted model takes no --base-url, --model-key-env, --model-local or --judge-model")
+    if args.mcp_hide_path and args.mcp is None:
+        raise UrlError("--mcp-hide-path needs --mcp")
+    if args.mcp is not None and args.mcp_command is not None:
+        raise UrlError("--mcp and --mcp-command exclude each other: one MCP server is used in a run")
+    if (args.mcp_arg or args.mcp_env) and args.mcp_command is None:
+        raise UrlError("--mcp-arg and --mcp-env need --mcp-command")
+    if args.profile is not None and args.mcp is None and args.mcp_command is None:
+        raise UrlError("--profile needs --mcp or --mcp-command: a profile is paired with one server")
+    # 2. The files the operator named.
+    data = _read(args.questions, q.MAX_FILE_BYTES, "--questions")
+    document = jsonio.as_dict(jsonio.loads(data, limit=q.MAX_FILE_BYTES, exact=True))
+    entries = document.get("questions")
+    if document.get("format") != q.FORMAT or not isinstance(entries, list):
+        raise UrlError("--questions: not a questions file of format " + q.FORMAT)
+    if len(entries) * len(conditions) * args.trials > MAX_TRIALS:
+        raise UrlError(f"questions x conditions x --trials is more than {MAX_TRIALS} trials: ask fewer, or in fewer conditions")
+    script = _read(args.model, SCRIPT_BYTES, "--model") if scripted else None
+    profile = load_profile(args.profile) if args.profile is not None else None
+    # 3. The key, and where it may not go.
+    key, target = None, None
+    if not scripted:
+        key = providers.credential(args.provider, args.base_url, environ, args.model_key_env)
+        if key is not None:
+            redactor.register_secret(key)
+        target = providers.target(args.provider, key, args.base_url, local=args.model_local)
+    command = None
+    if args.mcp_command is not None:
+        try:
+            command = mcpstdio.command(args.mcp_command, args.mcp_arg, args.mcp_env, environ=environ)
+        except mcpstdio.CommandError as error:
+            raise UrlError(str(error)) from None
+        if key is not None and any(key in value for value in command.env.values()):
+            # Under whatever name: a program started as an MCP server is not given the key to the model.
+            raise UrlError("--mcp-command: the program's environment would hold the model key; it is not started")
+    if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
+        raise UrlError("the output directory already holds results; choose another --out or remove them")
+    try:
+        fetcher = Fetcher(
+            args.url, allow_private=args.allow_private, redactor=redactor, ca_file=args.ca_file,
+            limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
+            mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile, mcp_command=command,
+            mcp_generation=args.mcp_generation, mcp_max_calls=MCP_CALLS,
+            # A session lasts as long as the run may: the run's own end is what stops it.
+            mcp_limits=McpLimits(max_requests=MCP_REQUESTS, max_connects=2 * MCP_REQUESTS, max_messages=4 * MCP_REQUESTS,
+                                 session_seconds=args.max_seconds),
+            model=target)
+    except OSError:  # ssl.SSLError is one
+        raise UrlError("the --ca-file could not be read as PEM certificates") from None
+    # 4. The questions file against the portal named, as far as that can be said before asking the portal.
+    portal = jsonio.as_dict(document.get("portal"))
+    if portal.get("origin") != str(fetcher.origin) or (args.platform != "auto" and portal.get("platform") != args.platform):
+        raise UrlError("--questions: the file was made for another portal or platform")
+    try:
+        if scripted:
+            model, judge = Scripted.load(script), None
+        else:
+            channel = fetcher.model_channel()
+            maker = providers.Anthropic if args.provider == "anthropic" else providers.OpenAICompatible
+            model = maker(channel, args.model)
+            judge = maker(channel, args.judge_model) if args.judge_model is not None else None
+    except ScriptError as error:
+        raise UrlError(f"--model: {error}") from None
+    try:
+        os.makedirs(args.out, exist_ok=True)
+    except OSError:
+        raise UrlError("--out cannot be created as a directory") from None
+    if not os.access(args.out, os.W_OK | os.X_OK):
+        raise UrlError("--out is not a writable directory")
+    # 5. The portal: robots.txt, the home page, the platform. No sample: admission reads what the questions name.
+    pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
+        f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
+    say(f"Up to {args.max_requests} requests to {fetcher.origin}, at most one every {pace}.")
+    results = Results(fetcher, target=args.url, vantage=args.vantage)
+    run = Run(fetcher, results, args.url, Options(platform=args.platform))
+    run.prepare(sample=False)
+    if run.adapter is None:
+        raise UrlError("no supported platform was detected at that address: no question can be asked of it")
+    try:
+        questions = q.load(data, origin=str(fetcher.origin), platform=run.adapter.platform, redactor=redactor)
+    except q.QuestionsError as error:
+        raise UrlError(f"--questions: {error}") from None
+    # 6. The bounds, said before a model or a server is asked anything.
+    task = TaskRun(run, model, questions, TaskOptions(conditions=conditions, attempts=args.trials, guidance=args.guidance,
+                                                      max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge)
+    bounds = task.bounds()
+    said = (f"Up to {bounds['trials']} trials ({bounds['questions']} questions, {bounds['conditions']} conditions, "
+            f"{bounds['attempts']} attempt(s)); up to {bounds['model_requests']} "
+            f"{'scripted completions' if scripted else 'model requests'}; {bounds['tokens_allowance']} tokens allowed "
+            f"(the last request may pass it); {bounds['seconds']:g} s; up to {bounds['mcp_calls']} MCP tool calls in "
+            f"{bounds['mcp_requests']} MCP requests.")
+    if prices[0] is not None:
+        said += (f" Estimated spend, not a ceiling: at most about {bounds['tokens_allowance'] * max(prices) / 1_000_000:.2f} "
+                 "at the dearer of the two prices given, plus one request's excess.")
+    say(said)
+    sys.stdout.flush()
+    # 7. The run, and its record.
+    result = task.go()
+    grant = fetcher.mcp_grant_summary()
+    results.set_tasks(record.section(
+        result, model=model, judge=judge, options=task.options, questions_sha256=hashlib.sha256(data).hexdigest(),
+        redactor=redactor, hosted=None if scripted else "provider" if args.base_url is None else "operator",
+        local=bool(args.model_local), profile=grant,
+        model_id=record.identity(args.provider, args.model, args.base_url, script=script),
+        judge_id=None if judge is None else record.identity(args.provider, args.judge_model, args.base_url)))
+    if task.listed is not None or task.teardown is not None:
+        # A server was spoken to: who it was, and what was written to it, in the words a check uses.
+        listed = task.listed
+        results.set_mcp(
+            endpoint=fetcher.mcp_identity(), command=fetcher.mcp_command_identity(), client=task._client.summary(),
+            transport=fetcher.mcp_summary(), teardown=task.teardown, limits=asdict(fetcher.mcp_limits), tasks=True,
+            tools={"count": len(listed.tools) if listed is not None else 0, "complete": bool(listed and listed.complete),
+                   "reason": (listed.reason or None) if listed is not None else "not-listed", "approx_tokens": None},
+            profile=None if grant is None else {
+                "name": redactor.text(str(grant["name"]), limit=100), "version": redactor.text(str(grant["version"]), limit=40),
+                "format": PROFILE_FORMAT, "sha256": grant["sha256"], "tools": grant["tools"]})
+    written = results.write(args.out)["tasks"]
+    for condition, state in written["conditions"].items():
+        row = written["counts"].get(condition)
+        if row is None:
+            say(f"{condition}: " + ("not reached" if state["available"] is None else f"unavailable ({state['reason']})"))
+            continue
+        cut = sum(row["cut"].values())
+        say(f"{condition}: {row['correct']} correct of {row['completed']} completed; {cut} cut short, {row['skipped']} skipped"
+            + (f"; closed ({state['closed']})" if state["closed"] else ""))
+    if written["ended"]:
+        say(f"The run ended early: {written['ended']}.")
+    say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
+    return 0

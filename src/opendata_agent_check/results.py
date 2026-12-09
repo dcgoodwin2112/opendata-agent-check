@@ -169,7 +169,8 @@ class Results:
                           "unmatched_distributions": int(d["unmatched_distributions"])} for d in datasets[:50]],
         }
 
-    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None, command=None) -> None:
+    def set_mcp(self, *, endpoint, client, transport, teardown, tools, limits, profile=None, walk=None, command=None,
+                tasks=False) -> None:
         """The MCP section. Every value is a number, a boolean or a fixed word of
         this tool's, but for the endpoint's origin and path, which the operator gave."""
         # Not passed through the redactor: these are this tool's own words and the schema lists them, so a
@@ -185,7 +186,7 @@ class Results:
                        "env": [name for name in command["env"] if isinstance(name, str) and _WORD.match(name)],
                        "id": plain({"id": command["id"]})["id"]}
         self._mcp = {"endpoint": named, "command": command,
-                     "mode": "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
+                     "mode": "tasks" if tasks else "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
                      "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
                      "client": plain(client), "transport": plain(transport),
                      "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}

@@ -477,7 +477,8 @@
         "mode": {
           "enum": [
             "list-only",
-            "walk"
+            "walk",
+            "tasks"
           ]
         },
         "profile": {

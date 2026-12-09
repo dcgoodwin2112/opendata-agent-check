@@ -24,7 +24,7 @@ from .tasks import questions as task_questions
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
 USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], "
-               "opendata-agent-check questions URL [options], or opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
+               "opendata-agent-check questions URL [options], opendata-agent-check tasks URL --questions FILE --provider P --model M [options], or opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -90,6 +90,40 @@ def build_parser():
     asked.add_argument("--per-template", type=int, default=task_questions.PER_TEMPLATE, metavar="N",
                        help=f"questions of each kind (default {task_questions.PER_TEMPLATE}; 1 to 20)")
     asked.add_argument("--ca-file", default=None, help="as for check")
+    tasks = commands.add_parser("tasks", help="ask a model a file of questions about one portal, under several conditions")
+    tasks.add_argument("url", help="the home page URL of the portal the questions are about")
+    tasks.add_argument("--questions", required=True, metavar="FILE", help="a questions.json (from the questions command, or hand-written)")
+    tasks.add_argument("--provider", required=True, help="anthropic, openai (any endpoint that speaks its chat API), or scripted")
+    tasks.add_argument("--model", required=True, help="the model's name; for --provider scripted, a model script file")
+    tasks.add_argument("--base-url", default=None, metavar="URL",
+                       help="another address for the provider's API. No key is sent to it unless --model-key-env names one")
+    tasks.add_argument("--model-local", action="store_true", help="allow a private or loopback address for the model (a local model)")
+    tasks.add_argument("--model-key-env", default=None, metavar="NAME",
+                       help="the environment variable that holds the model key (default: the provider's own, for its own address)")
+    tasks.add_argument("--judge-model", default=None, metavar="NAME",
+                       help="a model, on the same provider, to score answers to hand-written questions of kind text")
+    tasks.add_argument("--conditions", default=",".join(task_commands.CONDITIONS), help="which to run, comma-separated (default: all four)")
+    tasks.add_argument("--trials", type=int, default=1, metavar="N", help="attempts at each question in each condition (default 1; 1 to 10)")
+    tasks.add_argument("--guidance", choices=("adapter", "portal"), default="adapter",
+                       help="what fetch-guided is given: this tool's note on the platform's API, or the portal's own description of it")
+    tasks.add_argument("--max-tokens", type=int, default=2_000_000, help="the run's token allowance, in and out together")
+    tasks.add_argument("--max-seconds", type=float, default=3600.0, help="the run's time")
+    tasks.add_argument("--max-requests", type=int, default=task_commands.TASKS_BUDGET,
+                       help=f"portal request budget (default {task_commands.TASKS_BUDGET})")
+    tasks.add_argument("--interval", type=float, default=1.0, help="as for check")
+    tasks.add_argument("--price-in", type=float, default=None, metavar="PER_MILLION",
+                       help="with --price-out: prices per million tokens, for a spend estimate. This tool ships none")
+    tasks.add_argument("--price-out", type=float, default=None, metavar="PER_MILLION", help="see --price-in")
+    for flag, options in (("--mcp", {"default": None, "metavar": "ENDPOINT"}), ("--mcp-hide-path", {"action": "store_true"}),
+                          ("--mcp-command", {"default": None, "metavar": "PROGRAM"}),
+                          ("--mcp-arg", {"action": "append", "default": [], "metavar": "ARG"}),
+                          ("--mcp-env", {"action": "append", "default": [], "metavar": "NAME"}),
+                          ("--mcp-generation", {"default": None, "choices": ("auto", "handshake", "stateless")}),
+                          ("--profile", {"default": None, "metavar": "FILE"}), ("--allow-private", {"action": "store_true"}),
+                          ("--platform", {"choices": ("auto", "dkan", "ckan"), "default": "auto"}),
+                          ("--ca-file", {"default": None}), ("--vantage", {"default": "unspecified"})):
+        tasks.add_argument(flag, help="as for check", **options)
+    tasks.add_argument("--out", default="oac-tasks", help="directory for results.json, requests.jsonl and report.md")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
     compare.add_argument("run_b", help="the later run")
@@ -167,12 +201,14 @@ def main(argv=None) -> int:
         for line in compare_runs.render(result, clean=lambda value: redactor.text(value, limit=140)):
             print(line.encode("utf-8", "replace").decode("utf-8"))
         return 0
-    if args.command not in ("check", "questions"):
+    if args.command not in ("check", "questions", "tasks"):
         print(USAGE_ERROR, file=sys.stderr)
         return 2
     try:
         if args.command == "questions":
             return task_commands.questions(args, say, redactor)
+        if args.command == "tasks":
+            return task_commands.tasks(args, say, redactor, _profile)
         if not 1 <= args.max_requests <= 1000:
             raise UrlError("--max-requests must be between 1 and 1000")
         if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:

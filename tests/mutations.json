@@ -7836,8 +7836,8 @@
   {
     "id": "s4-mode-always-list",
     "file": "src/opendata_agent_check/results.py",
-    "old": "\"mode\": \"walk\" if walk and walk[\"calls_sent\"] else \"list-only\",",
-    "new": "\"mode\": \"list-only\",",
+    "old": "\"walk\" if walk and walk[\"calls_sent\"] else \"list-only\", \"walk\"",
+    "new": "\"list-only\", \"walk\"",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -7845,8 +7845,8 @@
   {
     "id": "s4-mode-walk-without-calls",
     "file": "src/opendata_agent_check/results.py",
-    "old": "\"mode\": \"walk\" if walk and walk[\"calls_sent\"] else \"list-only\",",
-    "new": "\"mode\": \"walk\" if walk else \"list-only\",",
+    "old": "\"walk\" if walk and walk[\"calls_sent\"] else \"list-only\", \"walk\"",
+    "new": "\"walk\" if walk else \"list-only\", \"walk\"",
     "tests": [
       "tests.test_mcp_walk"
     ]
@@ -11102,8 +11102,8 @@
   {
     "id": "qr-prepare-sample",
     "file": "src/opendata_agent_check/run.py",
-    "old": "        if self.adapter is not None:\n            self._sample(self.adapter.enumerate())\n\n    def _checks",
-    "new": "        if self.adapter is not None:\n            pass\n\n    def _checks",
+    "old": "        if self.adapter is not None and sample:\n            self._sample(self.adapter.enumerate())\n\n    def _checks",
+    "new": "        if self.adapter is not None and sample:\n            pass\n\n    def _checks",
     "tests": [
       "tests.test_task_questions"
     ]
@@ -14702,8 +14702,8 @@
   {
     "id": "rn-teardown",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "            if self._client is not None:\n                self._client.close()",
-    "new": "            if False:\n                self._client.close()",
+    "old": "            if self._client is not None:\n                self.teardown = self._client.close()",
+    "new": "            if False:\n                self.teardown = self._client.close()",
     "tests": [
       "tests.test_task_runner"
     ]
@@ -15848,6 +15848,393 @@
     "new": "        if scheduled >= MAX_TRIALS:",
     "tests": [
       "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "c9-conditions-once",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if len(set(conditions)) != len(conditions) or not set(conditions) <= set(CONDITIONS):",
+    "new": "if not set(conditions) <= set(CONDITIONS):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-conditions-known",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if len(set(conditions)) != len(conditions) or not set(conditions) <= set(CONDITIONS):",
+    "new": "if len(set(conditions)) != len(conditions):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-trials",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if not 1 <= args.trials <= MAX_ATTEMPTS:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-max-tokens",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if not 1000 <= args.max_tokens <= 1_000_000_000:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-max-seconds",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if not math.isfinite(args.max_seconds) or not 1 <= args.max_seconds <= 86400:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-task-max-requests",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not 1 <= args.max_requests <= 1000:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    conditions",
+    "new": "    if False:\n        raise UrlError(\"--max-requests must be between 1 and 1000\")\n    if not math.isfinite(args.interval) or args.interval < 0 or args.interval > 3600:\n        raise UrlError(\"--interval must be a number of seconds between 0 and 3600\")\n    conditions",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-prices-together",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if (prices[0] is None) != (prices[1] is None) or any(",
+    "new": "if False or any(",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-prices-negative",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "(not math.isfinite(price) or price < 0)",
+    "new": "(not math.isfinite(price))",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-prices-finite",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "(not math.isfinite(price) or price < 0)",
+    "new": "(price < 0)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-provider",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if args.provider not in PROVIDERS or not args.model:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-scripted-flags",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if scripted and (args.base_url is not None",
+    "new": "if False and (args.base_url is not None",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-hide-path",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if args.mcp_hide_path and args.mcp is None:\n        raise UrlError(\"--mcp-hide-path needs --mcp\")\n    if args.mcp is not None and args.mcp_command is not None:\n        raise UrlError(\"--mcp and --mcp-command exclude each other: one MCP server is used",
+    "new": "    if False:\n        raise UrlError(\"--mcp-hide-path needs --mcp\")\n    if args.mcp is not None and args.mcp_command is not None:\n        raise UrlError(\"--mcp and --mcp-command exclude each other: one MCP server is used",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-one-server",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if args.mcp is not None and args.mcp_command is not None:\n        raise UrlError(\"--mcp and --mcp-command exclude each other: one MCP server is used",
+    "new": "    if False:\n        raise UrlError(\"--mcp and --mcp-command exclude each other: one MCP server is used",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-mcp-arg",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if (args.mcp_arg or args.mcp_env) and args.mcp_command is None:\n        raise UrlError(\"--mcp-arg and --mcp-env need --mcp-command\")\n    if args.profile is not None and args.mcp is None and args.mcp_command is None:\n        raise UrlError(\"--profile needs --mcp or --mcp-command: a profile is paired with one server\")\n    # 2.",
+    "new": "    if False:\n        raise UrlError(\"--mcp-arg and --mcp-env need --mcp-command\")\n    if args.profile is not None and args.mcp is None and args.mcp_command is None:\n        raise UrlError(\"--profile needs --mcp or --mcp-command: a profile is paired with one server\")\n    # 2.",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-profile-alone",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if args.profile is not None and args.mcp is None and args.mcp_command is None:\n        raise UrlError(\"--profile needs --mcp or --mcp-command: a profile is paired with one server\")\n    # 2.",
+    "new": "    if False:\n        raise UrlError(\"--profile needs --mcp or --mcp-command: a profile is paired with one server\")\n    # 2.",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-format",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if document.get(\"format\") != q.FORMAT or not isinstance(entries, list):",
+    "new": "if not isinstance(entries, list):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-cap",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if len(entries) * len(conditions) * args.trials > MAX_TRIALS:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-cap-edge",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if len(entries) * len(conditions) * args.trials > MAX_TRIALS:",
+    "new": "if len(entries) * len(conditions) * args.trials >= MAX_TRIALS:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-key-registered",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "            redactor.register_secret(key)\n        target =",
+    "new": "            pass\n        target =",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-key-in-env",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if key is not None and any(key in value for value in command.env.values()):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-key-in-env-part",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "any(key in value for value in command.env.values())",
+    "new": "any(key == value for value in command.env.values())",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-existing-out",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-file-origin",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if portal.get(\"origin\") != str(fetcher.origin) or (args.platform != \"auto\" and portal.get(\"platform\") != args.platform):",
+    "new": "if (args.platform != \"auto\" and portal.get(\"platform\") != args.platform):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-file-platform",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if portal.get(\"origin\") != str(fetcher.origin) or (args.platform != \"auto\" and portal.get(\"platform\") != args.platform):",
+    "new": "if portal.get(\"origin\") != str(fetcher.origin):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-no-platform",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if run.adapter is None:\n        raise UrlError(\"no supported platform was detected at that address",
+    "new": "    if False:\n        raise UrlError(\"no supported platform was detected at that address",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-mcp-calls-cap",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "mcp_max_calls=MCP_CALLS,",
+    "new": "mcp_max_calls=None,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-mcp-requests-cap",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "mcp_limits=McpLimits(max_requests=MCP_REQUESTS,",
+    "new": "mcp_limits=McpLimits(max_requests=80,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-session-as-long",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "                                 session_seconds=args.max_seconds),",
+    "new": "                                 ),",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-no-sample",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    run.prepare(sample=False)",
+    "new": "    run.prepare()",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-spend-said",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if prices[0] is not None:\n        said +=",
+    "new": "    if False:\n        said +=",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-spend-dearer",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "max(prices) / 1_000_000",
+    "new": "min(prices) / 1_000_000",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-bounds-first",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    say(said)\n    sys.stdout.flush()\n    # 7. The run, and its record.\n    result = task.go()",
+    "new": "    result = task.go()\n    say(said)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-hosted",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "\"provider\" if args.base_url is None else \"operator\"",
+    "new": "\"provider\"",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-local-said",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "local=bool(args.model_local), profile=grant,",
+    "new": "local=False, profile=grant,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-local-asked",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "target = providers.target(args.provider, key, args.base_url, local=args.model_local)",
+    "new": "target = providers.target(args.provider, key, args.base_url, local=True)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-model-id-address",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "model_id=record.identity(args.provider, args.model, args.base_url, script=script),",
+    "new": "model_id=record.identity(args.provider, args.model, None, script=script),",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-mcp-section",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if task.listed is not None or task.teardown is not None:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-mcp-mode",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "limits=asdict(fetcher.mcp_limits), tasks=True,",
+    "new": "limits=asdict(fetcher.mcp_limits), tasks=False,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-ended-said",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if written[\"ended\"]:\n        say(",
+    "new": "    if False:\n        say(",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-key-env",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "key = providers.credential(args.provider, args.base_url, environ, args.model_key_env)",
+    "new": "key = providers.credential(args.provider, None, environ, args.model_key_env)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-judge",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "judge = maker(channel, args.judge_model) if args.judge_model is not None else None",
+    "new": "judge = None",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-prepare-no-sample",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "if self.adapter is not None and sample:",
+    "new": "if self.adapter is not None:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-listed-kept",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "self.listed = self._client.list_tools()",
+    "new": "self._client.list_tools()",
+    "tests": [
+      "tests.test_task_command"
     ]
   }
 ]

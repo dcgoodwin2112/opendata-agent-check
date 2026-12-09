@@ -1,0 +1,371 @@
+"""Stage 9b: the `tasks` command. Arguments first, then the portal, then the bounds, then a model."""
+
+import copy
+import json
+import math
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from opendata_agent_check.results import load_schema, validate
+from opendata_agent_check.tasks import commands, record, runner
+
+from . import fixtures
+from .fixtures import _uuid
+from .mcp_fake import McpFake
+from .provider_fake import Provider, anthropic_reply, openai_reply
+from .support import Portal
+from .task_fixtures import TASK_DATASETS
+from .test_cli import run
+from .test_mcp_profiles import ckan_tools, dkan_tools
+
+MARKER = "oacsecret"
+KEY = f"sk-{MARKER}-Zx9Qv7Lp2Kd8Wm4"
+STATIONS = _uuid(1101)
+FILES = ["report.md", "requests.jsonl", "results.json"]
+SCRIPT = {"format": "opendata-agent-check/model-script/1", "default": [{"answer": "7"}]}
+HAND = {"template": "hand", "text": "What is the code?", "kind": "string", "answer": "blue"}
+
+
+class Command(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.out = self.dir / "out"
+
+    def start(self, platform="dkan", mcp_path="/mcp", routes=None, datasets=TASK_DATASETS, **switches):
+        self.platform = platform
+        self.portal = Portal(tls=False, routes={})
+        self.addCleanup(self.portal.close)
+        self.base = f"http://127.0.0.1:{self.portal.port}"
+        self.portal.routes.update(getattr(fixtures, f"{platform}_routes")(self.base, datasets=datasets) if platform else {
+            "/robots.txt": (404, {}, b""), "/": (200, {"Content-Type": "text/html"}, b"<html></html>")})
+        self.fake = McpFake(tools=(ckan_tools if platform == "ckan" else dkan_tools)(datasets=datasets), **switches)
+        self.portal.routes[mcp_path] = self.fake.route
+        self.portal.routes.update(routes or {})
+        self.mcp = ["--mcp", self.base + mcp_path, "--profile", "ckan-mcp-server" if platform == "ckan" else "dkan_mcp_server"]
+        return self
+
+    def questions(self, hand=(), generated=True, origin=None, platform=None):
+        """A questions file: the command's own for this portal, and hand-written ones added."""
+        made = []
+        if generated:
+            where = str(self.dir / f"q{len(list(self.dir.iterdir()))}")
+            code, _, err = run(["questions", self.base + "/", "--allow-private", "--interval", "0", "--out", where])
+            self.assertEqual((code, err), (0, ""))
+            made = json.loads(Path(where, "questions.json").read_text())["questions"]
+        document = {"format": "opendata-agent-check/questions/1",
+                    "portal": {"origin": origin or self.base, "platform": platform or self.platform or "dkan"},
+                    "questions": made + [dict(HAND, **extra) for extra in hand]}
+        path = self.dir / f"questions{len(list(self.dir.iterdir()))}.json"
+        path.write_text(json.dumps(document))
+        return str(path)
+
+    def script(self, document=SCRIPT):
+        path = self.dir / f"script{len(list(self.dir.iterdir()))}.json"
+        path.write_text(json.dumps(document))
+        return str(path)
+
+    def provider(self, script, kind="anthropic"):
+        self.model = Provider(script, tls=False)
+        self.addCleanup(self.model.close)
+        return ["--provider", kind, "--model", "test-model", "--base-url", f"http://127.0.0.1:{self.model.port}/v1",
+                "--model-local", "--model-key-env", "OAC_TASK_KEY"]
+
+    def tasks(self, *extra, questions=None, env=None, out=None):
+        argv = ["tasks", self.base + "/", "--allow-private", "--interval", "0", "--out", str(out or self.out),
+                "--questions", questions or self.questions(), *extra]
+        with mock.patch.dict(os.environ, {"OAC_TASK_KEY": KEY, **(env or {})}):
+            code, stdout, stderr = run(argv)
+        self.stdout, self.stderr = stdout, stderr
+        return code
+
+    def written(self, out=None):
+        out = Path(out or self.out)
+        return {path.name: path.read_text() for path in out.iterdir()} if out.exists() else {}
+
+    def document(self):
+        document = json.loads((self.out / "results.json").read_text())
+        self.assertEqual(validate(document, load_schema()), [])
+        return document
+
+
+class Arguments(Command):
+    def test_a_usage_error_asks_nothing_of_anyone(self):
+        self.start()
+        good = self.questions()
+        hits = len(self.portal.hits)
+        model = self.provider([anthropic_reply("ANSWER: 7")])
+        scripted = ["--provider", "scripted", "--model", self.script()]
+        another = self.questions(generated=False, hand=[{}], origin="http://127.0.0.1:1")
+        other_platform = self.questions(generated=False, hand=[{}], platform="ckan")
+        many = self.questions(generated=False, hand=[{"text": f"What is code {n}?"} for n in range(51)])
+        not_questions = self.script({"format": "something else", "questions": []})
+        held = self.dir / "held"
+        held.mkdir()
+        (held / "report.md").write_text("an earlier run's")
+        tool = self.dir / "server"
+        tool.write_text("#!/bin/sh\n")
+        tool.chmod(0o755)
+        cases = [
+            (model + ["--conditions", "alone,alone"], "--conditions is a comma-separated list"),
+            (model + ["--conditions", "alone,other"], "--conditions is a comma-separated list"),
+            (model + ["--conditions", ""], "--conditions is a comma-separated list"),
+            (model + ["--trials", "0"], "--trials must be between 1 and 10"),
+            (model + ["--trials", "11"], "--trials must be between 1 and 10"),
+            (model + ["--max-tokens", "999"], "--max-tokens must be between"),
+            (model + ["--max-seconds", "0"], "--max-seconds must be between"),
+            (model + ["--max-seconds", "nan"], "--max-seconds must be between"),
+            (model + ["--max-requests", "0"], "--max-requests must be between"),
+            (model + ["--price-in", "3"], "--price-in and --price-out are given together"),
+            (model + ["--price-in", "3", "--price-out", "-1"], "--price-in and --price-out are given together"),
+            (model + ["--price-in", "inf", "--price-out", "1"], "--price-in and --price-out are given together"),
+            (["--provider", "other", "--model", "m"], "--provider is one of anthropic, openai, scripted"),
+            (scripted + ["--base-url", "http://127.0.0.1:1"], "a scripted model takes no"),
+            (scripted + ["--judge-model", "j"], "a scripted model takes no"),
+            (scripted + ["--model-key-env", "OAC_TASK_KEY"], "a scripted model takes no"),
+            (["--provider", "anthropic", "--model", "m", "--model-key-env", "OAC_NOT_SET"], "the environment variable for the model key is not set"),
+            (["--provider", "scripted", "--model", str(self.dir / "absent.json")], "--model: the file could not be read"),
+            (["--provider", "scripted", "--model", good], "--model: not a model script"),
+            (scripted + ["--mcp-hide-path"], "--mcp-hide-path needs --mcp"),
+            (scripted + ["--mcp", self.base + "/mcp", "--mcp-command", "true"], "--mcp and --mcp-command exclude each other"),
+            (scripted + ["--mcp-arg", "x"], "--mcp-arg and --mcp-env need --mcp-command"),
+            (scripted + ["--profile", "dkan_mcp_server"], "--profile needs --mcp or --mcp-command"),
+            (scripted + ["--platform", "ckan"], "--questions: the file was made for another portal or platform"),
+            (scripted + ["--out", str(held)], "the output directory already holds results"),
+            # The key to the model, in what a program started as an MCP server would be given: by another name,
+            # and by a variable every program gets.
+            (model + ["--mcp-command", str(tool), "--mcp-env", "OAC_ALIAS"], "the program's environment would hold the model key"),
+            (model + ["--mcp-command", str(tool), "--mcp-env", "OAC_TASK_KEY"], "the program's environment would hold the model key"),
+        ]
+        files = [("--questions", str(self.dir / "absent"), "--questions: the file could not be read"),
+                 ("--questions", not_questions, "--questions: not a questions file"),
+                 ("--questions", another, "--questions: the file was made for another portal or platform"),
+                 ("--questions", other_platform, None), ("--questions", many, "is more than 2000 trials")]
+        for extra, message in cases:
+            with self.subTest(extra[-2:]):
+                code = self.tasks(*extra, questions=good, env={"OAC_ALIAS": KEY})
+                self.assertEqual((code, self.stdout), (2, ""), self.stderr)
+                self.assertIn(message, self.stderr)
+                self.assertNotIn(MARKER, self.stderr)
+        self.tasks(*model, "--mcp-command", str(tool), questions=good, env={"LANG": f"x{KEY}x"})
+        self.assertIn("the program's environment would hold the model key", self.stderr)
+        for flag, path, message in files[:3] + files[4:]:
+            with self.subTest(message):
+                code = self.tasks(*scripted, "--trials", "10", questions=path)
+                self.assertEqual((code, self.stdout), (2, ""))
+                self.assertIn(message, self.stderr)
+        self.assertEqual((len(self.portal.hits), self.model.requests, self.fake.received), (hits, [], []))
+        self.assertEqual(self.written(), {})
+        self.assertEqual(self.written(held), {"report.md": "an earlier run's"})
+        self.assertFalse(self.out.exists())
+        # The boundary: 50 questions, four conditions, ten attempts is the most a run schedules.
+        fits = self.questions(generated=False, hand=[{"text": f"What is code {n}?"} for n in range(50)])
+        self.assertEqual(self.tasks(*scripted, "--trials", "10", "--max-tokens", "1000", questions=fits), 0, self.stderr)
+        self.assertIn(f"Up to {runner.MAX_TRIALS} trials", self.stdout)
+
+    def test_a_platform_found_to_be_another_or_not_found(self):
+        self.start("ckan")
+        model = self.provider([anthropic_reply("ANSWER: 7")])
+        for_dkan = self.questions(generated=False, hand=[{}], platform="dkan")
+        code = self.tasks(*model, *self.mcp, questions=for_dkan)
+        self.assertEqual(code, 2)
+        self.assertIn("--questions: the questions file was made for another portal or platform", self.stderr)
+        self.assertTrue(self.portal.hits)  # it took asking the portal to find out
+        self.assertEqual((self.model.requests, self.fake.received, self.written()), ([], [], {}))
+        self.start(None)
+        code = self.tasks(*model, *self.mcp, questions=self.questions(generated=False, hand=[{}]))
+        self.assertEqual(code, 2)
+        self.assertIn("no supported platform was detected at that address", self.stderr)
+        self.assertEqual((self.model.requests, self.fake.received, self.written()), ([], [], {}))
+
+
+class Runs(Command):
+    def test_a_scripted_run_reads_no_key_and_writes_a_whole_record(self):
+        self.start()
+        asked = self.questions()
+        before = len(self.portal.hits)
+        with mock.patch.dict(os.environ):
+            os.environ.pop("ANTHROPIC_API_KEY", None)
+            code = self.tasks(questions=asked, *("--provider", "scripted", "--model", self.script(), *self.mcp, "--vantage", "a desk"))
+        self.assertEqual((code, self.stderr), (0, ""))
+        # No sample is taken: the catalogue is not listed, and what is read is what the questions name.
+        self.assertFalse([path for path in self.portal.paths()[before:] if path.startswith("/api/1/search")])
+        self.assertTrue([path for path in self.portal.paths()[:before] if path.startswith("/api/1/search")])
+        document = self.document()
+        tasks = document["tasks"]
+        n = len(tasks["questions"])
+        self.assertEqual(sorted(self.written()), FILES)
+        self.assertEqual((document["client"]["vantage"], document["findings"], document["sample"]), ("a desk", [], None))
+        self.assertEqual((tasks["model"]["provider"], tasks["model"]["name"], tasks["used"]["model_requests_written"]),
+                         ("scripted", "scripted", None))
+        self.assertEqual(tasks["used"]["completions"], 4 * n)
+        self.assertEqual([c for c, state in tasks["conditions"].items() if state["available"]], ["alone", "fetch", "fetch-guided", "mcp"])
+        self.assertEqual((tasks["questions_file"]["questions"], tasks["profile"]["name"], len(tasks["profile"]["sha256"])),
+                         (n, "dkan_mcp_server", 64))
+        self.assertEqual((tasks["bounds"]["mcp_calls"], tasks["bounds"]["mcp_requests"]), (commands.MCP_CALLS, commands.MCP_REQUESTS))
+        self.assertEqual((document["mcp"]["mode"], document["mcp"]["limits"]["max_requests"], document["mcp"]["profile"]["name"]),
+                         ("tasks", 160, "dkan_mcp_server"))
+        self.assertEqual(document["mcp"]["limits"]["session_seconds"], 3600.0)  # a session may last as long as the run
+        self.assertEqual(document["mcp"]["endpoint"]["path"], "/mcp")
+        self.assertNotIn('"purpose": "model', self.written()["requests.jsonl"])
+        lines = self.stdout.splitlines()
+        self.assertTrue(lines[0].startswith(f"Up to 240 requests to {self.base}, at most one every "))
+        self.assertTrue(lines[1].startswith(f"Up to {4 * n} trials ({n} questions, 4 conditions, 1 attempt(s)); up to {48 * n} scripted completions; "
+                                            "2000000 tokens allowed"))
+        self.assertIn("up to 120 MCP tool calls in 160 MCP requests.", lines[1])
+        self.assertNotIn("Estimated spend", self.stdout)
+        correct = tasks["counts"]["alone"]["correct"]
+        self.assertEqual(lines[2], f"alone: {correct} correct of {n} completed; 0 cut short, 0 skipped")
+        self.assertEqual(lines[-1], f"Wrote results.json, requests.jsonl and report.md to {self.out}")
+        # A run with no server asked for has no MCP section, and says why the condition did not run.
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), out=self.dir / "second"), 0)
+        second = json.loads((self.dir / "second" / "results.json").read_text())
+        self.assertEqual((second["mcp"], second["tasks"]["conditions"]["mcp"]), (None, {"available": False, "reason": "no-mcp", "closed": None}))
+        self.assertIn("mcp: unavailable (no-mcp)", self.stdout)
+
+    def test_the_bounds_are_said_before_anyone_is_asked(self):
+        self.start()
+        questions, seen = self.questions(), {}
+        robots = self.portal.routes["/robots.txt"]
+
+        def first_portal_request(handler):
+            seen.setdefault("portal", sys.stdout.getvalue())
+            return fixtures.send(handler, *robots) if isinstance(robots, tuple) else robots(handler)
+
+        self.portal.routes["/robots.txt"] = first_portal_request
+        model = self.provider([anthropic_reply("ANSWER: 7")])
+        serve = self.model.portal.routes["/v1/messages"]
+
+        def first_model_request(handler):
+            seen.setdefault("model", sys.stdout.getvalue())
+            return serve(handler)
+
+        self.model.portal.routes["/v1/messages"] = first_model_request
+        code = self.tasks(*model, "--conditions", "alone", "--price-in", "3", "--price-out", "15", "--max-tokens", "1000000",
+                          questions=questions)
+        self.assertEqual((code, self.stderr), (0, ""))
+        self.assertEqual(seen["portal"].count("\n"), 1)
+        self.assertTrue(seen["portal"].startswith("Up to 240 requests to "))
+        self.assertEqual(seen["model"].count("\n"), 2)
+        self.assertIn("model requests; 1000000 tokens allowed", seen["model"])
+        self.assertIn("Estimated spend, not a ceiling: at most about 15.00 at the dearer of the two prices given, "
+                      "plus one request's excess.", seen["model"])
+
+    def test_a_provider_run_and_what_is_never_written(self):
+        hidden = f"{MARKER}PathTokenZq81"
+        noisy = {"Content-Type": "text/plain", "Set-Cookie": f"sid={MARKER}cookieZx9Qv7Lp2"}
+        planted = copy.deepcopy(TASK_DATASETS)  # a cell the server returns: a secret-shaped value, and this run's own
+        planted[0]["resources"][0]["table"]["rows"][0]["city"] = f"password={MARKER}toolZx9Qv7Lp2 {hidden}"
+        self.start(mcp_path=f"/hooks/{hidden}/mcp", datasets=planted, routes={
+            "/page": (200, noisy, f"api_key={MARKER}bodyZx9Qv7Lp2 and the key is {KEY}".encode()),
+            "/broken": (500, noisy, f"error: token={MARKER}errorZx9Qv7Lp2".encode())})
+        questions = self.questions(generated=True, hand=[{"answer": f"GRADER-ONLY-{MARKER}"}])
+        document = json.loads(Path(questions).read_text())
+        document["questions"] = document["questions"][:1] + document["questions"][-1:]  # one generated, one hand-written
+        Path(questions).write_text(json.dumps(document))
+        answer = "ANSWER: something else entirely"
+        script = [  # the rotation: for the first question mcp then fetch
+            anthropic_reply(calls=[("t3", "query_rows", {"resource": STATIONS, "limit": 1})], stop="tool_use"),
+            anthropic_reply(answer),
+            anthropic_reply(calls=[("t1", "fetch", {"url": "/page"}), ("t2", "fetch", {"url": "/broken"})], stop="tool_use"),
+            anthropic_reply(answer), anthropic_reply(answer)]
+        model = self.provider(script)
+        code = self.tasks(*model, "--conditions", "fetch,mcp", "--mcp", f"{self.base}/hooks/{hidden}/mcp", "--mcp-hide-path",
+                          "--profile", "dkan_mcp_server", "--judge-model", "judge-model", questions=questions)
+        self.assertEqual((code, self.stderr), (0, ""))
+        document = self.document()
+        tasks = document["tasks"]
+        # It was all in play: the key was sent to the model's address and nowhere else, the pages were fetched,
+        # the server was called.
+        self.assertTrue(self.model.requests)
+        self.assertTrue(all(headers.get("x-api-key") == KEY for _, headers, _ in self.model.requests))
+        self.assertIn("/page", self.portal.paths())
+        self.assertIn("/broken", self.portal.paths())
+        self.assertEqual(len(self.fake.calls()), 1)
+        self.assertFalse([hit for hit in self.portal.hits if KEY in str(hit)])
+        sent = b"".join(body for _, _, body in self.model.requests).decode()
+        for secret in (KEY, hidden, f"GRADER-ONLY-{MARKER}"):
+            self.assertNotIn(secret, sent)  # nor was a model shown this run's own secrets, or an answer
+        self.assertIn("REDACTED", sent)
+        # What a portal publishes in a page is the portal's, and is shown as data (DECISIONS.md): it is the
+        # files and the console that it stays out of.
+        self.assertIn(f"{MARKER}body", sent)
+        self.assertIn(f"{MARKER}tool", sent)
+        everything = dict(self.written(), stdout=self.stdout, stderr=self.stderr)
+        self.assertEqual(sorted(self.written()), FILES)
+        for name, text in everything.items():
+            self.assertNotIn(MARKER, text, name)  # the key, the hidden path, every planted secret, the grader's answer
+            self.assertNotIn("something else entirely", text, name)  # nor a word a model wrote
+            self.assertNotIn("What is the code", text, name)
+        generated = json.loads(Path(questions).read_text())["questions"][0]
+        self.assertNotIn(generated["text"] if "text" in generated else "\x00", json.dumps(tasks))
+        self.assertEqual((tasks["model"]["name"], tasks["model"]["hosted"], tasks["model"]["local"], tasks["judge"]["name"]),
+                         ("test-model", "operator", True, "judge-model"))
+        self.assertEqual((len(tasks["model"]["id"]), len(tasks["judge"]["id"]), tasks["model"]["id"] != tasks["judge"]["id"]),
+                         (64, 64, True))
+        self.assertEqual(tasks["model"]["id"], record.identity("anthropic", "test-model", f"http://127.0.0.1:{self.model.port}/v1"))
+        self.assertEqual(tasks["used"]["model_requests_written"], len(self.model.requests))
+        log = [json.loads(line) for line in self.written()["requests.jsonl"].splitlines()]
+        self.assertEqual(len([entry for entry in log if "model" in str(entry.get("purpose"))]), len(self.model.requests))
+        self.assertEqual((document["mcp"]["endpoint"]["path"], document["mcp"]["endpoint"]["path_hidden"]), (None, True))
+        self.assertEqual({trial["outcome"] for trial in tasks["trials"]}, {"wrong"})
+
+    def test_a_run_that_was_stopped_is_still_written_and_one_interrupted_is_not(self):
+        self.start()
+        model = self.provider([anthropic_reply("ANSWER: 7", usage=(900, 200))])
+        code = self.tasks(*model, "--conditions", "alone,fetch", "--max-tokens", "1000")
+        self.assertEqual((code, self.stderr), (0, ""))
+        document = self.document()
+        self.assertEqual((document["tasks"]["ended"], document["run"]["complete"]), ("tokens", False))
+        self.assertTrue(document["tasks"]["skipped"])
+        self.assertIn("The run ended early: tokens.", self.stdout)
+        self.assertEqual(sorted(self.written()), FILES)
+        with mock.patch.object(runner.TaskRun, "go", side_effect=KeyboardInterrupt):
+            code = self.tasks(*model, out=self.dir / "interrupted")
+        self.assertEqual((code, self.written(self.dir / "interrupted")), (130, {}))
+        with mock.patch.object(runner.TaskRun, "go", side_effect=RuntimeError(f"failed with {KEY}")):
+            code = self.tasks(*model, out=self.dir / "failed")
+        self.assertEqual((code, self.written(self.dir / "failed")), (1, {}))
+        self.assertNotIn(MARKER, self.stderr)
+        # The key is known to the redactor from the moment it is read: a failure before there is a fetcher
+        # to hold it does not print it either.
+        with mock.patch.object(commands.providers, "target", side_effect=RuntimeError(f"no route for {KEY}")):
+            code = self.tasks(*model, out=self.dir / "early")
+        self.assertEqual(code, 1)
+        self.assertIn("failed", self.stderr)
+        self.assertNotIn(MARKER, self.stderr)
+
+    def test_the_other_wire_format_and_a_key_only_where_it_was_named(self):
+        self.start()
+        model = self.provider([openai_reply("ANSWER: 7")], kind="openai")
+        code = self.tasks(*model, "--conditions", "alone")
+        self.assertEqual((code, self.stderr), (0, ""))
+        self.assertTrue(all(path == "/v1/chat/completions" and headers.get("authorization") == f"Bearer {KEY}"
+                            for path, headers, _ in self.model.requests))
+        self.assertEqual(self.document()["tasks"]["model"]["provider"], "openai")
+        # An address of the operator's is sent no key unless the variable that holds one is named: not the
+        # provider's own, though it is set.
+        sent = len(self.model.requests)
+        without = [part for part in model if part not in ("--model-key-env", "OAC_TASK_KEY")]
+        code = self.tasks(*without, "--conditions", "alone", out=self.dir / "nokey", env={"OPENAI_API_KEY": KEY})
+        self.assertEqual((code, self.stderr), (0, ""))
+        self.assertTrue(self.model.requests[sent:])
+        self.assertTrue(all("authorization" not in headers for _, headers, _ in self.model.requests[sent:]))
+        # And a model on a private address is refused without --model-local, before the portal is asked anything.
+        asked = self.questions()
+        sent, hits = len(self.model.requests), len(self.portal.hits)
+        code = self.tasks(*[part for part in model if part != "--model-local"], "--conditions", "alone", out=self.dir / "refused",
+                          questions=asked)
+        self.assertEqual((code, len(self.model.requests), len(self.portal.hits), self.written(self.dir / "refused")),
+                         (2, sent, hits, {}))
+        self.assertIn("a plain http model endpoint is only requested on this machine, and only when it was said to be local",
+                      self.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

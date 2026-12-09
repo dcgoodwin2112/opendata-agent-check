@@ -89,6 +89,7 @@ class TaskRun:
         self.budget = Budget(self.options.max_tokens, self.until, clock)
         self.refused = q.Refused()
         self.guidance, self._client, self._tools = None, None, {}
+        self.listed, self.teardown = None, None  # the server's tool list as read, and how its session ended
         self._mcp_before = (self.fetcher.mcp_summary() or {}).get("requests", 0)
         self._portal_before = self._portal_used()
         # What the run's preparation was refused is refused here too, under every name it is known by.
@@ -176,7 +177,7 @@ class TaskRun:
             self._client = McpClient(channel, redactor)
             self._client.initialize()
             if self._client.ready:
-                self._client.list_tools()
+                self.listed = self._client.list_tools()
             self._tools["mcp"] = McpTools(self._client, channel, fetcher, redactor, self.refused)
 
     def _unavailable(self, condition):
@@ -213,8 +214,10 @@ class TaskRun:
         finally:
             # A session opened for this run is closed, and a program started for it stopped, whatever happened.
             if self._client is not None:
-                self._client.close()
-            self.fetcher.mcp_stop()
+                self.teardown = self._client.close()
+            stopped = self.fetcher.mcp_stop()
+            if self.fetcher.mcp_command_identity() is not None:
+                self.teardown = stopped  # a program's end is how its session ended
             self._used(result)
 
     def _go(self, result) -> TaskResult:
