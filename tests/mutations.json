@@ -15487,8 +15487,8 @@
   {
     "id": "r9-write-parts",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                    os.unlink(inside(workspace, name), **at)\n                except OSError:",
-    "new": "                    pass\n                except OSError:",
+    "old": "                        os.unlink(staged(name), **({\"dir_fd\": stage} if _AT else {}))\n                    except OSError:",
+    "new": "                        pass\n                    except OSError:",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15498,8 +15498,8 @@
   {
     "id": "r9-write-link",
     "file": "src/opendata_agent_check/results.py",
-    "old": "os.link(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))",
-    "new": "os.replace(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))",
+    "old": "os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))",
+    "new": "os.replace(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15772,7 +15772,7 @@
   {
     "id": "r9-write-own-only",
     "file": "src/opendata_agent_check/results.py",
-    "old": "if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),\n                                        os.stat(inside(workspace, name), follow_symlinks=False, **at)):",
+    "old": "if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),\n                                        os.stat(staged(name), follow_symlinks=False, **within)):",
     "new": "if True:",
     "tests": [
       "tests.test_task_record"
@@ -15781,8 +15781,8 @@
   {
     "id": "r9-write-tried-first",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                tried.append(name)  # before the link: an interrupt after it still finds the file to take back\n                os.link(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))",
-    "new": "                os.link(inside(workspace, name), inside(name), **({\"src_dir_fd\": pinned, \"dst_dir_fd\": pinned} if _AT else {}))\n                tried.append(name)",
+    "old": "                tried.append(name)  # before the link: an interrupt after it still finds the file to take back\n                os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))",
+    "new": "                os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))\n                tried.append(name)",
     "tests": [
       "tests.test_task_record"
     ]
@@ -15810,6 +15810,42 @@
     "file": "src/opendata_agent_check/tasks/record.py",
     "old": "if address is not None and address.path not in _PLAIN_PATHS:",
     "new": "if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-stage-held",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "within = {\"dir_fd\": stage} if _AT else {}\n            for name in OUTPUT_FILES:\n                handle = os.open(staged(name),",
+    "new": "within = {}\n            for name in OUTPUT_FILES:\n                handle = os.open(os.path.join(directory, workspace, name),",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-stage-cleanup-held",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "os.unlink(staged(name), **({\"dir_fd\": stage} if _AT else {}))",
+    "new": "os.unlink(os.path.join(directory, workspace, name))",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-trials-cap",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if scheduled > MAX_TRIALS:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-trials-cap-edge",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "        if scheduled > MAX_TRIALS:",
+    "new": "        if scheduled >= MAX_TRIALS:",
     "tests": [
       "tests.test_task_record"
     ]

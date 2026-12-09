@@ -69,11 +69,18 @@ def order(questions, conditions, attempts) -> list:
     return scheduled
 
 
+MAX_TRIALS = 2000  # scheduled in one run: what a results file holds, and `compare` reads, is bounded by it
+
+
 class TaskRun:
     def __init__(self, run, model, questions, options=None, judge=None):
+        questions, options = list(questions), options or Options()
+        scheduled = len(questions) * len(options.conditions) * options.attempts
+        if scheduled > MAX_TRIALS:
+            raise ValueError(f"a task run schedules at most {MAX_TRIALS} trials")  # before anything is asked of anyone
         self.run, self.fetcher, self.adapter, self.model = run, run.fetcher, run.adapter, model
         self.judge = Judge(judge) if judge is not None else None  # a model, asked only for answers no rule can score
-        self.questions, self.options = list(questions), options or Options()
+        self.questions, self.options = questions, options
         clock = self.fetcher._monotonic  # one clock for the run and for every request it bounds
         # The run's time starts here: admission, setup and trials are inside it. Every request to the portal from
         # here on, admission's own included, ends by it.

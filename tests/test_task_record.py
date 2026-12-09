@@ -163,6 +163,18 @@ class Written(Base):
         self.start()
         self.assertIsNone(json.loads(json.dumps(self.run_.results.document()))["tasks"])
 
+    def test_a_run_schedules_no_more_trials_than_a_file_holds(self):
+        from opendata_agent_check.tasks import runner
+
+        self.start()
+        tasks = load_schema()["properties"]["tasks"]["properties"]
+        self.assertEqual((tasks["trials"]["maxItems"], tasks["skipped"]["maxItems"]), (runner.MAX_TRIALS, runner.MAX_TRIALS))
+        many = self.hand_questions(1) * 50
+        runner.TaskRun(self.run_, Hosted(self.answers), many, Options(attempts=10))  # 50 x 4 x 10: the limit itself
+        with self.assertRaises(ValueError) as refused:
+            runner.TaskRun(self.run_, Hosted(self.answers), many + many[:1], Options(attempts=10))
+        self.assertEqual(str(refused.exception), "a task run schedules at most 2000 trials")
+
     def test_a_run_that_ended_before_setup(self):
         self.start()
         self.go(questions=[])
@@ -285,6 +297,27 @@ class Written(Base):
             with mock.patch("os.link", swapped), self.assertRaises(OSError):
                 self.run_.results.write(out)
             self.assertEqual((os.listdir(moved), Path(out, "results.json").read_text()), ([], "someone else's"))
+            shutil.rmtree(out)
+
+            # The staging directory's name is made to point somewhere else, with files of the same names
+            # there: what this call removes is what it staged, not those.
+            other = os.path.join(tmp, "other")
+            os.mkdir(other)
+            for name in OUTPUT_FILES:
+                Path(other, name).write_text("another run's")
+
+            def redirected(source, target, **at):
+                (stage,) = [entry for entry in os.listdir(out) if entry.startswith(".writing-")]
+                os.rename(os.path.join(out, stage), os.path.join(tmp, "taken"))
+                os.symlink(other, os.path.join(out, stage))
+                raise OSError("disk full")
+
+            os.mkdir(out)
+            with mock.patch("os.link", redirected), self.assertRaises(OSError):
+                self.run_.results.write(out)
+            self.assertEqual(sorted(os.listdir(other)), sorted(OUTPUT_FILES))
+            self.assertEqual({Path(other, name).read_text() for name in OUTPUT_FILES}, {"another run's"})
+            self.assertEqual(os.listdir(os.path.join(tmp, "taken")), [])  # its own staged files are gone
             shutil.rmtree(out)
             self.run_.results.write(out)  # and the directory can be used again
             self.assertEqual(sorted(os.listdir(out)), sorted(OUTPUT_FILES))
