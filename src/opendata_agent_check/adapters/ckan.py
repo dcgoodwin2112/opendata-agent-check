@@ -51,9 +51,10 @@ class CkanAdapter(Adapter):
     api_root = "/api"
 
     def named(self, target) -> tuple:
-        if not self.marked(target):
-            return ()
-        values = [value for name, value in parse_qsl(target.partition("?")[2]) if name in ("id", "resource_id")]
+        # By the action asked: a dataset's `id`, a table's `resource_id`. A SQL query names its table inside
+        # itself, so a refusal of one is put to no identifier, whatever else the URL carries.
+        wanted = {"package_show": "id", "datastore_search": "resource_id"}.get(target.split("?", 1)[0].rsplit("/", 1)[-1])
+        values = [value for name, value in parse_qsl(target.partition("?")[2]) if name == wanted]
         return tuple(value for value in values if valid_key(value))
 
     api_guide = (

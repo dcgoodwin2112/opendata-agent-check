@@ -115,8 +115,9 @@ class McpTools(Tools):
             return Result(stop=STOPPED[self._client.stopped or "lost"])
         # Only the names this tool defines, before they are used as names of anything: a model's own are not
         # this program's keywords. Then the form of each value, more narrowly than the grant checks its own.
-        if not set(arguments) <= set(self._defined[name]) or not all(_valid(key, value) for key, value in arguments.items()):
-            return Result(refusal=BAD)
+        if (not set(arguments) <= set(self._defined[name]) or not set(TOOLS[name][2]) <= set(arguments)
+                or not all(_valid(key, value) for key, value in arguments.items())):
+            return Result(refusal=BAD)  # what this tool requires is required whatever the server's own schema lets go
         if any(self._clean(text) != text for value in arguments.values() for text in self._strings(value)):
             return Result(refusal=SECRET)
         if any(self.refused.holds(arguments[key]) for key in ("dataset", "resource") if key in arguments):
@@ -158,6 +159,10 @@ class McpTools(Tools):
             try:
                 document = mcpbroker.loads(text.encode("utf-8"))
             except (ValueError, RecursionError):
+                if text.lstrip()[:1] in ("{", "["):
+                    # Meant as JSON and not JSON this client reads (a name twice, nested without end): as raw
+                    # text its escapes would go on unread, so it is not shown.
+                    return Result(note=note + " Nothing of its answer could be shown.", error=failed)
                 return Result(note=note, data=self._clean(text), error=failed)  # not JSON: shown as the text it is
             try:
                 # Text that is JSON is shown decoded and written out again: a secret spelt with escapes is found.

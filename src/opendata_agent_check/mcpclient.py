@@ -379,7 +379,8 @@ class McpClient:
     def _note(self, hop) -> None:
         nested, self._nested = self._nested, None
         self._cause = nested or ("time" if hop.detail == "run-deadline" else
-                                 "requests" if hop.outcome == "budget" or hop.detail == "session-deadline" else None)
+                                 "requests" if (hop.outcome == "budget" and hop.detail != "client-stopped")
+                                 or hop.detail == "session-deadline" else None)
         if hop.outcome == "http-status":
             self.http_status = hop.status
 

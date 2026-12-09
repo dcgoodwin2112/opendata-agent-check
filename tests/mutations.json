@@ -14114,15 +14114,6 @@
     ]
   },
   {
-    "id": "t5-cause-requests",
-    "file": "src/opendata_agent_check/mcpclient.py",
-    "old": "\"requests\" if hop.outcome == \"budget\" or hop.detail == \"session-deadline\" else None)",
-    "new": "None)",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
     "id": "t5-cause-kept",
     "file": "src/opendata_agent_check/mcpclient.py",
     "old": "        self.stopped = self.stopped or self._cause or \"lost\"",
@@ -14199,33 +14190,6 @@
     "file": "src/opendata_agent_check/adapters/ckan.py",
     "old": "        return tuple(value for value in values if valid_key(value))",
     "new": "        return tuple(values)",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "t5-ckan-named-marked",
-    "file": "src/opendata_agent_check/adapters/ckan.py",
-    "old": "        if not self.marked(target):\n            return ()\n        values",
-    "new": "        values",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "mt-arguments-defined",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "if not set(arguments) <= set(self._defined[name]) or not all(",
-    "new": "if not all(",
-    "tests": [
-      "tests.test_task_mcp"
-    ]
-  },
-  {
-    "id": "mt-arguments-valid",
-    "file": "src/opendata_agent_check/tasks/mcptool.py",
-    "old": "or not all(_valid(key, value) for key, value in arguments.items()):",
-    "new": ":",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14424,6 +14388,69 @@
     "file": "src/opendata_agent_check/fetcher.py",
     "old": "        if len(text.strip()) >= 2 and text.strip() in pieces:",
     "new": "        if text.strip() in pieces:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-arguments-defined",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "        if (not set(arguments) <= set(self._defined[name]) or not set(TOOLS[name][2]) <= set(arguments)",
+    "new": "        if (not set(TOOLS[name][2]) <= set(arguments)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-arguments-required",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "or not set(TOOLS[name][2]) <= set(arguments)\n",
+    "new": " \n",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-arguments-valid",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                or not all(_valid(key, value) for key, value in arguments.items())):",
+    "new": "                ):",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "mt-text-json-like",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "                if text.lstrip()[:1] in (\"{\", \"[\"):",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-ckan-named-by-action",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "if name == wanted]",
+    "new": "if name in (\"id\", \"resource_id\")]",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-requests",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "\"requests\" if (hop.outcome == \"budget\" and hop.detail != \"client-stopped\")\n                                 or hop.detail == \"session-deadline\" else None)",
+    "new": "None)",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t5-cause-client-stopped",
+    "file": "src/opendata_agent_check/mcpclient.py",
+    "old": "(hop.outcome == \"budget\" and hop.detail != \"client-stopped\")",
+    "new": "(hop.outcome == \"budget\")",
     "tests": [
       "tests.test_task_mcp"
     ]

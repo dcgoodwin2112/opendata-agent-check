@@ -152,6 +152,17 @@ class Calls(Base):
                 ("search", {"keyword": "two\nlines"}), ("search", {"keyword": " padded"}), ("search", {"keyword": ["air"]}),
                 ("get_dataset", {"dataset": "x/y"}), ("get_dataset", {"dataset": AIR["id"], "resource": R1})):
             self.assertEqual(self.tools.run(name, arguments, None), Result(refusal=mcptool.BAD), arguments)
+        # What this tool requires is required, whatever the server's own schema lets go.
+        lax = [dict(copy.deepcopy({k: v for k, v in tool.items() if k != "handler"}), handler=tool["handler"]) for tool in walk_tools()]
+        lax[3]["inputSchema"]["required"] = []
+        doc = profile()
+        doc["tools"]["query_rows"]["input_schema"]["required"] = []
+        self.start(doc=doc, tools=lax)
+        self.tools.refused.everything = True
+        for arguments in ({}, {"limit": 5}):
+            self.assertEqual(self.tools.run("query_rows", arguments, None), Result(refusal=mcptool.BAD), arguments)
+        self.assertEqual(self.wire(), [])
+        self.start()
         # A name that is this program's own word is refused like any other the tool does not define.
         for extra in ({"capability": 5}, {"self": 1}, {"inputs": 2}, {"extra": 3}):
             self.assertEqual(self.tools.run("query_rows", {"resource": R1, **extra}, None), Result(refusal=mcptool.BAD), extra)
@@ -281,6 +292,10 @@ class PortalStops(Base):
         ckan = ADAPTERS["ckan"](self.fetcher)
         self.assertEqual(ckan.named(f"/api/3/action/datastore_search?resource_id={LOCKED}&limit=1"), (LOCKED,))
         self.assertEqual(ckan.named("/api/3/action/package_show?id=air-quality"), ("air-quality",))
+        self.assertEqual(ckan.named(f"/api/3/action/package_show?id=air-quality&resource_id={LOCKED}"), ("air-quality",))
+        self.assertEqual(ckan.named(f"/api/3/action/datastore_search?id=other&resource_id={LOCKED}"), (LOCKED,))
+        # A SQL query names its table inside itself: whatever else its URL carries, no identifier is the refusal's.
+        self.assertEqual(ckan.named(f"/api/3/action/datastore_search_sql?sql=x&resource_id={R1}&id=other"), ())
         self.assertEqual((ckan.named("/api/3/action/package_list?id=x"), ckan.named("/api/3/action/package_show?id=a%20b")), ((), ()))
         self.assertTrue(ckan.api_path("/api/3/action/x") and ckan.api_path("/api") and adapter.api_path("/api/1/search?x=1"))
         self.assertFalse(ckan.api_path("/apis/x") or adapter.api_path("/api/2/x") or adapter.api_path("/dataset/api/1"))
@@ -499,6 +514,13 @@ class Shown(Base):
         tools[1]["handler"] = lambda args: {"content": [{"type": "text", "text": deep}]}
         got = self.run_tool("get_dataset", dataset=AIR["id"])
         self.assertEqual((got.data, got.note), (None, "The server answered. Nothing of its answer could be shown."))
+        # Nor is text meant as JSON that this client's reader refuses: a name twice, nesting without end.
+        for unread in ('{"a": 1, "a": "%s"}' % spelt, ' [' * 3000 + '"%s"' % spelt):
+            tools[1]["handler"] = lambda args, unread=unread: {"content": [{"type": "text", "text": unread}]}
+            got = self.run_tool("get_dataset", dataset=AIR["id"])
+            self.assertEqual((got.data, got.note), (None, "The server answered. Nothing of its answer could be shown."))
+        tools[1]["handler"] = lambda args: {"content": [{"type": "text", "text": "plain words, not {JSON}"}]}
+        self.assertEqual(self.run_tool("get_dataset", dataset=AIR["id"]).data, "plain words, not {JSON}")
 
     def test_a_partial_answer_is_said_and_structured_content_is_shown_where_there_is_no_text(self):
         doc = profile()
@@ -614,6 +636,12 @@ class Stdio(StdioBase):
         self.assertEqual(self.tools.run("search", {"keyword": "air"}, None).stop, ("limit", "mcp-requests"))  # the session's time
         self.channel._monotonic = real
         self.assertEqual((self.channel.written, len(self.calls())), (written, 1))
+
+    def test_a_server_that_breaks_the_protocol_is_a_lost_session_not_a_spent_cap(self):
+        self.ready(garbage="tools/call")
+        self.assertEqual(self.tools.run("search", {"keyword": "air"}, None), Result(stop=("refused", "mcp")))
+        self.assertEqual(self.client.stopped, "lost")
+        self.assertEqual(self.tools.run("search", {"keyword": "air"}, None), Result(stop=("refused", "mcp")))
 
     def test_a_slow_program_ends_at_the_runs_end(self):
         self.ready(silent="tools/call")
