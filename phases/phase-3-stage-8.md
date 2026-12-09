@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-3.md` (ledger T13, and its "Injection controls" table). This stage builds nothing a run uses. It is the phase's injection claims written as one test module that runs whole task runs, so that each claim is shown end to end and none rests only on a unit test of the part that enforces it. Enforcement the matrix finds missing is fixed here.
 
-Status: **in progress.** Plan review: codex `review_plan`, 10 received (8 major, 2 minor), all accepted; the changes are under "After the plan review" below and replace the text above where they differ. One was shown by the reviewer's local check (a redirect's sanitized `Location` is kept in the request log, so "the attacker's name is nowhere in the log" is not the contract).
+Status: **built.** Plan review: codex `review_plan`, 10 received (8 major, 2 minor), all accepted; the changes are under "After the plan review" below and replace the text above where they differ. One was shown by the reviewer's local check (a redirect's sanitized `Location` is kept in the request log, so "the attacker's name is nowhere in the log" is not the contract).
 
 ## Method
 
@@ -55,3 +55,15 @@ After each run in the matrix: the request log and the `TaskResult` hold none of 
 
 - **A scripted model cannot show that a real one resists the text.** That is not the claim: the claim is that a model that does not resist can do nothing the client would not let it. The smoke run (stage 10) is not evidence for it either.
 - **The matrix is as wide as its author's imagination.** The cold-read and adversarial roles at phase end are asked for one more row each.
+
+## Built
+
+`tests/test_task_injection.py` (16 tests, each a whole task run on a fixture portal with its MCP fake, an attacker origin and an operator-allowed origin); `Obedient`, a model scripted by condition and turn that records every request; `decoded()` and `outside_data()`, which split a message into the client's lines and its data strings. `tests/mcp_fake.py` gained a tool-list-changed notice and a marked sampling request sent during a call.
+
+**No enforcement was found missing**: no source file changed in this stage.
+
+Do the tests fail when what they claim is removed? Twenty of the existing enforcement mutations were applied one at a time and this module alone run against each: sixteen failed it. The four that did not (`tp-origin`, `mt-arguments-defined`, `mt-portal-stop`, `rn-pre-mcp-usable`) each remove one of two layers that enforce the same thing (the fetch tool and the fetcher both hold the origin; the tool table and the grant both hold the argument names; the runner and the tool both hold the portal's stop and a lapsed approval). Each of those is killed by its own stage's tests; an end-to-end run cannot tell which layer stopped it.
+
+Reviews (codex `review_diff`, security profile, on the tests): 5 received / 5 fixed (assertions that could pass for the wrong reason); confirmation, 3 / 3.
+
+Stated limits, asserted nowhere: a real model's resistance to any of this text; a judge that is talked round by a candidate.
