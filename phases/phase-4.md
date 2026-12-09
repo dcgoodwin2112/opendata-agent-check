@@ -175,3 +175,4 @@ Order matters: the marker and the caps before the spread, since both are read by
 | Stage | Tests | Mutations | Review |
 |---|---|---|---|
 | 0 | 1,364 (+7: the link reader 4, the check 2, the fixture states 1) | 14 added, all killed; 252 affected by the change, none surviving | Medium: stage review with stage 1 |
+| 1 | +4 (the mark 2, the caps 1, exposure in the mark's test); suite 1,369 | 36 added (`p4-`), 3 repointed; all killed | codex `review_diff`, security profile, over stages 0 and 1: 7 received (2 major, 5 minor) / 7 fixed. A target's fragment kept in evidence (reproduced with the redactor); a pipe under a run's file names; a condition that is not text; `rel` inside another parameter's quoted value; a link inside `template`; a page cut short; a run of this version whose models fetched nothing taken for an old one |

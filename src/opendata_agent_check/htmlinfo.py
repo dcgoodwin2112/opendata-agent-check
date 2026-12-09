@@ -15,8 +15,10 @@ MAX_NODES = 5000
 
 SERVICE_RELS = ("service-desc", "service-doc")  # RFC 8631: a machine-readable and a human-readable API description
 MAX_SERVICE_LINKS = 20
-_LINK_VALUE = re.compile(r"<([^<>]*)>((?:\s*;\s*[^;,=\"]*(?:=\s*(?:\"[^\"]*\"|[^;,]*))?)*)")
-_REL = re.compile(r"(?:^|;)\s*rel\s*=\s*(?:\"([^\"]*)\"|([^;,\s]*))", re.IGNORECASE)
+# One parameter of a Link value (RFC 8288): a name, then a token or a quoted string in which a backslash escapes.
+_VALUE = r'"(?:[^"\\]|\\.)*"|[^;,"]*'
+_LINK_VALUE = re.compile(r'<([^<>]*)>((?:\s*;\s*[^;,="\s]*\s*(?:=\s*(?:' + _VALUE + r'))?)*)')
+_PARAMS = re.compile(r';\s*([^;,="\s]*)\s*(?:=\s*(' + _VALUE + r'))?')
 
 
 class _Links(HTMLParser):
@@ -24,10 +26,16 @@ class _Links(HTMLParser):
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.found = []
+        self.found, self._inert = [], 0
+
+    def handle_endtag(self, tag):
+        if tag == "template" and self._inert:
+            self._inert -= 1
 
     def handle_starttag(self, tag, attrs):
-        if tag not in ("link", "a") or len(self.found) >= MAX_SERVICE_LINKS:
+        if tag == "template":
+            self._inert += 1  # what a template holds is no part of the page until a script puts it there
+        if tag not in ("link", "a") or self._inert or len(self.found) >= MAX_SERVICE_LINKS:
             return
         attrs = {name: value or "" for name, value in attrs}
         rels = [rel for rel in attrs.get("rel", "").lower().split() if rel in SERVICE_RELS]
@@ -40,8 +48,9 @@ def service_links(body: bytes, link_header: str = "") -> list:
     that runs no JavaScript: in its `Link` header, then in its markup. At most MAX_SERVICE_LINKS."""
     found = []
     for target, params in _LINK_VALUE.findall(link_header or ""):
-        named = _REL.search(params)
-        rels = [rel for rel in (named.group(1) or named.group(2) or "").lower().split() if rel in SERVICE_RELS] if named else []
+        # The first `rel` parameter is the one that counts (RFC 8288); a word inside another parameter's value is not one.
+        named = next((value for name, value in _PARAMS.findall(params) if name.lower() == "rel"), "").strip().strip('"')
+        rels = [rel for rel in named.lower().split() if rel in SERVICE_RELS]
         if rels and target.strip():
             found.append((rels[0], target.strip(), "header"))
     reader = _Links()

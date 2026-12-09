@@ -6,11 +6,13 @@ import math
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from opendata_agent_check import compare
 from opendata_agent_check.results import load_schema, validate
 from opendata_agent_check.tasks import commands, exposure, record, runner
 
@@ -607,9 +609,12 @@ class Runs(Command):
         self.assertEqual({tasks["trials"][n - 1]["condition"]: count for n, count in per.items()},
                          {"fetch": 2, "fetch-guided": 1, "mcp": 3})
         # The reader of that mark: which trials asked for one path.
-        table = exposure.count(self.written()["requests.jsonl"].splitlines() + ["not json", "[]", '{"purpose": "task-fetch"}',
+        table = exposure.count(self.written()["requests.jsonl"].splitlines() + ["not json", "[]", '{"purpose": "task-fetch"}', "[" * 100000,
+                               '{"purpose": "task-fetch", "condition": ["fetch"], "trial": 1, "url": "/"}',
+                               '{"purpose": "task-fetch", "condition": {"a": 1}, "trial": 1, "url": "/"}',
+                               '{"purpose": "task-fetch", "condition": "fetch", "trial": 1, "url": "http://[::1/"}',
                                '{"purpose": "task-fetch", "condition": "fetch", "trial": "1", "url": "/"}',
-                               '{"purpose": "task-fetch", "condition": "other", "trial": 1, "url": "/"}'], tasks["trials"], "/")
+                               '{"purpose": "task-fetch", "condition": "other", "trial": 1, "url": "/"}'], tasks["trials"] + [{"condition": ["mcp"]}, {"condition": {}}, 7], "/")
         self.assertEqual({name: row["asked"] for name, row in table.items()}, {"alone": 0, "fetch": 0, "fetch-guided": 0, "mcp": 0})
         n = len(tasks["questions"])
         self.assertEqual({name: row["trials"] for name, row in table.items()}, dict.fromkeys(exposure.CONDITIONS, n))
@@ -646,6 +651,39 @@ class Runs(Command):
         (old / "requests.jsonl").write_text("".join(json.dumps({k: v for k, v in entry.items() if k not in ("condition", "trial")}) + "\n"
                                                     for entry in log))
         self.assertEqual((exposure.main([str(old), path], said.append), "before the log carried that" in said[-1]), (1, True))
+        # A run whose models fetched nothing is a run of this version: counted, with nothing asked for.
+        quiet = self.dir / "quiet"
+        self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), questions=asked, out=quiet), 0)
+        self.assertEqual((exposure.main([str(quiet), path], said.append), said[-2]), (0, f"  fetch: 0 of {n} (0 request(s), 0 answered 200)"))
+        # What is not a file is not read: a pipe, a directory, a log longer than the reader takes.
+        for name in ("pipe", "directory", "long"):
+            where = self.dir / name
+            where.mkdir()
+            (where / "results.json").write_text((self.out / "results.json").read_text())
+        os.mkfifo(self.dir / "pipe" / "requests.jsonl")
+        (self.dir / "directory" / "requests.jsonl").mkdir()
+        (self.dir / "long" / "requests.jsonl").write_text("x" * 40)
+        (self.dir / "directory" / "results.json").unlink()
+        os.mkfifo(self.dir / "directory" / "results.json")
+
+        def within(seconds, name):
+            """What the reader returned, or "waited": a reader that waits on a pipe is left behind, not joined."""
+            got = []
+            worker = threading.Thread(target=lambda: got.append(exposure.main([str(self.dir / name), path], said.append)), daemon=True)
+            worker.start()
+            worker.join(seconds)
+            return got[0] if got else "waited"
+        with mock.patch.object(exposure, "MAX_BYTES", 39):
+            self.assertEqual([within(10, name) for name in ("pipe", "directory", "long")], [2, 2, 2])
+        with mock.patch.object(exposure, "MAX_BYTES", 40):
+            self.assertEqual(within(10, "long"), 0)
+        self.assertEqual(compare.read_file(self.dir / "long" / "requests.jsonl", 10), b"x" * 11)  # one byte past the limit, no more
+        # A check's results hold no task run.
+        check = json.loads((self.out / "results.json").read_text())
+        check["tasks"] = None
+        (self.dir / "long" / "results.json").write_text(json.dumps(check))
+        self.assertEqual(compare.load(self.dir / "long" / "results.json")["tasks"], None)
+        self.assertEqual(within(10, "long"), 2)
         # A model's own requests in a trial carry the mark too.
         real = [json.loads(line) for line in (self.dir / "real" / "requests.jsonl").read_text().splitlines()]
         models = [entry for entry in real if entry["purpose"] == "model"]

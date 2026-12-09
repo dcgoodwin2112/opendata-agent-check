@@ -30,12 +30,19 @@ def load(path, which="a") -> dict:
         raise CompareError(f"{which}: {exc}") from None
 
 
+def read_file(path, limit=MAX_BYTES) -> bytes:
+    """Up to one byte more than `limit` of a file someone handed over. Opened without waiting, so that a pipe left
+    under the name is an error or an empty read and never a wait. Raises OSError."""
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(descriptor, "rb") as handle:
+        return handle.read(limit + 1) or b""
+
+
 def _load(path) -> dict:
     if os.path.isdir(path):
         path = os.path.join(path, "results.json")
     try:
-        with open(path, "rb") as handle:
-            body = handle.read(MAX_BYTES + 1)
+        body = read_file(path)
     except OSError:
         raise CompareError("a results file could not be read") from None
     document = jsonio.loads(body, limit=MAX_BYTES)

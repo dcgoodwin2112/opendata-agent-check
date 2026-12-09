@@ -82,8 +82,14 @@ def api_link(run, home) -> None:
         return
     links = htmlinfo.service_links(response.body, response.headers.get("link", ""))
     rel, target, where = links[0] if links else (None, None, None)
+    # A target is a URL a portal wrote: its fragment is dropped and its query values are, as for any URL kept.
     evidence = {"links": len(links), "truncated": response.truncated, "first_relation": rel, "first_in": where,
-                "first_target": target}  # cleaned and cut short, as all evidence is, where it is recorded
+                "first_target": run.fetcher.redactor.url(target) if links else None}
+    if not links and response.truncated:
+        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL was longer than this tool reads, "
+                                "and the part read carries no service-desc or service-doc link.", reason="budget",
+                                evidence=evidence, requests=home.seqs)
+        return
     if links:
         summary = (f"The page at the target URL names an API description: {len(links)} link(s) with the relation "
                    "service-desc or service-doc, readable without JavaScript.")

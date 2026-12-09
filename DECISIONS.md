@@ -279,3 +279,13 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **Results from before this check have no such finding.** `compare` lists it as coverage, as for any finding one run lacks. No schema change: finding ids are not enumerated.
 - **The fixture with no state named is unchanged** (a one-line `llms.txt`, the JavaScript shell), so every existing expected table changes by the one new finding only.
 - **`compare` is pairwise and stays so;** `--common-with` restricts the pairs. The alternative, a command that takes N runs, was a new output format.
+
+## 2026-12-09: Phase 4 stage 1, the trial mark and the MCP caps
+
+- **Every request made during a trial is marked** (`condition`, `trial`), a model's own included, not only fetches and tool calls: one rule, and the model's requests are then attributable too. Requests outside a trial have neither field.
+- **`--mcp-max-calls` up to 1,000, `--mcp-max-requests` up to 1,200.** Connections and inbound messages stay at twice and four times the request cap. Recorded in `tasks.bounds` and `mcp.limits`, which schema 0.4 already has: no schema change.
+- **The exposure reader's logic is in the package** (`tasks/exposure.py`); `tools/exposure.py` is a wrapper. The mutation run copies `src` and `tests` only, so a test importing from `tools/` fails for every mutation there: a kill that proves nothing. No test run under mutation imports from `tools/`.
+- **Files handed to `compare` and to the exposure reader are opened without waiting** (`compare.read_file`), so a pipe under the name is an empty read, not a wait. An empty request log is not a run's.
+- **`access.api-link` on a page cut short with no link found is `not-tested (budget)`,** not `fail`. A link target is kept after URL redaction (fragment dropped, query values removed).
+- **A link inside `template` is not counted;** one inside `noscript` is, since that is what a client without JavaScript is shown.
+- **Whether a log predates the mark is judged from the log:** a model's fetch with no mark. The tool's version cannot say: the mark arrived without a version change.

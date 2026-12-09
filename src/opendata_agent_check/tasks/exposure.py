@@ -9,10 +9,11 @@ the trials that asked, of the trials the run made, and how many of those request
 A change to a portal that no trial read was available, not used (docs/validation.md).
 """
 
-import json
+import os
 import sys
-from pathlib import Path
 from urllib.parse import urlsplit
+
+from .. import compare, jsonio
 
 CONDITIONS = ("alone", "fetch", "fetch-guided", "mcp")
 MAX_BYTES = 64 * 1024 * 1024
@@ -22,15 +23,18 @@ def count(log_lines, trials, path) -> dict:
     """{condition: {"trials": made, "asked": trials with a request for the path, "requests": n, "ok": answered 200}}.
     Both inputs are files a run wrote, read as untrusted: a line or a field that is not what it should be is skipped."""
     table = {condition: {"trials": 0, "asked": set(), "requests": 0, "ok": 0} for condition in CONDITIONS}
+
+    def row_of(record):
+        name = record.get("condition") if isinstance(record, dict) else None
+        return table.get(name) if isinstance(name, str) else None
+
     for trial in trials if isinstance(trials, list) else []:
-        if isinstance(trial, dict) and trial.get("condition") in table:
-            table[trial["condition"]]["trials"] += 1
+        if row_of(trial) is not None:
+            row_of(trial)["trials"] += 1
     for line in log_lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(entry, dict) or entry.get("purpose") != "task-fetch" or entry.get("condition") not in table:
+        entry = _entry(line)
+        row = row_of(entry)
+        if row is None or entry.get("purpose") != "task-fetch":
             continue
         ordinal, url = entry.get("trial"), entry.get("url")
         if type(ordinal) is not int or not isinstance(url, str):
@@ -40,33 +44,41 @@ def count(log_lines, trials, path) -> dict:
         except ValueError:
             continue
         if asked == path:
-            row = table[entry["condition"]]
             row["asked"].add(ordinal)
             row["requests"] += 1
             row["ok"] += entry.get("status") == 200
     return {condition: dict(row, asked=len(row["asked"])) for condition, row in table.items()}
 
 
+def _entry(line):
+    """One line of the log, or INVALID. Never raises on what a file holds."""
+    return jsonio.loads(line.encode("utf-8", "replace") if isinstance(line, str) else line, limit=1024 * 1024)
+
+
 def main(argv, say=print) -> int:
     if len(argv) != 2 or not argv[1].startswith("/"):
         say("usage: exposure.py RUN_DIRECTORY /path")
         return 2
-    run = Path(argv[0])
     try:
-        log, results = run / "requests.jsonl", run / "results.json"
-        if log.stat().st_size > MAX_BYTES or results.stat().st_size > MAX_BYTES:
-            raise ValueError
-        document = json.loads(results.read_text(encoding="utf-8"))
-        tasks = document.get("tasks") if isinstance(document, dict) else None
-        if not isinstance(tasks, dict):
-            raise ValueError
-        lines = log.read_text(encoding="utf-8").splitlines()
-    except (OSError, ValueError):
+        # Both are read without waiting on a pipe, and no further than a limit; the results are held to their schema.
+        tasks = compare.load(os.path.join(argv[0], "results.json")).get("tasks")
+        if not tasks:
+            raise ValueError("not a task run")
+        body = compare.read_file(os.path.join(argv[0], "requests.jsonl"), MAX_BYTES)
+        if len(body) > MAX_BYTES:
+            raise ValueError("too long")
+        if not body.strip():
+            raise ValueError("empty")  # no run asks nothing of its portal; a pipe under the name reads as empty
+        lines = body.splitlines()
+    except (OSError, ValueError):  # compare.CompareError is a ValueError
         say("exposure.py: not a task run's directory (results.json with a tasks record, and requests.jsonl)")
         return 2
-    table = count(lines, tasks.get("trials"), argv[1])
-    if not any('"trial"' in line for line in lines):
-        say("No request in this log says which trial made it: the run was made before the log carried that (0.3.0 or earlier).")
+    table = count(lines, tasks["trials"], argv[1])
+    entries = [entry for entry in map(_entry, lines) if isinstance(entry, dict)]
+    # A model's fetch with no mark on it was logged before the log carried one. A run whose models fetched nothing
+    # has no such line, and is counted: nothing was asked for.
+    if any(entry.get("purpose") == "task-fetch" and "trial" not in entry for entry in entries):
+        say("A model's request in this log does not say which trial made it: the run was made before the log carried that (0.3.0 or earlier).")
         return 1
     say("Trials that asked the portal for this path, of the trials made:")
     for condition in CONDITIONS:

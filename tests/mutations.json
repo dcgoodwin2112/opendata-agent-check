@@ -16696,8 +16696,8 @@
   {
     "id": "al-html-tags",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "if tag not in (\"link\", \"a\") or len(self.found) >= MAX_SERVICE_LINKS:",
-    "new": "if tag not in (\"link\",) or len(self.found) >= MAX_SERVICE_LINKS:",
+    "old": "if tag not in (\"link\", \"a\") or self._inert or len(self.found) >= MAX_SERVICE_LINKS:",
+    "new": "if tag not in (\"link\",) or self._inert or len(self.found) >= MAX_SERVICE_LINKS:",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -16714,8 +16714,8 @@
   {
     "id": "al-header-rel",
     "file": "src/opendata_agent_check/htmlinfo.py",
-    "old": "(named.group(1) or named.group(2) or \"\").lower().split() if rel in SERVICE_RELS] if named else []",
-    "new": "(named.group(1) or named.group(2) or \"\").lower().split()] if named else []",
+    "old": "rels = [rel for rel in named.lower().split() if rel in SERVICE_RELS]",
+    "new": "rels = [rel for rel in named.lower().split()]",
     "tests": [
       "tests.test_htmlinfo"
     ]
@@ -16931,17 +16931,8 @@
   {
     "id": "p4-exp-purpose",
     "file": "src/opendata_agent_check/tasks/exposure.py",
-    "old": "entry.get(\"purpose\") != \"task-fetch\" or entry.get(\"condition\") not in table:",
-    "new": "entry.get(\"condition\") not in table:",
-    "tests": [
-      "tests.test_task_command"
-    ]
-  },
-  {
-    "id": "p4-exp-condition",
-    "file": "src/opendata_agent_check/tasks/exposure.py",
-    "old": "entry.get(\"purpose\") != \"task-fetch\" or entry.get(\"condition\") not in table:",
-    "new": "entry.get(\"purpose\") != \"task-fetch\":",
+    "old": "if row is None or entry.get(\"purpose\") != \"task-fetch\":",
+    "new": "if row is None:",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16992,19 +16983,137 @@
     ]
   },
   {
-    "id": "p4-exp-json",
+    "id": "p4-exp-unmarked",
     "file": "src/opendata_agent_check/tasks/exposure.py",
-    "old": "        except ValueError:\n            continue\n        if not isinstance(entry, dict)",
-    "new": "        except KeyError:\n            continue\n        if not isinstance(entry, dict)",
+    "old": "    if any(entry.get(\"purpose\") == \"task-fetch\" and \"trial\" not in entry for entry in entries):",
+    "new": "    if False:",
     "tests": [
       "tests.test_task_command"
     ]
   },
   {
-    "id": "p4-exp-unmarked",
-    "file": "src/opendata_agent_check/tasks/exposure.py",
-    "old": "    if not any('\"trial\"' in line for line in lines):",
+    "id": "p4-inert",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if tag not in (\"link\", \"a\") or self._inert or len",
+    "new": "if tag not in (\"link\", \"a\") or len",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p4-inert-close",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "        if tag == \"template\" and self._inert:\n            self._inert -= 1",
+    "new": "        if tag == \"template\" and self._inert:\n            self._inert -= 0",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p4-rel-first",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if name.lower() == \"rel\"), \"\")",
+    "new": "if name.lower() in (\"rel\", \"title\")), \"\")",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p4-rel-name-case",
+    "file": "src/opendata_agent_check/htmlinfo.py",
+    "old": "if name.lower() == \"rel\"), \"\")",
+    "new": "if name == \"rel\"), \"\")",
+    "tests": [
+      "tests.test_htmlinfo"
+    ]
+  },
+  {
+    "id": "p4-target-url",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"first_target\": run.fetcher.redactor.url(target) if links else None}",
+    "new": "\"first_target\": target if links else None}",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p4-truncated",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not links and response.truncated:",
     "new": "    if False:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p4-truncated-pass",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not links and response.truncated:",
+    "new": "    if response.truncated:",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "p4-exp-type",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "return table.get(name) if isinstance(name, str) else None",
+    "new": "return table.get(name)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-tasks",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        if not tasks:\n            raise ValueError(\"not a task run\")",
+    "new": "        if False:\n            raise ValueError(\"not a task run\")",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-old-only-fetch",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "if any(entry.get(\"purpose\") == \"task-fetch\" and \"trial\" not in entry for entry in entries):",
+    "new": "if any(\"trial\" not in entry for entry in entries):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-bound",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        if len(body) > MAX_BYTES:\n            raise ValueError(\"too long\")\n        if not body.strip():",
+    "new": "        if False:\n            raise ValueError(\"too long\")\n        if not body.strip():",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-read-nowait",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "os.open(path, os.O_RDONLY | getattr(os, \"O_NONBLOCK\", 0))",
+    "new": "os.open(path, os.O_RDONLY)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-read-limit",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "return handle.read(limit + 1) or b\"\"",
+    "new": "return handle.read() or b\"\"",
+    "tests": [
+      "tests.test_compare",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-exp-empty",
+    "file": "src/opendata_agent_check/tasks/exposure.py",
+    "old": "        if not body.strip():\n            raise ValueError(\"empty\")",
+    "new": "        if False:\n            raise ValueError(\"empty\")",
     "tests": [
       "tests.test_task_command"
     ]

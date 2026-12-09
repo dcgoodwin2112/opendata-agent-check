@@ -101,9 +101,16 @@ class ServiceLinks(unittest.TestCase):
 
     def test_links_in_the_link_header(self):
         header = ('</style.css>; rel=preload, </api/1>; rel="service-desc"; type="application/json", '
-                  '<https://docs.example/api>; title="a, b"; REL = service-doc, <>; rel=service-desc, </x>; rev=service-desc')
+                  '<https://docs.example/api>; title="a, b"; REL = service-doc, <>; rel=service-desc, </x>; rev=service-desc, '
+                  '</not>; title="; rel=service-desc", </nor>; title="a \\" ; rel=service-desc ; \\""; rel=next, '
+                  '</first>; rel=next; rel=service-desc')
         self.assertEqual(htmlinfo.service_links(b"", header),
                          [("service-desc", "/api/1", "header"), ("service-doc", "https://docs.example/api", "header")])
+
+    def test_a_link_in_a_template_is_not_on_the_page(self):
+        body = page("", '<template><a rel="service-desc" href="/hidden">x</a><template></template>'
+                        '<link rel="service-doc" href="/hidden2"></template><a rel="service-doc" href="/shown">x</a></template>')
+        self.assertEqual(htmlinfo.service_links(body), [("service-doc", "/shown", "html")])
 
     def test_header_first_and_a_bounded_number(self):
         body = page("", "".join(f'<a rel="service-doc" href="/d{n}">x</a>' for n in range(50)))

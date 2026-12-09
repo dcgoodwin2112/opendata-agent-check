@@ -488,11 +488,28 @@ class Checks(Case):
             self.assertEqual(len([hit for hit in portal.hits if hit[1] == "/" and "text/markdown" not in hit[2]["accept"]]), 1)
             self.assertEqual(finding["requests"], findings["access.home"]["requests"])
             self.assertNotIn("hunter2", json.dumps(finding))
-        long = self._one("dkan", routes={"/": (200, html, b'<link rel="service-desc" href="/' + b"a" * 250 + b'z">')})[0]
-        self.assertNotIn("z", long["access.api-link"]["evidence"]["first_target"])
+        for target in (b"/api/1#eyJhbGciOiJIUzI1NiJ9hunter2", b"//docs.example/api#hunter2", b"/api/1?key=hunter2"):
+            for route in ((200, html, b'<link rel="service-desc" href="' + target + b'">'),
+                          (200, dict(html, Link=f'<{target.decode()}>; rel=service-desc'), b"")):
+                finding = self._one("dkan", routes={"/": route})[0]["access.api-link"]
+                self.assertEqual((label(finding), "hunter2" in json.dumps(finding)), ("pass", False))
+                self.assertTrue(finding["evidence"]["first_target"].startswith(target.decode().split("#")[0].split("?")[0]))
         self.assertEqual(self._one("dkan", routes={"/": (200, html, b'<link rel="service-desc" href="/api/1">')})[0][
             "access.api-link"]["evidence"], {"links": 1, "truncated": False, "first_relation": "service-desc", "first_in": "html",
                                            "first_target": "/api/1"})
+
+    def test_a_home_page_cut_short_with_no_link_in_the_part_read_is_not_a_failure(self):
+        html = {"Content-Type": "text/html; charset=utf-8"}
+        filler = b"<p>" + b"x" * 4000 + b"</p>"
+        got = {}
+        for name, body in (("late", filler + b'<a rel="service-desc" href="/api/1">API</a>'),
+                           ("early", b'<a rel="service-desc" href="/api/1">API</a>' + filler)):
+            portal = self.portal("dkan")
+            portal.routes["/"] = (200, html, b"<html>" + body + b"</html>")
+            document, _ = self.run_on(portal, sample_size=1, limits=Limits(hop_timeout=5, io_timeout=3, max_bytes=2000))
+            finding = self.by_id(document)["access.api-link"]
+            got[name] = (label(finding), finding["evidence"]["truncated"])
+        self.assertEqual(got, {"late": ("not-tested (budget)", True), "early": ("pass", True)})
 
     def test_a_home_page_that_was_not_read_leaves_the_link_untested(self):
         findings, _ = self._one("dkan", routes={"/": (403, {"Content-Type": "text/html"}, b"<h1>Forbidden</h1>")})
