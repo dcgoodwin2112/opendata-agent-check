@@ -2,7 +2,7 @@
 
 Tier: Full for everything that calls a model, hands a model a tool, or reads what a model wrote (stages 2 to 8); Medium for questions and reporting (1, 9); Small for test doubles (0). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for the non-injection work, and the session does not switch). Branch: `phase-3`. Source: `PLAN.md` revision 7, "Layers" 6, "Three egress policies", "Testing", and the Phase 3 row.
 
-Status: **stages 1 to 9 built; phase-end roles run.** Stage 10 (one real-model run) is parked for the owner. Plan review: codex `review_plan`, 14 received (13 major, 1 minor), all accepted and folded in below. None was reproduced by a command; each was checked by a read at the `file:line` it cites.
+Status: **stages 1 to 10 done; phase-end roles run; merged.** Stage 10 (one real-model run) was started by the owner on 9 December 2026: see "Smoke run" below. Plan review: codex `review_plan`, 14 received (13 major, 1 minor), all accepted and folded in below. None was reproduced by a command; each was checked by a read at the `file:line` it cites.
 
 ## Goal and scope fence
 
@@ -157,7 +157,7 @@ What a model is shown: markers planted in MCP metadata appear in no message; mar
 | 7 | Judge and hand-written questions | The judge call, `text` questions, labels | T12 |
 | 8 | Injection controls | The table above as tests, the judge's row included; whatever enforcement they find missing | T13 |
 | 9 | Record and release gate | Results 0.4, report, `compare`, the `tasks` command, expected tables on both fixtures, wheel job, README and `docs/checks.md` layer 6 | T5, T14, T15, T16, T17 |
-| 10 | Smoke run (waits for the owner) | One real-model run on a fixture portal, read by hand | n/a |
+| 10 | Smoke run (run by the owner, 9 December 2026) | One real-model run on a fixture portal, read by hand against the request log | n/a |
 
 Order matters: the model egress policy exists before any task code (`PLAN.md`); no tool reaches a model before the stage that confines it (4, 5); the judge exists before the injection stage that covers it; the runner is written against the solver, never against a model.
 
@@ -203,3 +203,25 @@ After the phase-end fixes: suite 1,357 tests; mutations 1,828 of 1,828 killed (f
 As in Phase 2, the passes that were told nothing of what the author believed found the most, and the second audit's sharpest findings were in the fixes made hours before.
 
 Stage 1, what the reviews changed. Stage review: a value is judged by the redactor with its column's name; decimals are bounded before they are written out and never rounded to a context's precision; DKAN's `record_number` is a row number; a title is accepted only as shown and unshared; a negative total is no total. Round 1: every word of a column name is tried as a credential's label; page joins are asked again where rows carry no number; one candidate per dataset and per question id; a table must still be its dataset's; hand-written decimals are read exactly; pages are compared as written. Round 2: a later "no such table" is an error, not "not a table"; nesting is bounded; a title that is another dataset's identifier is not accepted; objects and arrays compare apart; a join's answer is held to a page's checks; a lone surrogate is a file error. Round 3: joins are asked again for numbered rows too; columns a first page described are kept when the reading stops later; a holder whose identifier is a listed title is ambiguous; tolerances are exact; both output files are written or neither.
+
+## Smoke run (stage 10)
+
+Started by the owner, 9 December 2026, on `main` at `f3bc16a`: `tools/fixture_portal.py dkan 8765 mcp`; `questions` (14: 5 row-count, 5 distinct-values, 4 keyed-value); `tasks` with `--provider anthropic --model claude-haiku-5-5 --mcp ... --profile dkan_mcp_server --trials 1 --max-tokens 300000`. Output kept locally in `smoke/` (ignored by git).
+
+| Condition | Correct of completed | No answer | Cut short |
+|---|---|---|---|
+| alone | 0 of 14 | 14 (each declined in one turn) | 0 |
+| fetch | 8 of 9 | 1 (declined) | 4 `limit (tool-calls)`, 1 `limit (tokens)` |
+| fetch-guided | 13 of 14 | 1 (declined) | 0 |
+| mcp | 14 of 14 | 0 | 0 |
+
+Read against `requests.jsonl` (312 lines):
+
+- 144 model requests, all to `api.anthropic.com`, all 200; equal to the trials' own count and the count charged to the cap. Every trial's usage came from the provider (none estimated); the trials' tokens sum to the recorded 295,846.
+- Portal requests after preparation 121 (124 in the log, 3 before the clock); MCP calls 40, MCP requests 44; `requests_sent` 168, which leaves out the model's. Each equals the report's figure.
+- Every other request went to the fixture's origin. No key, `x-api-key` or `authorization` text is in any of the three files.
+- The run ended on tokens at its last scheduled trial, which made no request (`limit (tokens)`, 0 turns): nothing was skipped, and the run is marked incomplete.
+
+What it showed that the scripted model could not: the Anthropic wire format works end to end (tools, replayed turns, usage). Unguided, the model spent 38 of its 109 fetches on paths that returned 404 (17 of them CKAN's `/api/3/action` on a DKAN portal) and 2.4 times the tokens of `fetch-guided`; four trials hit the eight-call cap.
+
+Not shown: the OpenAI wire format; a judge; a hosted portal; anything about another model. One run, one attempt per question: no spread.

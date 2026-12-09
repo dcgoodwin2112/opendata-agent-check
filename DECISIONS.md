@@ -138,7 +138,6 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
-- **Phase 3 stage 10: one real-model run** (2026-12-09). It spends money and sends requests to a provider: the owner's to start. Suggested: a fixture portal (`tools/fixture_portal.py dkan 8765 mcp`), the questions it gives, one model, `--trials 1`, `--max-tokens 300000`, with `--price-in` and `--price-out` so the estimate is printed first. Until then the provider wire formats are checked against the local fake only, and the README says so.
 - **The 0.3 version, tag and release** (2026-12-09). `__version__` is still 0.2.0 on the Phase 3 branch.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
@@ -263,3 +262,8 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 Settled by the owner on 2026-12-09. The hand-started run on the Phase 3 head `8bbb501` (run 48284119144) did not start: GitHub refused every job for the account's billing state, so it says nothing about the code. The owner waived the CI gate for now; `AGENTS.md` no longer requires a CI run to merge a phase. Phase 3 merges on the local suite (1,357 tests) and the full local mutation run (1,828 of 1,828), both on Python 3.14 and 3.15.
 
 Not verified for Phase 3 as a result: the suite on Python 3.11 to 3.13, and `tools/wheel_tasks_check.sh` on an installed wheel (ledger T17's second half). Both are owed before a release. Reverse: restore the CI sentence in `AGENTS.md`'s phase gates.
+
+## 2026-12-09: After the merge: CI green, smoke run made
+
+- The owner raised the Actions budget. A hand-started run on `main` at `f3bc16a` (run 48334349334) is green: the suite on Python 3.11 to 3.14 and the wheel check. What the waiver above left unverified for Phase 3 is verified. The waiver stands as the rule for later phases.
+- The owner made the stage 10 real-model run (Anthropic, `claude-haiku-5-5`, the DKAN fixture with its MCP fake). Read against the request log; recorded in `phases/phase-3.md`, "Smoke run". No longer parked. The OpenAI wire format has still met the local fake only.
