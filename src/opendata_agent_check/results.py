@@ -28,6 +28,7 @@ OUTCOME_TO_FINDING = {
     "blocked-address": ("not-tested", "blocked"),
     "blocked-url": ("not-tested", "blocked"),
     "too-many-redirects": ("not-tested", "error"),
+    "deadline": ("not-tested", "error"),  # a task run's time ended while it was still reading the portal
     "error": ("not-tested", "error"),
 }
 
@@ -185,11 +186,15 @@ class Results:
                        "passed": int(command["passed"]),
                        "env": [name for name in command["env"] if isinstance(name, str) and _WORD.match(name)],
                        "id": plain({"id": command["id"]})["id"]}
+        if profile is not None and profile["sha256"] is None:
+            profile = dict(profile, sha256="withheld")  # kept through the word check below, then set to nothing
         self._mcp = {"endpoint": named, "command": command,
                      "mode": "tasks" if tasks else "walk" if walk and walk["calls_sent"] else "list-only", "walk": None if walk is None else plain(walk),
                      "profile": None if profile is None else dict(plain(profile), format=profile["format"]),
                      "client": plain(client), "transport": plain(transport),
                      "teardown": plain({"teardown": teardown})["teardown"], "tools": plain(tools), "limits": plain(limits)}
+        if self._mcp["profile"] and self._mcp["profile"]["sha256"] == "withheld":
+            self._mcp["profile"]["sha256"] = None
         self._mcp["transport"].pop("endpoint", None)  # the log's label; results name the endpoint above
 
     def set_tasks(self, section) -> None:
@@ -226,7 +231,9 @@ class Results:
                 "allowed_origins": sorted(str(origin) for origin in fetcher.allowed),
                 "allow_private": fetcher.allow_private,
                 "complete": complete,
-                "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"]),
+                # Of the portal and an MCP server, as the bound beside it is. A task run's requests to a model
+                # are counted in its own record.
+                "requests_sent": sum(1 for entry in fetcher.log.entries if entry["sent"] and entry.get("purpose") != "model"),
                 "limits": {
                     "max_requests_per_origin": limits.max_requests,
                     "min_interval_seconds": limits.min_interval,

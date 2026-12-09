@@ -507,7 +507,10 @@
               ]
             },
             "sha256": {
-              "type": "string"
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "tools": {
               "type": "integer"

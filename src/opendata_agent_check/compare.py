@@ -141,6 +141,8 @@ def _mcp_difference(a, b):
     if all(generations) and generations[0] != generations[1]:
         return "the runs spoke different generations of the MCP protocol to the server"
     # A profile is its file: the name and version in results are for display and may have been withheld.
+    if any(run.get("profile") and not run["profile"]["sha256"] for run in (first, second)):
+        return "an MCP profile is not identified in the results: the profiles are not known to be the same"
     if _profile_identity(first) != _profile_identity(second):
         return "the runs used different MCP profiles"
     return None
@@ -180,7 +182,10 @@ def _tasks(a, b):
                         "(stale, ungradable, absent or changed): they are left out")
     if first["limits"]["attempts"] != second["limits"]["attempts"]:
         coverage.append("the runs made different numbers of attempts: only the attempts both made are counted")
-    mcp_differs = _mcp_difference(a, b) or (None if first["profile"] == second["profile"] else "the runs used different MCP profiles")
+    unnamed = any(run["profile"] and not run["profile"]["sha256"] for run in (first, second))
+    mcp_differs = _mcp_difference(a, b) or (
+        "an MCP profile is not identified in the results: the profiles are not known to be the same" if unnamed else
+        None if first["profile"] == second["profile"] else "the runs used different MCP profiles")
     for condition in sorted(set(first["conditions"]) | set(second["conditions"])):
         states = [run["conditions"].get(condition) for run in (first, second)]
         if not all(state and state["available"] for state in states):

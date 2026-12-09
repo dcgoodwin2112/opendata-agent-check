@@ -24,6 +24,7 @@ QUESTIONS_BUDGET = 120
 TASKS_BUDGET = 240  # portal requests: admission reads each table a question rests on, then the fetch conditions' own
 MCP_CALLS, MCP_REQUESTS = 120, 160  # a task run's caps on tool calls and on everything written to the server
 PROVIDERS = ("anthropic", "openai", "scripted")
+PLATFORMS = ("dkan", "ckan")
 MAX_ATTEMPTS = 10
 
 
@@ -188,6 +189,8 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         raise UrlError("the --ca-file could not be read as PEM certificates") from None
     # 4. The questions file against the portal named, as far as that can be said before asking the portal.
     portal = jsonio.as_dict(document.get("portal"))
+    if portal.get("platform") not in PLATFORMS:
+        raise UrlError("--questions: the file names no platform this tool knows")
     if portal.get("origin") != str(fetcher.origin) or (args.platform != "auto" and portal.get("platform") != args.platform):
         raise UrlError("--questions: the file was made for another portal or platform")
     try:
@@ -217,14 +220,21 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     say(f"Up to {args.max_requests} requests to {fetcher.origin}, at most one every {pace}.")
     results = Results(fetcher, target=args.url, vantage=args.vantage)
     run = Run(fetcher, results, args.url, Options(platform=args.platform))
+    # The run's time starts here, before the portal is asked anything: its pace is the portal's to set, and
+    # what it takes of the time is the run's.
+    until = fetcher._monotonic() + args.max_seconds
+    fetcher.run_until = until
     run.prepare(sample=False)
+    if run.adapter is None and any(entry.get("outcome") == "deadline" for entry in fetcher.log.entries):
+        raise UrlError("the run's time (--max-seconds) ended before the portal's platform was read")
     if run.adapter is None:
         raise UrlError("no supported platform was detected at that address: no question can be asked of it")
     if run.adapter.platform != portal.get("platform"):
         raise UrlError("--questions: the questions file was made for another portal or platform")
     # 6. The bounds, said before a model or a server is asked anything.
     task = TaskRun(run, model, questions, TaskOptions(conditions=conditions, attempts=args.trials, guidance=args.guidance,
-                                                      max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge)
+                                                      max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge,
+                   until=until)
     bounds = task.bounds()
     said = (f"Up to {bounds['trials']} trials ({bounds['questions']} questions, {bounds['conditions']} conditions, "
             f"{bounds['attempts']} attempt(s)); up to {bounds['model_requests']} "
@@ -241,7 +251,10 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     grant = fetcher.mcp_grant_summary()
     # A profile's name and version are its author's words: written only as plain words that hold no secret.
     plain = lambda value: value if isinstance(value, str) and record.word(value) and redactor.text(value) == value else "other"
-    paired = None if grant is None else {"name": plain(grant["name"]), "version": plain(grant["version"]), "sha256": grant["sha256"]}
+    paired = None if grant is None else {"name": plain(grant["name"]), "version": plain(grant["version"])}
+    if paired is not None:
+        # The digest is over the whole file, the withheld word included: with it, a guess at that word could be tested.
+        paired["sha256"] = grant["sha256"] if "other" not in (paired["name"], paired["version"]) else None
     results.set_tasks(record.section(
         result, model=model, judge=judge, options=task.options, questions_sha256=hashlib.sha256(data).hexdigest(),
         redactor=redactor, hosted=None if scripted else "provider" if args.base_url is None else "operator",

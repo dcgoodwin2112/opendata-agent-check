@@ -108,7 +108,7 @@ def section(result, *, model, options, questions_sha256, redactor, judge=None, h
         # A profile's name and version are plain words by its format; one the redactor would change is not written.
         "profile": None if profile is None else {
             **{name: profile[name] if word(profile[name]) and redactor.text(profile[name]) == profile[name] else "other"
-               for name in ("name", "version")}, "sha256": word(profile["sha256"])},
+               for name in ("name", "version")}, "sha256": word(profile["sha256"])},  # None where a word was withheld
         "guidance_requested": word(options.guidance), "guidance": word(result.guidance),
         "limits": {"turns": options.trial.turns, "tool_calls": options.trial.tool_calls, "data_chars": options.trial.data_chars,
                    "run_tokens": options.max_tokens, "run_seconds": options.max_seconds, "attempts": options.attempts},

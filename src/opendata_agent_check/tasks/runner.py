@@ -73,7 +73,7 @@ MAX_TRIALS = 2000  # scheduled in one run: what a results file holds, and `compa
 
 
 class TaskRun:
-    def __init__(self, run, model, questions, options=None, judge=None):
+    def __init__(self, run, model, questions, options=None, judge=None, until=None):
         questions, options = list(questions), options or Options()
         scheduled = len(questions) * len(options.conditions) * options.attempts
         if scheduled > MAX_TRIALS:
@@ -84,7 +84,7 @@ class TaskRun:
         clock = self.fetcher._monotonic  # one clock for the run and for every request it bounds
         # The run's time starts here: admission, setup and trials are inside it. Every request to the portal from
         # here on, admission's own included, ends by it.
-        self.until = clock() + self.options.max_seconds
+        self.until = clock() + self.options.max_seconds if until is None else until  # or the end its caller already set
         self.fetcher.run_until = self.until
         self.budget = Budget(self.options.max_tokens, self.until, clock)
         self.refused = q.Refused()

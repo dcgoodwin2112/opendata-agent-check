@@ -6,6 +6,7 @@ import math
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -149,7 +150,11 @@ class Arguments(Command):
                  ("--questions", unsound, "--questions: "),
                  ("--questions", not_questions, "--questions: not a questions file"),
                  ("--questions", another, "--questions: the file was made for another portal or platform"),
-                 ("--questions", other_platform, None), ("--questions", many, "is more than 2000 trials")]
+                 ("--questions", other_platform, None), ("--questions", many, "is more than 2000 trials"),
+                 ("--questions", self.questions(generated=False, hand=[{}], platform="plone"), "the file names no platform this tool knows")]
+        nameless = json.loads(Path(files[-1][1]).read_text())
+        del nameless["portal"]["platform"]
+        files.append(("--questions", self.script(nameless), "the file names no platform this tool knows"))
         for extra, message in cases:
             with self.subTest(extra[-2:]):
                 code = self.tasks(*extra, questions=good, env={"OAC_ALIAS": KEY})
@@ -192,10 +197,39 @@ class Arguments(Command):
                          ("tasks", None, "not-listed"))
         self.assertNotIn(token, json.dumps(self.written()) + self.stdout)
         self.assertTrue(document["mcp"]["transport"]["requests"] >= 1)
-        self.assertEqual((document["mcp"]["profile"]["version"], document["mcp"]["profile"]["name"]),
-                         (profile["version"], "other"))
-        self.assertEqual((document["tasks"]["profile"]["version"], document["tasks"]["profile"]["name"]),
-                         (profile["version"], "other"))
+        # A word of the profile was withheld, so its digest is too: it is over the whole file, that word included.
+        withheld = {"name": "other", "version": profile["version"], "sha256": None}
+        self.assertEqual({k: document["mcp"]["profile"][k] for k in withheld}, withheld)
+        self.assertEqual(document["tasks"]["profile"], withheld)
+
+    def test_the_runs_time_starts_before_the_portal_is_asked(self):
+        self.start(routes={"/robots.txt": (200, {"Content-Type": "text/plain"}, b"User-agent: *\nCrawl-delay: 5\n")})
+        questions = self.questions(generated=False, hand=[{}])
+        scripted = ["--provider", "scripted", "--model", self.script()]
+        hits, started = len(self.portal.hits), time.monotonic()
+        code = self.tasks(*scripted, "--max-seconds", "1", questions=questions)
+        # The portal asks for five seconds between requests and the run has one: nothing after robots.txt is sent,
+        # and the run does not wait.
+        self.assertEqual((code, [hit[1] for hit in self.portal.hits[hits:]], self.written()), (2, ["/robots.txt"], {}), self.stderr)
+        self.assertIn("the run's time (--max-seconds) ended before the portal's platform was read", self.stderr)
+        self.assertLess(time.monotonic() - started, 4)
+        # One end for the whole run: the one set before the portal was asked is the one the trials run to.
+        self.start()
+        seen = {}
+        prepare = commands.Run.prepare
+
+        def prepared(run, **options):
+            seen["at-prepare"] = run.fetcher.run_until
+            return prepare(run, **options)
+
+        def gone(task):
+            seen["task"] = task.until
+            raise KeyboardInterrupt
+
+        with mock.patch.object(commands.Run, "prepare", prepared), mock.patch.object(runner.TaskRun, "go", gone):
+            self.assertEqual(self.tasks(*scripted), 130)
+        self.assertIsNotNone(seen["at-prepare"])
+        self.assertEqual(seen["task"], seen["at-prepare"])
 
     def test_a_platform_found_to_be_another_or_not_found(self):
         self.start("ckan")
@@ -299,6 +333,7 @@ class Runs(Command):
         document = json.loads(Path(questions).read_text())
         document["questions"] = document["questions"][:1] + document["questions"][-1:]  # one generated, one hand-written
         Path(questions).write_text(json.dumps(document))
+        asked_before = len(self.portal.hits)
         answer = "ANSWER: something else entirely"
         script = [  # the rotation: for the first question mcp then fetch
             anthropic_reply(calls=[("t3", "query_rows", {"resource": STATIONS, "limit": 1})], stop="tool_use"),
@@ -341,6 +376,9 @@ class Runs(Command):
                          (64, 64, True))
         self.assertEqual(tasks["model"]["id"], record.identity("anthropic", "test-model", f"http://127.0.0.1:{self.model.port}/v1"))
         self.assertEqual(tasks["used"]["model_requests_written"], len(self.model.requests))
+        # The run's own total is of the portal and the server, as its bound is; the model's are counted apart.
+        self.assertEqual(document["run"]["requests_sent"], len(self.portal.hits) - asked_before)
+        self.assertLessEqual(document["run"]["requests_sent"], document["run"]["limits"]["request_upper_bound"])
         log = [json.loads(line) for line in self.written()["requests.jsonl"].splitlines()]
         self.assertEqual(len([entry for entry in log if "model" in str(entry.get("purpose"))]), len(self.model.requests))
         self.assertEqual((document["mcp"]["endpoint"]["path"], document["mcp"]["endpoint"]["path_hidden"]), (None, True))

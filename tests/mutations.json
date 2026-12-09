@@ -15641,8 +15641,8 @@
   {
     "id": "r9-cmp-profile",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "(None if first[\"profile\"] == second[\"profile\"] else",
-    "new": "(None if True else",
+    "old": "None if first[\"profile\"] == second[\"profile\"] else \"the runs used different MCP profiles\")",
+    "new": "None if True else \"the runs used different MCP profiles\")",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -16290,6 +16290,96 @@
     "tests": [
       "tests.test_task_command",
       "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "c9-file-platform-known",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if portal.get(\"platform\") not in PLATFORMS:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-time-from-first",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    fetcher.run_until = until\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-time-one-end",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "judge=judge,\n                   until=until)",
+    "new": "judge=judge)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-time-said",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if run.adapter is None and any(entry.get(\"outcome\") == \"deadline\" for entry in fetcher.log.entries):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "c9-digest-withheld",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "if \"other\" not in (paired[\"name\"], paired[\"version\"]) else None",
+    "new": "if True else None",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "r9-requests-sent-portal",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if entry[\"sent\"] and entry.get(\"purpose\") != \"model\"),",
+    "new": "if entry[\"sent\"]),",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "r9-cmp-profile-unnamed",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if unnamed else\n",
+    "new": "if False else\n",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "r9-cmp-profile-unnamed-check",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if any(run.get(\"profile\") and not run[\"profile\"][\"sha256\"] for run in (first, second)):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "rn-until-given",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "if until is None else until  # or the end",
+    "new": "if True else until  # or the end",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "res-deadline-outcome",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "    \"deadline\": (\"not-tested\", \"error\"),  # a task",
+    "new": "    # a task",
+    "tests": [
+      "tests.test_task_command"
     ]
   }
 ]

@@ -426,6 +426,8 @@ class Comparing(Base):
             (lambda d: d["tasks"].update(guidance_requested="portal"), "fetch-guided", "fetch-guided: the runs asked for different guidance"),
             (lambda d: d["tasks"].update(profile={"name": "p", "version": "2", "sha256": "b" * 64}), "mcp",
              "mcp: the runs used different MCP profiles"),
+            (lambda d: d["tasks"]["profile"].update(sha256=None), "mcp",
+             "mcp: an MCP profile is not identified in the results: the profiles are not known to be the same"),
             (lambda d: d["tasks"]["conditions"]["mcp"].update(available=False, reason="mcp-refused"), "mcp",
              "mcp: available in one run only"),
             # Guidance that could not be had in one run: the same was asked for, so the other conditions stand.
@@ -449,6 +451,12 @@ class Comparing(Base):
         result = compare._tasks(a2, b)
         self.assertEqual(([row["condition"] for row in result["conditions"]], result["coverage"]),
                          (["alone", "fetch", "fetch-guided"], ["mcp: the runs checked different MCP endpoints"]))
+        # The same server in both, and a profile neither file identifies (in both, so the two are "equal").
+        unnamed = {"name": "other", "version": "1", "format": "opendata-agent-check/mcp-profile/1", "sha256": None, "tools": 5}
+        for run in (a2, b):
+            run["mcp"] = {"endpoint": endpoint, "command": None, "client": {}, "profile": unnamed}
+        self.assertEqual(compare._mcp_difference(a2, b),
+                         "an MCP profile is not identified in the results: the profiles are not known to be the same")
 
     def test_a_task_run_beside_a_check_and_a_check_of_the_schema_before(self):
         a = self.document()
