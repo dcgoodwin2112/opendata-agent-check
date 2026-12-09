@@ -93,9 +93,9 @@ class Counting(unittest.TestCase):
         ended.skipped, ended.ended, whole.skipped = [], "time", []
         every = {"alone": {"available": True}, "fetch": {"available": True}}
         asked = [{"status": "asked"}]
-        self.assertEqual([record.complete({"ended": r.ended, "skipped": r.skipped, "conditions": every, "questions": asked})
+        self.assertEqual([record.complete({"ended": r.ended, "skipped": r.skipped, "conditions": every, "questions": asked, "trials": [1]})
                           for r in (skipped, ended, whole)], [False, False, True])
-        done = {"ended": None, "skipped": [], "conditions": every, "questions": asked}
+        done = {"ended": None, "skipped": [], "conditions": every, "questions": asked, "trials": [1]}
         # A condition that was asked for and could not run, or was never reached; a question of the file that was
         # not asked; an origin that stopped: each is a run that did not do all it was asked.
         for state in (False, None):
@@ -105,8 +105,11 @@ class Counting(unittest.TestCase):
         self.assertEqual(record.incomplete(done, {"https://portal.test": {"stopped": "refused-earlier"}}),
                          ["an origin stopped answering this client, or was stopped"])
         self.assertEqual((record.incomplete(done, {"https://portal.test": {"stopped": None}}), record.complete(done)), ([], True))
-        self.assertEqual(record.incomplete(dict(done, ended="tokens", skipped=[1, 2])),
+        self.assertEqual(record.incomplete(dict(done, ended="tokens", skipped=[1, 2], trials=[1])),
                          ["the run ended early (tokens)", "2 scheduled trial(s) were not run"])
+        # Ended before any trial: questions admission called "asked" were put to no one, and that is said.
+        self.assertEqual(record.incomplete(dict(done, ended="portal-budget", trials=[])),
+                         ["the run ended early (portal-budget)", "no question was put to a model"])
 
     def test_what_says_which_model_it_was(self):
         long = "m" * 120
@@ -212,7 +215,7 @@ class Written(Base):
         self.assertEqual(tasks["conditions"], {c: {"available": None, "reason": None, "closed": None}
                                                for c in ("alone", "fetch", "fetch-guided", "mcp")})
         report = self.run_.results.report(document)
-        self.assertIn("**The run is incomplete:** the run ended early (no-question); not every condition asked for could run "
+        self.assertIn("**The run is incomplete:** the run ended early (no-question); no question was put to a model; not every condition asked for could run "
                       "(alone, fetch, fetch-guided, mcp).", report)
         self.assertEqual(report.count("| not reached |"), 4)
 

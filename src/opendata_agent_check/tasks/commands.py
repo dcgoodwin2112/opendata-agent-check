@@ -219,9 +219,10 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
                 # Two hand-written questions with the same words are one question to a model: steps for one
                 # would be used for both.
                 raise UrlError("--model: the script has steps for a question that another question repeats word for word")
-            model.rename({question.id: question.ask_id for question in questions})
-            if model.named() - set(told):
+            if model.named() - {question.id for question in questions}:
+                # By the `id` the files give and no other name, the one a model is told included.
                 raise UrlError("--model: the script has steps for a question the questions file does not hold")
+            model.rename({question.id: question.ask_id for question in questions})
             if model.conditions() - set(CONDITIONS):
                 raise UrlError("--model: the script has steps for a condition that is not one of " + ", ".join(CONDITIONS))
         else:
@@ -259,10 +260,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         states = {state["stopped"] for state in fetcher.state_summary().values()}
         stopped = ("time" if "deadline" in outcomes else "budget" if "budget" in outcomes else
                    "refused" if "refused-earlier" in states else None)
-        if stopped is None and states - {None}:
-            # Not a refusal: the address did not answer, or is one this tool does not request.
-            raise UrlError("the portal could not be asked (its robots.txt was not read, or its address is not one this "
-                           "tool requests): no question can be asked of it")
+        if stopped is None and (states - {None} or "robots-disallowed" in outcomes):
+            # Not a refusal met by asking: the address did not answer, is one this tool does not request, or
+            # its robots.txt keeps this client from the pages that say what the portal is.
+            raise UrlError("the portal could not be asked (its robots.txt was not read or keeps this client out, or its "
+                           "address is not one this tool requests): no question can be asked of it")
         if stopped is None:
             raise UrlError("no supported platform was detected at that address: no question can be asked of it")
     elif run.adapter.platform != portal.get("platform"):

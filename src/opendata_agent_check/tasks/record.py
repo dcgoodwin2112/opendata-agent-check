@@ -133,6 +133,8 @@ def incomplete(tasks, origins=None) -> list:
     why = []
     if tasks["ended"] is not None:
         why.append(f"the run ended early ({tasks['ended']})")
+    if tasks["ended"] is not None and not tasks["trials"]:
+        why.append("no question was put to a model")  # whatever status admission gave them
     if tasks["skipped"]:
         why.append(f"{len(tasks['skipped'])} scheduled trial(s) were not run")
     missing = [name for name, state in tasks["conditions"].items() if state["available"] is not True]

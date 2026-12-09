@@ -16412,8 +16412,8 @@
   {
     "id": "pe-script-rename",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "            model.rename({question.id: question.ask_id for question in questions})\n            if model.named() - set(told):",
-    "new": "            if model.named() - set(told):",
+    "old": "            model.rename({question.id: question.ask_id for question in questions})\n",
+    "new": "",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16421,7 +16421,7 @@
   {
     "id": "pe-script-unknown",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "            if model.named() - set(told):",
+    "old": "            if model.named() - {question.id for question in questions}:",
     "new": "            if False:",
     "tests": [
       "tests.test_task_command"
@@ -16615,7 +16615,7 @@
   {
     "id": "pe2-unreachable",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "        if stopped is None and states - {None}:",
+    "old": "        if stopped is None and (states - {None} or \"robots-disallowed\" in outcomes):",
     "new": "        if False:",
     "tests": [
       "tests.test_task_command"
@@ -16646,6 +16646,33 @@
     "new": "            if False:",
     "tests": [
       "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe3-robots-all",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "(states - {None} or \"robots-disallowed\" in outcomes)",
+    "new": "(states - {None})",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe3-unreachable-state",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "(states - {None} or \"robots-disallowed\" in outcomes)",
+    "new": "(\"robots-disallowed\" in outcomes)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "pe3-nothing-put",
+    "file": "src/opendata_agent_check/tasks/record.py",
+    "old": "    if tasks[\"ended\"] is not None and not tasks[\"trials\"]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_record"
     ]
   }
 ]

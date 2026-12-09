@@ -292,6 +292,12 @@ class Arguments(Command):
         code = self.tasks("--provider", "scripted", "--model", self.script(), questions=questions)
         self.assertEqual((code, self.written()), (2, {}))
         self.assertIn("the portal could not be asked", self.stderr)
+        # A portal whose robots.txt keeps this client out of everything: its platform was never looked for, so
+        # it is not "no supported platform".
+        self.start(routes={"/robots.txt": (200, {"Content-Type": "text/plain"}, b"User-agent: *\nDisallow: /\n")})
+        code = self.tasks("--provider", "scripted", "--model", self.script(), questions=self.questions(generated=False, hand=[{}]))
+        self.assertEqual((code, self.written(), [hit[1] for hit in self.portal.hits]), (2, {}, ["/robots.txt"]))
+        self.assertIn("the portal could not be asked (its robots.txt was not read or keeps this client out", self.stderr)
 
     def test_an_origin_that_stopped_on_the_last_trial_is_still_an_incomplete_run(self):
         self.start(routes={"/blocked": (403, {"Content-Type": "text/plain"}, b"no")})
@@ -320,6 +326,12 @@ class Arguments(Command):
         code = self.tasks("--provider", "scripted", "--model", script, questions=path)
         self.assertEqual((code, len(self.portal.hits)), (2, hits))
         self.assertIn("--model: the script has steps for a question that another question repeats word for word", self.stderr)
+        # Nor by the name a model is told them by, which no file gives: that would be steps for both.
+        for trials in ({blue.ask_id: {"alone": [{"answer": "blue"}]}},):
+            code = self.tasks("--provider", "scripted", "--model", self.script({"format": SCRIPT["format"], "trials": trials}),
+                              questions=path)
+            self.assertEqual((code, len(self.portal.hits)), (2, hits))
+            self.assertIn("--model: the script has steps for a question the questions file does not hold", self.stderr)
         # With no steps of their own, both are asked by the default.
         self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), "--conditions", "alone", questions=path), 0)
 
