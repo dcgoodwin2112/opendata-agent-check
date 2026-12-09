@@ -689,6 +689,40 @@ class Runs(Command):
         models = [entry for entry in real if entry["purpose"] == "model"]
         self.assertTrue(models and all(entry["condition"] in runner.CONDITIONS and entry["trial"] >= 1 for entry in models))
 
+    def test_compare_holds_three_runs_to_the_pairs_all_of_them_completed(self):
+        self.start(session=True)
+        asked, script = self._calling()
+        runs = []
+        for name in ("one", "two", "three"):
+            self.assertEqual(self.tasks("--provider", "scripted", "--model", script, *self.mcp, "--trials", "2", questions=asked,
+                                        out=self.dir / name), 0)
+            runs.append(str(self.dir / name))
+        n = len(json.loads(Path(asked).read_text())["questions"])
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"  alone: 0 of {2 * n} -> 0 of {2 * n}", out)
+        self.assertIn("      per attempt: ", out)
+        self.assertIn(f"      first run, all {2 * n} trials: cut short or not graded 0; skipped 0; ", out)
+        # The third run is counted in: with a pair it did not complete, there is one pair fewer.
+        third = json.loads(Path(runs[2], "results.json").read_text())
+        cut = next(t for t in third["tasks"]["trials"] if t["condition"] == "alone")
+        cut["outcome"], cut["reason"] = "limit", "tokens"
+        Path(runs[2], "results.json").write_text(json.dumps(third))
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
+        self.assertEqual((code, f"  alone: 0 of {2 * n - 1} -> 0 of {2 * n - 1}" in out, "not completed in a run named with --common-with" in out),
+                         (0, True, True))
+        # Refused: a run that is not comparable, a file that is not a run, and more runs than are read.
+        third["tasks"]["prompt_version"] = "2"
+        Path(runs[2], "results.json").write_text(json.dumps(third))
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", runs[2]])
+        self.assertEqual((code, out, "a run named with --common-with is not comparable with the first run: it differs in the prompt version" in err),
+                         (2, "", True))
+        code, out, err = run(["compare", runs[0], runs[1], "--common-with", str(self.dir)])
+        self.assertEqual((code, out, "a run named with --common-with: a results file could not be read" in err), (2, "", True))
+        code, out, err = run(["compare", runs[0], runs[1], *["--common-with", runs[1]] * (compare.MAX_ALSO + 1)])
+        self.assertEqual((code, out, f"--common-with may be given at most {compare.MAX_ALSO} times" in err), (2, "", True))
+        self.assertEqual(run(["compare", runs[0], runs[1], *["--common-with", runs[1]] * compare.MAX_ALSO])[0], 0)
+
     def test_the_model_paths_cap_is_the_bound_that_was_printed(self):
         self.start()
         questions = self.questions(generated=False, hand=[{"text": f"What is code {n}?"} for n in range(150)])

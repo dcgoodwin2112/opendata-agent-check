@@ -1,0 +1,72 @@
+== check: bare-1 against llms
+Findings that changed: 1
+  access.llms-txt: fail -> pass
+== check: bare-1 against home
+Findings that changed: 1
+  access.api-link: fail -> pass
+== check: bare-1 against bare-2
+Findings that changed: 0
+== tasks: bare-1 against llms, over the pairs all four runs completed
+Task results, correct of the question-and-attempt pairs both runs completed:
+  alone: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 model requests
+  fetch: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 model requests
+  fetch-guided: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 model requests
+  mcp: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
+  Counts, not rates: the attempts ask the same questions again, so their spread is the model's sampling, not a sample of questions.
+== tasks: bare-1 against bare-2, over the same pairs
+Task results, correct of the question-and-attempt pairs both runs completed:
+  alone: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 model requests
+  fetch: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 model requests
+  fetch-guided: 0 of 28 -> 0 of 28
+      per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 model requests
+  mcp: 18 of 28 -> 18 of 28
+      per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
+      questions right more often: 0; less often: 0; as often: 14
+      first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
+      second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 model requests
+  Counts, not rates: the attempts ask the same questions again, so their spread is the model's sampling, not a sample of questions.
+== exposure: bare-1, /llms.txt
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 0 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)
+== exposure: llms, /llms.txt
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 28 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)
+== exposure: home, /llms.txt
+Trials that asked the portal for this path, of the trials made:
+  alone: 0 of 28 (0 request(s), 0 answered 200)
+  fetch: 28 of 28 (28 request(s), 0 answered 200)
+  fetch-guided: 0 of 28 (0 request(s), 0 answered 200)
+  mcp: 0 of 28 (0 request(s), 0 answered 200)

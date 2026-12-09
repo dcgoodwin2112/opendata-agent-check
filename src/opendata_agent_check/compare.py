@@ -1,6 +1,7 @@
 """Compare two runs: what changed on the portal, apart from what the runs covered."""
 
 import os
+import re
 
 from . import jsonio
 from .results import SUPPORTED_SCHEMAS, load_schema, validate
@@ -165,12 +166,52 @@ _TASK_SETTINGS = (("the model", lambda t: [t["model"][name] for name in ("id", "
                   ("the limits of a trial", lambda t: [t["limits"][name] for name in ("turns", "tool_calls", "data_chars")]))
 
 
-def _tasks(a, b):
-    """Two task runs: for each condition, correct of completed over the (question, attempt) pairs that both
-    runs completed, or why the two cannot be set side by side. None when neither file is a task run's."""
-    first, second = a.get("tasks"), b.get("tasks")
-    if not first or not second:
-        return None
+_WORD = re.compile(r"[a-z][a-z0-9-]{0,39}\Z")
+_OUTCOMES = ("limit", "refused", "provider-error", "ungraded")  # a trial that was cut short, or not graded
+MAX_ATTEMPT = 10  # the most the tasks command makes; a file's own number is not a bound
+MAX_LABELS = 12
+MAX_ALSO = 8  # runs that --common-with may name
+
+
+def _word(value) -> str:
+    """A reason from a results file, as a label to print: a short word of this tool's kind, or `other`."""
+    return value if isinstance(value, str) and _WORD.match(value) else "other"
+
+
+def _tally(labels) -> dict:
+    """How many of each label, most first; past MAX_LABELS the rest are `other`."""
+    counts = {}
+    for label in labels:
+        counts[label] = counts.get(label, 0) + 1
+    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    kept = dict(ordered[:MAX_LABELS])
+    if ordered[MAX_LABELS:]:
+        kept["other"] = kept.get("other", 0) + sum(count for _, count in ordered[MAX_LABELS:])
+    return kept
+
+
+def _side(tasks, condition) -> dict:
+    """One run's record for one condition, over ALL its trials, not only those another run also completed:
+    what left the comparison, and the work done."""
+    trials = [t for t in tasks["trials"] if t["condition"] == condition]
+    cut = [t for t in trials if t["outcome"] not in _COMPLETED]
+    skipped = [s for s in tasks["skipped"] if s["condition"] == condition]
+    number = lambda t, *names: sum(t.get(name) or 0 for name in names)
+    closed = (tasks["conditions"].get(condition) or {}).get("closed")
+    return {"trials": len(trials),
+            "cut": _tally(f"{t['outcome'] if t['outcome'] in _OUTCOMES else 'other'}.{_word(t['reason'])}" for t in cut),
+            "skipped": _tally(_word(s["reason"]) for s in skipped),
+            "closed": None if closed is None else _word(closed),
+            "tokens": sum(number(t, "tokens_in", "tokens_out", "judge_tokens_in", "judge_tokens_out") for t in trials),
+            # A provider that reported no usage leaves an estimate; the total then holds estimates.
+            "estimated": any(t.get("usage_estimated") or number(t, "tokens_estimated", "judge_tokens_estimated") for t in trials),
+            "tool_calls": sum(number(t, "tool_calls") for t in trials),
+            "model_requests": sum(number(t, "requests", "judge_requests") for t in trials)}
+
+
+def _settings_apart(a, b) -> list:
+    """Why two task runs cannot be set side by side at all: an empty list when they can."""
+    first, second = a["tasks"], b["tasks"]
     why = []
     if a["run"]["origin"] != b["run"]["origin"] or (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
         why.append("the portal or its platform")
@@ -179,11 +220,59 @@ def _tasks(a, b):
     # which model or script it was, two runs are not known to have asked the same one.
     if not all(who is None or who["id"] for run in (first, second) for who in (run["model"], run["judge"])):
         why.append("a model that results do not identify")
+    return why
+
+
+def _condition_apart(a, b, condition):
+    """Why one condition of two comparable runs cannot be set side by side, or None."""
+    first, second = a["tasks"], b["tasks"]
+    states = [run["conditions"].get(condition) for run in (first, second)]
+    if not all(state and state["available"] for state in states):
+        return "available in one run only" if any(state and state["available"] for state in states) else "unavailable"
+    if condition == "mcp":
+        unnamed = any(run["profile"] and not run["profile"]["sha256"] for run in (first, second))
+        differs = _mcp_difference(a, b) or (
+            "an MCP profile is not identified in the results: the profiles are not known to be the same" if unnamed else
+            None if first["profile"] == second["profile"] else "the runs used different MCP profiles")
+        if differs:
+            return differs
+    if condition == "fetch-guided" and first["guidance_requested"] != second["guidance_requested"]:
+        return "the runs asked for different guidance"
+    return None
+
+
+def _asked(tasks) -> dict:
+    return {q["id"]: q["fingerprint"] for q in tasks["questions"] if q["status"] == "asked" and q["id"]}
+
+
+def _done(tasks, condition, common) -> dict:
+    """(question, attempt) -> was it correct, for the trials of a condition that were completed."""
+    return {(t["question"], t["attempt"]): t["outcome"] == "correct" for t in tasks["trials"]
+            if t["condition"] == condition and t["outcome"] in _COMPLETED and t["question"] in common
+            and type(t["attempt"]) is int and 1 <= t["attempt"] <= MAX_ATTEMPT}
+
+
+def _tasks(a, b, also=()):
+    """Two task runs: for each condition, correct of completed over the (question, attempt) pairs that both
+    runs completed, or why the two cannot be set side by side. None when neither file is a task run's.
+    `also` names further runs: only pairs completed in each of them too are counted (`--common-with`)."""
+    first, second = a.get("tasks"), b.get("tasks")
+    if not first or not second:
+        if also:
+            raise CompareError("--common-with is for two task runs")
+        return None
+    for other in also:
+        if not other.get("tasks"):
+            raise CompareError("a run named with --common-with is not a task run")
+        apart = _settings_apart(a, other)
+        if apart:
+            raise CompareError("a run named with --common-with is not comparable with the first run: it differs in " + ", ".join(apart))
+    why = _settings_apart(a, b)
     if why:
         return {"comparable": False, "why": why, "conditions": [], "coverage": []}
     coverage, rows = [], []
-    asked = [{q["id"]: q["fingerprint"] for q in run["questions"] if q["status"] == "asked" and q["id"]} for run in (first, second)]
-    common = {name for name in asked[0] if name in asked[1] and asked[0][name] == asked[1][name]}
+    asked = [_asked(run["tasks"]) for run in (a, b, *also)]
+    common = {name for name in asked[0] if all(name in other and other[name] == asked[0][name] for other in asked[1:])}
     # Counted over every question either file records, whatever became of it in each.
     apart = len({q["id"] for run in (first, second) for q in run["questions"]} - common)
     if apart:
@@ -191,34 +280,43 @@ def _tasks(a, b):
                         "(stale, ungradable, absent or changed): they are left out")
     if first["limits"]["attempts"] != second["limits"]["attempts"]:
         coverage.append("the runs made different numbers of attempts: only the attempts both made are counted")
-    unnamed = any(run["profile"] and not run["profile"]["sha256"] for run in (first, second))
-    mcp_differs = _mcp_difference(a, b) or (
-        "an MCP profile is not identified in the results: the profiles are not known to be the same" if unnamed else
-        None if first["profile"] == second["profile"] else "the runs used different MCP profiles")
+    caps = [(run["bounds"].get("mcp_calls"), run["bounds"].get("mcp_requests")) for run in (first, second)]
     for condition in sorted(set(first["conditions"]) | set(second["conditions"])):
-        states = [run["conditions"].get(condition) for run in (first, second)]
-        if not all(state and state["available"] for state in states):
-            if any(state and state["available"] for state in states):
-                coverage.append(f"{condition}: available in one run only")
+        reason = _condition_apart(a, b, condition)
+        if reason == "unavailable":
             continue
-        if condition == "mcp" and mcp_differs:
-            coverage.append(f"mcp: {mcp_differs}")
+        if reason is None:
+            reason = next((f"not comparable with a run named with --common-with ({why})" for why in
+                           (_condition_apart(a, other, condition) for other in also) if why), None)
+        if reason:
+            coverage.append(f"{condition}: {reason}")
             continue
-        if condition == "fetch-guided" and first["guidance_requested"] != second["guidance_requested"]:
-            coverage.append("fetch-guided: the runs asked for different guidance")
-            continue
-        done = [{(t["question"], t["attempt"]): t["outcome"] == "correct" for t in run["trials"]
-                 if t["condition"] == condition and t["outcome"] in _COMPLETED and t["question"] in common} for run in (first, second)]
+        if condition == "mcp" and caps[0] != caps[1]:
+            coverage.append("mcp: the runs had different caps on MCP tool calls or requests")
+        done = [_done(run["tasks"], condition, common) for run in (a, b, *also)]
         both = set(done[0]) & set(done[1])
         left = len(set(done[0]) | set(done[1])) - len(both)
         if left:
             coverage.append(f"{condition}: {left} question-and-attempt pair(s) were completed in one run only")
-        rows.append({"condition": condition, "pairs": len(both), "before": sum(done[0][pair] for pair in both),
-                     "after": sum(done[1][pair] for pair in both)})
+        every = both.intersection(*map(set, done[2:]))
+        if len(every) != len(both):
+            coverage.append(f"{condition}: {len(both) - len(every)} pair(s) both runs completed were not completed in a run named "
+                            "with --common-with: they are left out")
+        attempts = [{"attempt": n, "pairs": len(pairs), "before": sum(done[0][pair] for pair in pairs),
+                     "after": sum(done[1][pair] for pair in pairs)}
+                    for n in range(1, MAX_ATTEMPT + 1) for pairs in [[pair for pair in every if pair[1] == n]] if pairs]
+        moved = {"up": 0, "down": 0, "same": 0}
+        for question in {pair[0] for pair in every}:
+            before = sum(done[0][pair] for pair in every if pair[0] == question)
+            after = sum(done[1][pair] for pair in every if pair[0] == question)
+            moved["up" if after > before else "down" if after < before else "same"] += 1
+        rows.append({"condition": condition, "pairs": len(every), "before": sum(done[0][pair] for pair in every),
+                     "after": sum(done[1][pair] for pair in every), "attempts": attempts, "moved": moved,
+                     "runs": [_side(first, condition), _side(second, condition)]})
     return {"comparable": True, "why": [], "conditions": rows, "coverage": coverage}
 
 
-def compare(a: dict, b: dict) -> dict:
+def compare(a: dict, b: dict, also=()) -> dict:
     """Findings whose result changed, separated from differences in coverage."""
     same_sample = _sample(a) == _sample(b)
     # 0.4 is 0.3 with a member for task runs: a check's findings mean the same in both.
@@ -281,7 +379,30 @@ def compare(a: dict, b: dict) -> dict:
             coverage.append(dict(entry, why="resources without identifiers cannot be matched across runs"))
         else:
             changed.append(entry)
-    return {"notes": _coverage(a, b), "changed": changed, "coverage": coverage, "unchanged": unchanged, "tasks": _tasks(a, b)}
+    return {"notes": _coverage(a, b), "changed": changed, "coverage": coverage, "unchanged": unchanged, "tasks": _tasks(a, b, also)}
+
+
+def _spread(row) -> list:
+    """The lines under one condition's row. Every label is a fixed word or one `_word` passed."""
+    lines = []
+    attempts = row["attempts"]
+    if len(attempts) > 1:
+        each = lambda side: ", ".join(f"{entry[side]} of {entry['pairs']}" for entry in attempts)
+        span = lambda side: f"{min(entry[side] for entry in attempts)} to {max(entry[side] for entry in attempts)}"
+        lines.append(f"      per attempt: {each('before')} -> {each('after')} (lowest to highest: {span('before')} -> {span('after')})")
+    else:
+        lines.append("      per attempt: one attempt in common, so no spread between attempts")
+    moved = row["moved"]
+    lines.append(f"      questions right more often: {moved['up']}; less often: {moved['down']}; as often: {moved['same']}")
+    for name, side in zip(("first", "second"), row["runs"]):
+        listed = lambda counts: f"{sum(counts.values())}" + (
+            " (" + ", ".join(f"{label} {count}" for label, count in counts.items()) + ")" if counts else "")
+        closed = f"; the condition closed ({side['closed']})" if side["closed"] else ""
+        lines.append(f"      {name} run, all {side['trials']} trials: cut short or not graded {listed(side['cut'])}; "
+                     f"skipped {listed(side['skipped'])}{closed}; {side['tokens']} tokens"
+                     f"{' (some estimated)' if side['estimated'] else ''}, {side['tool_calls']} tool calls attempted, "
+                     f"{side['model_requests']} model requests")
+    return lines
 
 
 def render(result: dict, clean=str) -> list:
@@ -311,7 +432,11 @@ def render(result: dict, clean=str) -> list:
         lines.append("Task results are not comparable: the runs differ in " + ", ".join(tasks["why"]) + ".")
     elif tasks is not None:
         lines.append("Task results, correct of the question-and-attempt pairs both runs completed:")
-        lines += [f"  {row['condition']}: {row['before']} of {row['pairs']} -> {row['after']} of {row['pairs']}"
-                  for row in tasks["conditions"]]
+        for row in tasks["conditions"]:
+            lines.append(f"  {row['condition']}: {row['before']} of {row['pairs']} -> {row['after']} of {row['pairs']}")
+            lines += _spread(row)
         lines += [f"  - {note}" for note in tasks["coverage"]]
+        if any(len(row["attempts"]) > 1 for row in tasks["conditions"]):
+            lines.append("  Counts, not rates: the attempts ask the same questions again, so their spread is the model's "
+                         "sampling, not a sample of questions.")
     return lines

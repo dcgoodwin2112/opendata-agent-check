@@ -15557,8 +15557,8 @@
   {
     "id": "r9-cmp-fingerprint",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if name in asked[1] and asked[0][name] == asked[1][name]}",
-    "new": "if name in asked[1]}",
+    "old": "if all(name in other and other[name] == asked[0][name] for other in asked[1:])}",
+    "new": "if all(name in other for other in asked[1:])}",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15579,8 +15579,8 @@
   {
     "id": "r9-cmp-completed",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "and t[\"outcome\"] in _COMPLETED and t[\"question\"] in common}",
-    "new": "and t[\"question\"] in common}",
+    "old": "if t[\"condition\"] == condition and t[\"outcome\"] in _COMPLETED and t[\"question\"] in common\n",
+    "new": "if t[\"condition\"] == condition and t[\"question\"] in common\n",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15590,8 +15590,8 @@
   {
     "id": "r9-cmp-common",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "and t[\"outcome\"] in _COMPLETED and t[\"question\"] in common}",
-    "new": "and t[\"outcome\"] in _COMPLETED}",
+    "old": "if t[\"condition\"] == condition and t[\"outcome\"] in _COMPLETED and t[\"question\"] in common\n",
+    "new": "if t[\"condition\"] == condition and t[\"outcome\"] in _COMPLETED\n",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15601,8 +15601,8 @@
   {
     "id": "r9-cmp-mcp",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if condition == \"mcp\" and mcp_differs:",
-    "new": "if False:",
+    "old": "        if differs:\n            return differs",
+    "new": "        if False:\n            return differs",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15634,8 +15634,8 @@
   {
     "id": "r9-cmp-one-only",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "            if any(state and state[\"available\"] for state in states):\n",
-    "new": "            if False:\n",
+    "old": "return \"available in one run only\" if any(state and state[\"available\"] for state in states) else \"unavailable\"",
+    "new": "return \"unavailable\"",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -17114,6 +17114,324 @@
     "file": "src/opendata_agent_check/tasks/exposure.py",
     "old": "        if not body.strip():\n            raise ValueError(\"empty\")",
     "new": "        if False:\n            raise ValueError(\"empty\")",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-word",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "return value if isinstance(value, str) and _WORD.match(value) else \"other\"",
+    "new": "return value if isinstance(value, str) else \"other\"",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-labels-cap",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    kept = dict(ordered[:MAX_LABELS])",
+    "new": "    kept = dict(ordered)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-labels-rest",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "kept[\"other\"] = kept.get(\"other\", 0) + sum(count for _, count in ordered[MAX_LABELS:])",
+    "new": "kept[\"other\"] = kept.get(\"other\", 0)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-labels-order",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))",
+    "new": "ordered = sorted(counts.items(), key=lambda item: item[0], reverse=True)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-all",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    cut = [t for t in trials if t[\"outcome\"] not in _COMPLETED]",
+    "new": "    cut = [t for t in trials if t[\"outcome\"] == \"limit\"]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-outcome",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "t['outcome'] if t['outcome'] in _OUTCOMES else 'other'",
+    "new": "t['outcome']",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-reason",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "else 'other'}.{_word(t['reason'])}\" for t in cut)",
+    "new": "else 'other'}.{t['reason']}\" for t in cut)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-skip-condition",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    skipped = [s for s in tasks[\"skipped\"] if s[\"condition\"] == condition]",
+    "new": "    skipped = list(tasks[\"skipped\"])",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-skip-word",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"skipped\": _tally(_word(s[\"reason\"]) for s in skipped),",
+    "new": "\"skipped\": _tally(s[\"reason\"] for s in skipped),",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-closed",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"closed\": None if closed is None else _word(closed),",
+    "new": "\"closed\": closed,",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-judge-tokens",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "number(t, \"tokens_in\", \"tokens_out\", \"judge_tokens_in\", \"judge_tokens_out\")",
+    "new": "number(t, \"tokens_in\", \"tokens_out\")",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-estimated-flag",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "any(t.get(\"usage_estimated\") or number(t, \"tokens_estimated\", \"judge_tokens_estimated\") for t in trials)",
+    "new": "any(number(t, \"tokens_estimated\", \"judge_tokens_estimated\") for t in trials)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-estimated-count",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "any(t.get(\"usage_estimated\") or number(t, \"tokens_estimated\", \"judge_tokens_estimated\") for t in trials)",
+    "new": "any(t.get(\"usage_estimated\") for t in trials)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-side-judge-requests",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "sum(number(t, \"requests\", \"judge_requests\") for t in trials)}",
+    "new": "sum(number(t, \"requests\") for t in trials)}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-attempt-bound",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"] <= MAX_ATTEMPT}",
+    "new": "and type(t[\"attempt\"]) is int}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-also-not-tasks",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if not other.get(\"tasks\"):\n            raise CompareError(\"a run named with --common-with is not a task run\")",
+    "new": "        if False:\n            raise CompareError(\"a run named with --common-with is not a task run\")",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-also-settings",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if apart:\n            raise CompareError(\"a run named with --common-with is not comparable",
+    "new": "        if False:\n            raise CompareError(\"a run named with --common-with is not comparable",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-also-check",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if also:\n            raise CompareError(\"--common-with is for two task runs\")",
+    "new": "        if False:\n            raise CompareError(\"--common-with is for two task runs\")",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-also-questions",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "asked = [_asked(run[\"tasks\"]) for run in (a, b, *also)]",
+    "new": "asked = [_asked(run[\"tasks\"]) for run in (a, b)]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-also-pairs",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        every = both.intersection(*map(set, done[2:]))",
+    "new": "        every = both",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-also-coverage",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if len(every) != len(both):",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_record",
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-also-condition",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(_condition_apart(a, other, condition) for other in also) if why), None)",
+    "new": "(_condition_apart(a, other, condition) for other in ()) if why), None)",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-caps",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if condition == \"mcp\" and caps[0] != caps[1]:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-caps-requests",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "caps = [(run[\"bounds\"].get(\"mcp_calls\"), run[\"bounds\"].get(\"mcp_requests\")) for run in (first, second)]",
+    "new": "caps = [(run[\"bounds\"].get(\"mcp_calls\"),) for run in (first, second)]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-attempt-pairs",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "for pairs in [[pair for pair in every if pair[1] == n]] if pairs]",
+    "new": "for pairs in [[pair for pair in both if pair[1] == n]] if pairs]",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-moved-up",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "moved[\"up\" if after > before else \"down\" if after < before else \"same\"] += 1",
+    "new": "moved[\"up\" if after >= before else \"down\" if after < before else \"same\"] += 1",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-moved-down",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "moved[\"up\" if after > before else \"down\" if after < before else \"same\"] += 1",
+    "new": "moved[\"up\" if after > before else \"down\" if after <= before else \"same\"] += 1",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-moved-over",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        for question in {pair[0] for pair in every}:",
+    "new": "        for question in {pair[0] for pair in both}:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-one",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if len(attempts) > 1:\n        each",
+    "new": "    if True:\n        each",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if any(len(row[\"attempts\"]) > 1 for row in tasks[\"conditions\"]):",
+    "new": "if True:",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-span",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "{min(entry[side] for entry in attempts)} to {max(entry[side] for entry in attempts)}",
+    "new": "{max(entry[side] for entry in attempts)} to {min(entry[side] for entry in attempts)}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-closed",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "closed = f\"; the condition closed ({side['closed']})\" if side[\"closed\"] else \"\"",
+    "new": "closed = \"\"",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-render-estimated",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "{' (some estimated)' if side['estimated'] else ''}",
+    "new": "{''}",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "p4-cli-also-max",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "            if len(args.common_with) > compare_runs.MAX_ALSO:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "p4-cli-also-passed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "for path in args.common_with])",
+    "new": "for path in args.common_with[:0]])",
     "tests": [
       "tests.test_task_command"
     ]

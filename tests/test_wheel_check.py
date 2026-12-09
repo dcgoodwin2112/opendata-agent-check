@@ -51,6 +51,35 @@ class WheelCheck(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("layer 6: both fixture portals gave the expected tables", done.stdout)
 
+    def test_the_validation_protocols_commands_print_the_expected_lines(self):
+        """Phase 4, V10 and V1: the fixture's states, one questions file, four runs, the compares and the exposure reader."""
+        with tempfile.TemporaryDirectory() as directory:
+            self.launchers(directory)
+            env = dict(os.environ, PATH=f"{Path(sys.executable).parent}:{os.environ.get('PATH', '')}")
+            done = subprocess.run(["bash", str(ROOT / "tools" / "validation_check.sh"), directory], capture_output=True, text=True,
+                                  timeout=300, env=env)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertIn("validation: the protocol's commands printed the expected lines", done.stdout)
+            # And it fails when a line differs: the expected file is what is checked, not that the commands ran.
+            script = (ROOT / "tools" / "validation_check.sh").read_text()
+            wrong = Path(directory) / "wrong.sh"
+            wrong.write_text(script.replace('root="$(cd "$(dirname "$0")/.." && pwd)"', f"root={shlex.quote(str(ROOT))}")
+                             .replace("serve llms\nrun llms", "serve bare\nrun llms"))
+            self.assertNotEqual(wrong.read_text(), script)
+            done = subprocess.run(["bash", str(wrong), directory], capture_output=True, text=True, timeout=300, env=env)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("validation: what the commands printed is not tests/fixtures_expected/validation.txt", done.stderr)
+        self.assertIn("-  access.llms-txt: fail -> pass", done.stderr)
+        expected = (ROOT / "tests" / "fixtures_expected" / "validation.txt").read_text()
+        # What the expected lines must hold for the check to mean anything: one finding per state, the same
+        # questions in every run (the script asserts it), and an exposure that tells the states apart.
+        self.assertEqual(expected.count("Findings that changed: 1"), 2)
+        self.assertIn("  access.api-link: fail -> pass", expected)
+        self.assertIn("== exposure: llms, /llms.txt\nTrials that asked the portal for this path, of the trials made:\n"
+                      "  alone: 0 of 28 (0 request(s), 0 answered 200)\n  fetch: 28 of 28 (28 request(s), 28 answered 200)", expected)
+        self.assertIn("== exposure: home, /llms.txt\nTrials that asked the portal for this path, of the trials made:\n"
+                      "  alone: 0 of 28 (0 request(s), 0 answered 200)\n  fetch: 28 of 28 (28 request(s), 0 answered 200)", expected)
+
     def test_the_tables_tell_the_conditions_apart(self):
         import json
 

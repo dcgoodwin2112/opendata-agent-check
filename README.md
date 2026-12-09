@@ -148,6 +148,8 @@ Each argument is a `results.json` or the directory holding it. The output separa
 
 To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json`.
 
+For two task runs, `compare` sets the conditions side by side with their spread between attempts, and `--common-with RUN` holds several comparisons to the same trials. Testing whether a change to a portal moved anything: [docs/validation.md](docs/validation.md).
+
 Two task runs (below) are set side by side only for the same portal, model, prompt version, judge and trial limits, and only over the question-and-attempt pairs both completed.
 
 ## Ask a model questions about the portal (layer 6)
