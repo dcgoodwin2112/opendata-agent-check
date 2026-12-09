@@ -206,3 +206,12 @@ Settled by the owner on 2026-12-08: the account's GitHub Actions allowance for t
 - **`get_dataset`-style answers** (no rows, no field names extracted) are shown as the result's structured content, else its text.
 - **Short endpoint credentials:** hidden alone from two characters, within text from three. A one-character query value is not hidden.
 - **One absolute end (`mcp_until`) for everything written to the server**, teardown included. Stopping a local program keeps its own short allowance.
+
+## 2026-12-09: Phase 3 stage 6, the runner
+
+- **Order:** for attempt `a`, question `i`, the available conditions in turn from `(a + i) mod C`.
+- **What ends the run:** its tokens, its time, the model path's request cap, or the model path closed for good (authentication, a redirect, a wait it will not make). Any other provider error is one trial's.
+- **What closes a condition:** the portal stopped or spent closes `fetch`, `fetch-guided` and `mcp`; `robots.txt` found to keep this client from the API closes `mcp` only; the server's own caps or a lost session close `mcp`.
+- **Admission that leaves the portal spent or stopped, the time up, or nothing to ask ends the run before any setup**: no guidance is asked for and no MCP session opened. `alone` is not run on its own in that case (the parent plan's rule).
+- **`--max-seconds` starts when the task run does** (after the run's preparation) and is a hard end for every request after it.
+- **A closed condition is not `unavailable`:** its completed trials count, and each trial it missed is a `Skipped` with the first cause.

@@ -2,7 +2,7 @@
 
 Tier: Full. Parent: `phase-3.md` (ledger T8, T9, T10). This stage puts the pieces in order: which questions are asked, which conditions can run, in what order the trials go, and what ends a condition or the run. It adds no new way to reach a portal, a server or a model.
 
-Status: **in progress.** Plan review: codex `review_plan`, 13 received (10 major, 3 minor), all accepted and folded in below. Two were shown by the reviewer's own runs (a simulated rotation with one condition closing early; a provider stub returning `retry-wait`); the rest were checked by a read at the cited lines.
+Status: **built.** Plan review: codex `review_plan`, 13 received (10 major, 3 minor), all accepted and folded in below. Two were shown by the reviewer's own runs (a simulated rotation with one condition closing early; a provider stub returning `retry-wait`); the rest were checked by a read at the cited lines.
 
 ## One task run (`tasks/runner.py`)
 
@@ -87,3 +87,17 @@ Plain data for stage 9: per question (id, template, status, reason, recomputed f
 - **Closing on the first stop** can end a condition on one unlucky trial. That is the policy's cost: a refusal ends requests to that origin for the run.
 - **A provider that is down** (not closed) gives one error per trial; the model path's request cap bounds it.
 - **The run's time is not a hard end for admission's requests** (one request's timeout over, as said above).
+
+## Built
+
+`tasks/runner.py` (`TaskRun`, `Options`, `TaskResult`, `Admitted`, `Skipped`, `order`); `Fetcher.run_until`, `model_summary()`, `mcp_room()`, `portal_stop(api=)`; `ProviderError.terminal`, `Trial.terminal`; `McpTools.usable()`; `tests/test_task_runner.py` (39). Differences from the plan above:
+
+- **One clock.** The run uses the fetcher's clock, and the fetcher holds the run's end for every portal request (`run_until`): admission's own, redirects and a `robots.txt` read for another allowed origin included. A `robots.txt` read cut by the run's end leaves the file unread, not the origin marked unreachable. So the run's time is a hard end for admission too, which the plan had said it was not.
+- **Whose time a stop was.** A tool that could not make its request before the end says `tool-time`; the runner ends the run if its time is up, and otherwise closes what asks that way (the portal's pace: both fetch conditions; a server's: `mcp`). A model-side `time` always ends the run. The trial is recorded with the one word `time`.
+- **A provider's pace spends no cap.** A wait longer than one request may make is refused before the request is charged; one that ends after the run does is the run's limit.
+- **Before an MCP trial** the runner also asks whether the approval still stands (`usable`) and whether the path has room for a call (`mcp_room`: the grant's calls, the transport's requests, messages and connects, the session's time). A session whose opening took all there was is `unavailable (mcp-budget)`.
+- **What closes on a portal stop or a late robots denial** is decided by the look at the shared state before the next trial; the trial's own outcome is not read for it (it was unreachable code once that look existed).
+- **Requests are counted across every origin the portal path may reach**, for the bound and for what was used.
+- The bound on model requests uses the model's own retry count.
+
+Reviews (codex `review_diff`, security profile): stage review 4 received / 4 fixed; confirmation round 1, 4 / 4; round 2, 4 / 4. Round 2's fixes are checked by tests and mutations only.
