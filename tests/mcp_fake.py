@@ -322,6 +322,8 @@ class McpFake:
         if reply is None:
             return send.plain(202, headers)
         asks = self.switches.get("server_request")
+        if self.switches.get("sampling_text") and message.get("method") != "tools/call":
+            asks = None  # a marked sampling request is sent during a tool call only
         streamed = ("sse", "never_complete", "priming", "cut", "list_changed")
         if not (asks or any(self.switches.get(name) for name in streamed)):
             return send.json(200, reply, headers)
