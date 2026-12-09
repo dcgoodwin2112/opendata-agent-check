@@ -82,28 +82,33 @@ def destination(url, origin, redactor):
     return sent, None
 
 
-def cleaned(document, redactor, depth=MAX_DEPTH):
-    """A decoded JSON document with this run's secrets removed from every string, names included.
-    Raises ValueError when it nests deeper than this tool walks."""
+def written(document, redactor, depth=MAX_DEPTH) -> str:
+    """A decoded JSON document written out again with this run's secrets removed from every string, names
+    included, and every decimal as the portal wrote it (0.10000000000000001 is not 0.1 to a question that
+    counts different values). Raises ValueError when it nests deeper than this tool walks, or holds a
+    number JSON cannot carry."""
     if isinstance(document, str):
-        return redactor.secrets(document)
+        return json.dumps(redactor.secrets(document), ensure_ascii=False)
+    if isinstance(document, jsonio.Written):
+        return document.text
     if isinstance(document, (dict, list)):
         if depth <= 0:
             raise ValueError("nested too deep")
         if isinstance(document, list):
-            return [cleaned(item, redactor, depth - 1) for item in document]
-        return {redactor.secrets(name): cleaned(item, redactor, depth - 1) for name, item in document.items()}
-    return document
+            return "[" + ", ".join(written(item, redactor, depth - 1) for item in document) + "]"
+        return "{" + ", ".join(f"{written(name, redactor)}: {written(item, redactor, depth - 1)}"
+                               for name, item in document.items()) + "}"
+    return json.dumps(document, allow_nan=False)
 
 
 def as_json(text, redactor):
     """JSON text as it is shown: decoded, cleaned, and written out again, so that no secret survives as
     an escape (a "\\/" for a slash, a "\\u" for a letter). None when it is not JSON that can be shown so."""
-    document = jsonio.loads(text.encode("utf-8", "replace"))
+    document = jsonio.loads(text.encode("utf-8", "replace"), exact=True)
     if document is jsonio.INVALID:
         return None
     try:
-        return json.dumps(cleaned(document, redactor), ensure_ascii=False, allow_nan=False)
+        return written(document, redactor)
     except (ValueError, RecursionError):
         return None
 
@@ -152,8 +157,12 @@ class FetchTools(Tools):
             return None
         try:
             full = urljoin(response.url, location)
+            parts = urlsplit(full)
         except ValueError:
             return None
+        if parts.query and self._redactor.closed(parts.path):
+            # Read as a URL, not as text: a quote in a query ends a URL for the redactor and not for a server.
+            full = full.split("?", 1)[0] + "?REDACTED"
         return self._redactor.secrets(full)[:MAX_LOCATION]
 
     def run(self, name, arguments, until) -> Result:

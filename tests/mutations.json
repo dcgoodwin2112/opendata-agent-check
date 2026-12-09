@@ -13709,15 +13709,6 @@
     ]
   },
   {
-    "id": "ft-json-names",
-    "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "        return {redactor.secrets(name): cleaned(item, redactor, depth - 1) for name, item in document.items()}",
-    "new": "        return {name: cleaned(item, redactor, depth - 1) for name, item in document.items()}",
-    "tests": [
-      "tests.test_task_fetch"
-    ]
-  },
-  {
     "id": "ft-json-depth",
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
     "old": "        if depth <= 0:\n            raise ValueError(\"nested too deep\")\n",
@@ -13749,6 +13740,42 @@
     "file": "src/opendata_agent_check/redact.py",
     "old": "            text = _URL.sub(self._closed_in_text, text)\n        return self._known(text)",
     "new": "            text = _URL.sub(self._closed_in_text, self._known(text))\n        return self._known(text)",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-names",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "f\"{written(name, redactor)}: {written(item, redactor, depth - 1)}\"",
+    "new": "f\"{json.dumps(name)}: {written(item, redactor, depth - 1)}\"",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-decimals",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "    if isinstance(document, jsonio.Written):\n        return document.text\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-json-exact",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "document = jsonio.loads(text.encode(\"utf-8\", \"replace\"), exact=True)",
+    "new": "document = jsonio.loads(text.encode(\"utf-8\", \"replace\"))",
+    "tests": [
+      "tests.test_task_fetch"
+    ]
+  },
+  {
+    "id": "ft-location-closed",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "        if parts.query and self._redactor.closed(parts.path):",
+    "new": "        if False:",
     "tests": [
       "tests.test_task_fetch"
     ]

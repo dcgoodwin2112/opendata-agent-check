@@ -300,6 +300,9 @@ class Tool(Base):
         redactor.close_query("/hidden-Qx7/mcp")
         self.portal.routes["/h"] = redirect("https://mcp.test/hidden-Qx7/mcp?k=ab1")
         self.assertEqual(self.fetch("/h").data, "https://mcp.testREDACTED?REDACTED")
+        # A quote in a query ends a URL for the redactor and not for a server: the query goes all the same.
+        self.portal.routes["/q"] = redirect("/mcp?note=it's&k=ab1")
+        self.assertEqual(self.fetch("/q").data, "https://portal.test/mcp?REDACTED")
         # A relative target is read as the URL it means: a closed endpoint's query goes with it.
         self.portal.routes["/b"] = redirect("/mcp?k=ab1")
         self.assertEqual(self.fetch("/b").data, "https://portal.test/mcp?REDACTED")
@@ -330,7 +333,11 @@ class Tool(Base):
             self.assertEqual((got.data, "is not JSON this tool could read whole" in got.note), (None, True), path)
         self.assertTrue(self.fetch("/long").note.endswith("bytes, cut). Ask for less at a time."))
         self.assertEqual(self.fetch("/as-text").data, '{"a": 1')  # text that does not claim to be JSON is shown as text
-        self.assertEqual(fetchtool.as_json('{"a":  [1, 2.50, "x"]}', redactor), '{"a": [1, 2.5, "x"]}')
+        # Decimals are shown as the portal wrote them: two that are one float are still two values.
+        self.assertEqual(fetchtool.as_json('{"a":  [1, 2.50, "x", 0.1, 0.10000000000000001, 1e3, true, null, -7]}', redactor),
+                         '{"a": [1, 2.50, "x", 0.1, 0.10000000000000001, 1e3, true, null, -7]}')
+        self.assertEqual(fetchtool.as_json('{"k\u00e9y": "caf\u00e9"}', redactor), '{"kéy": "café"}')
+        self.assertIsNone(fetchtool.as_json('[Infinity]', redactor))
 
     def test_a_challenge_page_on_a_redirect_stops_the_portal(self):
         challenge = (302, {"Location": "/data", "Content-Type": "text/html"}, b"<html><title>Just a moment...</title></html>")
