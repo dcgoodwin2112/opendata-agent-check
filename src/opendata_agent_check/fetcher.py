@@ -768,8 +768,13 @@ class Fetcher:
             return text
         if len(text.strip()) >= 2 and text.strip() in pieces:
             return "REDACTED"  # a value that is nothing but a piece. One character is left: it is in every table
-        return _QUERY_WORD.sub(lambda match: "REDACTED" if len(match.group(0)) >= 3 and match.group(0) in pieces
-                               else match.group(0), text)
+        def hidden(match):
+            # A piece at the end of a sentence is the piece: the full stop is not part of it.
+            word = match.group(0)
+            core = word.strip(".")
+            return word.replace(core, "REDACTED", 1) if len(core) >= 3 and core in pieces else word
+
+        return _QUERY_WORD.sub(hidden, text)
 
     def mcp_stop(self):
         """Stop the program a command started, if any: its teardown outcome, or None. Safe to call again."""

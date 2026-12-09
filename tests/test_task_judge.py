@@ -125,6 +125,9 @@ class Verdicts(Base):
         fetcher = make_fetcher(portal, mcp_endpoint="https://second.test/mcp?k=ab1")
         redactor = fetcher.redactor
         self.assertEqual(redactor.secrets("the code ab1 opens it"), "the code REDACTED opens it")
+        self.assertEqual(redactor.secrets("The code is ab1. Or ab1, or .ab1."), "The code is REDACTED. Or REDACTED, or .REDACTED.")
+        trial = self.solve([answer("The code is ab1.")], [says("CORRECT")], redactor=redactor)
+        self.assertEqual((trial.outcome, trial.reason, self.judge_model.requests), ("ungraded", "redacted", []))
         keyed = q.Question("qtext", q.HAND, "text", ESSAY.sentence, hand=q.Key("text", "the code ab1 opens it"))
         for question, candidate in ((keyed, "a plain candidate"), (ESSAY, "it is ab1")):
             trial = self.solve([answer(candidate)], [says("CORRECT")], question=question, redactor=redactor)

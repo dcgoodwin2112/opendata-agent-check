@@ -241,6 +241,17 @@ class Tool(Base):
         self.assertEqual((self.hits(), self.wiring.lookups), (before, lookups))
         self.assertIsNone(self.fetch("/mcp").refusal)  # the path alone is no secret
 
+    def test_an_ordinary_word_of_the_servers_address_does_not_bar_a_portal_url(self):
+        from opendata_agent_check.mcpbroker import Profile
+        self.start()
+        fetcher = make_fetcher(self.portal, self.wiring, mcp_endpoint="https://second.test/mcp?format=json&key=longer-token-77Qx",
+                               limits=Limits(hop_timeout=5, io_timeout=3, min_interval=0))
+        fetcher.fetch(BASE + "/", purpose="home")
+        tools = FetchTools(fetcher, self.adapter, fetcher.redactor)
+        self.assertEqual(fetcher.redactor.secrets("format json"), "format REDACTED")  # hidden from what a model is shown
+        self.assertIsNone(tools.run("fetch", {"url": "/api/1/search?format=json"}, None).refusal)  # and no bar to a portal's own URL
+        self.assertEqual(tools.run("fetch", {"url": "/api/1/search?q=longer-token-77Qx"}, None).refusal, fetchtool.SECRET)
+
     def test_what_was_not_requested_is_said_in_fixed_words(self):
         self.start(routes={"/robots.txt": ROBOTS})
         before = self.hits()

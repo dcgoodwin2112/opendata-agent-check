@@ -79,7 +79,10 @@ def destination(url, origin, redactor):
     path, _, query = target.partition("?")
     # ... and as the portal will read it: a query's names and values decoded, "+" for a space included.
     read = [unquote(path)] + [part for pair in parse_qsl(query, keep_blank_values=True) for part in pair]
-    if any(redactor.secrets(text) != text for text in (url, *read)) or (query and redactor.closed(path)):
+    # By what is held as a secret, and not by the short pieces of an MCP endpoint's address: those are hidden
+    # from what a model is shown, so a model cannot have one to send, and one of them can be an ordinary word a
+    # portal's own URL needs ("json").
+    if any(redactor.secrets(text, also=False) != text for text in (url, *read)) or (query and redactor.closed(path)):
         return None, SECRET  # a model is not a way to send one of this run's secrets to the portal
     return sent, None
 

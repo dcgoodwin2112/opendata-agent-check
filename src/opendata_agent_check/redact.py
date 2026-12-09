@@ -131,9 +131,10 @@ class Redactor:
         knows to hide (the fetcher's short pieces of an MCP endpoint's address, too short to be held here)."""
         self._also.append(clean)
 
-    def secrets(self, text: str) -> str:
+    def secrets(self, text: str, also=True) -> str:
         """The text with this run's own secrets replaced and nothing else touched: for data that is shown
-        on, not written. What a portal published is the portal's; what was registered here is not."""
+        on, not written. What a portal published is the portal's; what was registered here is not.
+        With `also` unset, only what is held here as a secret: not the further cleaning an owner added."""
         text = str(text)
         if self._closed and "?" in text:
             # A URL whose path was closed (an MCP endpoint's) loses its query whole: a credential there can be
@@ -141,7 +142,7 @@ class Redactor:
             # it was written: a path that is itself a secret would not be recognised once it was masked.
             text = _URL.sub(self._closed_in_text, text)
         text = self._known(text)
-        for clean in self._also:
+        for clean in self._also if also else ():
             text = clean(text)
         return text
 

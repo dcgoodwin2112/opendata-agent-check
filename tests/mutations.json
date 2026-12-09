@@ -12667,8 +12667,8 @@
   {
     "id": "rx-secrets-only",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        text = self._known(text)\n        for clean in self._also:",
-    "new": "        text = self.text(text, limit=10 ** 6)\n        for clean in self._also:",
+    "old": "        text = self._known(text)\n        for clean in self._also if also else ():",
+    "new": "        text = self.text(text, limit=10 ** 6)\n        for clean in self._also if also else ():",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -13657,7 +13657,7 @@
   {
     "id": "ft-url-secret",
     "file": "src/opendata_agent_check/tasks/fetchtool.py",
-    "old": "    if any(redactor.secrets(text) != text for text in (url, *read)) or (query and redactor.closed(path)):",
+    "old": "    if any(redactor.secrets(text, also=False) != text for text in (url, *read)) or (query and redactor.closed(path)):",
     "new": "    if False:",
     "tests": [
       "tests.test_task_fetch"
@@ -14062,8 +14062,8 @@
   {
     "id": "t5-piece-length",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "if len(match.group(0)) >= 3 and match.group(0) in pieces",
-    "new": "if match.group(0) in pieces",
+    "old": "if len(core) >= 3 and core in pieces else word",
+    "new": "if core in pieces else word",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14071,8 +14071,8 @@
   {
     "id": "t5-piece-alone",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "lambda match: \"REDACTED\" if len(match.group(0)) >= 3 and match.group(0) in pieces",
-    "new": "lambda match: \"REDACTED\" if len(match.group(0)) >= 3 and any(piece in match.group(0) for piece in pieces)",
+    "old": "return word.replace(core, \"REDACTED\", 1) if len(core) >= 3 and core in pieces else word",
+    "new": "return \"REDACTED\" if len(core) >= 3 and any(piece in core for piece in pieces) else word",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -15296,7 +15296,7 @@
   {
     "id": "rx-also",
     "file": "src/opendata_agent_check/redact.py",
-    "old": "        for clean in self._also:\n            text = clean(text)\n",
+    "old": "        for clean in self._also if also else ():\n            text = clean(text)\n",
     "new": "",
     "tests": [
       "tests.test_task_judge",
@@ -15310,6 +15310,25 @@
     "new": "",
     "tests": [
       "tests.test_task_judge"
+    ]
+  },
+  {
+    "id": "t7-piece-full-stop",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            core = word.strip(\".\")",
+    "new": "            core = word",
+    "tests": [
+      "tests.test_task_judge",
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "t7-url-not-by-pieces",
+    "file": "src/opendata_agent_check/tasks/fetchtool.py",
+    "old": "redactor.secrets(text, also=False) != text for text in (url, *read))",
+    "new": "redactor.secrets(text) != text for text in (url, *read))",
+    "tests": [
+      "tests.test_task_fetch"
     ]
   }
 ]
