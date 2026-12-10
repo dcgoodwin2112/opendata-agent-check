@@ -48,7 +48,7 @@ A phase merges when all of these hold:
 - `tools/mutation_check.py` reports no survivor (run locally);
 - the suite and the full mutation run pass locally on the pull request head. A CI run is not a gate until the project nears a stable release (waived by the owner, 9 December 2026); it can still be started by hand (`gh workflow run ci --ref BRANCH`: the tests on Python 3.11 to 3.14 and the wheel check), and is required before a release;
 - the phase-end roles in `REVIEWERS.md` have run, and every reproduced finding is fixed or logged in `DECISIONS.md` with the reason it stays;
-- `README.md` matches what the tool does.
+- `README.md` and `docs/reference.md` match what the tool does.
 
 ## Findings bar
 
