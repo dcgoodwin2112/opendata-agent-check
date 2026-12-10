@@ -65,7 +65,10 @@ class UnderAPath(Case):
                 self.assertEqual(self.table(document), self.table(root))
                 self.assertGreater(sum(1 for status, _ in self.table(document).values() if status == "pass"), 8)
                 # The same requests, each under the path, but for the two files that are the host's own.
-                self.assertEqual([path if path in fixtures.ROOT_FILES else "/data" + path for path in at_root.paths()], moved.paths())
+                # And, on the platform with no DCAT-US export of its own, one more: the host's root is asked for one.
+                asked = [path for path in moved.paths() if path != "/data.json"]
+                self.assertEqual([path if path in fixtures.ROOT_FILES else "/data" + path for path in at_root.paths()], asked)
+                self.assertEqual(len(moved.paths()) - len(asked), 1 if platform == "ckan" else 0)
                 self.assertEqual((root["platform"]["base_path"], document["platform"]["base_path"]), ("", "/data"))
                 platform_found = self.by_id(document)["api.platform"]
                 self.assertIn(" It answers under /data, the path of the target URL.", platform_found["summary"])

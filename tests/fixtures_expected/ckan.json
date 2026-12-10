@@ -142,7 +142,8 @@
   "api.dictionary": {
    "status": "fail",
    "items": {
-    "fail": 7,
+    "fail": 5,
+    "not-applicable": 2,
     "refused (auth-required)": 1,
     "pass": 2,
     "not-tested (error)": 1

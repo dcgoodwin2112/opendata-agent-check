@@ -26,7 +26,7 @@ def description(run) -> None:
 
 def datastore(run) -> None:
     """Query every sampled distribution once; later checks reuse the answers."""
-    items = []
+    items, outside = [], 0
     for sampled in run.sampled:
         items.extend(unread_distributions(sampled))
         for label in sampled.missing_distributions:
@@ -36,13 +36,18 @@ def datastore(run) -> None:
             if distribution.datastore_hint is False:
                 # The portal's own metadata says it is not in the datastore: no request.
                 items.append(Item(label, "fail", "the portal's metadata says this resource is not in the datastore"))
+                outside += 1
                 continue
             got = noted(run, distribution.ref, run.adapter.query(Query(distribution.ref, limit=5)))
             run.queries[label] = got
             ok = f"{len(got.value.rows)} row(s) read" + (f" of {got.value.total}" if got.value.total is not None else "") if got.ok else ""
             items.append(from_got(label, got, ok=ok))
-    add(run, "api.datastore", 4, items, f"{share(items)} sampled distributions can be queried, not only downloaded.",
-        empty="no distribution was sampled")
+    summary = f"{share(items)} sampled distributions can be queried, not only downloaded."
+    if outside and outside == sum(1 for item in items if item.status in ("pass", "fail")):
+        # One statement about the portal, where every item would say the same: nothing was asked of the datastore.
+        summary = (f"0 of {outside} sampled distributions can be queried: the portal's own metadata says none of them is in "
+                   "the datastore, so none of the sampled data can be read through the API. None of them was queried.")
+    add(run, "api.datastore", 4, items, summary, empty="no distribution was sampled")
 
 
 def _first_table(run, rows_needed, fields_needed=1):
@@ -141,7 +146,7 @@ def sql(run) -> None:
 
 
 def dictionary(run) -> None:
-    items, seen = [], {}
+    items, seen, outside = [], {}, 0
     from_datastore = run.adapter.capabilities().get("dictionary") == "datastore"
     for sampled in run.sampled:
         items.extend(unread_distributions(sampled))
@@ -150,6 +155,12 @@ def dictionary(run) -> None:
         for distribution in sampled.distributions:
             label = distribution.ref.label
             earlier = run.queries.get(label)
+            if from_datastore and distribution.datastore_hint is False:
+                # Already said by api.datastore: here there is nothing a dictionary could have been read from.
+                items.append(Item(label, "not-applicable", "the portal's metadata says this resource is not in the datastore, "
+                                                           "where its data dictionary would be"))
+                outside += 1
+                continue
             if from_datastore and earlier is not None and earlier.outcome in ("refused", "not-tested"):
                 # The dictionary lives in the datastore answer, and there was none.
                 items.append(from_got(label, earlier))
@@ -159,8 +170,13 @@ def dictionary(run) -> None:
                 seen[where] = run.adapter.data_dictionary(distribution, earlier.value if earlier is not None and earlier.ok else None)
             got = noted(run, distribution.ref, seen[where])
             items.append(from_got(label, got, ok=f"{got.value['fields']} field(s) described" if got.ok else ""))
-    add(run, "api.dictionary", 4, items, f"A data dictionary was retrieved for {share(items)} sampled distributions.",
-        empty="no distribution was sampled")
+    summary = f"A data dictionary was retrieved for {share(items)} sampled distributions."
+    if outside and not any(item.status in ("pass", "fail") for item in items):
+        summary = ("No sampled distribution is in the datastore, where this platform keeps its data dictionaries: there was "
+                   "none to read.")
+    elif outside:
+        summary += f" {outside} more are not in the datastore, where this platform keeps them, and are not counted."
+    add(run, "api.dictionary", 4, items, summary, empty="no distribution was sampled")
 
 
 def download(run) -> None:

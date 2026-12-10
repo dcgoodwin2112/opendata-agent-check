@@ -59,6 +59,7 @@ class Run:
         self.probe_untested = None  # the reason, when a platform probe was refused or could not be made
         self.sampled = []
         self.queries = {}  # distribution label -> the adapter's answer to its first query
+        self.dcat_us_first = None  # the answer under the portal's path, where the root of the host is still to be asked
         self.refused = set()  # keys of resources any direct API probe was refused: not asked of an MCP server
 
     # -- the order of work ------------------------------------------------
@@ -68,6 +69,8 @@ class Run:
         self._checks()
         # Whatever the portal checks found: listing an MCP server needs no platform and no sample.
         mcp.static(self)
+        # After everything asked of the portal itself: a request to the root of its host, where the portal is not.
+        catalogue.dcat_us_at_root(self)
         # Last, because it is judged on the API requests the checks above made. It makes none itself.
         access.robots_api(self)
 

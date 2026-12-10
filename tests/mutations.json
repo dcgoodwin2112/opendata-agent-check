@@ -2499,15 +2499,6 @@
     ]
   },
   {
-    "id": "dcat-truncated-any-dataset-key",
-    "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "re.search(rb'\"dataset\"\\s*:\\s*\\[', response.body) is not None",
-    "new": "b'\"dataset\"' in response.body",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "url-dot-segments-allowed",
     "file": "src/opendata_agent_check/netpolicy.py",
     "old": "    if any(_DOT_SEGMENT.match(segment) for segment in segments) or \"\" in segments[:-1]:",
@@ -18199,8 +18190,8 @@
   {
     "id": "bp-datajson-named-root",
     "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "where = run.adapter.written_path + \"/data.json\"",
-    "new": "where = \"/data.json\"",
+    "old": "    _dcat_us(run, result, run.adapter.written_path + \"/data.json\")",
+    "new": "    _dcat_us(run, result, \"/data.json\")",
     "tests": [
       "tests.test_base_path"
     ]
@@ -18798,6 +18789,385 @@
     "new": "\"redirects\": response.redirects, \"final_url\": fetcher.redactor.url(response.url),",
     "tests": [
       "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "nd-outside-counted",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "                outside += 1\n                continue\n            got = noted(",
+    "new": "                outside += 0\n                continue\n            got = noted(",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-statement-only-when-all",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if outside and outside == sum(1 for item in items if item.status in (\"pass\", \"fail\")):",
+    "new": "    if outside:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-statement-made",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if outside and outside == sum(1 for item in items if item.status in (\"pass\", \"fail\")):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-statement-counts-judged",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if outside and outside == sum(1 for item in items if item.status in (\"pass\", \"fail\")):",
+    "new": "    if outside and outside == len(items):",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-dictionary-not-applicable",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            if from_datastore and distribution.datastore_hint is False:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-dictionary-hint-false-only",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            if from_datastore and distribution.datastore_hint is False:",
+    "new": "            if from_datastore and not distribution.datastore_hint:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-dictionary-outside-counted",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "                outside += 1\n                continue\n            if from_datastore",
+    "new": "                outside += 0\n                continue\n            if from_datastore",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-dictionary-none-to-read",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if outside and not any(item.status in (\"pass\", \"fail\") for item in items):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-dictionary-none-only-when-none",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if outside and not any(item.status in (\"pass\", \"fail\") for item in items):",
+    "new": "    if outside:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-dictionary-more-said",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    elif outside:\n        summary += f\" {outside} more are not in the datastore",
+    "new": "    elif False:\n        summary += f\" {outside} more are not in the datastore",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-only-under-a-path",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.adapter.base_path and result.outcome == \"fetched\" and result.response.status in (404, 410):",
+    "new": "    if result.outcome == \"fetched\" and result.response.status in (404, 410):",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-never",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.adapter.base_path and result.outcome == \"fetched\" and result.response.status in (404, 410):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-only-when-absent",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.adapter.base_path and result.outcome == \"fetched\" and result.response.status in (404, 410):",
+    "new": "    if run.adapter.base_path and result.outcome == \"fetched\":",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-gone",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.adapter.base_path and result.outcome == \"fetched\" and result.response.status in (404, 410):",
+    "new": "    if run.adapter.base_path and result.outcome == \"fetched\" and result.response.status in (404,):",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-catalogue-status",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if result.outcome != \"fetched\" or not 200 <= result.response.status < 300 or result.response.undecoded:\n        return False",
+    "new": "    if result.outcome != \"fetched\" or result.response.undecoded:\n        return False",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-catalogue-undecoded",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if result.outcome != \"fetched\" or not 200 <= result.response.status < 300 or result.response.undecoded:\n        return False",
+    "new": "    if result.outcome != \"fetched\" or not 200 <= result.response.status < 300:\n        return False",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-catalogue-truncated-start",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if result.response.truncated:\n        return _looks_like_start(result.response.body)",
+    "new": "    if result.response.truncated:\n        return True",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-catalogue-dataset-list",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    return isinstance(as_dict(jsonio.loads(result.response.body)).get(\"dataset\"), list)",
+    "new": "    return True",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-note-absent",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "results.add_finding(\"catalogue.dcat-us\", 2, status, summary + note,",
+    "new": "results.add_finding(\"catalogue.dcat-us\", 2, status, summary,",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-note-truncated",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "so only its start was seen.{note}\"",
+    "new": "so only its start was seen.\"",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-note-pass",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}\"",
+    "new": "is a DCAT-US catalogue of {len(datasets)} dataset(s).\"",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-also-truncated",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "\"truncated\": True, **also}",
+    "new": "\"truncated\": True}",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-also-pass",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "\"conforms_to\": conforms or None, **also}",
+    "new": "\"conforms_to\": conforms or None}",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "dcat-truncated-any-dataset-key",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "if depth == 1 and data[at + 1:close] == b\"dataset\" and re.match(rb\"\\s*:\\s*\\[\", data[close + 1:close + 200]):",
+    "new": "if data[at + 1:close] == b\"dataset\":",
+    "tests": [
+      "tests.test_run",
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-start-any-depth",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "if depth == 1 and data[at + 1:close] == b\"dataset\" and",
+    "new": "if data[at + 1:close] == b\"dataset\" and",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-start-array",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "re.match(rb\"\\s*:\\s*\\[\", data[close + 1:close + 200])",
+    "new": "re.match(rb\"\\s*:\", data[close + 1:close + 200])",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-start-object",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if data[:1] != b\"{\":\n        return False",
+    "new": "    if False:\n        return False",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-start-escapes",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "close += 2 if data[close:close + 1] == b\"\\\\\" else 1",
+    "new": "close += 1",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-start-closers",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "depth += 1 if char in b\"{[\" else -1 if char in b\"}]\" else 0",
+    "new": "depth += 1 if char in b\"{[\" else 0",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-any-answer",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if _is_catalogue(at_root):",
+    "new": "    if at_root.outcome == \"fetched\" and 200 <= at_root.response.status < 300:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-never-taken",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if _is_catalogue(at_root):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-where",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "_dcat_us(run, at_root, \"/data.json\", f\" It is at",
+    "new": "_dcat_us(run, at_root, where, f\" It is at",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-seqs",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    seqs = list(earlier) or result.seqs",
+    "new": "    seqs = result.seqs",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-not-read",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    elif at_root.outcome != \"fetched\" or at_root.response.undecoded:",
+    "new": "    elif False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-not-read-undecoded",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    elif at_root.outcome != \"fetched\" or at_root.response.undecoded:",
+    "new": "    elif at_root.outcome != \"fetched\":",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-absent-kind",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "{\"root\": \"absent\" if absent else \"not-a-catalogue\"}",
+    "new": "{\"root\": \"absent\"}",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-gone-kind",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "        absent = at_root.response.status in (404, 410)",
+    "new": "        absent = at_root.response.status in (404,)",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-not-twice",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if netpolicy.parse_url(first.response.url) == (origin, \"/data.json\"):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-after-the-checks",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "        run.dcat_us_first = result\n        return\n",
+    "new": "        run.dcat_us_first = result\n        return dcat_us_at_root(run)\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-finished",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "        catalogue.dcat_us_at_root(self)\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-also-absent",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "summary + note, evidence={\"status\": response.status, **also},",
+    "new": "summary + note, evidence={\"status\": response.status},",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "nd-root-path-named",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    where, origin = run.adapter.written_path + \"/data.json\", run.fetcher.origin",
+    "new": "    where, origin = \"/data.json\", run.fetcher.origin",
+    "tests": [
+      "tests.test_no_datastore"
     ]
   }
 ]
