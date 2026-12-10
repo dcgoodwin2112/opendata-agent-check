@@ -383,3 +383,13 @@ Approved by the owner on 2026-12-10, after the report-wording task set out the o
 - **A CKAN portal under a path now sends one more request** than the same portal at the root.
 - **Dropped as equivalent:** a mutation removing the platform test from the dictionary branch. Only the CKAN adapter sets the hint today; the test stays for an adapter that sets it and keeps dictionaries elsewhere.
 - **Diff review, five findings, all taken:** the root request moved after the portal's checks; the truncated-catalogue test; a root not read is not called empty; no second request after a redirect to the root; the datastore statement no longer says no query was made when another distribution was queried.
+
+## 2026-12-10: Phase 4 stage 8, the two fuller descriptions
+
+Asked for by the owner ("the home page arm"; both descriptions; a fresh baseline and a repeat of the stub). Plan, ledger and prediction: `phases/phase-4.md`, stage 8.
+
+- **`home-dkan` serves a saved body, byte for byte.** Saved by the owner from a local install (drupal/dkan 4.x at `02b220f8b`, sample content; `tests/data/dkan-api-1.NOTICE.txt`). It names no host, so nothing is replaced. Reverse: delete the state and the two files.
+- **What a model is shown of it holds no path:** the first 20,000 of 71,832 characters, and `paths` begins at 28,083. Pinned by a test through the fetch tool. The stage tests a link to that, as a real DKAN's link would lead to it under this tool's limits.
+- **No mutation covers the fixture:** every mutation is of `src`, and the stage changes nothing there.
+- **The runs are the owner's to start** (real-model spending). Four, in the order `home-compact`, `bare-3`, `home-2`, `home-dkan`, with `--max-tokens 6000000`.
+

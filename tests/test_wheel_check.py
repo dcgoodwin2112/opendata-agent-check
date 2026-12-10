@@ -1,5 +1,6 @@
 """Phase 2, stage 8: the layer 5 check that CI runs with the installed wheel (C15), run here against the source tree."""
 
+import json
 import os
 import shlex
 import stat
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -131,10 +133,28 @@ class WheelCheck(unittest.TestCase):
     def test_the_fixture_portal_says_how_it_is_used(self):
         done = subprocess.run([sys.executable, str(ROOT / "tools" / "fixture_portal.py"), "dkan", "8765", "other"],
                               capture_output=True, text=True, timeout=30)
-        self.assertEqual((done.returncode, done.stdout.strip()), (2, "usage: fixture_portal.py dkan|ckan PORT [mcp] [bare|anchor|llms|home]   (a state is for dkan only)"))
+        self.assertEqual((done.returncode, done.stdout.strip()), (2, "usage: fixture_portal.py dkan|ckan PORT [mcp] [bare|anchor|llms|home|home-compact|home-dkan]   (a state is for dkan only)"))
         refused = subprocess.run([sys.executable, str(ROOT / "tools" / "fixture_portal.py"), "ckan", "8765", "mcp", "bare"],
                                  capture_output=True, text=True, timeout=30)
         self.assertEqual(refused.returncode, 2)
+
+    def test_the_fixture_portal_starts_in_each_state_and_names_it(self):
+        from tests import fixtures
+        for state in [name for name in fixtures.DKAN_STATES if name]:
+            served = subprocess.Popen([sys.executable, str(ROOT / "tools" / "fixture_portal.py"), "dkan", "0", state],
+                                      stdout=subprocess.PIPE, text=True)
+            try:
+                line = served.stdout.readline().strip()
+                self.assertRegex(line, rf"^dkan fixture portal \({state}\) at http://127\.0\.0\.1:\d+/ \(Ctrl-C to stop\)$")
+                with urllib.request.urlopen(line.split(" at ")[1].split(" ")[0] + "api/1", timeout=10) as answer:
+                    body = answer.read()
+                wanted = fixtures.DKAN_API_STOCK if state == "home-dkan" else json.dumps(
+                    fixtures.DKAN_LINKED.get(state, fixtures.DKAN_API_STUB)).encode()
+                self.assertEqual(body, wanted, state)
+            finally:
+                served.terminate()
+                served.wait(timeout=10)
+                served.stdout.close()
 
 
 if __name__ == "__main__":

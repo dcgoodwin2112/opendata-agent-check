@@ -16,7 +16,10 @@ built from that server's own tool list:
 
 A last word, for dkan only, picks one of the states the validation protocol compares (docs/validation.md):
 `bare` (no llms.txt; no link to the API), `llms` (an llms.txt that names the API), `home` (the home page links to
-the API description with RFC 8631's relation), `anchor` (the home page links to it with an ordinary link). Nothing else differs between them: the data and the API are the same.
+the API description with RFC 8631's relation), `anchor` (the home page links to it with an ordinary link),
+`home-compact` (`home`, with a fuller description of the API at /api/1), `home-dkan` (`home`, with the body a DKAN
+install serves at /api/1). Nothing else differs between them: the
+data and the API are the same.
 
     python tools/fixture_portal.py dkan 8765 mcp bare
 
@@ -33,7 +36,7 @@ from tests import fixtures  # noqa: E402
 from tests.support import Portal, _Server, _Handler  # noqa: E402
 
 
-STATES = ("bare", "anchor", "llms", "home")
+STATES = tuple(state for state in fixtures.DKAN_STATES if state)
 
 
 def main(argv):
@@ -41,7 +44,7 @@ def main(argv):
     state = words.pop() if words and words[-1] in STATES else None
     if len(argv) < 2 or argv[0] not in ("dkan", "ckan") or not argv[1].isdigit() or words not in ([], ["mcp"]) or (
             state and argv[0] != "dkan"):
-        print("usage: fixture_portal.py dkan|ckan PORT [mcp] [bare|anchor|llms|home]   (a state is for dkan only)")
+        print(f"usage: fixture_portal.py dkan|ckan PORT [mcp] [{'|'.join(STATES)}]   (a state is for dkan only)")
         return 2
     portal = Portal.__new__(Portal)
     portal.routes, portal.hits = {}, []
