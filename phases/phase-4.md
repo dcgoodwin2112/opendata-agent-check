@@ -2,7 +2,7 @@
 
 Tier: Full for the request log's trial marker and the task run's MCP caps (stage 1: the fetcher, and what a run may send to a server); Medium for `compare` and reporting (stages 2, 3); Small for the fixture states and docs (stages 0, 4). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for this work, and the session does not switch). Branch: `phase-4`. Source: `PLAN.md` revision 8, the Phase 4 row, "Why" (third point), "Layers" 6 (order, record, reporting), "Output" (`compare`).
 
-Status: **stages 0 to 4 done and merged; stages 5 to 7 (the prediction, the real-model runs, the write-up) follow on a docs branch and wait for the owner.** The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
+Status: **done.** Stages 0 to 4 merged on 9 December 2026; the prediction, six real-model runs made by the owner and the write-up (`docs/validation-fixture.md`) followed on `phase-4-runs`. The public case study stays parked. The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
 
 ## Goal and scope fence
 
@@ -279,4 +279,17 @@ opendata-agent-check compare v/bare-1 v/home   --common-with v/llms --common-wit
 opendata-agent-check compare v/bare-1 v/anchor --common-with v/llms --common-with v/home --common-with v/bare-2
 opendata-agent-check compare v/bare-1 v/bare-2 --common-with v/llms --common-with v/home --common-with v/anchor
 ```
+
+## Stage 6 and 7: the runs and the write-up
+
+Six runs by the owner on 9 December 2026 (four planned, two not), each read against its request log before the next: `docs/validation-fixture.md`. By the rule set in the prediction: no difference seen for either arm, and `fetch` inconclusive for the few pairs left in common (9 of 56). `llms.txt` was asked for in 0 of 112 trials; the home-page link was followed in 52 of 56.
+
+What the phase's own "done when" asked (`PLAN.md`): a controlled change on a fixture portal, same questions, data, model settings and trial counts before and after, reported with the observed difference and its trial-to-trial spread. Done, twice over, with the difference observed being none that the spread does not cover.
+
+For whoever runs the next one:
+
+- **The measure set beforehand was the wrong first thing to look at.** Most of what varied was whether a trial finished. `docs/validation.md` now says to read the cut trials first. A `compare` line for "correct of all trials scheduled in both runs", beside the one over completed pairs, would have shown it at once: not built, since it would count a limit against a run, which `PLAN.md` says not to; worth the owner's thought.
+- **A run made against the wrong state** cost one run. The protocol now says to check the state before the run.
+- **The fixture's API description is a stub.** A link to it is a weak treatment. A real DKAN's description is the obvious next thing to link to.
+- The second `llms` run, unplanned, was worth having: it is a second measure of how far two identical runs differ (6 trials in 56, against 2 for the two baselines).
 

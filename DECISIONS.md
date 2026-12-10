@@ -139,7 +139,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal.** Neither adapter has met one. The owner would name it.
 - **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
-- **Phase 4 stage 6: the real-model runs** (2026-12-09). Four runs, about 4.7 million tokens expected on `claude-haiku-5-5`, 10 million at the caps: the owner's to start. The commands and the prediction are in `phases/phase-4.md`, "Prediction"; a change of model or attempts goes there first. Also parked: the public case study.
+- **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
+- **After the fixture experiment** (2026-12-10; `docs/validation-fixture.md`): whether to repeat arm B against a full API description (a real DKAN's, not the fixture's stub); whether `compare` should also print correct of all trials scheduled in both runs.
 - **A version for Phase 4's additions** (2026-12-09). `access.api-link`, the trial mark in the log and the new `compare` lines are on a tool that still says 0.3.0. Recommended: 0.4.0 when Phase 4 merges, tag after the runs are written up.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
@@ -326,4 +327,13 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **Settled by the owner on 2026-12-09: the baseline is made again.** The finished run is kept as `anchor`, a post-hoc arm.
 - **The fixture has a fifth state, `anchor`,** pinned byte for byte to the page that run was served. `bare`, `llms` and `home` carry decoys that lead nowhere near the API. A test asserts which home pages mention `/api` at all.
 - **Lesson kept as a rule for this fixture:** a state's home page is part of the treatment. A change to it is a change to the experiment, whatever it was made for.
+
+## 2026-12-10: Phase 4, the runs and the write-up
+
+- **Six runs, not four.** `anchor` (the first baseline, on the wrong page) and `llms-2` (a run meant for `home`, made with the portal in `llms`) are kept and named for what they were. Both were found by reading a run's log before making the next.
+- **Reported by the rule set beforehand:** no difference seen for either arm; and `fetch` inconclusive, since 9 of 56 pairs were completed in every run.
+- **A second reading is given and labelled as made after the fact:** correct of all 56 `fetch` trials. It does not change the conclusion: `home` (38) and `anchor` (24) both read the API description and fall on opposite sides of four unchanged runs (29 to 35).
+- **`docs/checks.md` records the run under `access.llms-txt` and `access.api-link`** as what it is: one model, one fixture.
+- **`compare` is not changed.** Counting a cut trial as not correct is what `PLAN.md` rules out for the tool's own report; the write-up does it once, by hand, and says so.
+- **The runs' outputs (`v/`) are not in the repository:** they are ignored, as `smoke/` is. The figures in the write-up are from them.
 

@@ -66,8 +66,12 @@ python -m opendata_agent_check.tasks.exposure after /llms.txt
 - **The repeat difference** (before against before) is one observation of how far two identical runs differ. It is not a noise floor: one draw.
 - **The change's difference** (before against after) is read against it, in the condition the change could reach. "No larger than the repeat difference" is a result.
 - **The other conditions** are references. `alone` has no tool and `mcp` does not read what a page says: neither should move. Both are often at an extreme (none right, all right), where they can show a broken run and little else.
+- **Look at the trials that were cut short before the answers.** "Correct of the pairs every run completed" sets a cut trial aside, so that a limit is never counted as a wrong answer. Where runs differ mostly in how many trials finish, that leaves few pairs and little to see. Each run's line gives its cut trials by reason: read those first, and say which measure a conclusion rests on.
+- **Check the portal's state before each run, not after:** one request for the thing that changed.
 - **Inconclusive, not zero:** a condition that closed, a skipped trial, a portal that stopped, a run that ended on its tokens. Name the event; do not rerun with other settings and report only that.
 
 ## On the fixture
 
 `tools/fixture_portal.py dkan PORT mcp STATE` serves one portal in three states that differ in one finding each and in no data: `bare`, `llms` (`access.llms-txt` passes), `home` (`access.api-link` passes). `bash tools/validation_check.sh BIN` (`BIN`: the directory holding an installed `opendata-agent-check` and its `python`) runs this page's commands against them with a scripted model, which cannot react to what it reads: it checks the commands and the printed lines, not an effect.
+
+One such experiment, with a real model, written up: [validation-fixture.md](validation-fixture.md).
