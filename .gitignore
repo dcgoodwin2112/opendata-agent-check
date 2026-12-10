@@ -7,4 +7,5 @@ build/
 .pytest_cache/
 .DS_Store
 smoke/
+results-*/
 v/
