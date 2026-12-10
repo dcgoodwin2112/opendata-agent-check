@@ -189,7 +189,8 @@ class PageRead(Case):
         findings = self.by_id(self.run_on(portal, sample_size=1)[0])
         for name in self.NAMES:
             self.assertTrue(findings[name]["summary"].startswith("The page the target URL redirects to "), name)
-            self.assertTrue(findings[name]["summary"].endswith(". It is at https://portal.test/en/."), name)
+            self.assertTrue(findings[name]["summary"].endswith(". It is on the same origin, outside the target's path."), name)
+            self.assertNotIn("/en/", findings[name]["summary"])
             self.assertEqual(findings[name]["evidence"]["final_url"], "https://portal.test/en/")
 
     def test_a_page_at_or_under_the_target_is_not_named(self):
@@ -213,7 +214,12 @@ class PageRead(Case):
             for name in self.NAMES:
                 self.assertNotIn("fixture-secret", findings[name]["summary"] + findings[name]["evidence"]["final_url"], (path, name))
                 self.assertEqual(findings[name]["evidence"]["final_url"], "https://portal.test/REDACTED")
-                self.assertTrue(findings[name]["summary"].endswith(" It is at https://portal.test/REDACTED."))
+                self.assertTrue(findings[name]["summary"].endswith(" It is on the same origin, outside the target's path."))
+        # A path that is itself the credential is in no summary, and so in no line of the report but the evidence.
+        portal = self.portal("ckan", "/data", routes={"/data/": redirect("/preview/k3y9x/"), "/preview/k3y9x/": page()})
+        self.run_on(portal, sample_size=1)
+        report = self.results_.report(self.results_.document())
+        self.assertNotIn("k3y9x", "".join(line for line in report.splitlines() if "final_url" not in line))
 
     def test_a_long_url_does_not_push_out_what_was_found(self):
         path = "/en/" + "ab/" * 160
@@ -222,4 +228,3 @@ class PageRead(Case):
         for name, found in zip(self.NAMES, ("answered 200", "carries no service-desc", "is not served as Markdown")):
             self.assertIn(found, findings[name]["summary"])
             self.assertLessEqual(len(findings[name]["summary"]), 400)
-            self.assertIn(" It is at https://portal.test/en/ab/", findings[name]["summary"])

@@ -35,8 +35,9 @@ def _edge_vendor(headers: dict):
 def _page_read(run, response) -> tuple:
     """(what to call the page a response is of, a sentence on where it is, its URL as evidence). A redirect the
     run followed may have led off the target's origin, or out of the target's path on it: the page judged is
-    then not the one at the target URL, and the finding says which it was, after what it found. A path this
-    run's redactor would change, as written or with its escapes undone, is not written at all."""
+    then not the one at the target URL, and the finding says so, after what it found. Only an origin is named in
+    the words: a path a redirect wrote may be a link that grants access, and stays in the evidence, where a
+    path this run's redactor would change, as written or with its escapes undone, is not written at all."""
     redactor = run.fetcher.redactor
     origin, target = netpolicy.parse_url(response.url)
     path = target.split("?", 1)[0]
@@ -44,7 +45,7 @@ def _page_read(run, response) -> tuple:
     if origin != run.fetcher.origin:
         return "The page the target URL redirects to", f" It is on {redactor.text(str(origin), limit=200)}, another origin.", final
     if netpolicy.under(netpolicy.base_path(run.target), target) is None:
-        return "The page the target URL redirects to", f" It is at {redactor.text(final, limit=200)}.", final
+        return "The page the target URL redirects to", " It is on the same origin, outside the target's path.", final
     return "The page at the target URL", "", final
 
 

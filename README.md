@@ -96,7 +96,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
-| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal, or a link that is not `http` or `https` (`ftp://`), fails without a request; the summary counts those apart from downloads that were asked for |
+| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal, or a link written with another scheme (`ftp://`), fails without a request; the summary counts those apart from downloads that were asked for |
 | 5 MCP server (`--mcp` or `--mcp-command`) | `mcp.connect` | the server answers discovery in the 2026-07-28 revision, or completes the `initialize` handshake (revision 2025-11-25, 2025-06-18 or 2025-03-26), over Streamable HTTP or stdio. Evidence says which generation was spoken. A server that asks for authentication is `refused (auth-required)`; no credential is sent |
 | | `mcp.tools` | the server lists at least one tool, the list is complete, and every tool is an object with a unique name of 1 to 64 letters, digits, `_`, `.` or `-`. Evidence: the count and the approximate token weight of the definitions |
 | | `mcp.descriptions` | every listed tool has a description |

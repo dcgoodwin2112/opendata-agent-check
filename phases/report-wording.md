@@ -33,7 +33,7 @@ The count that could not be tested (a refusal, another origin) is added by `add(
 
 - On the target's origin and under the target's path (anywhere, for a target at the root): as today, byte for byte.
 - On another origin: "The page the target URL redirects to ...", then " It is on ORIGIN, another origin."
-- On the target's origin outside the target's path: the same subject, then " It is at URL."
+- On the target's origin outside the target's path: the same subject, then " It is on the same origin, outside the target's path." No URL: a path a redirect wrote can be a link that grants access (diff review).
 
 Every branch of `access.api-link` that had a response, and `access.markdown`, gain `final_url` in evidence. A path the redactor would change is written `ORIGIN/REDACTED`. No schema change: evidence is an open object.
 
@@ -83,5 +83,5 @@ Seven findings, all taken:
 
 | Tests | Mutations | Reviews |
 |---|---|---|
-| 16 new (suite 1,420) | 34 new, 2 repointed | plan 7 / 7 taken |
+| 16 new (suite 1,420) | 34 new, 2 repointed | plan 7 / 7 taken; diff (security) 2 / 2 taken |
 
