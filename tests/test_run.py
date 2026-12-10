@@ -1,4 +1,8 @@
+import hashlib
+import http.client
 import json
+import re
+import ssl
 import unittest
 from pathlib import Path
 
@@ -562,7 +566,9 @@ class Checks(Case):
         for state in fixtures.DKAN_STATES:
             portal = self.portal("dkan", state=state)
             pages[state] = self.run_on(portal, sample_size=1)[1].fetch(BASE + "/", purpose="home").response.body.decode()
-        self.assertEqual([state for state, markup in pages.items() if "/api" in markup], ["anchor", "home"])
+        linked = [state for state in pages if state in fixtures.DKAN_LINKED]
+        self.assertEqual([state for state, markup in pages.items() if "/api" in markup], ["anchor", *linked])
+        self.assertEqual((linked[0], {pages[state] for state in linked}), ("home", {pages["home"]}))  # one page, whatever it leads to
         self.assertEqual((pages["bare"], "service-desc" in pages["anchor"], pages["home"].count("/api/1")), (pages["llms"], False, 2))
         self.assertEqual(pages["anchor"], '<!doctype html><html><head><title>Fixture DKAN portal</title><link rel="stylesheet" '
                          'href="/site.css"><link rel="alternate" type="application/json" href="/api/1"></head><body><p>'
@@ -570,6 +576,76 @@ class Checks(Case):
                          '<script src="/app.js"></script></body></html>')
         with self.assertRaises(ValueError):
             fixtures.dkan_routes(BASE, state="described")
+
+    def test_the_linked_states_differ_in_what_the_description_says(self):
+        # Stage 8 of phases/phase-4.md: the same page and the same API; another body at /api/1.
+        def answers(state):
+            portal = self.portal("dkan", state=state)
+            document, fetcher = self.run_on(portal, sample_size=7)
+            got = {}
+            for path in sorted(name for name in portal.routes if name.startswith("/")):
+                connection = http.client.HTTPSConnection("127.0.0.1", portal.port, timeout=5, context=ssl._create_unverified_context())
+                connection.request("GET", path)
+                response = connection.getresponse()
+                headers = sorted((name, value) for name, value in response.getheaders() if name not in ("Content-Length", "Date"))
+                got[path] = (response.status, headers, response.read())
+                connection.close()
+            findings = {finding["id"]: (label(finding), sorted(label(item) for item in finding["items"]))
+                        for finding in document["findings"]}
+            return got, findings, self.by_id(document)["api.description"]["evidence"], document["platform"]["name"]
+        home, findings, evidence, platform = answers("home")
+        self.assertEqual((evidence["version"], evidence["paths"], platform), ("3.0.2", 5, "dkan"))
+        for state, paths in (("home-compact", 4),):
+            with self.subTest(state):
+                routes, found, described, platform = answers(state)
+                self.assertEqual(sorted(routes), sorted(home))
+                self.assertEqual({path for path in home if routes[path] != home[path]}, {"/api/1"})
+                self.assertEqual(routes["/api/1"][:2], home["/api/1"][:2])  # the status and the headers
+                self.assertEqual((found, platform), (findings, "dkan"))
+                self.assertEqual({name: value for name, value in described.items() if value != evidence[name]}, {"paths": paths})
+
+    def test_the_compact_description_says_only_what_is_served(self):
+        portal = self.portal("dkan", state="home-compact")
+        _, fetcher = self.run_on(portal, sample_size=1)
+        document = json.loads(fetcher.fetch(BASE + "/api/1", purpose="home").response.body)
+        self.assertEqual(document, fixtures.DKAN_API_COMPACT)
+        # The description is the treatment of a run (docs/validation-fixture.md): a word changed in it is another experiment.
+        self.assertEqual(hashlib.sha256(json.dumps(document, sort_keys=True).encode()).hexdigest(),
+                         "b2317d5629df91fee50d01b3317ed3dfd906d3af5d8bdaa928776299676ecd83")
+        stations, air = fixtures.DATASETS[0]["resources"][0]["id"], fixtures.DATASETS[0]["id"]
+        examples = {}
+        for path, item in document["paths"].items():
+            self.assertEqual(list(item), ["get"])
+            named = re.findall(r"GET (\S+)", item["get"]["description"])
+            self.assertTrue(named, path)
+            for example in named:
+                # The example is of this path: the same words, with an identifier where the path has a name in braces.
+                pattern = "/".join("[0-9a-z-]+" if part.startswith("{") else re.escape(part) for part in path.split("/"))
+                self.assertRegex(example.partition("?")[0], f"^{pattern}$")
+                response = fetcher.fetch(BASE + example, purpose="home").response
+                self.assertEqual(response.status, 200, example)
+                examples[example.replace(stations, "T").replace(air, "D")] = json.loads(response.body)
+            for parameter in item["get"]["parameters"]:
+                self.assertIn(parameter["in"], ("path", "query"))
+                self.assertEqual(parameter["in"] == "path", "{" + parameter["name"] + "}" in path)
+        self.assertEqual(list(examples), [
+            "/api/1/search?page=1&page-size=10", "/api/1/metastore/schemas/dataset/items/D?show-reference-ids",
+            "/api/1/datastore/query/T?limit=2&offset=1",
+            "/api/1/datastore/query/T?conditions[0][property]=station&conditions[0][value]=station-3",
+            "/api/1/metastore/schemas/data-dictionary/items/dict-T"])
+        search, dataset, paged, filtered, dictionary = examples.values()
+        # What the description says each holds. `count` is what matches, before the page is cut from it.
+        self.assertEqual((search["total"], len(search["results"]), f"dkan_dataset/{air}" in search["results"]), ("7", 7, True))
+        self.assertEqual(dataset["distribution"][0]["identifier"], stations)
+        self.assertEqual((paged["count"], [row["station"] for row in paged["results"]]), (7, ["station-2", "station-3"]))
+        self.assertEqual((filtered["count"], filtered["results"]), (1, [{"station": "station-3", "reading": "reading-3", "taken": "taken-3"}]))
+        self.assertEqual([field["name"] for field in dictionary["data"]["fields"]], list(paged["schema"][stations]["fields"]))
+        limit = document["paths"]["/api/1/datastore/query/{distributionId}"]["get"]["parameters"][1]["schema"]
+        self.assertEqual((limit["minimum"], limit["maximum"]), (1, fixtures.DKAN_ROW_LIMIT))
+        over = fetcher.fetch(f"{BASE}/api/1/datastore/query/{stations}?limit={limit['maximum'] + 1}", purpose="home").response
+        self.assertEqual(over.status, 400)
+        chosen = json.loads(fetcher.fetch(f"{BASE}/api/1/datastore/query/{stations}?properties[]=taken&limit=1", purpose="home").response.body)
+        self.assertEqual(chosen["results"], [{"taken": "taken-1"}])
 
     def test_markdown_served_on_request(self):
         findings, portal = self._one("dkan", home_markdown=True)

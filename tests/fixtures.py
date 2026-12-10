@@ -210,13 +210,89 @@ HOME_DECOYS = ('<link rel="stylesheet" href="/site.css"><link rel="alternate" ty
 # link to the API description, with no service relation. `access.api-link` fails on it, and a model can follow it.
 HOME_ANCHOR = ('<link rel="stylesheet" href="/site.css"><link rel="alternate" type="application/json" href="/api/1">',
                '<p><a href="/about">About this portal</a> <a rel="help" href="/api/1">API</a></p>')
-DKAN_STATES = (None, "bare", "anchor", "llms", "home")
+# What `home-compact` serves at /api/1 (phases/phase-4.md, stage 8): a description written for this fixture, of
+# the paths it serves and nothing else, with what DKAN's own spec files say of each. Every "GET ..." in it can be
+# requested as written.
+_STATIONS, _AIR = _uuid(101), _uuid(1)
+_STRING = {"type": "string"}
+
+
+def _number(low, high=None, default=None):
+    return {"type": "integer", "minimum": low, **({} if high is None else {"maximum": high}),
+            **({} if default is None else {"default": default})}
+
+
+DKAN_API_COMPACT = {
+    "openapi": "3.0.2",
+    "info": {"title": "API Documentation", "version": "v1",
+             "description": "Read access to this portal's datasets and to the rows of their tables. No key is needed. "
+                            "Every path below answers GET with JSON."},
+    "paths": {
+        "/api/1/search": {"get": {
+            "summary": "Search the catalogue",
+            "description": "One page of the portal's datasets. `total` is the number of datasets found. `results` holds "
+                           "the page, one entry for each dataset under the name `dkan_dataset/{identifier}`, with the "
+                           "dataset's `identifier` and `title`. Example: GET /api/1/search?page=1&page-size=10",
+            "parameters": [{"name": "page", "in": "query", "schema": _number(1, default=1)},
+                           {"name": "page-size", "in": "query", "schema": _number(1, 100, 10)}],
+            "responses": {"200": {"description": "Ok"}}}},
+        "/api/1/metastore/schemas/dataset/items/{identifier}": {"get": {
+            "summary": "One dataset's metadata",
+            "description": "The dataset as DCAT-US: its title, description, date modified, and `distribution`, one entry "
+                           "for each file or table it has. With `show-reference-ids`, each distribution is written as "
+                           "`{identifier, data}`: that `identifier` is the `distributionId` the datastore path takes. "
+                           f"Example: GET /api/1/metastore/schemas/dataset/items/{_AIR}?show-reference-ids",
+            "parameters": [{"name": "identifier", "in": "path", "required": True, "schema": _STRING,
+                            "description": "A dataset's identifier, as the search gives it."},
+                           {"name": "show-reference-ids", "in": "query", "allowEmptyValue": True, "schema": _STRING,
+                            "description": "Present, with no value: show each distribution's identifier."}],
+            "responses": {"200": {"description": "Ok"}, "404": {"description": "No such dataset"}}}},
+        "/api/1/datastore/query/{distributionId}": {"get": {
+            "summary": "Rows of one table",
+            "description": "`results` holds the rows asked for, each an object of column name and value. `count` is the "
+                           "number of rows that match the conditions, before `limit` and `offset` are applied: with no "
+                           "condition, the number of rows in the table. `schema` names the table's columns. A "
+                           "distribution that is not a table in the datastore answers 400, 401 or 404. Examples: "
+                           f"GET /api/1/datastore/query/{_STATIONS}?limit=2&offset=1 and "
+                           f"GET /api/1/datastore/query/{_STATIONS}?conditions[0][property]=station&conditions[0][value]=station-3",
+            "parameters": [{"name": "distributionId", "in": "path", "required": True, "schema": _STRING,
+                            "description": "A distribution's identifier."},
+                           {"name": "limit", "in": "query", "schema": _number(1, DKAN_ROW_LIMIT, DKAN_ROW_LIMIT),
+                            "description": "The most rows to return."},
+                           {"name": "offset", "in": "query", "schema": _number(0, default=0),
+                            "description": "Rows to pass over first."},
+                           {"name": "properties", "in": "query", "style": "form", "explode": True,
+                            "schema": {"type": "array", "items": _STRING},
+                            "description": "Columns to return, written `properties[]=name` once for each. All, if none is named."},
+                           {"name": "conditions", "in": "query", "style": "deepObject", "explode": True,
+                            "schema": {"type": "array", "items": {"type": "object", "properties": {
+                                "property": _STRING, "value": _STRING}}},
+                            "description": "Rows in which a column equals a value, written `conditions[0][property]=name` "
+                                           "and `conditions[0][value]=value`; a second condition is numbered 1."}],
+            "responses": {"200": {"description": "Ok"}, "400": {"description": "Not a table, or a query that is not valid"}}}},
+        "/api/1/metastore/schemas/data-dictionary/items/{identifier}": {"get": {
+            "summary": "A table's data dictionary",
+            "description": "The title and fields (name, title, type) of a table, for a distribution whose metadata names "
+                           "one in `describedBy`. That address is this path. "
+                           f"Example: GET /api/1/metastore/schemas/data-dictionary/items/dict-{_STATIONS}",
+            "parameters": [{"name": "identifier", "in": "path", "required": True, "schema": _STRING}],
+            "responses": {"200": {"description": "Ok"}, "404": {"description": "No such dictionary"}}}},
+    },
+}
+DKAN_API_STUB = {
+    "openapi": "3.0.2", "info": {"title": "API Documentation", "version": "v1"},
+    "paths": {"/api/1/metastore/schemas/dataset/items": {}, "/api/1/metastore/schemas/dataset/items/{identifier}": {},
+              "/api/1/datastore/query/{distributionId}": {}, "/api/1/datastore/sql": {}, "/api/1/search": {}}}
+# States whose home page names the API description by the relation; they differ in what is served there.
+DKAN_LINKED = {"home": DKAN_API_STUB, "home-compact": DKAN_API_COMPACT}
+DKAN_STATES = (None, "bare", "anchor", "llms", "home", "home-compact")
 
 
 def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
     """`state` is one of DKAN_STATES: None is the fixture as it has always been (a one-line llms.txt); "bare" has no
     llms.txt; "llms" has LLMS_TXT; "home" has no llms.txt and a home page that names the API description by RFC 8631's
-    relation; "anchor" has no llms.txt and an ordinary link to the API description, with no such relation."""
+    relation; "anchor" has no llms.txt and an ordinary link to the API description, with no such relation;
+    "home-compact" is "home" with a fuller body at /api/1 (DKAN_LINKED)."""
     if state not in DKAN_STATES:
         raise ValueError(f"no such fixture state: {state}")
     routes = {
@@ -231,7 +307,7 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
     def home(handler):
         if home_markdown and "text/markdown" in handler.headers.get("Accept", ""):
             return send(handler, 200, b"# Fixture portal\n", "text/markdown; charset=utf-8")
-        head, body = HOME_API_LINK if state == "home" else ("", "")
+        head, body = HOME_API_LINK if state in DKAN_LINKED else ("", "")
         if state is not None:
             more = HOME_ANCHOR if state == "anchor" else HOME_DECOYS
             head, body = head + more[0], body + more[1]
@@ -241,12 +317,10 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
     routes["/"] = home
     if state == "llms":
         routes["/llms.txt"] = (200, {"Content-Type": "text/plain; charset=utf-8"}, LLMS_TXT)
-    elif state in ("bare", "anchor", "home"):
+    elif state is not None:
         routes["/llms.txt"] = (404, {"Content-Type": "text/html; charset=utf-8"}, _page("Not found", "<h1>404</h1>"))
-    routes["/api/1"] = (200, {"Content-Type": JSON, "X-Generator": "Drupal 10 (https://www.drupal.org)"}, json.dumps({
-        "openapi": "3.0.2", "info": {"title": "API Documentation", "version": "v1"},
-        "paths": {"/api/1/metastore/schemas/dataset/items": {}, "/api/1/metastore/schemas/dataset/items/{identifier}": {},
-                  "/api/1/datastore/query/{distributionId}": {}, "/api/1/datastore/sql": {}, "/api/1/search": {}}}).encode())
+    routes["/api/1"] = (200, {"Content-Type": JSON, "X-Generator": "Drupal 10 (https://www.drupal.org)"},
+                        json.dumps(DKAN_LINKED.get(state, DKAN_API_STUB)).encode())
 
     def search(query):
         size = min(int(query.get("page-size", [10])[0]), 100)
