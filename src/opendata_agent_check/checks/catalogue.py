@@ -2,7 +2,7 @@
 
 import re
 
-from .. import jsonio
+from .. import jsonio, netpolicy
 from ..jsonio import as_dict, text
 from . import Item, add, from_fetch, from_got, share, unread
 
@@ -26,24 +26,93 @@ def native(run, got) -> None:
                   "identifiers_skipped": listing.skipped})
 
 
+def _looks_like_start(body) -> bool:
+    """Whether the start of a JSON text too large to read whole is an object with a member "dataset" that is an
+    array, at the top and not inside another member: a catalogue is that, and an answer that wraps one is not."""
+    data = body.lstrip()
+    if data[:1] != b"{":
+        return False
+    depth, at, end = 0, 0, len(data)
+    while at < end:
+        char = data[at:at + 1]
+        if char == b'"':
+            close = at + 1
+            while close < end and data[close:close + 1] != b'"':
+                close += 2 if data[close:close + 1] == b"\\" else 1
+            if close >= end:
+                return False
+            if depth == 1 and data[at + 1:close] == b"dataset" and re.match(rb"\s*:\s*\[", data[close + 1:close + 200]):
+                return True
+            at = close + 1
+            continue
+        depth += 1 if char in b"{[" else -1 if char in b"}]" else 0
+        at += 1
+    return False
+
+
+def _is_catalogue(result) -> bool:
+    """Whether a fetch answered with a DCAT-US catalogue, or with the start of one too large to read whole."""
+    if result.outcome != "fetched" or not 200 <= result.response.status < 300 or result.response.undecoded:
+        return False
+    if result.response.truncated:
+        return _looks_like_start(result.response.body)
+    return isinstance(as_dict(jsonio.loads(result.response.body)).get("dataset"), list)
+
+
 def dcat_us(run) -> None:
-    results = run.results
     # A route of the platform, so under the path the portal is installed under; named as it was asked for.
-    where = run.adapter.written_path + "/data.json"
     result = run.fetcher.fetch(run.adapter.url("/data.json"), purpose="dcat-us", accept="application/json")
+    if run.adapter.base_path and result.outcome == "fetched" and result.response.status in (404, 410):
+        # Absent under the path. Project Open Data puts the file at the root of the host, and a portal under a
+        # path may publish it there: asked for once the portal's own checks are done (dcat_us_at_root), so that
+        # whatever the root of the host answers cannot cut them short.
+        run.dcat_us_first = result
+        return
+    _dcat_us(run, result, run.adapter.written_path + "/data.json")
+
+
+def dcat_us_at_root(run) -> None:
+    """Finish a catalogue.dcat-us that waited on the root of the host. Its answer is taken only where it is a
+    catalogue: any other answer there says nothing of this portal, and the finding is the path's."""
+    first = run.dcat_us_first
+    if first is None:
+        return
+    where, origin = run.adapter.written_path + "/data.json", run.fetcher.origin
+    if netpolicy.parse_url(first.response.url) == (origin, "/data.json"):
+        # The path's own answer was a redirect to the root, and this is the root's: not asked again.
+        _dcat_us(run, first, where, f" {where} redirects to /data.json, at the root of the host, which answered that.",
+                 {"root": "absent"})
+        return
+    at_root = run.fetcher.fetch(str(origin) + "/data.json", purpose="dcat-us", accept="application/json")
+    seqs = list(first.seqs) + list(at_root.seqs)
+    if _is_catalogue(at_root):
+        _dcat_us(run, at_root, "/data.json", f" It is at the root of the host: {where} answered {first.response.status}.",
+                 {"root": "catalogue"}, seqs)
+    elif at_root.outcome != "fetched" or at_root.response.undecoded:
+        _dcat_us(run, first, where, " /data.json, at the root of the host, was not read: whether one is served there is not "
+                 "known.", {"root": "not-read"}, seqs)
+    else:
+        absent = at_root.response.status in (404, 410)
+        _dcat_us(run, first, where, " Nor is one served at /data.json, at the root of the host.",
+                 {"root": "absent" if absent else "not-a-catalogue"}, seqs)
+
+
+def _dcat_us(run, result, where, note="", also=None, earlier=()) -> None:
+    results, also = run.results, also or {}
     if result.outcome != "fetched":
         results.add_fetch_failure("catalogue.dcat-us", 2, result, f"{where} was not read")
         results.add_fetch_failure("catalogue.dcat-us-fields", 2, result, f"{where} was not read")
         return
     response = result.response
-    seqs = result.seqs
+    seqs = list(earlier) or result.seqs
     if not 200 <= response.status < 300:
         if response.status in (404, 410) and run.adapter.capabilities().get("dcat_us") == "extension":
             status, summary = "not-applicable", (f"This {run.adapter.platform.upper()} portal has no DCAT-US export at {where} "
                                                  f"(it answered {response.status}); on this platform one comes from an extension.")
         else:
             status, summary = "fail", f"There is no DCAT-US export at {where} (the portal answered {response.status})."
-        results.add_finding("catalogue.dcat-us", 2, status, summary, evidence={"status": response.status}, requests=seqs)
+        results.add_finding("catalogue.dcat-us", 2, status, summary + note, evidence={"status": response.status, **also},
+                            requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US export to read fields from.")
         return
     if response.undecoded:
@@ -52,12 +121,12 @@ def dcat_us(run) -> None:
                                 "so it was not read.", reason="error", requests=seqs)
         return
     if response.truncated:
-        looks = response.body.lstrip()[:1] == b"{" and re.search(rb'"dataset"\s*:\s*\[', response.body) is not None
+        looks = _looks_like_start(response.body)
         results.add_finding(
             "catalogue.dcat-us", 2, "pass" if looks else "fail",
-            f"{where} is served; it is larger than this run reads, so only its start was seen." if looks else
+            f"{where} is served; it is larger than this run reads, so only its start was seen.{note}" if looks else
             f"{where} is larger than this run reads and its start is not a DCAT-US catalogue.",
-            evidence={"status": response.status, "bytes_read": len(response.body), "truncated": True}, requests=seqs)
+            evidence={"status": response.status, "bytes_read": len(response.body), "truncated": True, **also}, requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-tested", f"{where} was too large to read whole, so its "
                             "fields were not examined.", reason="error", requests=seqs)
         return
@@ -75,8 +144,8 @@ def dcat_us(run) -> None:
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US catalogue to read fields from.")
         return
     conforms = text(document.get("conformsTo"), 200)
-    results.add_finding("catalogue.dcat-us", 2, "pass", f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).",
-                        evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None},
+    results.add_finding("catalogue.dcat-us", 2, "pass", f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}",
+                        evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None, **also},
                         requests=seqs)
     read = [as_dict(dataset) for dataset in datasets[:DCAT_US_READ]]
     missing = {name: sum(1 for dataset in read if dataset.get(name) in (None, "", [], {})) for name in DCAT_US_REQUIRED}
