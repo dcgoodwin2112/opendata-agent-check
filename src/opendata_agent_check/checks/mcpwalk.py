@@ -10,7 +10,7 @@ import re
 import statistics
 from dataclasses import dataclass, field
 
-from ..mcpbroker import read_result, same
+from ..mcpbroker import MAX_NAME, MAX_NAMES, read_result, same
 from ..model import valid_key
 from . import Item, add
 
@@ -146,6 +146,27 @@ def _columns(outcomes, target):
     return None
 
 
+def _baseline(outcomes, target):
+    """The columns of a resource as far as this walk can say it knows them all, or None. Stricter than `_columns`:
+    for judging an error's words, where a column this walk has not seen would pass unnoticed. A schema answer the
+    rule reads fields from is the list unless it says it is partial; then, or with no such answer, the keys of
+    the first page of rows, which must hold every name a partial schema gave."""
+    answered = [o for o in outcomes if o.step.target == target and o.reading is not None and o.reading.kind == "ok"]
+    rows = next(({name for row in o.reading.rows for name in row if isinstance(name, str)} for o in answered
+                 if o.step.finding == "mcp.rows" and isinstance(o.reading.rows, list) and o.reading.rows
+                 and not o.reading.truncated), None)
+    for outcome in answered:
+        if outcome.step.finding != "mcp.schema" or "fields" not in (outcome.members or ()):
+            continue
+        fields = outcome.reading.fields
+        if not fields:
+            return None  # asked for and not read: absent, or more or longer names than are kept
+        if not outcome.reading.truncated:
+            return set(fields)
+        return rows if rows is not None and rows >= set(fields) else None
+    return rows
+
+
 def make_calls(run, client, channel, max_pages=None) -> Walked:
     """Make the calls. Returns what each step came to; judges nothing."""
     max_pages = MAX_PAGES if max_pages is None else max_pages
@@ -195,7 +216,8 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
                 outcome.seq = client.last_seq
             outcome.members = frozenset(shape["rule"][1]) if shape["rule"] is not None else None
             if result is not None:
-                outcome.reading = read_result(result, shape["rule"])
+                # An error's words are kept only where they are what is judged: this step, with no rule for a list.
+                outcome.reading = read_result(result, shape["rule"], words=step.kind == "column" and "error_columns" not in (outcome.members or ()))
             elif client.denied is not None:
                 status, reason, goes_on = _DENIED.get(client.denied, ("not-tested", "error", True))
                 outcome.status, outcome.reason, outcome.detail = status, reason, f"the call was not permitted ({client.denied})"
@@ -214,6 +236,24 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
                 stopped = ("not-tested", "refused-earlier" if status == "refused" else reason or "error",
                            f"the walk had stopped ({client.status})")
     return walked
+
+
+def _by_words(step, reading, walked):
+    """A wrong-column error the profile gives no rule for, judged on its own words as the API's is
+    (checks/api.py, error_names_columns): a list of the valid columns names them all."""
+    # An error shows something only beside a success: a tool that answers every query with one has shown nothing.
+    if not any(o.step.finding == "mcp.rows" and o.step.kind == "plain" and o.step.target == step.target
+               and o.reading is not None and o.reading.kind == "ok" for o in walked.outcomes):
+        return "not-tested", "the tool answered no ordinary query for this table, so its error for a wrong column shows nothing"
+    known = _baseline(walked.outcomes, step.target)
+    if not known or len(known) > MAX_NAMES or any(not 0 < len(name) <= MAX_NAME for name in known):
+        return "not-tested", "the table's columns are known only in part, or are too many or too long to search an error for"
+    if reading.error_text is None:
+        return "not-tested", "the profile gives no rule for the columns an error names, and the error's words could not be read"
+    if len(known) < 2:
+        return "not-tested", "one column: its name in an error may be an ordinary word of the message"
+    named = all(re.search(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", reading.error_text) for name in known)
+    return ("pass", "") if named else ("fail", "the error does not list the valid columns")
 
 
 def _judge(outcome, walked):
@@ -236,7 +276,7 @@ def _judge(outcome, walked):
         if reading.kind != "error":
             return "fail", "a column that does not exist was answered as a success"
         if outcome.members is None or "error_columns" not in outcome.members:
-            return "not-tested", "the profile gives no rule for reading the columns an error names"
+            return _by_words(step, reading, walked)
         if reading.error_columns is None:
             return "fail", "the error does not list the valid columns where the profile says it would"
         missing = len(known - set(reading.error_columns))

@@ -190,7 +190,7 @@ Limits worth knowing:
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
 - Results over a sample say nothing certain about the rest of the catalogue.
 - **A portal under a path.** Give the URL the portal is installed under (`https://HOST/data/`): its path is put before every API path, dataset page and `/data.json` (which is also asked for at the root of the host when it is absent under the path). `robots.txt` and `llms.txt` are read at the root of the host. Where nothing under that path answers as a platform, the root is tried once, and `api.platform` says where the platform was found. A path between the two is not tried, so give the installation's own path, not a page beneath it. For a portal under a path, MCP tools that take the portal's address are not called: a profile hands them the origin alone.
-- `api.error-names-columns` reads the error's text for the table's column names; it can be wrong for a table whose column names are ordinary words of the message.
+- `api.error-names-columns` reads the error's text for the table's column names; it can be wrong for a table whose column names are ordinary words of the message. `mcp.error-names-columns` does the same where the profile has no rule for the error's list.
 
 ## Develop
 
