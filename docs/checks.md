@@ -1,6 +1,6 @@
 # Why each check is there
 
-What every check passes on is in the [README](../README.md#checks). This page says why it matters and how strong the evidence is. Sources were opened on 6 December 2026.
+What every check passes on is in the [reference](reference.md#checks). This page says why it matters and how strong the evidence is. Sources were opened on 6 December 2026.
 
 Evidence strength, strongest first:
 
