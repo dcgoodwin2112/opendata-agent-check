@@ -83,7 +83,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
 | | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
 | 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |
-| | `catalogue.dcat-us` | `/data.json` (under the portal's path, where it has one) is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
+| | `catalogue.dcat-us` | `/data.json` (under the portal's path, where it has one; if absent there, the root of the host is asked once, and a catalogue found there is the one read) is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
 | | `catalogue.dcat-us-fields` | `conformsTo` is declared and the first 20 datasets carry the DCAT-US 1.1 required fields. Presence only: nothing is validated against the schema |
 | | `catalogue.description`, `.licence`, `.modified`, `.distribution`, `.dictionary-link` | every sampled dataset has the field. `.dictionary-link` is `not-applicable` on CKAN, which keeps dictionaries in its datastore |
 | 3 Dataset pages | `pages.content` | without JavaScript, every sampled page has a title, the start of the dataset's description and a link to one of its distributions (a criterion the metadata cannot supply is skipped) |
@@ -91,11 +91,11 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | 4 Data API | `api.platform` | the portal answers as DKAN or CKAN; the version is recorded where exposed |
 | | `api.description` | the portal publishes a machine-readable API description (DKAN's OpenAPI). CKAN publishes none; one written by this tool is never counted |
 | | `api.metadata` | every sampled dataset's metadata is readable without a key |
-| | `api.datastore` | every sampled distribution can be queried, not only downloaded |
+| | `api.datastore` | every sampled distribution can be queried, not only downloaded. Where the portal's metadata puts every one of them outside the datastore, the summary says so once and no query is made |
 | | `api.pagination` | an offset returns the row it should and the answer gives a total; evidence: the row limit where published |
 | | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
-| | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
+| | `api.dictionary` | a data dictionary is retrievable for every sampled distribution. On CKAN, where the dictionary is in the datastore, a distribution the metadata puts outside it is `not-applicable` |
 | | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal, or a link written with another scheme (`ftp://`), fails without a request; the summary counts those apart from downloads that were asked for |
 | 5 MCP server (`--mcp` or `--mcp-command`) | `mcp.connect` | the server answers discovery in the 2026-07-28 revision, or completes the `initialize` handshake (revision 2025-11-25, 2025-06-18 or 2025-03-26), over Streamable HTTP or stdio. Evidence says which generation was spoken. A server that asks for authentication is `refused (auth-required)`; no credential is sent |
 | | `mcp.tools` | the server lists at least one tool, the list is complete, and every tool is an object with a unique name of 1 to 64 letters, digits, `_`, `.` or `-`. Evidence: the count and the approximate token weight of the definitions |
@@ -189,7 +189,7 @@ Limits worth knowing:
 
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
 - Results over a sample say nothing certain about the rest of the catalogue.
-- **A portal under a path.** Give the URL the portal is installed under (`https://HOST/data/`): its path is put before every API path, dataset page and `/data.json`. `robots.txt` and `llms.txt` are read at the root of the host. Where nothing under that path answers as a platform, the root is tried once, and `api.platform` says where the platform was found. A path between the two is not tried, so give the installation's own path, not a page beneath it. For a portal under a path, MCP tools that take the portal's address are not called: a profile hands them the origin alone.
+- **A portal under a path.** Give the URL the portal is installed under (`https://HOST/data/`): its path is put before every API path, dataset page and `/data.json` (which is also asked for at the root of the host when it is absent under the path). `robots.txt` and `llms.txt` are read at the root of the host. Where nothing under that path answers as a platform, the root is tried once, and `api.platform` says where the platform was found. A path between the two is not tried, so give the installation's own path, not a page beneath it. For a portal under a path, MCP tools that take the portal's address are not called: a profile hands them the origin alone.
 - `api.error-names-columns` reads the error's text for the table's column names; it can be wrong for a table whose column names are ordinary words of the message.
 
 ## Develop
