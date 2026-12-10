@@ -432,14 +432,17 @@ def generate(source, sampled, redactor, *, seed, per_template=PER_TEMPLATE):
 
 # -- the questions file -----------------------------------------------------------
 
-def dump(questions, skipped, *, origin, platform, seed, generated, version) -> str:
+def dump(questions, skipped, *, origin, platform, seed, generated, version, base_path="") -> str:
+    """`base_path` is the path the portal is installed under. It is written only where there is one, so a file
+    for a portal at the root of its host is the file it has always been; a file without it is of the root."""
     entries = []
     for question in questions:
         entries.append({"id": question.id, "template": question.template, "inputs": question.inputs,
                         "text": question.text, "kind": question.kind, "tolerance": None,
                         "fingerprint": question.fingerprint})
     document = {"format": FORMAT, "tool": {"name": "opendata-agent-check", "version": version}, "generated": generated,
-                "portal": {"origin": origin, "platform": platform}, "seed": seed, "questions": entries,
+                "portal": {"origin": origin, "platform": platform, **({"base_path": base_path} if base_path else {})},
+                "seed": seed, "questions": entries,
                 "skipped": list(skipped)}
     return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n"
 

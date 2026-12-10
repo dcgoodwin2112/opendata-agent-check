@@ -4,7 +4,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote_to_bytes, urlsplit
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _LABEL = re.compile(r"[a-z0-9_]([a-z0-9_\-]{0,61}[a-z0-9_])?\Z")
@@ -96,10 +96,29 @@ def canonical_host(host: str) -> str:
     return host
 
 
+_SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://")
+
+
+def other_scheme(url):
+    """The scheme of a URL written "scheme://" that is not http or https, lower case; None for any other text.
+    Read from the text as written: "host:8080/x", which urlsplit reads as a scheme, is not one, and a URL
+    parse_url refuses for its characters has no scheme to name. One too long to be a scheme anyone knows is
+    "another scheme"."""
+    if not isinstance(url, str) or _FORBIDDEN_URL.search(url):
+        return None
+    match = _SCHEME.match(url)
+    if match is None or match.group(1).lower() in _DEFAULT_PORTS:
+        return None
+    scheme = match.group(1).lower()
+    return scheme if len(scheme) <= 20 else "another scheme"
+
+
 def parse_url(url: str):
     """Return (Origin, request target). Userinfo and fragment are discarded."""
     if not isinstance(url, str) or _FORBIDDEN_URL.search(url):
         raise UrlError("URL contains white space, a control character or a backslash")
+    if other_scheme(url):
+        raise UrlError(f"only http and https URLs are requested: this one is {other_scheme(url)}")
     try:
         parts = urlsplit(url)
         port = parts.port
@@ -133,6 +152,27 @@ def parse_url(url: str):
     if _ENCODED_SEPARATOR.search(target.split("?", 1)[0]):
         raise UrlError("the path holds an encoded path separator")
     return Origin(scheme, host, port), target
+
+
+def base_path(url: str) -> str:
+    """The path a portal is installed under, read from the URL its operator gave: the query and one trailing
+    slash dropped, "" for the root of the host. `parse_url` has refused a path with a dot segment, an empty
+    segment or an encoded separator, so what is returned can be put before a path as it is."""
+    path = parse_url(url)[1].split("?", 1)[0]
+    return path[:-1] if path.endswith("/") else path
+
+
+def under(base: str, target: str):
+    """The path of a request target with a base path taken off its front, or None when it is not under it.
+    Compared a segment at a time with percent escapes undone, as bytes ("/d%61ta/x" is under "/data";
+    "/database" is not, and "/%FE" is not "/%FF"); what is returned is as the target wrote it."""
+    path = target.split("?", 1)[0]
+    if not base:
+        return path
+    wanted, got = base.split("/")[1:], path.split("/")[1:]
+    if len(got) < len(wanted) or [unquote_to_bytes(part) for part in got[:len(wanted)]] != [unquote_to_bytes(part) for part in wanted]:
+        return None
+    return "/" + "/".join(got[len(wanted):]) if len(got) > len(wanted) else ""
 
 
 def parse_origin(value: str) -> Origin:

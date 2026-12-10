@@ -4,6 +4,7 @@ import os
 import re
 
 from . import jsonio
+from .redact import MARK
 from .results import SUPPORTED_SCHEMAS, load_schema, validate
 from .run import SAMPLE_FINDINGS
 
@@ -90,6 +91,8 @@ def _coverage(a, b) -> list:
         notes.append("the runs requested different target pages")
     if (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
         notes.append("the runs detected different platforms")
+    elif _portal(a) != _portal(b) and a["run"]["origin"] == b["run"]["origin"]:
+        notes.append("the runs found the platform under different paths of the host: they are of different portals")
     if _sample(a) != _sample(b):
         notes.append("the runs sampled different datasets or distributions")
     if bool(a.get("tasks")) != bool(b.get("tasks")):
@@ -226,11 +229,19 @@ def _side(tasks, condition) -> dict:
             "scripted": tasks["model"]["provider"] == "scripted"}
 
 
+def _portal(run) -> tuple:
+    """Which portal a run was of: its origin, its platform, and the path the platform answered under ("" in a
+    file written before that was recorded). A path the run could not write whole is no portal's: it equals nothing."""
+    platform = run.get("platform") or {}
+    base_path = platform.get("base_path", "")
+    return run["run"]["origin"], platform.get("name"), object() if MARK in base_path else base_path
+
+
 def _settings_apart(a, b) -> list:
     """Why two task runs cannot be set side by side at all: an empty list when they can."""
     first, second = a["tasks"], b["tasks"]
     why = []
-    if a["run"]["origin"] != b["run"]["origin"] or (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
+    if _portal(a) != _portal(b):
         why.append("the portal or its platform")
     why += [name for name, of in _TASK_SETTINGS if of(first) != of(second)]
     # A name is written for a reader and may be cut short; a script has none. Without the digest that says
@@ -355,10 +366,10 @@ def _tasks(a, b, also=()):
 def compare(a: dict, b: dict, also=()) -> dict:
     """Findings whose result changed, separated from differences in coverage."""
     same_sample = _sample(a) == _sample(b)
-    # 0.4 is 0.3 with a member for task runs: a check's findings mean the same in both.
-    findings_of = lambda run: "0.3" if run["schema_version"] == "0.4" else run["schema_version"]
-    same_ground = (findings_of(a) == findings_of(b) and a["run"]["origin"] == b["run"]["origin"]
-                   and (a.get("platform") or {}).get("name") == (b.get("platform") or {}).get("name"))
+    # 0.4 is 0.3 with a member for task runs, and 0.5 is 0.4 with the path a platform answered under: a check's
+    # findings mean the same in all three.
+    findings_of = lambda run: "0.3" if run["schema_version"] in ("0.4", "0.5") else run["schema_version"]
+    same_ground = findings_of(a) == findings_of(b) and _portal(a) == _portal(b)
     mcp_differs = _mcp_difference(a, b)
     first = {finding["id"]: finding for finding in a["findings"]}
     second = {finding["id"]: finding for finding in b["findings"]}

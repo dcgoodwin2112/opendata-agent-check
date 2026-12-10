@@ -436,7 +436,7 @@ class McpOptions(Cli):
         document = self.load()
         self.assertEqual(validate(document, load_schema()), [])
         self.assertEqual((document["schema_version"], document["mcp"]["endpoint"]["path"], document["mcp"]["teardown"]),
-                         ("0.4", "/mcp", "ended"))
+                         ("0.5", "/mcp", "ended"))
         self.assertEqual(document["run"]["limits"]["request_upper_bound"], 140)
         self.assertEqual(self.fake.calls(), [])
         self.assertNotIn("/mcp", stdout.replace("/mcp-", ""))
@@ -474,6 +474,22 @@ class McpOptions(Cli):
         self.assertIn("plain http MCP endpoint", stderr)
         self.assertEqual((portal.hits, Path(self.out).exists()), ([], False))
 
+    def test_a_sample_is_not_reused_for_a_portal_under_another_path(self):
+        from . import fixtures
+        portal, base = self.served()
+        portal.routes.update(fixtures.ckan_routes(base))
+        portal.routes.update(fixtures.under("/data", fixtures.ckan_routes, base))
+        first = str(Path(self.tmp.name) / "under")
+        self.assertEqual(run(["check", base + "/data/", "--allow-private", "--interval", "0", "--out", first, "--sample", "2"])[0], 0)
+        saved = str(Path(first) / "results.json")
+        self.assertEqual(json.loads(Path(saved).read_text())["platform"]["base_path"], "/data")
+        code, _, stderr = self.check(base, "--same-sample", saved)
+        self.assertEqual((code, stderr), (2, "opendata-agent-check: --same-sample: that run was of a portal under another path of this host\n"))
+        self.assertFalse((Path(self.out) / "results.json").exists())
+        again = str(Path(self.tmp.name) / "again")
+        code, _, stderr = run(["check", base + "/data/", "--allow-private", "--interval", "0", "--out", again, "--same-sample", saved])
+        self.assertEqual((code, stderr, json.loads((Path(again) / "results.json").read_text())["sample"]["reused"]), (0, "", True))
+
     def test_a_sample_is_reused_from_a_file_of_the_earlier_schema(self):
         from . import fixtures
         portal, base = self.served()
@@ -483,12 +499,18 @@ class McpOptions(Cli):
         current = self.load()
         earlier = {key: value for key, value in current.items() if key not in ("mcp", "tasks")}
         earlier["schema_version"] = "0.2"
+        earlier["platform"] = {key: value for key, value in earlier["platform"].items() if key != "base_path"}  # 0.5's
         earlier["findings"] = [finding for finding in earlier["findings"] if not finding["id"].startswith("mcp.")]
         self.assertEqual(validate(earlier, load_schema("0.2")), [])
         old = Path(self.tmp.name) / "old"
         old.mkdir()
         (old / "results.json").write_text(json.dumps(earlier))
-        for name, source in (("from-old", old / "results.json"), ("from-new", Path(self.out) / "results.json")):
+        # ... and of the schema just before, which had no word for the path a portal is under: it was of the root.
+        before = dict(current, schema_version="0.4", platform={k: v for k, v in current["platform"].items() if k != "base_path"})
+        self.assertEqual(validate(before, load_schema("0.4")), [])
+        (old / "before.json").write_text(json.dumps(before))
+        for name, source in (("from-old", old / "results.json"), ("from-before", old / "before.json"),
+                             ("from-new", Path(self.out) / "results.json")):
             with self.subTest(name=name):
                 out = str(Path(self.tmp.name) / name)
                 code, _, stderr = run(["check", base + "/", "--allow-private", "--interval", "0", "--out", out,
@@ -501,7 +523,7 @@ class McpOptions(Cli):
         code, stdout, stderr = run(["compare", str(old), str(Path(self.tmp.name) / "from-old")])
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("only one run checked an MCP server", stdout)
-        self.assertIn("different schema versions (0.2 and 0.4)", stdout)
+        self.assertIn("different schema versions (0.2 and 0.5)", stdout)
         self.assertIn("mcp.connect: not run -> pass [only one run made this check]", stdout)
         self.assertIn("Findings that changed: 0", stdout)
 

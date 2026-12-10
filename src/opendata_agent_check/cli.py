@@ -161,11 +161,12 @@ def _profile(path):
         raise UrlError(f"--profile: {exc}") from None
 
 
-SAMPLE_SCHEMAS = ("0.2", "0.3", "0.4")  # results a sample can be reused from
+SAMPLE_SCHEMAS = ("0.2", "0.3", "0.4", "0.5")  # results a sample can be reused from
 
 
-def _saved_sample(path) -> list:
-    """The sample of an earlier run, from its results.json."""
+def _saved_sample(path) -> tuple:
+    """The sample of an earlier run, from its results.json, and the path that run's portal was installed under
+    ("" for a file written before that was recorded: such a run was of the root of its host)."""
     try:
         with open(path, "rb") as handle:
             document = jsonio.loads(handle.read(MAX_RESULTS_BYTES + 1), limit=MAX_RESULTS_BYTES)
@@ -188,7 +189,7 @@ def _saved_sample(path) -> list:
         raise UrlError("--same-sample: that file names more than a run samples")
     if not all(valid_key(e["key"]) and all(valid_key(k) for k in e["distributions"] or ()) for e in entries):
         raise UrlError("--same-sample: that run's sample holds an identifier this tool will not request")
-    return entries
+    return entries, (document["platform"] or {}).get("base_path", "")
 
 
 def main(argv=None) -> int:
@@ -245,7 +246,7 @@ def main(argv=None) -> int:
             except mcpstdio.CommandError as error:
                 raise UrlError(str(error)) from None
         profile = _profile(args.profile) if args.profile is not None else None
-        saved = _saved_sample(args.same_sample) if args.same_sample else None
+        saved, saved_base_path = _saved_sample(args.same_sample) if args.same_sample else (None, "")
         if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
             raise UrlError("the output directory already holds results; choose another --out or remove them")
         try:
@@ -274,7 +275,7 @@ def main(argv=None) -> int:
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
         Run(fetcher, results, args.url, Options(platform=args.platform, sample_size=args.sample, seed=args.seed,
-                                                saved_sample=saved)).run()
+                                                saved_sample=saved, saved_base_path=saved_base_path)).run()
         document = results.write(args.out)
         for finding in document["findings"]:
             reason = f" ({finding['reason']})" if finding["reason"] else ""

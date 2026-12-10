@@ -2,9 +2,11 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.4.0, a pre-release covering layers 1 to 6.** The tool checks access, the catalogue, dataset pages and the data API. `--mcp` or `--mcp-command` adds an MCP server, over Streamable HTTP or stdio: its tools are listed and judged, and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Profiles ship for two servers, `dkan_mcp_server` and `ondata/ckan-mcp-server` 0.4.147; each was run against one local install on 8 December 2026 (the DKAN module over HTTP and stdio, the CKAN server over stdio). Both generations of the protocol are spoken: the `initialize` handshake (2025-03-26 to 2025-11-25) and the stateless 2026-07-28 revision. The task test (layer 6: `questions` and `tasks`, below) is tested with a scripted model and a local fake of both providers. Seven real-model runs have been made (9 December 2026: one model through the Anthropic provider, the DKAN fixture portal; six of them are written up in [docs/validation-fixture.md](docs/validation-fixture.md)); the OpenAI wire format has met the local fake only.
+**Status: 0.5.0, a pre-release covering layers 1 to 6.** The tool checks access, the catalogue, dataset pages and the data API. `--mcp` or `--mcp-command` adds an MCP server, over Streamable HTTP or stdio: its tools are listed and judged, and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Profiles ship for two servers, `dkan_mcp_server` and `ondata/ckan-mcp-server` 0.4.147; each was run against one local install on 8 December 2026 (the DKAN module over HTTP and stdio, the CKAN server over stdio). Both generations of the protocol are spoken: the `initialize` handshake (2025-03-26 to 2025-11-25) and the stateless 2026-07-28 revision. The task test (layer 6: `questions` and `tasks`, below) is tested with a scripted model and a local fake of both providers. Seven real-model runs have been made (9 December 2026: one model through the Anthropic provider, the DKAN fixture portal; six of them are written up in [docs/validation-fixture.md](docs/validation-fixture.md)); the OpenAI wire format has met the local fake only.
 
-**Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: no production portal, one version of each platform. Treat a `fail` on another portal as something to verify.
+**Tried on two real installations so far** (6 December 2026): the DKAN project's demo site, and a stock CKAN 2.11 in Docker ([docs/local-ckan.md](docs/local-ckan.md)). Both reports were read against their request logs and matched what the servers returned. That is thin evidence: one version of each platform. Treat a `fail` on another portal as something to verify.
+
+**One run on a production portal** (10 December 2026): `https://open.canada.ca/data/`, a CKAN 2.10.8 installed under a path, at the 20 s between requests its `robots.txt` asks for. 21 requests sent. The platform was found under `/data`, 500 datasets were listed of a catalogue that holds more (the listing cap; a count the same day gave about 48,500), and 5 were sampled. The report was read against its request log and matched it. What that run did not show: the page at the target URL (it redirects to another origin, which the run was not allowed to read), any datastore query (none of the 14 sampled distributions is in the datastore), any download (all on other origins), and anything about the catalogue past its first 500 names. No DKAN production portal has been run, and no task run has been made on a real portal.
 
 **Stock CKAN closes its API to agents.** CKAN's shipped `robots.txt` disallows `/api/`. On a CKAN portal that keeps it, this tool reports `access.robots-api: fail` and leaves every check that needs the API `not-tested (robots-disallowed)`. It does not request what `robots.txt` disallows. An operator who wants the full report can add a `User-agent: opendata-agent-check` group that allows the API.
 
@@ -40,7 +42,7 @@ It first prints a ceiling on the requests the run can make (not a prediction). A
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.4.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
+| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.5.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
@@ -74,14 +76,14 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | Layer | Check | Passes when |
 |---|---|---|
 | 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
-| | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
+| | `access.home` | the page at the target URL answers 2xx to this client. Where a redirect the run followed led to another origin, or out of the target's path, this finding, `access.api-link` and `access.markdown` say which page was read; evidence lists rate-limit headers and a guessed edge vendor |
 | | `access.api-link` | the page at the target URL, as served without JavaScript, carries a `service-desc` or `service-doc` link ([RFC 8631](https://www.rfc-editor.org/rfc/rfc8631.html)) in its `Link` header or its markup. No extra request: the home page's answer is read. An ordinary link with no such relation is not counted, nor one whose target a client without scripts cannot follow (`javascript:`, `#`, the page's own address with a fragment), nor a `Link` value with an `anchor`. Where the home page was refused, so is this. A page that answered 404 or 5xx, came in a content coding this tool does not decode, or was cut short (its markup, or a `Link` header past 16 KiB) with no link in the part read is `not-tested (error)` |
 | | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
 | | `access.robots-api` | `robots.txt` allowed every API request the run set out to make, and would allow the same requests to each of the AI agent tokens. Judged last, from the run's own requests (including ones a stopped origin never received); no request is made for it. `not-tested` when a request led to an origin whose `robots.txt` was not read, or a platform probe was refused |
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
 | | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
 | 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |
-| | `catalogue.dcat-us` | `/data.json` is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
+| | `catalogue.dcat-us` | `/data.json` (under the portal's path, where it has one) is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
 | | `catalogue.dcat-us-fields` | `conformsTo` is declared and the first 20 datasets carry the DCAT-US 1.1 required fields. Presence only: nothing is validated against the schema |
 | | `catalogue.description`, `.licence`, `.modified`, `.distribution`, `.dictionary-link` | every sampled dataset has the field. `.dictionary-link` is `not-applicable` on CKAN, which keeps dictionaries in its datastore |
 | 3 Dataset pages | `pages.content` | without JavaScript, every sampled page has a title, the start of the dataset's description and a link to one of its distributions (a criterion the metadata cannot supply is skipped) |
@@ -94,7 +96,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
-| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal fails without a request |
+| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal, or a link written with another scheme (`ftp://`), fails without a request; the summary counts those apart from downloads that were asked for |
 | 5 MCP server (`--mcp` or `--mcp-command`) | `mcp.connect` | the server answers discovery in the 2026-07-28 revision, or completes the `initialize` handshake (revision 2025-11-25, 2025-06-18 or 2025-03-26), over Streamable HTTP or stdio. Evidence says which generation was spoken. A server that asks for authentication is `refused (auth-required)`; no credential is sent |
 | | `mcp.tools` | the server lists at least one tool, the list is complete, and every tool is an object with a unique name of 1 to 64 letters, digits, `_`, `.` or `-`. Evidence: the count and the approximate token weight of the definitions |
 | | `mcp.descriptions` | every listed tool has a description |
@@ -120,7 +122,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
 | `--sample N` | Datasets to look at (default 5; 1 to 20). A larger sample may need a larger `--max-requests` |
 | `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
-| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 or 0.3). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
+| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 to 0.5, of a portal under the same path). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
@@ -187,7 +189,7 @@ Limits worth knowing:
 
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
 - Results over a sample say nothing certain about the rest of the catalogue.
-- The portal is assumed to be at the root of its origin. DKAN sites with an API path prefix are not found.
+- **A portal under a path.** Give the URL the portal is installed under (`https://HOST/data/`): its path is put before every API path, dataset page and `/data.json`. `robots.txt` and `llms.txt` are read at the root of the host. Where nothing under that path answers as a platform, the root is tried once, and `api.platform` says where the platform was found. A path between the two is not tried, so give the installation's own path, not a page beneath it. For a portal under a path, MCP tools that take the portal's address are not called: a profile hands them the origin alone.
 - `api.error-names-columns` reads the error's text for the table's column names; it can be wrong for a table whose column names are ordinary words of the message.
 
 ## Develop

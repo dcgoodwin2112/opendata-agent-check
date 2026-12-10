@@ -70,7 +70,7 @@ class FixtureTables(Case):
 
     def test_dkan_fixture_table(self):
         document = self._table("dkan")
-        self.assertEqual(document["platform"], {"name": "dkan", "version": None, "detected_by": "detected"})
+        self.assertEqual(document["platform"], {"name": "dkan", "version": None, "detected_by": "detected", "base_path": ""})
         self.assertEqual(self.by_id(document)["api.description"]["evidence"]["description"], "advertised")
 
     def test_ckan_fixture_table(self):
@@ -521,7 +521,7 @@ class Checks(Case):
                 self.assertTrue(finding["evidence"]["first_target"].startswith(target.decode().split("#")[0].split("?")[0]))
         self.assertEqual(self._one("dkan", routes={"/": (200, html, b'<link rel="service-desc" href="/api/1">')})[0][
             "access.api-link"]["evidence"], {"links": 1, "truncated": False, "first_relation": "service-desc", "first_in": "html",
-                                           "first_target": "/api/1"})
+                                           "first_target": "/api/1", "final_url": "https://portal.test/"})
 
     def test_a_home_page_cut_short_with_no_link_in_the_part_read_is_not_a_failure(self):
         html = {"Content-Type": "text/html; charset=utf-8"}

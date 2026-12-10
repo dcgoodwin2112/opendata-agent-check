@@ -3,7 +3,7 @@
 import re
 from urllib.parse import urljoin, urlsplit
 
-from .. import htmlinfo
+from .. import htmlinfo, netpolicy
 from . import Item, add, from_fetch, share, unread
 
 PAGE_BYTES = 2 * 1024 * 1024
@@ -19,15 +19,18 @@ def _words(value: str) -> str:
     return " ".join(re.findall(r"\w+", value.lower()))
 
 
-def _is_distribution_link(href, page_url, targets, keys) -> bool:
+def _is_distribution_link(href, page_url, targets, keys, base_path="") -> bool:
     """The link, resolved against the page, is a distribution's own URL, or its
-    path has a distribution's identifier as a whole segment (a resource page)."""
+    path has a distribution's identifier as a whole segment (a resource page).
+    The segments of the path the portal is installed under are not read as identifiers: under "/data",
+    a link to "/data/about" does not name a resource called "data"."""
     try:
         resolved = urljoin(page_url, href)
         path = urlsplit(resolved).path
     except ValueError:
         return False
-    return resolved in targets or any(key in path.split("/") for key in keys)
+    local = netpolicy.under(base_path, path)
+    return resolved in targets or any(key in (path if local is None else local).split("/") for key in keys)
 
 
 def dataset_pages(run) -> None:
@@ -58,7 +61,7 @@ def dataset_pages(run) -> None:
         wanted = f" {wanted} " if wanted else ""
         targets = [d.download_url or d.access_url for d in dataset.distributions if d.download_url or d.access_url]
         keys = [d.ref.key for d in dataset.distributions if d.ref.key]
-        linked = sum(1 for href in page["links"] if _is_distribution_link(href, response.url, targets, keys))
+        linked = sum(1 for href in page["links"] if _is_distribution_link(href, response.url, targets, keys, run.adapter.base_path))
         lacking = []
         if not page["title"]:
             lacking.append("a title")
