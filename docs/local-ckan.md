@@ -34,7 +34,7 @@ docker compose -p oac-ckan up -d --build
 
    `--replace` purges every dataset of the `city` organisation first, the test data above included. The test data exercises the adapter's edge cases (an empty table, a link to nowhere, a private dataset); the sample is for a report worth reading.
 
-3. **robots.txt.** As shipped, the run stops at the platform probe (`access.robots-api: fail`). To exercise the rest, give this tool a group, as a portal operator would, and restart:
+3. **robots.txt.** As shipped, the run stops at the platform probe (`access.robots-api: fail`). To exercise the rest, give this tool a group, as a portal operator would, and restart. (The group opens the API to this tool alone: `access.robots-api` still fails, for the agents acting for a user, which stay under the shipped rule.)
 
    ```bash
    docker exec -u root oac-ckan-ckan-1 sh -c "printf '\nUser-agent: opendata-agent-check\nDisallow: /dataset/rate/\nAllow: /\n' >> /srv/app/src/ckan/ckan/templates/home/robots.txt"

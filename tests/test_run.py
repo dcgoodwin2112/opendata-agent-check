@@ -693,7 +693,7 @@ class Checks(Case):
         finding = findings["access.robots-agents"]
         self.assertEqual(label(finding), "fail")
         self.assertEqual((finding["evidence"]["named"], finding["evidence"]["disallowed"],
-                          finding["evidence"]["disallowed_by_default_rules"]), ("GPTBot", None, 17))
+                          finding["evidence"]["disallowed_by_default_rules"]), ("GPTBot", None, 19))
         self.assertEqual(label(findings["api.platform"]), "pass")  # this tool has its own group and may read the portal
 
     def test_robots_that_disallows_the_api_is_a_finding_of_its_own(self):
@@ -722,7 +722,7 @@ class Checks(Case):
         findings, _ = self._one("ckan", routes={"/robots.txt": page(only_us, content_type="text/plain")})
         finding = findings["access.robots-api"]
         self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"], finding["evidence"]["ai_tokens_disallowed"]),
-                         ("fail", 0, 18))
+                         ("fail", 0, 20))
         self.assertEqual(label(findings["api.platform"]), "pass")
         findings, _ = self._one("ckan", routes={"/robots.txt": (503, {}, b"")})
         self.assertEqual(label(findings["access.robots-api"]), "not-tested (robots-unreachable)")
@@ -792,7 +792,7 @@ class Checks(Case):
         robots = b"User-agent: -unnamed-\nUser-agent: unnamed\nAllow: /\n\nUser-agent: opendata-agent-check\nAllow: /\n\nUser-agent: *\nDisallow: /api/\n"
         findings, _ = self._one("ckan", routes={"/robots.txt": page(robots, content_type="text/plain")})
         finding = findings["access.robots-api"]
-        self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("fail", 18))
+        self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("fail", 20))
 
     def test_a_denial_on_an_origin_a_redirect_led_to_counts(self):
         files = Portal(routes={"/robots.txt": page(b"User-agent: *\nDisallow: /dict/\n", content_type="text/plain")})
@@ -869,12 +869,17 @@ class Checks(Case):
 
     def test_a_refused_probe_of_a_named_platform_still_shows_a_denial_to_an_ai_token(self):
         portal = self.portal("ckan")
-        portal.routes["/robots.txt"] = page(b"User-agent: GPTBot\nDisallow: /api/3/\n", content_type="text/plain")
+        portal.routes["/robots.txt"] = page(b"User-agent: Claude-User\nDisallow: /api/3/\n", content_type="text/plain")
         portal.routes["/api/3/action/status_show"] = (429, {"Content-Type": "text/plain"}, b"slow down")
         document, _ = self.run_on(portal, platform="ckan")
         self.assertEqual(label(self.by_id(document)["access.robots-api"]), "fail")
         document, _ = self.run_on(portal)
         self.assertEqual(label(self.by_id(document)["access.robots-api"]), "not-tested (refused-earlier)")
+        # A crawler that is counted and not graded does not override what was left unknown: it is counted beside it.
+        portal.routes["/robots.txt"] = page(b"User-agent: GPTBot\nDisallow: /api/3/\n", content_type="text/plain")
+        finding = self.by_id(self.run_on(portal, platform="ckan")[0])["access.robots-api"]
+        self.assertEqual((label(finding), finding["evidence"]["other_tokens_disallowed"]), ("not-tested (refused-earlier)", 1))
+        self.assertIn("to 1 other crawler (GPTBot): counted, not graded.", finding["summary"])
 
     def test_a_dictionary_link_on_the_portal_that_is_not_its_api_is_not_an_api_request(self):
         air = BY_NAME["air-quality"]
@@ -904,11 +909,21 @@ class Checks(Case):
 
     def test_a_confirmed_denial_to_an_ai_token_is_not_hidden_by_a_hop_that_was_not_judged(self):
         portal = self.portal("ckan")
-        portal.routes["/robots.txt"] = page(b"User-agent: GPTBot\nDisallow: /api/3/action/status_show\n", content_type="text/plain")
+        portal.routes["/robots.txt"] = page(b"User-agent: Claude-User\nDisallow: /api/3/action/status_show\n", content_type="text/plain")
         portal.routes["/api/3/action/package_list"] = (302, {"Location": "https://elsewhere.test/list"}, b"")
         document, _ = self.run_on(portal)
         finding = self.by_id(document)["access.robots-api"]
         self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"], finding["evidence"]["not_judged"]), ("fail", 1, 1))
+        self.assertEqual(finding["evidence"]["user_tokens_disallowed"], 1)
+        # The same run with a search indexer and a training crawler disallowed instead: what was not judged is
+        # still the news, and the two are counted beside it.
+        portal.routes["/robots.txt"] = page(b"User-agent: GPTBot\nUser-agent: PerplexityBot\nDisallow: /api/3/action/status_show\n",
+                                            content_type="text/plain")
+        finding = self.by_id(self.run_on(portal)[0])["access.robots-api"]
+        evidence = finding["evidence"]
+        self.assertEqual((label(finding), evidence["ai_tokens_disallowed"], evidence["user_tokens_disallowed"],
+                          evidence["search_tokens_disallowed"], evidence["other_tokens_disallowed"]), ("not-tested (off-origin)", 2, 0, 1, 1))
+        self.assertIn("to 1 search indexer (PerplexityBot) and 1 other crawler (GPTBot): counted, not graded.", finding["summary"])
 
     def test_a_request_robots_disallows_counts_even_when_the_origin_had_already_stopped(self):
         air = BY_NAME["air-quality"]
@@ -994,7 +1009,7 @@ class Checks(Case):
         findings, _ = self._one(routes={"/robots.txt": page(robots, content_type="text/plain")})
         evidence = findings["access.robots-agents"]["evidence"]
         self.assertEqual((label(findings["access.robots-agents"]), evidence["named"], evidence["disallowed"]),
-                         ("fail", "CCBot, GPTBot", "CCBot"))
+                         ("pass", "CCBot, GPTBot", "CCBot"))
 
     def test_data_json_variants(self):
         good = {"conformsTo": "https://project-open-data.cio.gov/v1.1/schema", "dataset": [
