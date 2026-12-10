@@ -300,6 +300,23 @@ class Generated(Base):
                 self.assertEqual(len(self.queries(portal, platform)) - before, 7)
                 self.assertEqual(len(portal.hits) - hits, 7)  # and no dataset's metadata again
 
+    def test_every_state_of_the_fixture_gives_the_same_questions(self):
+        # Stage 8 of phases/phase-4.md (V13): the states differ in what a model can read, and in no answer.
+        made = {}
+        for state in fixtures.DKAN_STATES:
+            portal = Portal(routes={})
+            self.addCleanup(portal.close)
+            portal.routes.update(fixtures.dkan_routes(BASE, datasets=TASK_DATASETS, state=state))
+            fetcher = make_fetcher(portal, limits=Limits(hop_timeout=5, io_timeout=3, max_requests=400))
+            run = Run(fetcher, Results(fetcher, target=BASE + "/"), BASE + "/", Options(sample_size=9))
+            run.prepare()
+            self.assertEqual(run.adapter.platform, "dkan", state)
+            questions, skipped = q.generate(q.Source(run.adapter), run.sampled, fetcher.redactor, seed="s", per_template=20)
+            made[state] = ([(x.id, x.fingerprint, x.sentence) for x in questions], skipped)
+        self.assertGreater(len(made["home"][0]), 10)
+        for state in fixtures.DKAN_STATES:
+            self.assertEqual(made[state], made["home"], state)
+
     def test_ids_are_stable_and_a_fingerprint_follows_the_answer(self):
         first, _, _, _, _ = self.made("dkan", seed="one")
         again, _, _, _, _ = self.made("dkan", seed="one")

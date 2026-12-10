@@ -569,6 +569,10 @@ class EndToEnd(Base):
         rows = f"/api/1/datastore/query/{DATASETS[0]['resources'][0]['id']}?limit=5"
         trial, texts = self.described("home-dkan", "/api/1", rows)
         self.assertEqual((trial.outcome, trial.tool_calls, len(texts)), ("correct", 3, 3))
+        note, _, data = texts[2].split("\n")
+        self.assertEqual((note, len(json.loads(json.loads(data))["results"])), ("HTTP 200, media type application/json.", 5))
+        # What is left after two reads is the third 20,000: rows that fit it are shown, and rows that do not end the trial.
+        self.assertLess(len(data), shown.FIELD_MAX)
         trial, texts = self.described("home-dkan", "/api/1", "/api/1")
         self.assertEqual((trial.outcome, trial.reason, trial.tool_calls, len(texts)), ("limit", "data", 3, 2))
         self.assertEqual(TrialLimits().data_chars, 3 * shown.FIELD_MAX)

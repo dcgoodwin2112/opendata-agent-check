@@ -383,7 +383,7 @@ Nine findings, all taken. (1) The cut is applied to JSON as the tool rewrites it
 
 | Tests | Mutations | Reviews |
 |---|---|---|
-| 6 new or extended (suite 1,426) | none: no change under `src` | plan 9 / 9 taken |
+| 8 new or extended (suite 1,428) | none: no change under `src` | plan 9 / 9 taken; diff 4 / 4 taken (questions across states, the portal tool's start, the rows shown after two reads, two sentences) |
 
 ## Stage 8: prediction (10 December 2026, before any run of this stage)
 
@@ -398,7 +398,7 @@ Written by the agent that built the states, having seen all six runs of stage 6 
 
 - **Why `home-compact` up:** stage 6's firmest result was that a model told how the API works got 52 of 56. The compact description says nearly what that note says, at the cost of two of a trial's eight tool calls (the home page, then the description).
 - **Why `home-dkan` not up:** what is shown holds no path and no parameter, costs a tool call, and adds 20,000 characters to every later request of the trial. If it moves the count, down is likelier than up.
-- **The repeat difference** stays at 6 unless `bare-3` or `home-2` falls more than 6 from a run of its own state.
+- **The repeat difference** stays at 6 unless `bare-3` or `home-2` differs by more than 6, in either direction, from a run of its own state; it then grows to that difference, and the sentences are read with it.
 - **Other conditions:** `alone` 0 and `mcp` 56 in every run; `fetch-guided` 50 to 54.
 - **Least sure of:** the size of `home-compact`'s lead. A count of 36 to 41 would be "above, by no more than the repeat difference": not a difference by the rule, and the write-up would say so.
 
