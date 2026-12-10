@@ -7599,15 +7599,6 @@
     ]
   },
   {
-    "id": "s4-column-no-rule-fails",
-    "file": "src/opendata_agent_check/checks/mcpwalk.py",
-    "old": "        if outcome.members is None or \"error_columns\" not in outcome.members:\n            return \"not-tested\", \"the profile gives no rule for reading the columns an error names\"\n",
-    "new": "",
-    "tests": [
-      "tests.test_mcp_walk"
-    ]
-  },
-  {
     "id": "s4-column-unknown-passes",
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "            return \"not-tested\", \"the table's columns are not known to this walk\"\n        if reading.kind != \"error\":",
@@ -8062,7 +8053,7 @@
   {
     "id": "s4-read-name-shape",
     "file": "src/opendata_agent_check/mcpbroker.py",
-    "old": "all(isinstance(name, str) and 0 < len(name) <= 128 for name in value)",
+    "old": "all(isinstance(name, str) and 0 < len(name) <= MAX_NAME for name in value)",
     "new": "all(isinstance(name, str) for name in value)",
     "tests": [
       "tests.test_mcp_walk"
@@ -19168,6 +19159,294 @@
     "new": "    where, origin = \"/data.json\", run.fetcher.origin",
     "tests": [
       "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "et-no-rule-not-judged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if outcome.members is None or \"error_columns\" not in outcome.members:\n            return _by_words(step, reading, walked)\n",
+    "new": "",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-words-before-rule",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if outcome.members is None or \"error_columns\" not in outcome.members:\n            return _by_words",
+    "new": "        if True:\n            return _by_words",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-baseline-any-columns",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "known = _baseline(walked.outcomes, step.target)",
+    "new": "known = _columns(walked.outcomes, step.target)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-unread-schema-skipped",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if not fields:\n            return None  # asked",
+    "new": "        if not fields:\n            continue  # asked",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-partial-schema-is-whole",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        if not outcome.reading.truncated:\n            return set(fields)",
+    "new": "        if True:\n            return set(fields)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-rows-not-held-to-schema",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        return rows if rows is not None and rows >= set(fields) else None",
+    "new": "        return rows",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-partial-rows-are-whole",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "isinstance(o.reading.rows, list) and o.reading.rows\n                 and not o.reading.truncated), None)",
+    "new": "isinstance(o.reading.rows, list) and o.reading.rows), None)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-schema-without-fields-rule",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if outcome.step.finding != \"mcp.schema\" or \"fields\" not in (outcome.members or ()):",
+    "new": "if outcome.step.finding != \"mcp.schema\":",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-empty-name",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "any(not 0 < len(name) <= MAX_NAME for name in known)",
+    "new": "any(len(name) > MAX_NAME for name in known)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-words-always-kept",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "words=step.kind == \"column\" and \"error_columns\" not in (outcome.members or ()))",
+    "new": "words=True)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-words-kept-beside-a-rule",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "words=step.kind == \"column\" and \"error_columns\" not in (outcome.members or ()))",
+    "new": "words=step.kind == \"column\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-words-unasked",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if not words:\n        return reading\n    try:",
+    "new": "    try:",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-no-control",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "        return \"not-tested\", \"the tool answered no ordinary query for this table, so its error for a wrong column shows nothing\"\n",
+    "new": "        pass\n",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-names-cap-off",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "if not known or len(known) > MAX_NAMES or any(",
+    "new": "if not known or any(",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-names-cap-early",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "len(known) > MAX_NAMES or",
+    "new": "len(known) >= MAX_NAMES or",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-name-cap-off",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": " or any(not 0 < len(name) <= MAX_NAME for name in known):",
+    "new": ":",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-name-cap-early",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "<= MAX_NAME for name in known)",
+    "new": "< MAX_NAME for name in known)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-one-column-judged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "    if len(known) < 2:\n        return \"not-tested\", \"one column",
+    "new": "    if len(known) < 1:\n        return \"not-tested\", \"one column",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-two-columns-not-judged",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "    if len(known) < 2:\n        return \"not-tested\", \"one column",
+    "new": "    if len(known) < 3:\n        return \"not-tested\", \"one column",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-any-name",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "named = all(re.search(",
+    "new": "named = any(re.search(",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-no-lookbehind",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "named = all(re.search(r\"(?<![\\w-])\" + re.escape(name)",
+    "new": "named = all(re.search(re.escape(name)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-no-lookahead",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "re.escape(name) + r\"(?![\\w-])\", reading.error_text)",
+    "new": "re.escape(name), reading.error_text)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-words-always-fail",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "    return (\"pass\", \"\") if named else (\"fail\", \"the error does not list the valid columns\")",
+    "new": "    return (\"fail\", \"the error does not list the valid columns\")",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-text-of-a-success",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "content = result.get(\"content\") if isinstance(result, dict) and result.get(\"isError\") is True else None",
+    "new": "content = result.get(\"content\") if isinstance(result, dict) else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-items-cap-off",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if not isinstance(content, list) or len(content) > 100:\n        return None\n    texts",
+    "new": "    if not isinstance(content, list):\n        return None\n    texts",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-items-cap-early",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    if not isinstance(content, list) or len(content) > 100:\n        return None\n    texts",
+    "new": "    if not isinstance(content, list) or len(content) > 99:\n        return None\n    texts",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-any-item-type",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "if isinstance(item, dict) and item.get(\"type\") == \"text\" and isinstance(item.get(\"text\"), str)]\n    text = ",
+    "new": "if isinstance(item, dict) and isinstance(item.get(\"text\"), str)]\n    text = ",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-joined-without-break",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    text = \"\\n\".join(texts)",
+    "new": "    text = \"\".join(texts)",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-blank-is-words",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return text if text.strip() and len(text) <= MAX_ERROR_TEXT else None",
+    "new": "    return text if len(text) <= MAX_ERROR_TEXT else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-text-cap-off",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return text if text.strip() and len(text) <= MAX_ERROR_TEXT else None",
+    "new": "    return text if text.strip() else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-text-cap-early",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return text if text.strip() and len(text) <= MAX_ERROR_TEXT else None",
+    "new": "    return text if text.strip() and len(text) < MAX_ERROR_TEXT else None",
+    "tests": [
+      "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "et-words-dropped",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "    return reading if words is None else replace(reading, error_text=words)",
+    "new": "    return reading",
+    "tests": [
+      "tests.test_mcp_walk"
     ]
   }
 ]

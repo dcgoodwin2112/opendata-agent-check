@@ -142,7 +142,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
 - **After the fixture experiment** (2026-12-10; `docs/validation-fixture.md`): whether `compare` should also print correct of all trials scheduled in both runs. (Arm B was repeated against two fuller descriptions the same day: `phases/phase-4.md`, stage 8.)
 - **A GitHub release for 0.5.0.** The owner tagged `v0.4.0` at `8287e07` and `v0.5.0` at `ba457b3` on 2026-12-10 (CI green on the 0.5.0 head). No GitHub release has been made for either.
-- **A tag for 0.5.1.** The version was raised on 2026-12-10 at the owner's word, for what changed after `v0.5.0`: report wording (`phases/report-wording.md`), `api.datastore` and `api.dictionary` on a portal with no data in the datastore, and the root `/data.json` request (`phases/no-datastore.md`). The results schema stays 0.5. The tag is the owner's.
+- **A tag for 0.5.1.** The version was raised on 2026-12-10 at the owner's word, for what changed after `v0.5.0`: report wording (`phases/report-wording.md`), `api.datastore` and `api.dictionary` on a portal with no data in the datastore, and the root `/data.json` request (`phases/no-datastore.md`). The results schema stays 0.5. The owner tagged `v0.5.1` at `ac4ba66` the same day.
 - **A sample steered to datasets with a datastore resource** (2026-12-10). It would let the pagination, wrong-column and SQL checks run on a portal most of whose data is outside the datastore. Cost: a sample no longer drawn from the listing alone, a new member in `sample` saying it was steered, so a schema version; `--same-sample` and `compare` must refuse to pair a steered run with a drawn one. A change to `PLAN.md`'s scope. Recommended: not now.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
@@ -394,3 +394,12 @@ Asked for by the owner ("the home page arm"; both descriptions; a fresh baseline
 - **No mutation covers the fixture:** every mutation is of `src`, and the stage changes nothing there.
 - **The runs are the owner's to start** (real-model spending). Four, in the order `home-compact`, `bare-3`, `home-2`, `home-dkan`, with `--max-tokens 6000000`.
 
+## 2026-12-10: An MCP error judged on its own words
+
+Asked for by the owner after a walk of `ckan-mcp-server` on a local CKAN was marked incomplete for one finding. Plan and ledger: `phases/mcp-error-text.md`.
+
+- **`mcp.error-names-columns` with no `error_columns` rule is judged on the error's text,** as `api.error-names-columns` is. Reason: the call was already made and answered; leaving it unjudged marked every walk with such a profile incomplete, and "not applicable" would hide what an agent meets. Reverse: restore the `not-tested` return in `mcpwalk._judge` and drop `_by_words`.
+- **A changed disposition.** With `ckan-mcp-server` the finding moves from `not-tested` to `fail`. `compare` between a run before and one after reports it as changed. A profile with the rule is read as before.
+- **`structuredContent` is not searched** (plan review: its JSON text hides escaped names and matches `true` and `false`). A server that lists columns only there needs the rule.
+- **Not judged without a control:** the ordinary rows call for the same table must have succeeded, and the columns must be known from an answer that does not say it is partial.
+- **Not done:** a version number for this change (the owner's).

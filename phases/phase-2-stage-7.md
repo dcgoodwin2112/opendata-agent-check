@@ -47,7 +47,7 @@ Expected calls: 13 (the DKAN 16 less the three `sample_rows` steps), 6 of them p
 
 **One broker change was needed, as the plan review foresaw:** `server_url` is listed with `"format": "uri"`, a keyword the broker does not enforce and so refused on a bound argument. It is now accepted on one kind of binding only, `{"bind": "portal-origin"}`, and only as `uri` or `url`, because the value is this tool's own and an origin is a URI by construction; `hostname` and every other format, and `format` on any other binding, are still refused.
 
-The server keeps `_id` out of its fields and records itself, matching the adapter's `internal_columns`. Its errors are an `isError` result whose text is `{"error", "_error"}`: there is no list of columns to read, so `mcp.error-names-columns` is `not-tested` for this server.
+The server keeps `_id` out of its fields and records itself, matching the adapter's `internal_columns`. Its errors are an `isError` result whose text is `{"error", "_error"}`: there is no list of columns to read, so `mcp.error-names-columns` is `not-tested` for this server. (Since 10 December 2026 the error is judged on its words and the finding is `fail`: `phases/mcp-error-text.md`.)
 
 ## Fakes and expected tables (C14)
 

@@ -260,12 +260,12 @@ CKAN_CALLS = [(name, dict(COMMON, **arguments)) for name, arguments in [
 # The expected table: Streamable HTTP, the CKAN portal fixture, its first two datasets as the sample.
 CKAN_TABLE = dict(DKAN_TABLE, **{
     "mcp.sample": ("not-applicable", None),  # the server has no tool of its own for a sample
-    "mcp.error-names-columns": ("not-tested", "error"),  # its error is the portal's text: no list to read
+    "mcp.error-names-columns": ("fail", None),  # its error is the portal's text, judged on its words: no column is named
 })
 CKAN_ROWS = dict(DKAN_ROWS, **{
     "mcp.sample": {R1: ("not-applicable", None), R2: ("not-applicable", None), "missing": None},
     "mcp.errors": {key: status for key, status in PROBES.items() if "sample" not in key},
-    "mcp.error-names-columns": {R1: ("not-tested", "error")},
+    "mcp.error-names-columns": {R1: ("fail", None)},
 })
 
 

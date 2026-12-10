@@ -13,7 +13,7 @@ import hashlib
 from decimal import Decimal
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib import resources
 
 from .model import valid_key
@@ -195,6 +195,8 @@ RESULT_MEMBERS = ("rows", "total", "fields", "error_columns", "truncated")
 MAX_RESULT_TEXT = 1024 * 1024
 MAX_ROWS = 1000
 MAX_NAMES = 500
+MAX_NAME = 128
+MAX_ERROR_TEXT = 65536
 _SEGMENT = re.compile(r"[A-Za-z0-9_\-]{1,64}(\[\])?\Z")
 
 
@@ -233,6 +235,7 @@ class Reading:
     error_columns: tuple = None
     truncated: bool = False
     count: int = None  # how many entries the rows list held, whatever they were
+    error_text: str = None  # an error's own words (its text content), where it has any within the caps
 
 
 _ABSENT = object()
@@ -261,13 +264,37 @@ def _marked(value) -> bool:
 
 
 def _names(value):
-    if not isinstance(value, list) or len(value) > MAX_NAMES or not all(isinstance(name, str) and 0 < len(name) <= 128 for name in value):
+    if not isinstance(value, list) or len(value) > MAX_NAMES or not all(isinstance(name, str) and 0 < len(name) <= MAX_NAME for name in value):
         return None
     return tuple(value)
 
 
-def read_result(result, rule) -> Reading:
-    """Read a tool's answer. Never raises: anything unexpected is absent or unreadable."""
+def _error_text(result):
+    """The words of an answer that says it failed: its text content items, joined. None when there are none to
+    read (no list, too many items, no text item, blank) or more than this tool searches."""
+    content = result.get("content") if isinstance(result, dict) and result.get("isError") is True else None
+    if not isinstance(content, list) or len(content) > 100:
+        return None
+    texts = [item["text"] for item in content
+             if isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)]
+    text = "\n".join(texts)
+    return text if text.strip() and len(text) <= MAX_ERROR_TEXT else None
+
+
+def read_result(result, rule, words=False) -> Reading:
+    """Read a tool's answer. Never raises: anything unexpected is absent or unreadable.
+    `words`: keep an error's text too (`error_text`); not kept unless asked for."""
+    reading = _read(result, rule)
+    if not words:
+        return reading
+    try:
+        words = _error_text(result)
+    except (ValueError, RecursionError, UnicodeError, TypeError):
+        words = None
+    return reading if words is None else replace(reading, error_text=words)
+
+
+def _read(result, rule) -> Reading:
     # Said by the tool itself, and kept whatever else of the answer can or cannot be read.
     failed = isinstance(result, dict) and result.get("isError") is True
     try:
