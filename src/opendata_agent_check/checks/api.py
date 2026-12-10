@@ -2,6 +2,7 @@
 
 import re
 
+from .. import netpolicy
 from ..model import Query
 from . import Item, add, from_fetch, from_got, noted, share, unread_distributions
 
@@ -163,7 +164,7 @@ def dictionary(run) -> None:
 
 
 def download(run) -> None:
-    items = []
+    items, plain, other = [], 0, 0
     for sampled in run.sampled:
         if sampled.dataset is None:
             items.extend(unread_distributions(sampled)[:1])
@@ -192,6 +193,13 @@ def download(run) -> None:
         if distribution.download_url[:7].lower() == "http://" and run.fetcher.origin.scheme == "https":
             # A fact about the portal's metadata, seen without a request: this tool, like many agents, asks for https only.
             items.append(Item(label, "fail", "the download URL in the metadata is plain http on an https portal; it was not requested"))
+            plain += 1
+            continue
+        scheme = netpolicy.other_scheme(distribution.download_url)
+        if scheme:
+            # As above: a client that speaks only HTTP cannot read it, which the metadata says without a request.
+            items.append(Item(label, "fail", f"the download URL in the metadata is not http or https ({scheme}); it was not requested"))
+            other += 1
             continue
         result = run.fetcher.fetch(distribution.download_url, purpose="download", ranged=True, max_bytes=DOWNLOAD_BYTES)
         if result.outcome != "fetched":
@@ -201,5 +209,22 @@ def download(run) -> None:
             items.append(Item(label, "pass", how, seqs=tuple(result.seqs)))
         else:
             items.append(Item(label, "fail", f"the download answered {result.response.status}", seqs=tuple(result.seqs)))
-    add(run, "api.download", 4, items, f"{share(items)} sampled downloads answered a read of their first kilobyte.",
-        empty="no distribution was sampled")
+    add(run, "api.download", 4, items, _download_summary(items, plain, other), empty="no distribution was sampled")
+
+
+def _download_summary(items, plain, other) -> str:
+    """Downloads judged by a request are counted apart from those failed on the metadata alone: a link that
+    was never asked for did not fail to answer."""
+    judged = [item for item in items if item.status in ("pass", "fail")]
+    unasked = plain + other
+    if not judged:
+        return "No sampled dataset has a distribution with a download URL."
+    kinds = "; ".join(f"{count} {what}" for count, what in ((plain, "plain http on an https portal"),
+                                                             (other, "not http or https")) if count)
+    if len(judged) == unasked:
+        return f"No sampled download was judged by a request. {unasked} failed on the URL in the metadata alone ({kinds})."
+    summary = (f"{sum(1 for item in judged if item.status == 'pass')} of {len(judged) - unasked} sampled downloads answered a "
+               "read of their first kilobyte.")
+    if unasked:
+        summary += f" {unasked} more failed on the URL in the metadata alone ({kinds})."
+    return summary

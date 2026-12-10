@@ -16750,8 +16750,8 @@
   {
     "id": "al-non-2xx",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    response = home.response\n    if not 200 <= response.status < 300:",
-    "new": "    response = home.response\n    if False:",
+    "old": "    subject, place, final = _page_read(run, response)\n    if not 200 <= response.status < 300:",
+    "new": "    subject, place, final = _page_read(run, response)\n    if False:",
     "tests": [
       "tests.test_run"
     ]
@@ -17002,8 +17002,8 @@
   {
     "id": "p4-target-url",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "\"first_target\": run.fetcher.redactor.url(target) if links else None}",
-    "new": "\"first_target\": target if links else None}",
+    "old": "\"first_target\": run.fetcher.redactor.url(target) if links else None,",
+    "new": "\"first_target\": target if links else None,",
     "tests": [
       "tests.test_run"
     ]
@@ -18492,6 +18492,312 @@
     "new": "found, target_path = self.adapter.written_path, self.base_path",
     "tests": [
       "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "rw-scheme-case",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if match is None or match.group(1).lower() in _DEFAULT_PORTS:",
+    "new": "if match is None or match.group(1) in _DEFAULT_PORTS:",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-scheme-forbidden",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if not isinstance(url, str) or _FORBIDDEN_URL.search(url):\n        return None\n    match",
+    "new": "    if not isinstance(url, str):\n        return None\n    match",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-scheme-not-text",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if not isinstance(url, str) or _FORBIDDEN_URL.search(url):\n        return None\n    match",
+    "new": "    if _FORBIDDEN_URL.search(url):\n        return None\n    match",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-scheme-length-low",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "return scheme if len(scheme) <= 20 else",
+    "new": "return scheme if len(scheme) <= 19 else",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-scheme-length-high",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "return scheme if len(scheme) <= 20 else",
+    "new": "return scheme if len(scheme) <= 21 else",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-scheme-first-letter",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "r\"([A-Za-z][A-Za-z0-9+.-]*)://\"",
+    "new": "r\"([A-Za-z0-9][A-Za-z0-9+.-]*)://\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-scheme-slashes",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "r\"([A-Za-z][A-Za-z0-9+.-]*)://\"",
+    "new": "r\"([A-Za-z][A-Za-z0-9+.-]*):/?/?\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-parse-names-scheme",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if other_scheme(url):\n        raise UrlError",
+    "new": "    if False:\n        raise UrlError",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-plain-counted",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            plain += 1",
+    "new": "            plain += 0",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-other-counted",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "            other += 1",
+    "new": "            other += 0",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-other-not-requested",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "        if scheme:\n            # As above",
+    "new": "        if False:\n            # As above",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-none-judged",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if not judged:\n        return \"No sampled dataset",
+    "new": "    if False:\n        return \"No sampled dataset",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-none-requested",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if len(judged) == unasked:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-denominator",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "of {len(judged) - unasked} sampled downloads",
+    "new": "of {len(judged)} sampled downloads",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-unasked-said",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "    if unasked:\n        summary +=",
+    "new": "    if False:\n        summary +=",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-kinds-with-none",
+    "file": "src/opendata_agent_check/checks/api.py",
+    "old": "(other, \"not http or https\")) if count)",
+    "new": "(other, \"not http or https\")) if True)",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-path-unredacted",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "final = redactor.url(response.url) if redactor.whole(path) == path else",
+    "new": "final = redactor.url(response.url) if True else",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-other-origin-unnamed",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if origin != run.fetcher.origin:\n        return \"The page the target URL redirects to\"",
+    "new": "    if False:\n        return \"The page the target URL redirects to\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-off-path-unnamed",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if netpolicy.under(netpolicy.base_path(run.target), target) is None:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-under-by-prefix",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if netpolicy.under(netpolicy.base_path(run.target), target) is None:",
+    "new": "    if not target.startswith(netpolicy.base_path(run.target)):",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-home-where",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "to a client that declares itself automated.{where}\"",
+    "new": "to a client that declares itself automated.\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-markdown-where",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "with Accept: text/markdown.\") + where,",
+    "new": "with Accept: text/markdown.\"),",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-markdown-subject",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    subject = \"The page\" if not where else subject\n",
+    "new": "    subject = \"The page\"\n",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-markdown-own-response",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    subject, where, final = _page_read(run, response)\n    subject = \"The page\"",
+    "new": "    subject, where, final = \"The page\", \"\", run.fetcher.redactor.url(response.url)\n    subject = \"The page\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-status-place",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "it was not read for a link to an API description.{place}\"",
+    "new": "it was not read for a link to an API description.\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-coding-place",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "its Link header names no API description.{place}\"",
+    "new": "its Link header names no API description.\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-cut-place",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "carries no service-desc or service-doc link.{place}\"",
+    "new": "carries no service-desc or service-doc link.\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-pass-place",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "readable without JavaScript.{place}\"",
+    "new": "readable without JavaScript.\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-fail-place",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "is not told where the API is described.{place}\"",
+    "new": "is not told where the API is described.\"",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-status-evidence",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "API description.{place}\", reason=\"error\",\n                                evidence={\"final_url\": final}, requests",
+    "new": "API description.{place}\", reason=\"error\",\n                                requests",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-coding-evidence",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "reason=\"error\", evidence={\"final_url\": final}, requests",
+    "new": "reason=\"error\", requests",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-link-evidence",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if links else None, \"final_url\": final}",
+    "new": "if links else None, \"final_url\": None}",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-markdown-evidence",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"status\": response.status, \"final_url\": final,",
+    "new": "\"status\": response.status, \"final_url\": None,",
+    "tests": [
+      "tests.test_report_wording"
+    ]
+  },
+  {
+    "id": "rw-home-evidence",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"redirects\": response.redirects, \"final_url\": final,",
+    "new": "\"redirects\": response.redirects, \"final_url\": fetcher.redactor.url(response.url),",
+    "tests": [
+      "tests.test_report_wording"
     ]
   }
 ]

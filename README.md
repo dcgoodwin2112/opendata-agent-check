@@ -76,7 +76,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | Layer | Check | Passes when |
 |---|---|---|
 | 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
-| | `access.home` | the page at the target URL answers 2xx to this client; evidence lists rate-limit headers and a guessed edge vendor |
+| | `access.home` | the page at the target URL answers 2xx to this client. Where a redirect the run followed led to another origin, or out of the target's path, this finding, `access.api-link` and `access.markdown` say which page was read; evidence lists rate-limit headers and a guessed edge vendor |
 | | `access.api-link` | the page at the target URL, as served without JavaScript, carries a `service-desc` or `service-doc` link ([RFC 8631](https://www.rfc-editor.org/rfc/rfc8631.html)) in its `Link` header or its markup. No extra request: the home page's answer is read. An ordinary link with no such relation is not counted, nor one whose target a client without scripts cannot follow (`javascript:`, `#`, the page's own address with a fragment), nor a `Link` value with an `anchor`. Where the home page was refused, so is this. A page that answered 404 or 5xx, came in a content coding this tool does not decode, or was cut short (its markup, or a `Link` header past 16 KiB) with no link in the part read is `not-tested (error)` |
 | | `access.robots-agents` | `robots.txt` disallows none of 18 published AI agent tokens from `/`, by name or through its rules for every agent |
 | | `access.robots-api` | `robots.txt` allowed every API request the run set out to make, and would allow the same requests to each of the AI agent tokens. Judged last, from the run's own requests (including ones a stopped origin never received); no request is made for it. `not-tested` when a request led to an origin whose `robots.txt` was not read, or a platform probe was refused |
@@ -96,7 +96,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `api.error-names-columns` | the error for a column that does not exist names every column of the table |
 | | `api.sql` | the SQL endpoint returns one row for a fixed one-row query |
 | | `api.dictionary` | a data dictionary is retrievable for every sampled distribution |
-| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal fails without a request |
+| | `api.download` | for each sampled dataset, the first sampled distribution that has a download URL answers a read of its first kilobyte. A plain `http` link on an `https` portal, or a link written with another scheme (`ftp://`), fails without a request; the summary counts those apart from downloads that were asked for |
 | 5 MCP server (`--mcp` or `--mcp-command`) | `mcp.connect` | the server answers discovery in the 2026-07-28 revision, or completes the `initialize` handshake (revision 2025-11-25, 2025-06-18 or 2025-03-26), over Streamable HTTP or stdio. Evidence says which generation was spoken. A server that asks for authentication is `refused (auth-required)`; no credential is sent |
 | | `mcp.tools` | the server lists at least one tool, the list is complete, and every tool is an object with a unique name of 1 to 64 letters, digits, `_`, `.` or `-`. Evidence: the count and the approximate token weight of the definitions |
 | | `mcp.descriptions` | every listed tool has a description |

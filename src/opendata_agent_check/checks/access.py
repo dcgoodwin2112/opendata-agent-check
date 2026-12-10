@@ -2,6 +2,7 @@
 
 from . import from_fetch
 from .. import htmlinfo, netpolicy
+from ..redact import MARK
 from ..results import OUTCOME_TO_FINDING
 
 # Tokens that AI crawlers and agents publish for robots.txt.
@@ -29,6 +30,23 @@ def _edge_vendor(headers: dict):
     if "x-sucuri-id" in headers:
         return "sucuri"
     return None
+
+
+def _page_read(run, response) -> tuple:
+    """(what to call the page a response is of, a sentence on where it is, its URL as evidence). A redirect the
+    run followed may have led off the target's origin, or out of the target's path on it: the page judged is
+    then not the one at the target URL, and the finding says so, after what it found. Only an origin is named in
+    the words: a path a redirect wrote may be a link that grants access, and stays in the evidence, where a
+    path this run's redactor would change, as written or with its escapes undone, is not written at all."""
+    redactor = run.fetcher.redactor
+    origin, target = netpolicy.parse_url(response.url)
+    path = target.split("?", 1)[0]
+    final = redactor.url(response.url) if redactor.whole(path) == path else f"{origin}/{MARK}"
+    if origin != run.fetcher.origin:
+        return "The page the target URL redirects to", f" It is on {redactor.text(str(origin), limit=200)}, another origin.", final
+    if netpolicy.under(netpolicy.base_path(run.target), target) is None:
+        return "The page the target URL redirects to", " It is on the same origin, outside the target's path.", final
+    return "The page at the target URL", "", final
 
 
 def home_and_robots(run) -> None:
@@ -59,12 +77,13 @@ def home_and_robots(run) -> None:
         return
     response = home.response
     headers = response.headers
+    subject, where, final = _page_read(run, response)
     results.add_finding(
         "access.home", 1, "pass" if 200 <= response.status < 300 else "fail",
-        f"The page at the target URL answered {response.status} to a client that declares itself automated.",
+        f"{subject} answered {response.status} to a client that declares itself automated.{where}",
         evidence={
             "status": response.status, "bytes": len(response.body), "truncated": response.truncated,
-            "redirects": response.redirects, "final_url": fetcher.redactor.url(response.url),
+            "redirects": response.redirects, "final_url": final,
             "content_type": fetcher.redactor.headers(headers).get("content-type"),
             "rate_limit_headers": ", ".join(name for name in _RATE_HEADERS if name in headers) or None,
             "edge_vendor_inferred": _edge_vendor(headers),
@@ -77,15 +96,17 @@ def home_and_robots(run) -> None:
 def api_link(run, home) -> None:
     """Does the page at the target URL, as served without JavaScript, say where the API is described?"""
     response = home.response
+    subject, place, final = _page_read(run, response)
     if not 200 <= response.status < 300:
-        run.results.add_finding("access.api-link", 1, "not-tested", f"The page at the target URL answered {response.status}: "
-                                "it was not read for a link to an API description.", reason="error", requests=home.seqs)
+        run.results.add_finding("access.api-link", 1, "not-tested", f"{subject} answered {response.status}: "
+                                f"it was not read for a link to an API description.{place}", reason="error",
+                                evidence={"final_url": final}, requests=home.seqs)
         return
     header = response.headers.get("link", "")
     if response.undecoded and not htmlinfo.service_links(b"", header, response.url):
-        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL came in a content coding this "
-                                "tool does not decode, so its markup was not read; its Link header names no API description.",
-                                reason="error", requests=home.seqs)
+        run.results.add_finding("access.api-link", 1, "not-tested", f"{subject} came in a content coding this "
+                                f"tool does not decode, so its markup was not read; its Link header names no API description.{place}",
+                                reason="error", evidence={"final_url": final}, requests=home.seqs)
         return
     # Markup is read only from a page served as markup: a link written out in a text file is not a link.
     markup = response.body if _is_html(response) and not response.undecoded else b""
@@ -94,19 +115,19 @@ def api_link(run, home) -> None:
     # A target is a URL a portal wrote: its fragment is dropped and its query values are, as for any URL kept.
     evidence = {"links": len(links), "truncated": response.truncated or htmlinfo.header_cut(header), "first_relation": rel,
                 "first_in": where,
-                "first_target": run.fetcher.redactor.url(target) if links else None}
+                "first_target": run.fetcher.redactor.url(target) if links else None, "final_url": final}
     # Cut short where a link could have been: markup (a page that is not markup has none), or a Link header.
     if not links and ((response.truncated and _is_html(response)) or htmlinfo.header_cut(header)):
-        run.results.add_finding("access.api-link", 1, "not-tested", "The page at the target URL, or its Link header, was longer "
-                                "than this tool reads, and the part read carries no service-desc or service-doc link.", reason="error",
+        run.results.add_finding("access.api-link", 1, "not-tested", f"{subject}, or its Link header, was longer "
+                                f"than this tool reads, and the part read carries no service-desc or service-doc link.{place}", reason="error",
                                 evidence=evidence, requests=home.seqs)
         return
     if links:
-        summary = (f"The page at the target URL names an API description: {len(links)} link(s) with the relation "
-                   "service-desc or service-doc, readable without JavaScript.")
+        summary = (f"{subject} names an API description: {len(links)} link(s) with the relation "
+                   f"service-desc or service-doc, readable without JavaScript.{place}")
     else:
-        summary = ("The page at the target URL carries no service-desc or service-doc link, in its Link header or its "
-                   "markup: a client that starts there is not told where the API is described.")
+        summary = (f"{subject} carries no service-desc or service-doc link, in its Link header or its "
+                   f"markup: a client that starts there is not told where the API is described.{place}")
     run.results.add_finding("access.api-link", 1, "pass" if links else "fail", summary, evidence=evidence, requests=home.seqs)
 
 
@@ -292,10 +313,12 @@ def markdown(run) -> None:
         return
     response = result.response
     served = 200 <= response.status < 300 and response.headers.get("content-type", "").lower().startswith("text/markdown")
+    subject, where, final = _page_read(run, response)
+    subject = "The page" if not where else subject
     run.results.add_finding(
         "access.markdown", 1, "pass" if served else "fail",
-        "The page is served as Markdown when asked for it." if served else
-        "The page is not served as Markdown when asked for it with Accept: text/markdown.",
-        evidence={"status": response.status,
+        (f"{subject} is served as Markdown when asked for it." if served else
+         f"{subject} is not served as Markdown when asked for it with Accept: text/markdown.") + where,
+        evidence={"status": response.status, "final_url": final,
                   "content_type": run.fetcher.redactor.headers(response.headers).get("content-type")},
         requests=result.seqs)

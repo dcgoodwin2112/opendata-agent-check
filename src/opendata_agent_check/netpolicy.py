@@ -96,10 +96,29 @@ def canonical_host(host: str) -> str:
     return host
 
 
+_SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://")
+
+
+def other_scheme(url):
+    """The scheme of a URL written "scheme://" that is not http or https, lower case; None for any other text.
+    Read from the text as written: "host:8080/x", which urlsplit reads as a scheme, is not one, and a URL
+    parse_url refuses for its characters has no scheme to name. One too long to be a scheme anyone knows is
+    "another scheme"."""
+    if not isinstance(url, str) or _FORBIDDEN_URL.search(url):
+        return None
+    match = _SCHEME.match(url)
+    if match is None or match.group(1).lower() in _DEFAULT_PORTS:
+        return None
+    scheme = match.group(1).lower()
+    return scheme if len(scheme) <= 20 else "another scheme"
+
+
 def parse_url(url: str):
     """Return (Origin, request target). Userinfo and fragment are discarded."""
     if not isinstance(url, str) or _FORBIDDEN_URL.search(url):
         raise UrlError("URL contains white space, a control character or a backslash")
+    if other_scheme(url):
+        raise UrlError(f"only http and https URLs are requested: this one is {other_scheme(url)}")
     try:
         parts = urlsplit(url)
         port = parts.port
