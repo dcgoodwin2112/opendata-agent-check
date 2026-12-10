@@ -25,5 +25,5 @@ Tests are in `tests/test_no_datastore.py`.
 
 | Tests | Mutations | Reviews |
 |---|---|---|
-| 13 new (suite 1,433) | 42 new, 2 repointed, 1 dropped as equivalent | diff 5 / 5 taken |
+| 13 new (suite 1,433) | 41 new, 2 repointed, 1 dropped as equivalent | diff 5 / 5 taken |
 
