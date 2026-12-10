@@ -8,7 +8,7 @@ import sys
 
 from . import __version__
 from . import compare as compare_runs
-from . import jsonio
+from . import dcatus, jsonio
 from .fetcher import PACING_FLOOR, Fetcher, Limits
 from . import mcpstdio
 from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shipped
@@ -55,6 +55,9 @@ def build_parser():
     check.add_argument("--seed", default=DEFAULT_SEED, help="text that fixes which datasets are sampled")
     check.add_argument("--same-sample", default=None, metavar="RESULTS_JSON",
                        help="look at the datasets an earlier run sampled (its results.json)")
+    check.add_argument("--validate", action="store_true",
+                       help="validate the datasets of /data.json against the schema of the DCAT-US version it declares "
+                            "(1.1 or 3.0). Needs the validate extra: pip install 'opendata-agent-check[validate]'")
     check.add_argument("--mcp", default=None, metavar="ENDPOINT",
                        help="an MCP server's Streamable HTTP endpoint: its tools are listed, none is called")
     check.add_argument("--mcp-hide-path", action="store_true",
@@ -231,6 +234,11 @@ def main(argv=None) -> int:
             raise UrlError(f"--sample must be between 1 and {MAX_SAMPLE}")
         if not 0 < len(args.seed) <= 100:
             raise UrlError("--seed must be 1 to 100 characters")
+        if args.validate:
+            try:
+                dcatus.library()
+            except dcatus.Unavailable as error:
+                raise UrlError(str(error)) from None
         if args.mcp_hide_path and args.mcp is None:
             raise UrlError("--mcp-hide-path needs --mcp")
         if args.mcp is not None and args.mcp_command is not None:
@@ -275,7 +283,8 @@ def main(argv=None) -> int:
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
         Run(fetcher, results, args.url, Options(platform=args.platform, sample_size=args.sample, seed=args.seed,
-                                                saved_sample=saved, saved_base_path=saved_base_path)).run()
+                                                saved_sample=saved, saved_base_path=saved_base_path,
+                                                validate=args.validate)).run()
         document = results.write(args.out)
         for finding in document["findings"]:
             reason = f" ({finding['reason']})" if finding["reason"] else ""

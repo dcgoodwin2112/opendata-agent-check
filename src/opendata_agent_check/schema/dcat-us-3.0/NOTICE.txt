@@ -1,0 +1,4 @@
+DCAT-US 3.0.0 JSON Schema definitions.
+
+Source: https://github.com/GSA/dcat-us, jsonschema/definitions/, at commit 4996591483b52f4ccc0cb72c42e4ec3fe59a4b06 (7 October 2026)
+Read: 10 December 2026. The 26 files, unchanged. Licence: CC0 1.0 (LICENSE.md, from the same commit).

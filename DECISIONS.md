@@ -136,7 +136,6 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 ## Parked for the owner
 
-- **The `[validate]` extra.** Recommended: `jsonschema` with the DCAT-US 1.1 schema only. A new dependency: needs the owner's yes.
 - **A production portal for the datastore checks.** The CKAN adapter met one on 2026-12-10 (detection, listing, metadata, dataset pages); none of its sampled data was in the datastore, so row queries, pagination, SQL and dictionaries have run on no production portal, and the DKAN adapter has met none. The owner would name it.
 - **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
 - **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
@@ -403,3 +402,15 @@ Asked for by the owner after a walk of `ckan-mcp-server` on a local CKAN was mar
 - **`structuredContent` is not searched** (plan review: its JSON text hides escaped names and matches `true` and `false`). A server that lists columns only there needs the rule.
 - **Not judged without a control:** the ordinary rows call for the same table must have succeeded, and the columns must be known from an answer that does not say it is partial.
 - **Not done:** a version number for this change (the owner's).
+
+## 2026-12-10: The `validate` extra, and DCAT-US 3.0
+
+The owner approved the dependency, both downloads, both versions (the tool will mostly meet federal catalogues, which are moving to 3.0), and the federal rule below. Plan and ledger: `phases/validate-extra.md`.
+
+- **`conformsTo` is read in 3.0's form too.** Before this a 3.0 catalogue, whose `conformsTo` is an object, was reported as declaring nothing and failed `catalogue.dcat-us-fields`. Fixed in the core, with no dependency: the version is detected and the presence check uses that version's required fields. A status can change for a 3.0 catalogue with no change to the portal.
+- **Validation is asked for with `--validate`, not switched on by the extra being installed.** `PLAN.md` says "with `[validate]`". Reason: a result should not depend on what happens to be installed on the machine that made it; the option is in the command, and the finding's evidence says which was done. Reverse: default `Options.validate` to whether `dcatus.library()` succeeds.
+- **Schemas are vendored, with their source and date beside them** (`schema/dcat-us-1.1`, `schema/dcat-us-3.0`). 1.1 was read from resources.data.gov, where the address the owner named redirects. No request is made at run time, and a `$ref` to anything not shipped is an error.
+- **1.1's non-federal form is made from the federal schema** (the two federal fields taken out of `required`): no file for it is served at the source. A dataset that carries either field is held to the federal form.
+- **Errors are written as field names and schema keywords, never values.** A field name that is not a plain word is written `?`.
+- **`jsonschema` brings four packages with it**, one compiled (`rpds-py`). The core imports none of them; a test holds the import to one function of one module.
+- **Not done:** catalogue-level validation beyond `conformsTo` and the dataset list; format checks (`jsonschema[format]`); a time limit on validating one dataset (20 datasets of a 5 MB file at most).
