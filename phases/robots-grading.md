@@ -1,6 +1,6 @@
 # Task: grade the robots checks by what kind of agent is disallowed (plan)
 
-Asked for by the owner on 10 December 2026. One stage, Full tier (robots policy). **Not started: this is the plan.**
+Asked for by the owner on 10 December 2026. One stage, Full tier (robots policy). Built on 10 December 2026 with the owner's go-ahead and the three recommendations below.
 
 ## The fault
 
@@ -96,3 +96,13 @@ One stage: plan review (this file), implement with tests, mutations for every br
 ## Plan review, 10 December 2026
 
 Six findings, all taken: (1) "pass otherwise" swallowed the `not-tested` of an unread file: the order is written out, and no file has its own summary; (2) the rule for unnamed agents is judged on its own, not through the tokens; (3) precedence for the API check with incomplete coverage, the two tests it changes, and a pass summary that no longer says every token was allowed; (4) the CKAN sentence is tied to a request that was stopped and to the rule that stopped it, with four negative cases; (5) the sentence promises no remedy; (6) what `compare` will and will not report is said to users.
+
+## Stage row
+
+| Tests | Mutations | Reviews |
+|---|---|---|
+| 12 new in `tests/test_robots_grading.py`, 9 existing updated (suite 1,467) | 38 new, 3 replaced, 1 repointed | plan 6 / 6 taken; diff (security) 4 / 4 taken |
+
+Diff review: (1) the page was judged without its query, so a rule ending at the path failed a target that has one: both checks of the page now use the target whole; (2) the CKAN sentence was triggered by a made-up path under `/api/`, which a file of exact paths could match: it now asks which rule decided the stopped request (`Rules.decided`), and says it only for `Disallow: /api/` itself; (3) any answer in the 400s was called a missing file: only 404 and 410 are; (4) "until 0.5.1" read as if 0.5.1 held the change.
+
+Built differently from the plan: up to three tokens of a kind are named in a summary and the rest counted (a summary is cut at a length; evidence holds the counts). The CKAN sentence is tied to the rule that decided a stopped request, not to the shape of the rules.

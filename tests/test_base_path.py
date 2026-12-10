@@ -186,7 +186,7 @@ class Robots(Case):
         self.assertEqual((label(findings["access.robots-api"]), label(findings["api.platform"])), ("fail", "not-tested (robots-disallowed)"))
         self.assertEqual([path for path in portal.paths() if "/api/" in path], [])
         # Closed to AI agents by name under /data: said of a portal there, and not of one found at the root.
-        named = b"User-agent: GPTBot\nDisallow: /data/api/\n"
+        named = b"User-agent: Claude-User\nDisallow: /data/api/\n"
         portal = self.portal("ckan", "/data", routes=rules(named))
         finding = self.by_id(self.run_on(portal, sample_size=2)[0])["access.robots-api"]
         self.assertEqual((label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("fail", 1))
@@ -197,13 +197,13 @@ class Robots(Case):
         self.assertEqual(self.run_.probed_elsewhere, "/data")
         # By which requests they were, not by how their paths read. A target of /api/ gives up probes under /api, and
         # the root's own probe, which is under /api too, is still this portal's: closed to an agent, it is said so.
-        named = b"User-agent: GPTBot\nDisallow: /api/3/action/status_show\n"
+        named = b"User-agent: Claude-User\nDisallow: /api/3/action/status_show\n"
         portal = self.portal("ckan", routes={**rules(named), "/api/": page()})
         document, _ = self.run_on(portal, target="/api/", sample_size=2)
         finding = self.by_id(document)["access.robots-api"]
         self.assertEqual((document["platform"]["base_path"], label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("", "fail", 1))
         # And a probe given up is given up with every hop it made, wherever a redirect took it.
-        named = b"User-agent: GPTBot\nDisallow: /moved\n"
+        named = b"User-agent: Claude-User\nDisallow: /moved\n"
         portal = self.portal("ckan", routes={**rules(named), "/data/": page(), "/data/api/1": redirect("/moved"),
                                              "/moved": (404, {"Content-Type": "text/html"}, b"<h1>404</h1>")})
         document, _ = self.run_on(portal, sample_size=2)
@@ -211,11 +211,11 @@ class Robots(Case):
         self.assertEqual((document["platform"]["base_path"], portal.count("/moved"), label(finding)), ("", 1, "pass"))
 
     def test_agents_are_judged_on_the_page_given(self):
-        named = {"/robots.txt": page(b"User-agent: GPTBot\nDisallow: /data/\n", content_type="text/plain")}
+        named = {"/robots.txt": page(b"User-agent: Claude-User\nDisallow: /data/\n", content_type="text/plain")}
         under = self.by_id(self.run_on(self.portal("ckan", "/data", routes=named), sample_size=1)[0])["access.robots-agents"]
         root = self.by_id(self.run_on(self.portal("ckan", routes=named), target="/", sample_size=1)[0])["access.robots-agents"]
         self.assertEqual((label(under), under["evidence"]["disallowed"], label(root), root["evidence"]["disallowed"]),
-                         ("fail", "GPTBot", "pass", None))
+                         ("fail", "Claude-User", "pass", None))
 
     def test_a_target_that_redirects_to_another_origin_says_where_and_how_to_follow(self):
         portal = self.portal("ckan", "/data", routes={"/data/": redirect("https://files.test/opendata")})

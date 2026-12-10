@@ -889,16 +889,45 @@ class Fetcher:
             if not named:
                 # One parse, and one match per path, serve every agent the file does not name:
                 # they share its "*" group.
-                if st.unnamed_rules is None:
-                    st.unnamed_rules = robots.parse(st.robots_body, truncated=st.robots_cut, token=None)
                 if unnamed is None:
-                    unnamed = st.unnamed_rules.allowed(path)
+                    unnamed = self.robots_unnamed(origin, path)
                 answers[token] = (unnamed, False)
             else:
                 if token not in st.token_rules:
                     st.token_rules[token] = robots.parse(st.robots_body, truncated=st.robots_cut, token=token)
                 answers[token] = (st.token_rules[token].allowed(path), True)
         return answers
+
+    def robots_unnamed(self, origin, path="/"):
+        """May an agent the file does not name request `path`: its "*" group, if any, and no group that names
+        an agent. None when no robots.txt was read (a missing file is read: it forbids nothing)."""
+        st = self._states.get(origin)
+        if st is None or st.rules is None:
+            return None
+        if st.robots_body is None:
+            return True
+        return self._unnamed(st).allowed(path)
+
+    def robots_unnamed_rule(self, origin, path):
+        """The pattern of the rule that decides `path` for an agent the file does not name; None where no rule
+        matches, there is no file, or no robots.txt was read."""
+        st = self._states.get(origin)
+        if st is None or st.rules is None or st.robots_body is None:
+            return None
+        return self._unnamed(st).decided(path)[1]
+
+    @staticmethod
+    def _unnamed(st):
+        if st.unnamed_rules is None:
+            st.unnamed_rules = robots.parse(st.robots_body, truncated=st.robots_cut, token=None)
+        return st.unnamed_rules
+
+    def robots_file(self, origin):
+        """(is there a file, does it name this client), or None when no robots.txt was read."""
+        st = self._states.get(origin)
+        if st is None or st.rules is None:
+            return None
+        return st.robots_body is not None, st.rules.group == "specific"
 
     def robots_judged(self) -> dict:
         """How many requests each origin's robots.txt has been asked about so far: a place in `robots_decisions`."""

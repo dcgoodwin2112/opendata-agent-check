@@ -112,12 +112,17 @@ class Rules:
     crawl_delay: float = None  # seconds the file asks this client to wait between requests (not in RFC 9309)
 
     def allowed(self, path_and_query: str) -> bool:
+        return self.decided(path_and_query)[0]
+
+    def decided(self, path_and_query: str) -> tuple:
+        """(allowed, the pattern of the rule that decided it, or None where no rule matched)."""
         path = normalise(path_and_query or "/")
         if path == "/robots.txt":
-            return True
+            return True, None
         loose_path = _loose_path(path_and_query or "/")
         best_length = -1
         best_allow = True
+        best_pattern = None
         for allow, pattern, loose in self.rules:
             if not (_matches(pattern, path) or (loose is not None and _matches(loose, loose_path))):
                 continue
@@ -125,7 +130,8 @@ class Rules:
             if length > best_length or (length == best_length and allow):
                 best_length = length
                 best_allow = allow
-        return best_allow
+                best_pattern = pattern
+        return best_allow, best_pattern
 
 
 def parse(body: bytes, *, truncated: bool = False, token: str = ROBOTS_TOKEN) -> Rules:

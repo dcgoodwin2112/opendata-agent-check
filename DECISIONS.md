@@ -403,3 +403,13 @@ Asked for by the owner after a walk of `ckan-mcp-server` on a local CKAN was mar
 - **`structuredContent` is not searched** (plan review: its JSON text hides escaped names and matches `true` and `false`). A server that lists columns only there needs the rule.
 - **Not judged without a control:** the ordinary rows call for the same table must have succeeded, and the columns must be known from an answer that does not say it is partial.
 - **Not done:** a version number for this change (the owner's).
+
+## 2026-12-10: The robots checks grade by the kind of agent
+
+Asked for by the owner, who chose the three recommendations in `phases/robots-grading.md` (search indexers counted and not graded; `DuckAssistBot` among them; `meta-externalfetcher` and `Amzn-User` added).
+
+- **Only a disallow to an agent acting for a user, or to agents the file does not name, fails** `access.robots-agents` and `access.robots-api`. Reason: a disallow to a training crawler or an indexer says nothing of whether an agent can use the portal, and is often deliberate. Reverse: give every token the kind `user` in `access.AI_AGENTS`.
+- **Stock CKAN still fails `access.robots-api`.** The check measures effect, not who wrote the rule. The summary names the shape of the shipped rule where it stopped this client, and claims no more.
+- **Statuses change with no change to a portal:** `fail` to `pass` for a portal that disallows only crawlers; `fail` to `not-tested` where such a denial stood beside something left unjudged. `compare` across the change reports them as changed. Said in `docs/reference.md`.
+- **Four vendors say their user fetcher may not follow `robots.txt`.** The grade is on what the portal asks. Said beside the check in `docs/checks.md`.
+- **Not done:** a version number for this change (the owner's). 20 tokens are checked, not 18.
