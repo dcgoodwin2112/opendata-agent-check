@@ -3282,15 +3282,6 @@
     ]
   },
   {
-    "id": "robots-api-ignores-agents",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    if shut_out:\n",
-    "new": "    if False:\n",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
     "id": "robots-api-partial-passes",
     "file": "src/opendata_agent_check/checks/access.py",
     "old": "    elif len(judged) < len(decisions):\n",
@@ -3306,15 +3297,6 @@
     "new": "    elif False:\n        # The probes were allowed",
     "tests": [
       "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-unnamed-matched-per-token",
-    "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                if unnamed is None:\n                    unnamed = st.unnamed_rules.allowed(path)",
-    "new": "                unnamed = st.unnamed_rules.allowed(path)",
-    "tests": [
-      "tests.test_fetcher"
     ]
   },
   {
@@ -3412,15 +3394,6 @@
     "file": "src/opendata_agent_check/checks/access.py",
     "old": "in (\"off-origin\", \"blocked-url\", \"too-many-redirects\")]",
     "new": "in (\"off-origin\", \"too-many-redirects\")]",
-    "tests": [
-      "tests.test_run"
-    ]
-  },
-  {
-    "id": "robots-api-open-question-hides-ai-denial",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "        if shut_out:\n",
-    "new": "        if shut_out and not unread and not unmade:\n",
     "tests": [
       "tests.test_run"
     ]
@@ -18217,8 +18190,8 @@
   {
     "id": "bp-agents-root",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "AI_TOKENS, netpolicy.parse_url(run.target)[1].split(\"?\", 1)[0])",
-    "new": "AI_TOKENS)",
+    "old": "named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS, path)",
+    "new": "named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS)",
     "tests": [
       "tests.test_base_path"
     ]
@@ -19447,6 +19420,350 @@
     "new": "    return reading",
     "tests": [
       "tests.test_mcp_walk"
+    ]
+  },
+  {
+    "id": "rg-user-denial-ignored",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if kinds[\"user\"]:\n            # Before anything",
+    "new": "        if False:\n            # Before anything",
+    "tests": [
+      "tests.test_robots_grading",
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "rg-user-denial-hidden-by-open-question",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if kinds[\"user\"]:\n            # Before anything",
+    "new": "        if kinds[\"user\"] and not unread and not unmade:\n            # Before anything",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "rg-any-token-fails-api",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if kinds[\"user\"]:\n            # Before anything",
+    "new": "        if shut_out:\n            # Before anything",
+    "tests": [
+      "tests.test_robots_grading",
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "rg-unnamed-matched-per-token",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                if unnamed is None:\n                    unnamed = self.robots_unnamed(origin, path)",
+    "new": "                unnamed = self.robots_unnamed(origin, path)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "rg-kinds-from-a-spent-iterator",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    tokens = list(tokens)\n",
+    "new": "",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-duckassist-graded",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "(\"DuckAssistBot\", \"search\")",
+    "new": "(\"DuckAssistBot\", \"user\")",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-amzn-user-not-graded",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "(\"Amzn-User\", \"user\")",
+    "new": "(\"Amzn-User\", \"other\")",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-names-two",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if len(found) <= 3 else \"\")",
+    "new": "if len(found) <= 2 else \"\")",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-names-four",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if len(found) <= 3 else \"\")",
+    "new": "if len(found) <= 4 else \"\")",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-plural",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "_KIND_WORDS[kind][len(found) != 1]",
+    "new": "_KIND_WORDS[kind][len(found) != 0]",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-no-file-read-as-rules",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if not there:\n        # A missing file",
+    "new": "    if False:\n        # A missing file",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-unnamed-rule-not-judged",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif not unnamed_allowed:\n",
+    "new": "    elif False:\n",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-user-allowed-home",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif kinds[\"user\"]:\n        status = \"fail\"",
+    "new": "    elif False:\n        status = \"fail\"",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-any-token-fails-home",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif kinds[\"user\"]:\n        status = \"fail\"",
+    "new": "    elif blocked:\n        status = \"fail\"",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-crawlers-fail-home",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    elif blocked:\n        status = \"pass\"",
+    "new": "    elif blocked:\n        status = \"fail\"",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-unnamed-evidence",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"unnamed_agents_allowed\": bool(unnamed_allowed),",
+    "new": "\"unnamed_agents_allowed\": True,",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-user-evidence-by-name-only",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"disallowed_user\": \", \".join(kinds[\"user\"]) or None,",
+    "new": "\"disallowed_user\": \", \".join(by_name[\"user\"]) or None,",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-shipped-though-client-named",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if state is None or not state[0] or state[1]:\n",
+    "new": "    if state is None or not state[0]:\n",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-shipped-root-closed",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if fetcher.robots_unnamed(origin, \"/\") is not True:\n        return False\n    # This client",
+    "new": "    # This client",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-shipped-any-rule",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "and fetcher.robots_unnamed_rule(origin, target) == \"/api/\"\n",
+    "new": "\n",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-query-dropped",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    path = netpolicy.parse_url(run.target)[1]\n    named = run.fetcher.robots_agents",
+    "new": "    path = netpolicy.parse_url(run.target)[1].split(\"?\", 1)[0]\n    named = run.fetcher.robots_agents",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-any-4xx-is-missing",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if code in (\"404\", \"410\") else",
+    "new": "if True else",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-410-not-missing",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if code in (\"404\", \"410\") else",
+    "new": "if code in (\"404\",) else",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-deciding-pattern-lost",
+    "file": "src/opendata_agent_check/robots.py",
+    "old": "                best_pattern = pattern\n",
+    "new": "",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-shipped-other-origin",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    return any(not allowed and str(where) == str(origin) and fetcher.robots_unnamed_rule",
+    "new": "    return any(not allowed and fetcher.robots_unnamed_rule",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-shipped-never-said",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "               if _shipped_rule(run, decisions) else \"\"), evidence=evidence)",
+    "new": "               if False else \"\"), evidence=evidence)",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-shipped-always-said",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "               if _shipped_rule(run, decisions) else \"\"), evidence=evidence)",
+    "new": "               if True else \"\"), evidence=evidence)",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-no-file-has-rules",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if st.robots_body is None:\n            return True\n        return self._unnamed(st).allowed(path)",
+    "new": "        return self._unnamed(st).allowed(path)",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-file-always-there",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return st.robots_body is not None, st.rules.group == \"specific\"",
+    "new": "        return True, st.rules.group == \"specific\"",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-client-never-named",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return st.robots_body is not None, st.rules.group == \"specific\"",
+    "new": "        return st.robots_body is not None, False",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-user-count",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "user_tokens_disallowed=len(kinds[\"user\"]),",
+    "new": "user_tokens_disallowed=0,",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-search-count",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "search_tokens_disallowed=len(kinds[\"search\"]),",
+    "new": "search_tokens_disallowed=0,",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-other-count",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "other_tokens_disallowed=len(kinds[\"other\"]),",
+    "new": "other_tokens_disallowed=0,",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-uncounted-beside-unread",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "so what it says about them is unknown.{also}\"",
+    "new": "so what it says about them is unknown.\"",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-uncounted-beside-unmade",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "so robots.txt was not judged for where they led.{also}\"",
+    "new": "so robots.txt was not judged for where they led.\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "rg-uncounted-beside-probe",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "so the platform and its API requests are unknown.{also}\"",
+    "new": "so the platform and its API requests are unknown.\"",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "rg-uncounted-past-budget",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "f\"among them; the rest were not.{also}\"",
+    "new": "f\"among them; the rest were not.\"",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "rg-uncounted-on-pass",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "f\"were checked.{also}\", evidence=evidence)",
+    "new": "f\"were checked.\", evidence=evidence)",
+    "tests": [
+      "tests.test_robots_grading"
     ]
   },
   {

@@ -5,12 +5,39 @@ from .. import htmlinfo, netpolicy
 from ..redact import MARK
 from ..results import OUTCOME_TO_FINDING
 
-# Tokens that AI crawlers and agents publish for robots.txt.
-AI_TOKENS = (
-    "GPTBot", "ChatGPT-User", "OAI-SearchBot", "ClaudeBot", "Claude-User", "Claude-SearchBot", "anthropic-ai",
-    "PerplexityBot", "Perplexity-User", "Google-Extended", "CCBot", "Bytespider", "Amazonbot", "Applebot-Extended",
-    "meta-externalagent", "cohere-ai", "DuckAssistBot", "MistralAI-User",
+# Tokens that AI crawlers and agents publish for robots.txt, each with the kind of client its vendor says it is
+# (docs/checks.md has the pages and the date read). Only a disallow to "user" is graded: an agent that fetches
+# because a person asked, at that moment. "search" builds a search or answer index. "other" is training, a
+# public corpus, or a token with no first-party page: where a page does not settle the kind, the token is here.
+AI_AGENTS = (
+    ("ChatGPT-User", "user"), ("Claude-User", "user"), ("Perplexity-User", "user"), ("MistralAI-User", "user"),
+    ("meta-externalfetcher", "user"), ("Amzn-User", "user"),
+    ("OAI-SearchBot", "search"), ("Claude-SearchBot", "search"), ("PerplexityBot", "search"), ("DuckAssistBot", "search"),
+    ("GPTBot", "other"), ("ClaudeBot", "other"), ("Google-Extended", "other"), ("Applebot-Extended", "other"),
+    ("meta-externalagent", "other"), ("Amazonbot", "other"), ("CCBot", "other"),
+    ("anthropic-ai", "other"), ("Bytespider", "other"), ("cohere-ai", "other"),
 )
+AI_TOKENS = tuple(token for token, _ in AI_AGENTS)
+AI_CLASS = dict(AI_AGENTS)
+USER_TOKENS = tuple(token for token, kind in AI_AGENTS if kind == "user")
+_KIND_WORDS = {"search": ("search indexer", "search indexers"), "other": ("other crawler", "other crawlers")}
+
+
+def _by_kind(tokens) -> dict:
+    """The tokens of each kind, sorted."""
+    tokens = list(tokens)
+    return {kind: sorted(token for token in tokens if AI_CLASS[token] == kind) for kind in ("user", "search", "other")}
+
+
+def _ungraded(kinds) -> str:
+    """What is disallowed to the kinds of agent that are counted and not graded, as a phrase; "" for none.
+    Up to three of a kind are named: a summary is cut at a length, and evidence holds the rest."""
+    parts = []
+    for kind in ("search", "other"):
+        found = kinds[kind]
+        if found:
+            parts.append(f"{len(found)} {_KIND_WORDS[kind][len(found) != 1]}" + (f" ({', '.join(found)})" if len(found) <= 3 else ""))
+    return " and ".join(parts)
 _RATE_HEADERS = ("ratelimit", "ratelimit-policy", "ratelimit-limit", "x-ratelimit-limit", "x-rate-limit-limit")
 SMALL = 256 * 1024
 
@@ -142,7 +169,9 @@ def _elsewhere(run, result) -> str:
 
 def robots_agents(run) -> None:
     # Judged on the page the run was given, which for a portal under a path is not the root of its host.
-    named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS, netpolicy.parse_url(run.target)[1].split("?", 1)[0])
+    # With its query: a rule can end at the path ("/data$") or reach into the query, and the page was asked for whole.
+    path = netpolicy.parse_url(run.target)[1]
+    named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS, path)
     if named is None:
         state = run.fetcher.state_summary().get(str(run.fetcher.origin), {})
         # Not read because it could not be, or because the run was not allowed to ask at all.
@@ -151,20 +180,48 @@ def robots_agents(run) -> None:
                                 "agents is unknown.", reason=reason)
         return
     answers = named
+    there, _ = run.fetcher.robots_file(run.fetcher.origin)
+    unnamed_allowed = run.fetcher.robots_unnamed(run.fetcher.origin, path)
     named = sorted(token for token, (_, by_name) in answers.items() if by_name)
     blocked = sorted(token for token, (allowed, by_name) in answers.items() if by_name and not allowed)
     by_default = sorted(token for token, (allowed, by_name) in answers.items() if not by_name and not allowed)
-    if blocked or by_default:
-        parts = ([f"{len(blocked)} by name ({', '.join(blocked)})"] if blocked else []) + (
-            [f"{len(by_default)} through its rules for every agent"] if by_default else [])
-        summary = f"robots.txt disallows AI agent tokens from the home page: {'; '.join(parts)}."
+    kinds = _by_kind(token for token, (allowed, _) in answers.items() if not allowed)
+    by_name = _by_kind(blocked)
+    if not there:
+        # A missing file is said to be missing. Another answer in the 400s is read as no rules (RFC 9309), and said as that.
+        said = str(run.fetcher.state_summary().get(str(run.fetcher.origin), {}).get("robots", ""))
+        code = said[6:-1] if said.startswith("none (") and said.endswith(")") else ""
+        status = "pass"
+        summary = ("There is no robots.txt: no agent is asked to stay out." if code in ("404", "410") else
+                   f"The request for robots.txt was answered {code or 'without a file'}, which is read as no rules: no agent is asked to stay out.")
+    elif not unnamed_allowed:
+        # Judged on the rule itself, not through the tokens: a file that names and allows every token checked
+        # still shuts out every agent it does not name.
+        status = "fail"
+        summary = ("robots.txt's rules for agents it does not name disallow the home page: "
+                   f"{len(by_default)} of the {len(answers)} AI agent tokens checked fall under them"
+                   + (f", and {len(blocked)} more are disallowed by name ({', '.join(blocked)})" if blocked else "") + ".")
+    elif kinds["user"]:
+        status = "fail"
+        summary = (f"robots.txt disallows {len(kinds['user'])} agent(s) acting for a user from the home page, by name "
+                   f"({', '.join(kinds['user'])})." + (f" It also disallows {_ungraded(by_name)}." if _ungraded(by_name) else ""))
+    elif blocked:
+        status = "pass"
+        summary = ("robots.txt disallows no agent acting for a user from the home page. "
+                   f"It disallows {_ungraded(by_name)} by name: counted, not graded.")
     elif named:
+        status = "pass"
         summary = f"robots.txt names {len(named)} AI agent token(s) and disallows none of the {len(answers)} checked from the home page."
     else:
+        status = "pass"
         summary = f"robots.txt disallows none of the {len(answers)} AI agent tokens checked from the home page."
-    run.results.add_finding("access.robots-agents", 1, "fail" if blocked or by_default else "pass", summary,
+    run.results.add_finding("access.robots-agents", 1, status, summary,
                             evidence={"named": ", ".join(named) or None, "disallowed": ", ".join(blocked) or None,
-                                      "disallowed_by_default_rules": len(by_default), "tokens_checked": len(AI_TOKENS)})
+                                      "disallowed_by_default_rules": len(by_default), "tokens_checked": len(AI_TOKENS),
+                                      "unnamed_agents_allowed": bool(unnamed_allowed),
+                                      "disallowed_user": ", ".join(kinds["user"]) or None,
+                                      "disallowed_search": ", ".join(kinds["search"]) or None,
+                                      "disallowed_other": ", ".join(kinds["other"]) or None})
 
 
 # Request purposes that are calls to the portal's data API.
@@ -192,6 +249,22 @@ def _api_decisions(run):
         if first <= place < after:
             continue  # by its place, not its path: a target of /api/ has probes that look like the root's own
         yield origin, purpose, target, allowed
+
+
+def _shipped_rule(run, decisions) -> bool:
+    """Whether a request this client was stopped from making, on the portal's own origin, was stopped by the rule
+    CKAN ships: `Disallow: /api/` among the file's rules for agents it does not name (this client among them),
+    which allow the root."""
+    fetcher = run.fetcher
+    origin = fetcher.origin
+    state = fetcher.robots_file(origin)
+    if state is None or not state[0] or state[1]:
+        return False  # no file; or one that names this client, whose own group stopped it
+    if fetcher.robots_unnamed(origin, "/") is not True:
+        return False
+    # This client is not named, so the rules for unnamed agents are the ones that stopped it: by which of them is asked.
+    return any(not allowed and str(where) == str(origin) and fetcher.robots_unnamed_rule(origin, target) == "/api/"
+               for (where, target), (_, allowed) in decisions.items())
 
 
 def api_disallowed(run) -> bool:
@@ -236,36 +309,45 @@ def robots_api(run) -> None:
         run.results.add_finding(
             "access.robots-api", 1, "fail", f"robots.txt disallowed {len(stopped)} of the {len(decisions)} API requests this run "
             f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
-            "were not run. The requests are in requests.jsonl.", evidence=evidence)
+            "were not run. The requests are in requests.jsonl."
+            + (" The file's rules for agents it does not name disallow /api/, as the robots.txt CKAN ships does."
+               if _shipped_rule(run, decisions) else ""), evidence=evidence)
         return
     # With no platform confirmed, the probe of a platform the operator named is still a known API request.
     named = run.adapter is None and run.probe_untested and run.options.platform != "auto"
     judged = list(decisions)[:MAX_TARGETS] if run.adapter is not None or named else []
+    also = ""  # what is disallowed to the kinds of agent that are counted and not graded
     if judged:
-        # Before anything that leaves the question open: a confirmed denial is a denial whatever else is unknown.
         shut_out = set()
         for origin, target in judged:
             answers = fetcher.robots_agents(origin, AI_TOKENS, target) or {}
             shut_out |= {token for token, (allowed, _) in answers.items() if not allowed}
-        evidence.update(ai_tokens_disallowed=len(shut_out), requests_judged_for_ai_tokens=len(judged))
-        if shut_out:
+        kinds = _by_kind(shut_out)
+        evidence.update(ai_tokens_disallowed=len(shut_out), user_tokens_disallowed=len(kinds["user"]),
+                        search_tokens_disallowed=len(kinds["search"]), other_tokens_disallowed=len(kinds["other"]),
+                        requests_judged_for_ai_tokens=len(judged))
+        if _ungraded(kinds):
+            also = f" It disallows one or more of them to {_ungraded(kinds)}: counted, not graded."
+        if kinds["user"]:
+            # Before anything that leaves the question open: a confirmed denial is a denial whatever else is unknown.
             run.results.add_finding(
                 "access.robots-api", 1, "fail", "robots.txt did not stop this client's API requests, but disallows one or "
-                f"more of the same requests to {len(shut_out)} of the {len(AI_TOKENS)} AI agent tokens checked.", evidence=evidence)
+                f"more of the same requests to {len(kinds['user'])} of the {len(USER_TOKENS)} agents acting for a user that "
+                f"were checked ({', '.join(kinds['user'])}).{also}", evidence=evidence)
             return
     # An API request to an origin whose robots.txt was not read (one a redirect led to, say), or a hop the
     # tool would not make, was never judged: without a confirmed denial, that leaves the question open.
     if unread:
         run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unread)} API request(s) went to an origin whose "
-                                "robots.txt was not read, so what it says about them is unknown.",
+                                f"robots.txt was not read, so what it says about them is unknown.{also}",
                                 reason="robots-unreachable", evidence=evidence)
     elif unmade:
         run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unmade)} API request(s) were redirected to a URL "
-                                "this run did not request, so robots.txt was not judged for where they led.",
+                                f"this run did not request, so robots.txt was not judged for where they led.{also}",
                                 reason=OUTCOME_TO_FINDING[unmade[0]][1], evidence=evidence)
     elif run.adapter is None and run.probe_untested:
         run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt allows the platform probes, but one was "
-                                "refused or was not made, so the platform and its API requests are unknown.",
+                                f"refused or was not made, so the platform and its API requests are unknown.{also}",
                                 reason=run.probe_untested, evidence=evidence)
     elif run.adapter is None:
         # The probes were allowed and made; nothing answered as a supported platform.
@@ -275,11 +357,13 @@ def robots_api(run) -> None:
         # No denial among those judged is not "no denial".
         run.results.add_finding(
             "access.robots-api", 1, "not-tested", f"robots.txt allowed this client all {len(decisions)} API requests it set out to make. "
-            f"Only the first {len(judged)} were judged for the AI agent tokens, with no denial among them; the rest were not.",
+            f"Only the first {len(judged)} were judged for the AI agent tokens, with no denial to an agent acting for a user "
+            f"among them; the rest were not.{also}",
             reason="budget", evidence=evidence)
     else:
         run.results.add_finding("access.robots-api", 1, "pass", f"robots.txt allowed all {len(decisions)} API requests this run "
-                                "set out to make, to this client and to the AI agent tokens checked.", evidence=evidence)
+                                f"set out to make, to this client and to the {len(USER_TOKENS)} agents acting for a user that "
+                                f"were checked.{also}", evidence=evidence)
 
 
 def _is_html(response) -> bool:

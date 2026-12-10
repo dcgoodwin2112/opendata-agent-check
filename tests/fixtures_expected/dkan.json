@@ -26,11 +26,11 @@
    }
   },
   "access.robots-agents": {
-   "status": "fail",
+   "status": "pass",
    "items": {}
   },
   "access.robots-api": {
-   "status": "fail",
+   "status": "pass",
    "items": {}
   },
   "access.llms-txt": {
