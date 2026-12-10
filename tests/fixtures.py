@@ -7,6 +7,7 @@ is not invented here.
 
 import copy
 import json
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 JSON = "application/json"
@@ -284,15 +285,18 @@ DKAN_API_STUB = {
     "paths": {"/api/1/metastore/schemas/dataset/items": {}, "/api/1/metastore/schemas/dataset/items/{identifier}": {},
               "/api/1/datastore/query/{distributionId}": {}, "/api/1/datastore/sql": {}, "/api/1/search": {}}}
 # States whose home page names the API description by the relation; they differ in what is served there.
-DKAN_LINKED = {"home": DKAN_API_STUB, "home-compact": DKAN_API_COMPACT}
-DKAN_STATES = (None, "bare", "anchor", "llms", "home", "home-compact")
+# What `home-dkan` serves at /api/1: a stock DKAN's own description, as that install sent it (tests/data, with a
+# notice of where it came from). Served as these bytes, not written out again: DKAN escapes its slashes.
+DKAN_API_STOCK = (Path(__file__).parent / "data" / "dkan-api-1.json").read_bytes()
+DKAN_LINKED = {"home": DKAN_API_STUB, "home-compact": DKAN_API_COMPACT, "home-dkan": json.loads(DKAN_API_STOCK)}
+DKAN_STATES = (None, "bare", "anchor", "llms", "home", "home-compact", "home-dkan")
 
 
 def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
     """`state` is one of DKAN_STATES: None is the fixture as it has always been (a one-line llms.txt); "bare" has no
     llms.txt; "llms" has LLMS_TXT; "home" has no llms.txt and a home page that names the API description by RFC 8631's
     relation; "anchor" has no llms.txt and an ordinary link to the API description, with no such relation;
-    "home-compact" is "home" with a fuller body at /api/1 (DKAN_LINKED)."""
+    "home-compact" and "home-dkan" are "home" with a fuller body at /api/1 (DKAN_LINKED)."""
     if state not in DKAN_STATES:
         raise ValueError(f"no such fixture state: {state}")
     routes = {
@@ -320,7 +324,7 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
     elif state is not None:
         routes["/llms.txt"] = (404, {"Content-Type": "text/html; charset=utf-8"}, _page("Not found", "<h1>404</h1>"))
     routes["/api/1"] = (200, {"Content-Type": JSON, "X-Generator": "Drupal 10 (https://www.drupal.org)"},
-                        json.dumps(DKAN_LINKED.get(state, DKAN_API_STUB)).encode())
+                        DKAN_API_STOCK if state == "home-dkan" else json.dumps(DKAN_LINKED.get(state, DKAN_API_STUB)).encode())
 
     def search(query):
         size = min(int(query.get("page-size", [10])[0]), 100)

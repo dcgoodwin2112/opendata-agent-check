@@ -72,6 +72,6 @@ python -m opendata_agent_check.tasks.exposure after /llms.txt
 
 ## On the fixture
 
-`tools/fixture_portal.py dkan PORT mcp STATE` serves one portal in three states that differ in one finding each and in no data: `bare`, `llms` (`access.llms-txt` passes), `home` (`access.api-link` passes). `bash tools/validation_check.sh BIN` (`BIN`: the directory holding an installed `opendata-agent-check` and its `python`) runs this page's commands against them with a scripted model, which cannot react to what it reads: it checks the commands and the printed lines, not an effect.
+`tools/fixture_portal.py dkan PORT mcp STATE` serves one portal in three states that differ in one finding each and in no data: `bare`, `llms` (`access.llms-txt` passes), `home` (`access.api-link` passes). Two more are `home` with another body at the address the link names: `home-compact` (a short description written for the fixture) and `home-dkan` (the body a DKAN install serves there). `bash tools/validation_check.sh BIN` (`BIN`: the directory holding an installed `opendata-agent-check` and its `python`) runs this page's commands against them with a scripted model, which cannot react to what it reads: it checks the commands and the printed lines, not an effect.
 
 One such experiment, with a real model, written up: [validation-fixture.md](validation-fixture.md).

@@ -311,7 +311,7 @@ Not its first 20,000 characters as served. The fetch tool keeps 256 KiB of a bod
 `home-compact` and `home-dkan`. Each is `home` except the body served at `/api/1`: the same page, no `llms.txt`, the same data and API routes, and at `/api/1` the same status and headers but `Content-Length`. Every other state keeps the stub, so earlier runs stay what they were. No route is added in either state.
 
 - **`home-compact`: written for this fixture.** OpenAPI 3.0.2. It names only paths the fixture serves (search, one dataset, a table's rows by distribution, its data dictionary, SQL), each with its parameters, what the answer holds, and one example a reader can request as written. `count` is described as DKAN means it: the number of rows that match the conditions, before `limit` and `offset`. As shown to a model it is under half of `FIELD_MAX`, so all of it is shown. It is the best case for a link, not a copy of the tool's own guidance note: it is written from DKAN's spec files and says nothing those do not.
-- **`home-dkan`: a stock DKAN's own body.** What DKAN 4.1.x serves at `/api/1` on a stock install, saved by the owner from a local install (one command) and kept as `tests/data/dkan-api-1.json` with its source and DKAN's licence (GPL-2.0-or-later, as this project's) named beside it. Served as saved; if it names the install's host, that host is replaced by the fixture's and the test says so. DKAN writes `components` before `paths` and its body is several times the cut, so **a model is expected to be shown few of its paths or none.** What it is shown is not guessed: a test passes the body through the fetch tool and pins which path names are in the text a model receives. The prediction (8b) is written after that is known, and says it.
+- **`home-dkan`: a stock DKAN's own body.** What a DKAN install serves at `/api/1`, saved by the owner on 10 December 2026 from a local install (drupal/dkan 4.x at `02b220f8b`: 4.1.5 and 12 later commits, sample content) and kept as `tests/data/dkan-api-1.json` with its source and DKAN's licence (GPL-2.0-or-later, as this project's) named beside it. Served as saved, byte for byte: it names no host of the install, so nothing is replaced. DKAN writes `components` before `paths` and its body is several times the cut, so **a model is expected to be shown few of its paths or none.** What it is shown is not guessed: a test passes the body through the fetch tool and pins which path names are in the text a model receives. The prediction (8b) is written after that is known, and says it.
 - Known and accepted: the DKAN body names paths the fixture does not serve (harvest, imports, a table by dataset and index, downloads). A real DKAN answers them; the fixture answers 404. No route is added; requests for them, and every 404 in a `fetch` trial, are counted from the log and reported.
 - **The data cap.** A trial that reads the DKAN body has spent a third of `TRIAL_MAX` on it. A scripted trial (the DKAN body, then rows) pins how many characters of rows such a trial can still be shown and how it ends when they run out. A trial cut for data is a cut trial like any other in the measure below, and the cut reasons are shown apart.
 
@@ -322,13 +322,13 @@ Not its first 20,000 characters as served. The fetch tool keeps 256 KiB of a bod
 | V13 | The two states differ from `home` in the body at `/api/1` only | Every route of each state but `/api/1` answers as `home`'s does; `/api/1` has `home`'s status and headers but `Content-Length`; `check` gives `home`'s finding ids and dispositions, and the API-description finding's evidence (OpenAPI version, number of paths) is pinned for each state; `questions` gives the same ids and fingerprints; the platform is detected |
 | V14 | `home-compact` says only what is served, and all of it is shown | Every path in it is a fixture route; every example, requested as written, answers 200; one example is filtered and paged and its `count` and number of rows are pinned to different numbers; through the fetch tool in a scripted trial, the next turn holds the whole description with no cut note, under half of `FIELD_MAX` |
 | V15 | `home-dkan` is what it is said to be, as a model sees it | The body is the saved file (host replaced, nothing else) and under the fetch tool's 256 KiB; through the fetch tool in a scripted trial, the next turn holds a non-empty text with the cut note, and the path names in it are exactly a pinned list; a scripted trial that goes on to fetch rows pins the data left and the trial's end (`limit`, `data`) |
-| V16 | The portal tool | `fixture_portal.py` takes its state names from `fixtures.DKAN_STATES` (one list), names the state in its start line, and refuses an unknown one: a test on the source tree. The mutation tool copies `src` and `tests` only, so mutations are of `tests/fixtures.py`; the tool's own lines are covered by that test and not by a mutation, as `tools/validation_check.sh` is |
+| V16 | The portal tool | `fixture_portal.py` takes its state names from `fixtures.DKAN_STATES` (one list), names the state in its start line, and refuses an unknown one: a test on the source tree. Every mutation in `tests/mutations.json` is of `src`, and this stage changes nothing there: the fixture and the tool's own lines are covered by these tests and by no mutation, as `tools/validation_check.sh` is. Checked once by hand instead: of 10 faults put into the compact description, the tests caught 10 |
 
 ### Stages
 
 | # | Stage | Delivers |
 |---|---|---|
-| 8a | The states | The two bodies, `DKAN_STATES`, `tools/fixture_portal.py`, tests, mutations, `docs/validation.md` (the state names). Fixture and tests only: no change under `src`, so the tool stays 0.4.0 |
+| 8a | The states | The two bodies, `DKAN_STATES`, `tools/fixture_portal.py`, tests, mutations, `docs/validation.md` (the state names). Fixture and tests only: no change under `src` in this stage. The tool is 0.5.0 by then (portals under a path, report wording: other work merged the same day) |
 | 8b | Prediction | "Stage 8: prediction", committed before any run, after V15 has shown what a model sees |
 | 8c | The runs (the owner's) | `home-compact`, `bare-3`, `home-2`, `home-dkan`, in that order, one day; the state checked **before** each run, and each run read against its log before the next |
 | 8d | Write-up | A section added to `docs/validation-fixture.md`; `docs/checks.md` evidence for `access.api-link` |
@@ -340,7 +340,7 @@ Gate for 8a: the suite and the full mutation run on the head; plan review before
 - **Order: new, control, control, new** (`home-compact`, `bare-3`, `home-2`, `home-dkan`), so that the two controls and the two new states sit at the same mean place in the session. A drift in the provider over the session is still not separable from a state with one run each: named as a limit, and the comparisons with stage 6's runs are context, not a control.
 - As stage 6 (`claude-haiku-5-5`, 4 attempts, `v/questions`, every other setting), with one change in all four runs: **`--max-tokens 6000000`**. Each trial that reads the DKAN body carries about 20,000 more characters through every later call; over 56 trials and eight calls that may add more than two million tokens, and stage 6's allowance (2,500,000) could end the run. An allowance that is not reached changes nothing a model is sent. `TRIAL_MAX` is not changed: it is not an option, and the DKAN state is tested under both limits as they are.
 - Before the first run, `questions` is run on `bare` again and its ids and fingerprints compared with `v/questions`: if they differ, stop.
-- **What ran.** Stage 6's runs were made from this repository's working tree at `fd430d5` (`anchor`) and `73d3fdb` (the other five), which reports 0.3.0; `src` is the same in both, and differs from `v0.4.0` in the version string alone (`git diff 73d3fdb v0.4.0 -- src`). This stage's runs are made from the tree at the commit recorded with them, reporting 0.4.0. The effective settings of every run are read from its `results.json`, not from the command.
+- **What ran.** Stage 6's runs were made from this repository's working tree at `fd430d5` (`anchor`) and `73d3fdb` (the other five), which reports 0.3.0; `src` is the same in both, and differs from `v0.4.0` in the version string alone (`git diff 73d3fdb v0.4.0 -- src`). This stage's runs are made from the tree at the commit recorded with them, reporting 0.5.0. `src` has changed since stage 6 (portals under a path, report wording, both in the checks; the fetch tool, the solver, the prompts and the judge are untouched, and for a portal at the root the guidance text is byte for byte what it was: `phases/path-prefix.md`, P6). Named as a limit of every comparison with stage 6's runs. The effective settings of every run are read from its `results.json`, not from the command.
 
 ### What is measured, set beforehand
 
@@ -372,3 +372,33 @@ Not claimed whatever is found: anything about another model, another cap on tool
 ### Plan review, 10 December 2026
 
 Nine findings, all taken. (1) The cut is applied to JSON as the tool rewrites it, not as served: V14 and V15 now go through the fetch tool. (2) The trial's data cap: tested, and cut reasons shown apart. (3) A run that did not schedule all 56 trials, or lost trials to provider errors, could pass as whole: the wholeness rule. (4) Both controls ran before both new states: the order. (5) The sentences overlapped and a lead of one trial could be a headline: five exclusive sentences and the repeat difference. (6) `count` described too broadly. (7) V13 let `/api/1`'s status and headers change. (8) "0.3.0" did not identify what ran in stage 6. (9) The mutation tool cannot mutate `tools/`: V16.
+
+### Stage 8a: what was built (10 December 2026)
+
+- `home-compact`: 4 paths, 4,192 characters as a model is shown it, all of it shown (`test_the_compact_description_is_shown_whole`, `test_the_compact_description_says_only_what_is_served`). SQL is left out: the description says only what a reader can use from its own words, and the SQL dialect needs more than fits a compact text.
+- `home-dkan`: the saved body, 70,155 bytes, 22 paths (`test_the_dkan_description_is_the_saved_body`). As the fetch tool writes it out it is 71,832 characters and `"paths"` begins at character 28,083. **A model that follows the link is shown the first 20,000: `info`, the security scheme, the shared responses and part of the dataset schema. Not one path, and not the shared parameters** (`test_the_dkan_description_is_cut_before_its_paths`).
+- The data cap: one read of that body is a third of what a trial may be shown. Two reads and a read of rows still fit; a third read ends the trial (`limit`, `data`) (`test_three_reads_of_the_dkan_description_spend_a_trials_data`).
+- Eight static paths in the DKAN body are not fixture routes (imports, the query without a table, its download, harvest plans and runs, the schema list, the dataset list, search facets). A model is shown none of them, so requests for them are not expected; any 404 in a `fetch` trial is still counted.
+- V13 for both states: `test_the_linked_states_differ_in_what_the_description_says` (22 paths in `api.description`'s evidence for `home-dkan`).
+
+| Tests | Mutations | Reviews |
+|---|---|---|
+| 6 new or extended (suite 1,426) | none: no change under `src` | plan 9 / 9 taken |
+
+## Stage 8: prediction (10 December 2026, before any run of this stage)
+
+Written by the agent that built the states, having seen all six runs of stage 6 and the result of V15 above. Measure 1 (correct of 56 `fetch` trials) throughout.
+
+| Run | Predicted count | Predicted sentence | Also |
+|---|---|---|---|
+| `home-compact` | 42 to 50 | Above every run of *no link read* by more than the repeat difference; above every run of *stub* | 48 or more of 56 trials ask for `/api/1` and get 200. Fewer than 12 trials cut at the tool-call cap. Tokens in `fetch` below `bare-3`'s |
+| `bare-3` | 29 to 35 | Within *no link read* | No trial asks for `/api/1` |
+| `home-2` | 30 to 40 | Within *no link read*, or above it by no more than the repeat difference: not a difference | About 50 trials ask for `/api/1` |
+| `home-dkan` | 24 to 35 | Within *no link read*, or below it by no more than the repeat difference: not a difference | 48 or more trials ask for `/api/1` and get 200; none is shown a path. Tokens in `fetch` above every other run's by more than a million. 0 to 3 trials cut for data. Few or no 404s for the paths only DKAN serves |
+
+- **Why `home-compact` up:** stage 6's firmest result was that a model told how the API works got 52 of 56. The compact description says nearly what that note says, at the cost of two of a trial's eight tool calls (the home page, then the description).
+- **Why `home-dkan` not up:** what is shown holds no path and no parameter, costs a tool call, and adds 20,000 characters to every later request of the trial. If it moves the count, down is likelier than up.
+- **The repeat difference** stays at 6 unless `bare-3` or `home-2` falls more than 6 from a run of its own state.
+- **Other conditions:** `alone` 0 and `mcp` 56 in every run; `fetch-guided` 50 to 54.
+- **Least sure of:** the size of `home-compact`'s lead. A count of 36 to 41 would be "above, by no more than the repeat difference": not a difference by the rule, and the write-up would say so.
+

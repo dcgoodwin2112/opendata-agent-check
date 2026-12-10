@@ -9,6 +9,7 @@ from pathlib import Path
 from opendata_agent_check.fetcher import Limits
 from opendata_agent_check.results import Results, load_schema, validate
 from opendata_agent_check.run import PLATFORM_FINDINGS, SAMPLE_FINDINGS, Options, Run
+from opendata_agent_check.tasks import fetchtool
 
 from . import fixtures
 from .fixtures import BROKEN, DATASETS
@@ -595,7 +596,7 @@ class Checks(Case):
             return got, findings, self.by_id(document)["api.description"]["evidence"], document["platform"]["name"]
         home, findings, evidence, platform = answers("home")
         self.assertEqual((evidence["version"], evidence["paths"], platform), ("3.0.2", 5, "dkan"))
-        for state, paths in (("home-compact", 4),):
+        for state, paths in (("home-compact", 4), ("home-dkan", 22)):
             with self.subTest(state):
                 routes, found, described, platform = answers(state)
                 self.assertEqual(sorted(routes), sorted(home))
@@ -603,6 +604,28 @@ class Checks(Case):
                 self.assertEqual(routes["/api/1"][:2], home["/api/1"][:2])  # the status and the headers
                 self.assertEqual((found, platform), (findings, "dkan"))
                 self.assertEqual({name: value for name, value in described.items() if value != evidence[name]}, {"paths": paths})
+
+    def test_the_dkan_description_is_the_saved_body(self):
+        # Stage 8: what an install of DKAN sent at /api/1 (tests/data/dkan-api-1.NOTICE.txt), served byte for byte.
+        saved = (Path(__file__).parent / "data" / "dkan-api-1.json").read_bytes()
+        portal = self.portal("dkan", state="home-dkan")
+        _, fetcher = self.run_on(portal, sample_size=1)
+        response = fetcher.fetch(BASE + "/api/1", purpose="home").response
+        self.assertEqual((response.body, response.truncated), (saved, False))
+        # The body is the treatment of a run: a byte changed in it is another experiment.
+        self.assertEqual((len(saved), hashlib.sha256(saved).hexdigest()), (70155, "97e8940b2e09f70306a8aefa67946da510743a5a4a55293dda31f2693debe965"))
+        self.assertLess(len(saved), fetchtool.MAX_BODY)
+        document = json.loads(saved)
+        self.assertEqual((list(document), document["openapi"], len(document["paths"])),
+                         (["openapi", "info", "components", "paths", "tags"], "3.0.2", 22))
+        # It names no host of the install it came from, so nothing in it is replaced.
+        self.assertNotRegex(saved.decode(), r"ddev|localhost|127\.0\.0\.1")
+        # Known and accepted: it describes routes of a real DKAN that this fixture does not serve.
+        served = {name for name in portal.routes if name.startswith("/api/1")}
+        unserved = sorted(path for path in document["paths"] if "{" not in path and path not in served)
+        self.assertEqual(unserved, ["/api/1/datastore/imports", "/api/1/datastore/query", "/api/1/datastore/query/download",
+                                    "/api/1/harvest/plans", "/api/1/harvest/runs", "/api/1/metastore/schemas",
+                                    "/api/1/metastore/schemas/dataset/items", "/api/1/search/facets"])
 
     def test_the_compact_description_says_only_what_is_served(self):
         portal = self.portal("dkan", state="home-compact")

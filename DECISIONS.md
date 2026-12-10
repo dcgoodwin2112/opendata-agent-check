@@ -372,3 +372,13 @@ Asked for by the owner after their run on a CKAN portal under a path (73 log lin
 - **A final URL whose path the redactor would change, as written or with escapes undone, is written as `ORIGIN/REDACTED`** in all three findings (`Redactor.whole`, the rule for a base path). Found in plan review: a credential behind a percent-encoded name in a redirect path passed `Redactor.url`. This also changes `access.home`'s `final_url` for such a path. Other places that write a portal's URL through `Redactor.url` alone are not changed here.
 - **Plan review, seven findings, all taken** (`phases/report-wording.md`). One in part: the migration above is recorded, with no test of a before-and-after `compare`.
 - **Diff review (security profile), two findings, both taken.** (1) A redirect path can itself be a credential (a preview link), which no redaction rule knows: the summary for a page off the target's path no longer writes its URL. `final_url` stays in evidence, as `access.home` has always had it. (2) The README said every link that is not `http` or `https` fails on the metadata; it is those written `scheme://`.
+
+## 2026-12-10: Phase 4 stage 8, the two fuller descriptions
+
+Asked for by the owner ("the home page arm"; both descriptions; a fresh baseline and a repeat of the stub). Plan, ledger and prediction: `phases/phase-4.md`, stage 8.
+
+- **`home-dkan` serves a saved body, byte for byte.** Saved by the owner from a local install (drupal/dkan 4.x at `02b220f8b`, sample content; `tests/data/dkan-api-1.NOTICE.txt`). It names no host, so nothing is replaced. Reverse: delete the state and the two files.
+- **What a model is shown of it holds no path:** the first 20,000 of 71,832 characters, and `paths` begins at 28,083. Pinned by a test through the fetch tool. The stage tests a link to that, as a real DKAN's link would lead to it under this tool's limits.
+- **No mutation covers the fixture:** every mutation is of `src`, and the stage changes nothing there.
+- **The runs are the owner's to start** (real-model spending). Four, in the order `home-compact`, `bare-3`, `home-2`, `home-dkan`, with `--max-tokens 6000000`.
+
