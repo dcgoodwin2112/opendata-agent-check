@@ -79,10 +79,12 @@ Optional. Where to read the answer.
 | `rows` | path to a list of row objects |
 | `total` | path to an integer |
 | `fields` | path to a list of column names |
-| `error_columns` | path, in an error answer, to the list of valid columns |
+| `error_columns` | path, in an error answer, to the list of valid columns. Without it, a wrong-column error is judged on its words (below) |
 | `truncated` | path to a marker that the answer is partial: anything there but `false` |
 
 A path is dot-separated keys, at most 6 deep, with `[]` once to map over a list: `columns[].name`. With no rule, only whether the call succeeded is judged.
+
+**A wrong-column error with no `error_columns` rule** is judged as `api.error-names-columns` is, on the error's own words: its text content items (at most 100, 65,536 characters in all). `pass` where every column of the table is named, each not inside a longer word; `fail` where one is not. Not judged where the table has one column; where its columns are not known whole (a schema answer that is partial or could not be read, unless the first page of rows holds every name it gave; rows that say they are partial; over 500 names, or one that is empty or over 128 characters); where the tool answered no ordinary query for the table; or where the error has no words to read. Limits: a message that happens to hold every name passes; a list only in `structuredContent` or in a JSON-RPC error's message is not read without a rule. The words are kept only for this step, in memory, and written nowhere.
 
 ### `comparable`
 

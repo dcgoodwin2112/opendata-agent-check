@@ -50,6 +50,10 @@ def walk_tools(datasets=fixtures.DATASETS, **faults):
         if table is None:
             return missing("resource")
         names = table["fields"] + (["planted_from_schema"] if faults.get("plant") else [])
+        if faults.get("partial_schema"):
+            return _text({"columns": [{"name": name} for name in names[:faults["partial_schema"]]], "partial": True})
+        if faults.get("wide_schema"):
+            return _text({"columns": [{"name": f"c{n}"} for n in range(faults["wide_schema"])]})
         return _text({"columns": [{"name": name} for name in names]})
 
     def query_rows(args):
@@ -57,6 +61,11 @@ def walk_tools(datasets=fixtures.DATASETS, **faults):
         if table is None:
             return missing("resource")
         unknown = [c for c in args.get("columns") or [] if c not in table["fields"]]
+        if faults.get("rows_fail") and not unknown:
+            return _text({"error": "backend unavailable"}, error=True)
+        if unknown and "error_content" in faults:
+            # The error as the server words it, with no list where a rule would look.
+            return {"content": faults["error_content"], "structuredContent": {"error": "unknown column"}, "isError": True}
         if unknown:
             if faults.get("probes_succeed"):
                 return _text({"results": [], "total_rows": 0})
@@ -68,7 +77,11 @@ def walk_tools(datasets=fixtures.DATASETS, **faults):
         offset = 0 if faults.get("ignore_offset") else args.get("offset", 0)
         limit = 5 if faults.get("ignore_limit") else args.get("limit", 5)
         rows = table["rows"][offset:offset + limit]
+        if faults.get("sparse_rows"):
+            rows = [{name: value for name, value in row.items() if name != table["fields"][-1]} for row in rows]
         payload = {"results": rows, "total_rows": len(table["rows"])}
+        if faults.get("partial_rows"):
+            payload["partial"] = True
         if faults.get("no_total"):
             del payload["total_rows"]
         return _text(payload)
@@ -384,10 +397,10 @@ class Judging(Base):
         doc = profile()
         doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"] = {"source": "structured"}
         statuses = self.walk(doc)
+        # The wrong-column error has no rule either: it is judged on its words, which here name every column.
         self.assertEqual((statuses["mcp.rows"], statuses["mcp.paging"], statuses["mcp.error-names-columns"]),
-                         (("pass", None), ("not-tested", "error"), ("not-tested", "error")))  # no rule is not "no sample"
+                         (("pass", None), ("not-tested", "error"), ("pass", None)))  # no rule is not "no sample"
         self.assertIn("no rule for reading rows", self.details("mcp.paging")[R1])
-        self.assertIn("no rule for reading the columns", self.details("mcp.error-names-columns")[R1])
         # A rule for the error's list, and no way to know the table's columns: still not judged.
         doc = profile()
         del doc["tools"]["get_schema"]
@@ -516,6 +529,177 @@ class Judging(Base):
         statuses = self.walk(tools=walk_tools(datasets))
         self.assertEqual(statuses["mcp.error-names-columns"], ("not-tested", "error"))
         self.assertEqual([call for call in self.fake.calls() if "columns" in call[1]], [])
+
+
+def words(text):
+    return [{"type": "text", "text": text}]
+
+
+def no_rule(**members):
+    """The walk's profile with no rule for the columns an error names."""
+    doc = profile()
+    doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"] = dict(
+        {"source": "structured", "rows": "results", "total": "total_rows"}, **members)
+    return doc
+
+
+class ByWords(Base):
+    """phases/mcp-error-text.md: a wrong-column error the profile has no rule for is judged on its own words."""
+
+    FINDING = "mcp.error-names-columns"
+
+    def judged(self, doc=None, **faults):
+        status = self.walk(no_rule() if doc is None else doc, **faults)[self.FINDING]
+        return status, self.details(self.FINDING).get(R1, "")
+
+    def test_an_error_with_no_rule_is_judged_on_its_words(self):
+        self.assertEqual(self.judged(error_content=words("Unknown column. Valid columns: station, reading, taken."))[0], ("pass", None))
+        self.assertEqual(self.judged(error_content=[{"type": "text", "text": "valid: station,"}, {"type": "image", "data": "x"},
+                                                    {"type": "text", "text": "reading and \"taken\""}])[0], ("pass", None))
+        # Items are joined by a line break: the end of one is not the start of the next.
+        self.assertEqual(self.judged(error_content=words("station") + words("reading") + words("taken"))[0], ("pass", None))
+        status, detail = self.judged(error_content=words("Unknown column. Try station or reading."))
+        self.assertEqual((status, detail), (("fail", None), "the error does not list the valid columns"))
+        self.assertEqual(self.judged(error_content=words('field "oac_no_such_column" not in table'))[0], ("fail", None))
+        # A name inside a longer word, or joined to one by a hyphen, is not that name.
+        for text in ("stations, reading, taken", "station, reading, taken-at", "station, re-reading, taken", "station, _reading, taken"):
+            self.assertEqual(self.judged(error_content=words(text))[0], ("fail", None), text)
+        # Where a list would be under a rule is not read: only the words.
+        self.assertEqual(self.judged(error_columns="all")[0], ("pass", None))  # the fake's text is its payload
+        self.assertEqual(self.judged(error_columns="some")[0], ("fail", None))
+
+    def test_a_rule_for_the_columns_is_read_and_the_words_are_not(self):
+        named = words("Valid columns: station, reading, taken.")
+        self.assertEqual(self.judged(error_content=named)[0], ("pass", None))
+        self.assertEqual(self.walk(error_content=named)[self.FINDING], ("fail", None))
+        self.assertIn("where the profile says it would", self.details(self.FINDING)[R1])
+
+    def test_one_column_is_not_a_list(self):
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        table = datasets[0]["resources"][0]["table"]
+        table["fields"], table["rows"] = ["station"], [{"station": row["station"]} for row in table["rows"]]
+        status, detail = self.judged(datasets=datasets, tools=walk_tools(datasets, error_content=words("Valid columns: station.")))
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("one column", detail)
+
+    def test_an_error_without_usable_words_is_not_judged(self):
+        long = "station, reading, taken " + "x" * mcpbroker.MAX_ERROR_TEXT
+        for content in ([], words(""), words(" \n\t"), [{"type": "image", "text": "station reading taken"}], "station reading taken",
+                        [{"type": "text", "text": ["station", "reading", "taken"]}], ["station reading taken"],
+                        words("station reading taken") * 101, words(long)):
+            status, detail = self.judged(error_content=content)
+            self.assertEqual(status, ("not-tested", "error"), str(content)[:60])
+            self.assertIn("words could not be read", detail)
+        # At the caps, it is read.
+        self.assertEqual(self.judged(error_content=words(long[:mcpbroker.MAX_ERROR_TEXT]))[0], ("pass", None))
+        self.assertEqual(self.judged(error_content=words("station reading taken") * 100)[0], ("pass", None))
+        # A JSON-RPC error's message is not passed to the walk.
+        fake = McpFake(tools=walk_tools())
+
+        def answer(message):
+            if message.get("method") == "tools/call" and "columns" in message["params"]["arguments"]:
+                return 200, {}, {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32602, "message": "station reading taken"}}
+            return 200, {}, fake.handle(message)
+
+        def route(handler):
+            scripted(lambda m: answer(m) if m.get("id") is not None else (fake.handle(m), (202, {}, None))[1])(handler)
+
+        status, detail = self.judged(route=route)
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("words could not be read", detail)
+
+    def test_a_tool_that_answers_no_query_shows_nothing_by_its_error(self):
+        status, detail = self.judged(rows_fail=True, error_content=words("backend unavailable"))
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("answered no ordinary query", detail)
+        # With a rule the list is looked for as before, whatever the ordinary query came to.
+        self.assertEqual(self.walk(rows_fail=True, error_columns="all")[self.FINDING], ("pass", None))
+
+    def test_columns_from_a_partial_answer_are_not_a_baseline(self):
+        doc = no_rule()
+        doc["tools"]["get_schema"]["capabilities"]["get_schema"]["result"] = {"source": "structured", "fields": "columns[].name",
+                                                                             "truncated": "partial"}
+        two = words("Valid columns: station, reading.")
+        # The schema says it is partial and names two columns; the rows show three. An error naming the two is no list.
+        status, detail = self.judged(doc, partial_schema=2, error_content=two)
+        self.assertEqual((status, detail), (("fail", None), "the error does not list the valid columns"))
+        self.assertEqual(self.judged(doc, partial_schema=2, error_content=words("station, reading, taken"))[0], ("pass", None))
+        # Rows that lack a column the partial schema named are not the whole list either (diff review).
+        status, detail = self.judged(doc, partial_schema=3, sparse_rows=True, error_content=two)
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("known only in part", detail)
+        # A whole schema is the list, whatever the rows hold.
+        self.assertEqual(self.judged(sparse_rows=True, error_content=two)[0], ("fail", None))
+        # A schema with more names than are kept is not replaced by the rows' keys.
+        status, detail = self.judged(wide_schema=mcpbroker.MAX_NAMES + 1, error_content=words("station, reading, taken"))
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("known only in part", detail)
+        # Nothing whole to go by: the rows are not read by this profile.
+        del doc["tools"]["query_rows"]["capabilities"]["query_rows"]["result"]["rows"]
+        status, detail = self.judged(doc, partial_schema=2, error_content=two)
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("known only in part", detail)
+        # Rows that say they are partial are no list, with no schema to go by.
+        doc = no_rule(truncated="partial")
+        del doc["tools"]["get_schema"]
+        self.assertEqual(self.judged(doc, error_content=two)[0], ("fail", None))
+        status, detail = self.judged(doc, partial_rows=True, error_content=words("station, reading, taken"))
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("known only in part", detail)
+        # A schema rule that reads no fields says nothing: the rows' keys are the list.
+        doc = no_rule()
+        doc["tools"]["get_schema"]["capabilities"]["get_schema"]["result"] = {"source": "structured"}
+        self.assertEqual(self.judged(doc, error_content=two)[0], ("fail", None))
+        self.assertEqual(self.judged(doc, sparse_rows=True, error_content=two)[0], ("pass", None))
+
+    def test_a_column_with_no_name_is_not_searched_for(self):
+        doc = no_rule()
+        del doc["tools"]["get_schema"]
+        datasets = copy.deepcopy(fixtures.DATASETS)
+        table = datasets[0]["resources"][0]["table"]
+        table["fields"], table["rows"] = ["station", ""], [{"station": f"s{n}", "": "x"} for n in range(6)]
+        status, detail = self.judged(doc, datasets=datasets, tools=walk_tools(datasets, error_content=words("Valid columns: station.")))
+        self.assertEqual(status, ("not-tested", "error"))
+        self.assertIn("too many or too long", detail)
+
+    def test_too_many_or_too_long_names_are_not_searched_for(self):
+        doc = no_rule()
+        del doc["tools"]["get_schema"]  # the columns come from the rows' keys, which the broker does not cap
+        for names, expected in ((["c" * mcpbroker.MAX_NAME, "station"], ("pass", None)),
+                                (["c" * (mcpbroker.MAX_NAME + 1), "station"], ("not-tested", "error")),
+                                ([f"c{n}" for n in range(mcpbroker.MAX_NAMES)], ("pass", None)),
+                                ([f"c{n}" for n in range(mcpbroker.MAX_NAMES + 1)], ("not-tested", "error"))):
+            datasets = copy.deepcopy(fixtures.DATASETS)
+            table = datasets[0]["resources"][0]["table"]
+            table["fields"], table["rows"] = names, [{name: f"v{n}" for name in names} for n in range(6)]
+            status, detail = self.judged(doc, datasets=datasets, tools=walk_tools(datasets, error_content=words(" ".join(names))))
+            self.assertEqual(status, expected, (len(names), len(names[0])))
+            if expected[0] == "not-tested":
+                self.assertIn("too many or too long", detail)
+
+    def test_error_text_is_read_only_from_an_error_and_within_its_caps(self):
+        named = words("station reading taken")
+        self.assertEqual(read_result({"content": named, "isError": True}, None, words=True).error_text, "station reading taken")
+        self.assertEqual(read_result({"content": named * 2, "isError": True}, None, words=True).error_text,
+                         "station reading taken\nstation reading taken")
+        for result in ({"content": named}, {"content": named, "isError": False}, {"content": named, "isError": "true"}, named, None):
+            self.assertIsNone(read_result(result, None, words=True).error_text, result)
+        # Not kept unless asked for (diff review): the walk asks only for the wrong-column step of a tool with no rule.
+        self.assertIsNone(read_result({"content": named, "isError": True}, None).error_text)
+        kept = []
+        real = mcpwalk.read_result
+        with mock.patch.object(mcpwalk, "read_result", lambda result, rule, words=False: kept.append(words) or real(result, rule, words=words)):
+            self.walk(no_rule(), error_content=named)
+            self.assertEqual((sum(kept), kept.index(True)), (1, 11))  # the twelfth call: the wrong column
+            del kept[:]
+            self.walk(error_content=named)
+            self.assertEqual(sum(kept), 0)  # a rule for the list: the words are not kept
+
+    def test_the_errors_words_are_written_nowhere(self):
+        self.assertEqual(self.judged(error_content=words("WORDSECRET-1 station, reading, taken"))[0], ("pass", None))
+        self.assertNotIn("WORDSECRET", self.written())
+        self.assertEqual(self.judged(error_content=words("WORDSECRET-2 nothing"))[0], ("fail", None))
+        self.assertNotIn("WORDSECRET", self.written())
 
 
 class Hostile(Base):
