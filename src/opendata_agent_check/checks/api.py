@@ -46,7 +46,7 @@ def datastore(run) -> None:
     if outside and outside == sum(1 for item in items if item.status in ("pass", "fail")):
         # One statement about the portal, where every item would say the same: nothing was asked of the datastore.
         summary = (f"0 of {outside} sampled distributions can be queried: the portal's own metadata says none of them is in "
-                   "the datastore, so none of the sampled data can be read through the API, and no query was made.")
+                   "the datastore, so none of the sampled data can be read through the API. None of them was queried.")
     add(run, "api.datastore", 4, items, summary, empty="no distribution was sampled")
 
 
