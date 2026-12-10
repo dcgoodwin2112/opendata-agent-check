@@ -293,3 +293,62 @@ For whoever runs the next one:
 - **The fixture's API description is a stub.** A link to it is a weak treatment. A real DKAN's description is the obvious next thing to link to.
 - The second `llms` run, unplanned, was worth having: it is a second measure of how far two identical runs differ (6 trials in 56, against 2 for the two baselines).
 
+
+## Stage 8: arm B again, against two fuller descriptions (plan, 10 December 2026)
+
+Asked for by the owner on 10 December 2026, who chose both descriptions and the four runs below.
+
+### Why
+
+In stage 6 the home-page link was followed in 52 of 56 `fetch` trials and led to a stub: five path names, no parameters. The write-up names that as a limit. This stage links the same page to a description worth reading, in two forms, and asks whether answers change.
+
+### The two states
+
+`home-compact` and `home-dkan`. Each is `home` byte for byte (the same page, the same `Link`-less response, no `llms.txt`, the same data and API routes) except the body served at `/api/1`. Every other state keeps the stub, so earlier runs stay what they were. No route is added in either state.
+
+- **`home-compact`: written for this fixture.** OpenAPI 3.0.2, compact JSON. It names only paths the fixture serves (search, one dataset, a table's rows by distribution, its data dictionary, SQL), each with its parameters, what the answer holds (`count` is the table's number of rows; `limit` is 1 to the fixture's maximum; conditions and properties as DKAN writes them) and one example a reader can request as written. Under 10,000 characters, so the fetch tool's cut (`shown.FIELD_MAX`, 20,000) shows all of it. It is the best case for a link, not a copy of the tool's own guidance note: it is written from DKAN's spec files and says nothing those do not.
+- **`home-dkan`: a stock DKAN's own body.** What DKAN 4.1.x serves at `/api/1` on a stock install, saved by the owner from a local install (one command) and kept as `tests/data/dkan-api-1.json` with its source and DKAN's licence (GPL-2.0-or-later, as this project's) named beside it. Served as saved; if it names the install's host, that host is replaced by the fixture's and the test says so. DKAN writes `components` before `paths`, and its body is several times the cut: **a model with this fetch tool is expected to be shown no path at all.** A test pins the two facts the state stands on: the body is longer than `FIELD_MAX`, and the text before the cut holds no entry of `paths`. If the saved body does not have those properties, this plan is amended before any run.
+- Known and accepted: the DKAN body names paths the fixture does not serve (harvest, imports, a table by dataset and index, downloads). A real DKAN answers them; the fixture answers 404. Since the model is not expected to see them, no route is added; requests for them are counted from the log and reported.
+
+### Ledger
+
+| # | Claim | Test |
+|---|---|---|
+| V13 | The two states differ from `home` in the body at `/api/1` only | Every route of each state but `/api/1` answers as `home`'s does; `check` gives `home`'s findings; `questions` gives the same ids and fingerprints; the platform is detected |
+| V14 | `home-compact` says only what is served, and all of it is shown | Every path in it is a fixture route; every example in it, requested as written, answers 200 with what the description says (a `count`, the named columns); the body is under half of `FIELD_MAX` |
+| V15 | `home-dkan` is what it is said to be | The body is the saved file (host replaced, nothing else); longer than `FIELD_MAX`; nothing of `paths` before the cut; valid JSON with DKAN's path names |
+| V16 | The portal tool | `fixture_portal.py` takes the two names; its start line names the state; an unknown state is a usage error |
+
+### Stages
+
+| # | Stage | Delivers |
+|---|---|---|
+| 8a | The states | The two bodies, `DKAN_STATES`, `tools/fixture_portal.py`, tests, mutations, `docs/validation.md` (the state names). Fixture and tests only: no change under `src`, so the tool stays 0.4.0 |
+| 8b | Prediction | "Stage 8: prediction" below, committed before any run |
+| 8c | The runs (the owner's) | `bare-3`, `home-2`, `home-compact`, `home-dkan`, in that order, one day; the state checked **before** each run, and each run read against its log before the next |
+| 8d | Write-up | A section added to `docs/validation-fixture.md`; `docs/checks.md` evidence for `access.api-link` |
+
+Gate for 8a: the suite and the full mutation run on the head; plan review before, diff review after. 8b to 8d are documents.
+
+### Runs and settings
+
+As stage 6 (`claude-haiku-5-5`, 4 attempts, the same questions file, `v/questions`), with one change: **`--max-tokens 6000000`**, in all four runs. Each trial that reads the DKAN body carries about 20,000 more characters through every later call; at eight calls and 56 trials that may add over two million tokens, and stage 6's cap (2,500,000) could end the run. A cap that is not reached changes nothing a model sees. Before the first run, `questions` is run on `bare` again and the ids and fingerprints compared with `v/questions`: if they differ, stop.
+
+Tool version 0.4.0, where stage 6 was 0.3.0: nothing a model is sent differs between them (prompt version 1 in both), and comparisons across the two days are of counts, read with that said.
+
+### What is measured, set beforehand
+
+Stage 6 found the measure it set beforehand said little: most of what varied was whether a trial finished. So this stage sets two, and names the first as the one the sentence is written from:
+
+1. **Correct of the 56 `fetch` trials scheduled, a trial cut short counted as not correct.** Read against (a) the runs in which no trial read anything that changed: `bare-1`, `bare-2`, `llms`, `llms-2` (29 to 35) and `bare-3`; (b) the stub runs: `home` (38) and `home-2`.
+2. Correct over the pairs all four of this stage's runs completed (`compare --common-with`), as before, reported whatever it shows.
+
+Sentences:
+
+- **"More than the stub"** for a new state: its count by measure 1 is above both stub runs' and above every run in (a).
+- **"More than no link, not more than the stub"**: above every run in (a), not above both stub runs.
+- **"No difference seen"** otherwise. And "fewer" by the mirror of the first rule.
+- Beside each: trials cut at the tool-call cap, tokens spent in `fetch`, and exposure (trials that asked for `/api/1`; requests the fixture answered 404).
+- Inconclusive as in stage 5's rule: a run that ended early, a closed condition, a skipped trial, a stopped origin.
+
+Not claimed whatever is found: anything about another model, another cap on tool calls or on characters shown, or a real portal.
