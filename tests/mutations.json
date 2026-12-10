@@ -3266,8 +3266,8 @@
   {
     "id": "robots-decisions-first-origin-only",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        return [(origin, purpose, target, allowed) for origin, st in self._states.items()\n",
-    "new": "        return [(origin, purpose, target, allowed) for origin, st in list(self._states.items())[:1]\n",
+    "old": "        return [(origin, place, purpose, target, allowed) for origin, st in self._states.items()\n",
+    "new": "        return [(origin, place, purpose, target, allowed) for origin, st in list(self._states.items())[:1]\n",
     "tests": [
       "tests.test_run"
     ]

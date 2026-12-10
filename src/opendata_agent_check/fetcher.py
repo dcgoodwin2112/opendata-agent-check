@@ -908,8 +908,7 @@ class Fetcher:
         """(origin, purpose, request target, allowed) for each request the run set
         out to make on an origin it may request; allowed is None where that origin's
         robots.txt was not read."""
-        return [(origin, purpose, target, allowed) for origin, st in self._states.items()
-                for purpose, target, allowed in st.judged]
+        return [(origin, purpose, target, allowed) for origin, _, purpose, target, allowed in self.robots_decisions_placed()]
 
     def robots_decisions_placed(self) -> list:
         """`robots_decisions`, each with its place among its origin's: (origin, place, purpose, target, allowed)."""
