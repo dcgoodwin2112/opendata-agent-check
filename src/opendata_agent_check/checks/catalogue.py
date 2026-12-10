@@ -144,7 +144,8 @@ def _dcat_us(run, result, where, note="", also=None, earlier=()) -> None:
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US catalogue to read fields from.")
         return
     conforms, version = dcatus.declared(document.get("conformsTo"))
-    conforms = text(conforms, 200)
+    # The portal's own words: redacted, then bounded, as any text of its is.
+    conforms = run.fetcher.redactor.text(text(conforms, 2000), limit=200)
     results.add_finding("catalogue.dcat-us", 2, "pass", f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}",
                         evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None, **also},
                         requests=seqs)

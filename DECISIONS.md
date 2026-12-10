@@ -423,4 +423,5 @@ The owner approved the dependency, both downloads, both versions (the tool will 
 - **1.1's non-federal form is made from the federal schema** (the two federal fields taken out of `required`): no file for it is served at the source. A dataset that carries either field is held to the federal form.
 - **Errors are written as field names and schema keywords, never values.** A field name that is not a plain word is written `?`.
 - **`jsonschema` brings four packages with it**, one compiled (`rpds-py`). The core imports none of them; a test holds the import to one function of one module.
-- **Not done:** catalogue-level validation beyond `conformsTo` and the dataset list; format checks (`jsonschema[format]`); a time limit on validating one dataset (20 datasets of a 5 MB file at most).
+- **Two keywords are bounded** (diff review): a schema's `pattern` is not tried on a string over 1,000 characters, and `uniqueItems` not on a list over 1,000 entries; such a dataset is `not-tested`. Reason: the schemas' address pattern takes the square of a hostile string's length, and nothing in the run would have stopped it. A time limit was the other choice; a size is the same on every platform.
+- **Not done:** catalogue-level validation beyond `conformsTo` and the dataset list; format checks (`jsonschema[format]`).

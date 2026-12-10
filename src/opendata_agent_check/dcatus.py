@@ -8,10 +8,14 @@ import json
 import re
 from importlib import resources
 
-# What a catalogue's `conformsTo` says, by version. 1.1 gives a URL as text; 3.0 gives a Standard object whose
-# `identifier` is the URL (or a list of them).
+# What a catalogue's `conformsTo` says, by version. 1.1 gives a URL as text; 3.0 gives a Standard object (or a list
+# of them) that names the version by its `identifier`, the URL, or by its `title` alone, as the standard's own
+# examples do.
 _DECLARES = (("1.1", re.compile(r"https?://project-open-data\.cio\.gov/v1\.1/schema/?(catalog\.json)?#?\Z")),
              ("3.0", re.compile(r"https?://resources\.data\.gov/dcat-us/3\.0(\.\d{1,3})?/?\Z")))
+_TITLES = (("3.0", re.compile(r"DCAT-US 3\.0(\.\d{1,3})?\Z")),)
+MAX_PATTERN_TEXT = 1000  # characters of a portal's string a schema's pattern is tried on
+MAX_UNIQUE_ITEMS = 1000  # entries of a portal's list that are compared with each other
 # Fields a dataset must carry, for the presence check: each version's schema, less the two a federal agency alone owes.
 REQUIRED = {"1.1": ("title", "description", "keyword", "modified", "publisher", "contactPoint", "identifier", "accessLevel"),
             "3.0": ("title", "description", "contactPoint", "identifier")}
@@ -24,18 +28,22 @@ _NAME = re.compile(r"[A-Za-z@][A-Za-z0-9@:_-]{0,39}\Z")
 
 
 def declared(value) -> tuple:
-    """(what `conformsTo` says as text or "", the version it names or None)."""
-    said = []
+    """(what `conformsTo` says as text or "", the version it names or None). The text is the portal's, whole:
+    the caller bounds and redacts it."""
+    said, titles = [], []
     for entry in (value if isinstance(value, list) else [value])[:10]:
         if isinstance(entry, dict):
+            if isinstance(entry.get("title"), str):
+                titles.append(entry["title"].strip())
             entry = entry.get("identifier") or entry.get("@id") or entry.get("title")
         if isinstance(entry, str) and entry.strip():
             said.append(entry.strip())
-    for text in said:
-        for version, pattern in _DECLARES:
-            if pattern.match(text):
-                return text, version  # a text a pattern matched whole is short
-    return (said[0][:200] if said else ""), None
+    for texts, patterns in ((said, _DECLARES), (titles, _TITLES)):
+        for text in texts:
+            for version, pattern in patterns:
+                if pattern.match(text):
+                    return text, version
+    return (said[0] if said else ""), None
 
 
 class Unavailable(Exception):
@@ -58,20 +66,45 @@ def _files(version):
     return {entry.name: json.loads(entry.read_text(encoding="utf-8")) for entry in folder.iterdir() if entry.name.endswith(".json")}
 
 
+class _TooMuch(Exception):
+    """A value from the portal that a schema keyword would take too long over."""
+
+
+def _bounded(jsonschema, cls):
+    """`cls` with the two keywords whose cost grows faster than their input held to a size: a schema's pattern is
+    not tried on a long string (a pattern with overlapping repeats can take the square of its length), and a long
+    list is not searched for duplicates. Past either, the dataset is not judged."""
+    pattern, unique = cls.VALIDATORS["pattern"], cls.VALIDATORS["uniqueItems"]
+
+    def bounded_pattern(validator, value, instance, schema):
+        if isinstance(instance, str) and len(instance) > MAX_PATTERN_TEXT:
+            raise _TooMuch()
+        yield from pattern(validator, value, instance, schema)
+
+    def bounded_unique(validator, value, instance, schema):
+        if isinstance(instance, list) and len(instance) > MAX_UNIQUE_ITEMS:
+            raise _TooMuch()
+        yield from unique(validator, value, instance, schema)
+
+    return jsonschema.validators.extend(cls, {"pattern": bounded_pattern, "uniqueItems": bounded_unique})
+
+
 def validators(version) -> dict:
     """{"dataset": validator, and for 1.1 "dataset-non-federal": validator}. Each holds the shipped schemas and no way
     to fetch another."""
     jsonschema, referencing = library()
-    files = _files(version)
+    # Without each file's own `$schema`: the dialect is given below, and a schema that names its dialect is
+    # handed, when a reference reaches it, to the library's stock validator, which is not the bounded one.
+    files = {name: {key: value for key, value in schema.items() if key != "$schema"} for name, schema in _files(version).items()}
     if version == "1.1":
-        base, spec, cls = "https://project-open-data.cio.gov/v1.1/schema/", referencing.jsonschema.DRAFT4, jsonschema.Draft4Validator
+        base, spec, cls = "https://project-open-data.cio.gov/v1.1/schema/", referencing.jsonschema.DRAFT4, _bounded(jsonschema, jsonschema.Draft4Validator)
         registry = referencing.Registry().with_resources(
             [(base + name, referencing.Resource.from_contents(schema, default_specification=spec)) for name, schema in files.items()])
         dataset = files["dataset.json"]
         # The non-federal form: the same schema without the two fields only a federal agency owes.
         plain = dict(dataset, required=[name for name in dataset["required"] if name not in FEDERAL_ONLY])
         return {"dataset": cls(dataset, registry=registry), "dataset-non-federal": cls(plain, registry=registry)}
-    spec, cls = referencing.jsonschema.DRAFT202012, jsonschema.Draft202012Validator
+    spec, cls = referencing.jsonschema.DRAFT202012, _bounded(jsonschema, jsonschema.Draft202012Validator)
     registry = referencing.Registry().with_resources(
         [(schema["$id"], referencing.Resource.from_contents(schema, default_specification=spec)) for schema in files.values()])
     return {"dataset": cls(files["Dataset.json"], registry=registry)}
@@ -92,7 +125,7 @@ def errors(validator, dataset) -> list:
                 found.append(f"{where or 'the dataset'}: {error.validator}")
             if len(found) >= MAX_ERRORS:
                 break
-    except Exception:  # an unresolvable reference, a value too deep to walk: the schema's or the data's, not a verdict
+    except Exception:  # an unresolvable reference, a value too deep or too long to check: not a verdict
         return ["could not be checked"]
     return sorted(set(found))
 

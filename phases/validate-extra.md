@@ -32,3 +32,11 @@ Tests in `tests/test_dcat_us.py`. Class `Validated` needs the extra and is skipp
 ## Done when
 
 The suite passes with and without the extra; the full mutation run passes with it; CI has a job that installs the extra.
+
+## Stage row
+
+| Tests | Mutations | Reviews |
+|---|---|---|
+| 16 in `tests/test_dcat_us.py` (11 need the extra), 1 guard changed in `tests/test_package.py` | 46 new | diff (security) 3 / 3 taken |
+
+Diff review: (1) what `conformsTo` says was cut at 200 characters before redaction, which could leave half a URL's credentials: it is now redacted, then bounded, as any portal text (this also covers a scheme-relative URL, which the earlier code let through); (2) a long dot-heavy address stalled the schemas' own pattern: the two keywords whose cost outgrows their input are bounded, and the first version of the bound was bypassed through `$ref` (a file that names its dialect is handed to the library's stock validator): caught by the test, fixed by loading the files without `$schema`; (3) the standard's own example catalogues name the version by title alone: recognised.

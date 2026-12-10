@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -55,10 +56,16 @@ class Declared(Fields):
                 ("https://resources.data.gov/dcat-us/3.0", ("https://resources.data.gov/dcat-us/3.0", "3.0")),
                 (["https://example.org/profile", V30["identifier"]], (V30["identifier"], "3.0")),
                 # Named, and no version this tool knows: said as it is, and taken for none.
-                ({"title": "DCAT-US 3.0"}, ("DCAT-US 3.0", None)), ("https://resources.data.gov/dcat-us/4.0.0", ("https://resources.data.gov/dcat-us/4.0.0", None)),
+                ("DCAT-US 3.0", ("DCAT-US 3.0", None)), ({"title": "DCAT-US 3"}, ("DCAT-US 3", None)), ({"title": "HHS DCAT-US 3.0"}, ("HHS DCAT-US 3.0", None)),
+                ({"title": "DCAT-US 3.0 "}, ("DCAT-US 3.0", "3.0")), ({"@type": "Standard", "title": "DCAT-US 3.0.0"}, ("DCAT-US 3.0.0", "3.0")),
+                ([{"title": "Other"}, {"title": "DCAT-US 3.0"}], ("DCAT-US 3.0", "3.0")),
+                # An identifier that names a version is believed before a title that names another.
+                ({"identifier": V11, "title": "DCAT-US 3.0"}, (V11, "1.1")),
+                ({"identifier": "https://example.org/x", "title": "DCAT-US 3.0"}, ("DCAT-US 3.0", "3.0")),
+                ("https://resources.data.gov/dcat-us/4.0.0", ("https://resources.data.gov/dcat-us/4.0.0", None)),
                 (V11 + "/other", (V11 + "/other", None)), ("x" + V11, ("x" + V11, None)), (V30["identifier"] + "x", (V30["identifier"] + "x", None)),
                 ("https://resources.data.gov/dcat-us/3.1.0", ("https://resources.data.gov/dcat-us/3.1.0", None)),
-                ("x" * 300, ("x" * 200, None)),
+                ("x" * 300, ("x" * 300, None)),
                 (None, ("", None)), ("", ("", None)), ("  ", ("", None)), (7, ("", None)), ({}, ("", None)), ([], ("", None)), ([None, {}], ("", None)),
                 ({"identifier": 7, "title": ["x"]}, ("", None))):
             self.assertEqual(dcatus.declared(value), expected, value)
@@ -73,6 +80,13 @@ class Declared(Fields):
         self.assertEqual(summary, "Required-field presence only, not schema validation. conformsTo is declared and the first 2 "
                                   "datasets carry every required field.")
         self.assertEqual(self.by_id(self.document)["catalogue.dcat-us"]["evidence"]["conforms_to"], V30["identifier"])
+        # What a portal wrote there is cut between words and redacted, never cut inside a URL's credentials (diff review).
+        long = "x " * 90 + "//user:CONFORMSECRET-1@host.example/schema " + "y" * 40
+        for cut in range(175, 215):
+            _, _, evidence, _ = self.fields(catalogue(long[:cut] + " tail " * 30, ONE))
+            written = json.dumps(self.document)
+            self.assertNotIn("CONFORMSECRET", written, cut)
+            self.assertLessEqual(len(evidence["conforms_to"]), 200)
         # Its own required fields, not 1.1's: one without an identifier fails, and is said to.
         status, summary, _, _ = self.fields(catalogue(V30, THREE, {k: v for k, v in THREE.items() if k != "identifier"}))
         self.assertEqual((status, "lack: identifier (1)" in summary), ("fail", True))
@@ -107,6 +121,46 @@ class Declared(Fields):
 
 @unittest.skipUnless(HAVE, "the validate extra is not installed")
 class Validated(Fields):
+    def test_a_value_a_keyword_would_take_too_long_over_is_not_judged(self):
+        # The schemas' own pattern for an address has overlapping repeats: a long string of dots is the slow case.
+        slow = "mailto:a@" + "a." * 2_000_000
+        validator = dcatus.validators("1.1")["dataset-non-federal"]
+        started = time.monotonic()
+        self.assertEqual(dcatus.errors(validator, dict(ONE, contactPoint={"fn": "x", "hasEmail": slow})), ["could not be checked"])
+        self.assertLess(time.monotonic() - started, 5)
+        at = "mailto:a@" + "a" * (dcatus.MAX_PATTERN_TEXT - len("mailto:a@") - len(".gov")) + ".gov"
+        self.assertEqual((len(at), dcatus.errors(validator, dict(ONE, contactPoint={"fn": "x", "hasEmail": at}))), (dcatus.MAX_PATTERN_TEXT, []))
+        self.assertEqual(dcatus.errors(validator, dict(ONE, contactPoint={"fn": "x", "hasEmail": at.replace("a@", "a@a")})), ["could not be checked"])
+        # Both versions' validators are bounded, whatever their schemas hold today.
+        jsonschema = dcatus.library()[0]
+        for cls in (jsonschema.Draft4Validator, jsonschema.Draft202012Validator):
+            made = dcatus._bounded(jsonschema, cls)({"pattern": "^a+$"})
+            self.assertEqual((dcatus.errors(made, "a" * dcatus.MAX_PATTERN_TEXT), dcatus.errors(made, "a" * (dcatus.MAX_PATTERN_TEXT + 1)),
+                              dcatus.errors(made, "b")), ([], ["could not be checked"], ["the dataset: pattern"]))
+        for version, stock in (("1.1", jsonschema.Draft4Validator), ("3.0", jsonschema.Draft202012Validator)):
+            for made in dcatus.validators(version).values():
+                self.assertIsNot(made.VALIDATORS["pattern"], stock.VALIDATORS["pattern"], version)
+                self.assertIsNot(made.VALIDATORS["uniqueItems"], stock.VALIDATORS["uniqueItems"], version)
+        # A long text no pattern is tried on is judged as before.
+        self.assertEqual(dcatus.errors(dcatus.validators("3.0")["dataset"], dict(THREE, description="word " * 100_000)), [])
+        # A list too long to search for duplicates.
+        made = dcatus._bounded(jsonschema, jsonschema.Draft202012Validator)({"uniqueItems": True})
+        self.assertEqual(dcatus.errors(made, list(range(dcatus.MAX_UNIQUE_ITEMS))), [])
+        self.assertEqual(dcatus.errors(made, list(range(dcatus.MAX_UNIQUE_ITEMS + 1))), ["could not be checked"])
+        self.assertEqual(dcatus.errors(made, [1, 1]), ["the dataset: uniqueItems"])
+        status, _, _, items = self.fields(catalogue(V11, ONE, dict(ONE, contactPoint={"fn": "x", "hasEmail": slow[:5000]})), validate=True)
+        self.assertEqual((status, items["dataset 1"][0], items["dataset 2"]),
+                         ("pass", "pass", ("not-tested", "the dataset could not be checked against the schema")))
+
+    def test_a_catalogue_that_names_3_0_by_title_alone_is_validated(self):
+        with open(os.path.join(EXAMPLES, "Catalog-good-typical_example.json"), encoding="utf-8") as handle:
+            typical = json.load(handle)
+        self.assertNotIn("identifier", typical["conformsTo"])
+        served = page(json.dumps(typical).encode(), content_type="application/json")
+        status, summary, evidence, _ = self.fields(served, validate=True)
+        self.assertEqual((status, evidence["dcat_us_version"], evidence["validated_against_schema"], evidence["conforms_to"]),
+                         ("pass", "3.0", True, "DCAT-US 3.0"))
+
     def test_the_standards_own_examples(self):
         validator = dcatus.validators("3.0")["dataset"]
         names = sorted(os.path.basename(path) for path in glob.glob(os.path.join(EXAMPLES, "*.json")))

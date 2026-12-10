@@ -19778,8 +19778,107 @@
   {
     "id": "dv-object-not-read",
     "file": "src/opendata_agent_check/dcatus.py",
-    "old": "        if isinstance(entry, dict):\n            entry = entry.get(\"identifier\") or entry.get(\"@id\") or entry.get(\"title\")\n",
+    "old": "            entry = entry.get(\"identifier\") or entry.get(\"@id\") or entry.get(\"title\")\n",
+    "new": "            entry = None\n",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-not-a-version",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    for texts, patterns in ((said, _DECLARES), (titles, _TITLES)):",
+    "new": "    for texts, patterns in ((said, _DECLARES),):",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-before-identifier",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    for texts, patterns in ((said, _DECLARES), (titles, _TITLES)):",
+    "new": "    for texts, patterns in ((titles, _TITLES), (said, _DECLARES)):",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-anywhere",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "re.compile(r\"DCAT-US 3\\.0(\\.\\d{1,3})?\\Z\")),)",
+    "new": "re.compile(r\".*DCAT-US 3\\.0(\\.\\d{1,3})?\\Z\")),)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-pattern-unbounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "        if isinstance(instance, str) and len(instance) > MAX_PATTERN_TEXT:\n            raise _TooMuch()\n",
     "new": "",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-pattern-bound-early",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "len(instance) > MAX_PATTERN_TEXT:",
+    "new": "len(instance) >= MAX_PATTERN_TEXT:",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unique-unbounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "        if isinstance(instance, list) and len(instance) > MAX_UNIQUE_ITEMS:\n            raise _TooMuch()\n",
+    "new": "",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unique-bound-early",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "len(instance) > MAX_UNIQUE_ITEMS:",
+    "new": "len(instance) >= MAX_UNIQUE_ITEMS:",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-1-1-not-bounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "_bounded(jsonschema, jsonschema.Draft4Validator)",
+    "new": "jsonschema.Draft4Validator",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-3-0-not-bounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "_bounded(jsonschema, jsonschema.Draft202012Validator)",
+    "new": "jsonschema.Draft202012Validator",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-dialect-kept",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "if key != \"$schema\"}",
+    "new": "if key != \"$nothing\"}",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-conforms-not-redacted",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    conforms = run.fetcher.redactor.text(text(conforms, 2000), limit=200)",
+    "new": "    conforms = text(conforms, 200)",
     "tests": [
       "tests.test_dcat_us"
     ]
@@ -19814,17 +19913,8 @@
   {
     "id": "dv-match-anywhere",
     "file": "src/opendata_agent_check/dcatus.py",
-    "old": "            if pattern.match(text):",
-    "new": "            if pattern.search(text):",
-    "tests": [
-      "tests.test_dcat_us"
-    ]
-  },
-  {
-    "id": "dv-text-uncut-unknown",
-    "file": "src/opendata_agent_check/dcatus.py",
-    "old": "    return (said[0][:200] if said else \"\"), None",
-    "new": "    return (said[0] if said else \"\"), None",
+    "old": "                if pattern.match(text):",
+    "new": "                if pattern.search(text):",
     "tests": [
       "tests.test_dcat_us"
     ]
@@ -19832,8 +19922,8 @@
   {
     "id": "dv-first-entry-only",
     "file": "src/opendata_agent_check/dcatus.py",
-    "old": "    for text in said:\n        for version, pattern in _DECLARES:",
-    "new": "    for text in said[:1]:\n        for version, pattern in _DECLARES:",
+    "old": "        for text in texts:\n",
+    "new": "        for text in texts[:1]:\n",
     "tests": [
       "tests.test_dcat_us"
     ]
@@ -20067,7 +20157,7 @@
     "id": "dv-conforms-raw",
     "file": "src/opendata_agent_check/checks/catalogue.py",
     "old": "    conforms, version = dcatus.declared(document.get(\"conformsTo\"))\n",
-    "new": "    conforms, version = text(document.get(\"conformsTo\"), 200), dcatus.declared(document.get(\"conformsTo\"))[1]\n",
+    "new": "    conforms, version = document.get(\"conformsTo\"), dcatus.declared(document.get(\"conformsTo\"))[1]\n",
     "tests": [
       "tests.test_dcat_us"
     ]
