@@ -141,7 +141,7 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 - **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
 - **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
 - **After the fixture experiment** (2026-12-10; `docs/validation-fixture.md`): whether to repeat arm B against a full API description (a real DKAN's, not the fixture's stub); whether `compare` should also print correct of all trials scheduled in both runs.
-- **A version for Phase 4's additions** (2026-12-09). `access.api-link`, the trial mark in the log and the new `compare` lines are on a tool that still says 0.3.0. Recommended: 0.4.0 when Phase 4 merges, tag after the runs are written up.
+- **The 0.4.0 tag and release** (2026-12-09). The owner approved the version bump on 2026-12-09; `__version__` is 0.4.0. It adds `access.api-link`, the trial mark in the request log, `compare --common-with` and the MCP cap options. The six runs in `docs/validation-fixture.md` were made on 0.3.0. The tag and any GitHub release are the owner's to create; a CI run on the head is required first (`AGENTS.md`).
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
 
