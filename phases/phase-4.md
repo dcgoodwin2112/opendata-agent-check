@@ -2,7 +2,7 @@
 
 Tier: Full for the request log's trial marker and the task run's MCP caps (stage 1: the fetcher, and what a run may send to a server); Medium for `compare` and reporting (stages 2, 3); Small for the fixture states and docs (stages 0, 4). Driver: claude-fable-5-2 (the owner's session; `REVIEWERS.md` names Opus 5.5 for this work, and the session does not switch). Branch: `phase-4`. Source: `PLAN.md` revision 8, the Phase 4 row, "Why" (third point), "Layers" 6 (order, record, reporting), "Output" (`compare`).
 
-Status: **stages 0 to 4 done and merged; stages 5 to 7 (the prediction, the real-model runs, the write-up) follow on a docs branch and wait for the owner.** The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
+Status: **done.** Stages 0 to 4 merged on 9 December 2026; the prediction, six real-model runs made by the owner and the write-up (`docs/validation-fixture.md`) followed on `phase-4-runs`. The public case study stays parked. The owner approved both arms and the new check on 9 December 2026 (`PLAN.md` revision 9). Plan review: codex `review_plan`, 12 received (1 blocker, 6 major, 5 minor), all accepted and folded in. Four were checked by a read at the cited lines (DKAN detection needs `/api/1`, `adapters/dkan.py:59`; the portal cap of 1,000, `tasks/commands.py:120`; a scripted model does not react to results, `tasks/scripted.py:83`; `tasks.limits` is closed and `tasks.bounds` open in schema 0.4). The blocker changed the controlled change itself: see "The controlled change".
 
 ## Goal and scope fence
 
@@ -202,3 +202,94 @@ Round 2's fixes are checked by tests and mutations only, as `REVIEWERS.md` caps 
 Also from the audit: `tools/mutation_check.py` treated ids that match nothing as a run that passed; it now refuses them.
 
 On the head the phase was merged from (`8e11ca4`, before this line was written): suite 1,383 tests; mutations 1,973 of 1,973 killed. The run before it, on `48bf854`, left one survivor (a log line that only mentions a fetch), closed by a test.
+
+## Prediction (stage 5)
+
+Written on 9 December 2026, before any run of stage 6, and not edited after the first one starts. The settings are the plan's recommendations; the owner makes the runs and may change the model or the attempts **before** the first run, in which case this section is amended first and says so.
+
+### The commands
+
+One questions file, written once on `bare`. One port, so one origin. Each run in a fresh directory. `MODEL` is `claude-haiku-5-5`.
+
+```bash
+python3 tools/fixture_portal.py dkan 8765 mcp bare      # then llms, home, bare: stop one before starting the next
+opendata-agent-check questions http://127.0.0.1:8765/ --allow-private --out v/questions     # once, on bare
+
+opendata-agent-check tasks http://127.0.0.1:8765/ --allow-private --questions v/questions/questions.json \
+  --provider anthropic --model claude-haiku-5-5 --trials 4 --max-requests 1000 --max-tokens 2500000 \
+  --mcp http://127.0.0.1:8765/mcp --profile dkan_mcp_server --mcp-max-calls 448 --mcp-max-requests 480 \
+  --out v/bare-1      # then v/llms, v/home, v/bare-2, with the portal in that state
+```
+
+Everything not named is the default: `--interval` 1 s, `--max-seconds` 3600, `--guidance adapter`, no judge. Order: `bare-1`, `llms`, `home`, `bare-2`, one after another on one day.
+
+Then, for the two arms and the repeat:
+
+```bash
+opendata-agent-check compare v/bare-1 v/llms   --common-with v/home --common-with v/bare-2
+opendata-agent-check compare v/bare-1 v/home   --common-with v/llms --common-with v/bare-2
+opendata-agent-check compare v/bare-1 v/bare-2 --common-with v/llms --common-with v/home
+python -m opendata_agent_check.tasks.exposure v/llms /llms.txt      # and v/bare-1, v/home, v/bare-2
+python -m opendata_agent_check.tasks.exposure v/home /              # and /api/1, on each run
+```
+
+### What is expected
+
+From one earlier run (the smoke run: this model, this fixture as it then was, one attempt): `alone` 0 of 14; `fetch` 8 of 9 completed with 5 cut short; `fetch-guided` 13 of 14; `mcp` 14 of 14. Without guidance the model asked for `/` 13 times and for `/llms.txt` and `/api/1` never.
+
+| | `fetch` | `fetch-guided` | `alone` | `mcp` |
+|---|---|---|---|---|
+| Arm A (`llms`) against `bare-1` | **no difference seen.** Exposure: few or no `fetch` trials ask for `/llms.txt` | none | none | none |
+| Arm B (`home`) against `bare-1` | **more correct, and fewer trials cut at the tool-call cap.** Exposure: most `fetch` trials ask for `/`, and more of them go on to `/api/1` than in `bare-1` | none | none | none |
+| `bare-2` against `bare-1` | a difference of a few pairs either way | a pair or two | none | none or one |
+
+Held with low confidence: arm B's size. The link is one line on a page the model has so far read and left; it may read the page and still guess paths.
+
+### The sentences that will be used
+
+- **"No difference seen"** for an arm: over the pairs all four runs completed, the arm's `fetch` difference from `bare-1` (correct, after minus before) is no larger in size than `bare-2`'s difference from `bare-1`; or the questions right more often do not outnumber those right less often.
+- **"A difference larger than the one repeat"** otherwise, with both numbers beside it. One repeat is one draw: the sentence claims that and no more.
+- **Exposure is reported for every arm whatever the outcome.** An arm no `fetch` trial read is written up as available and not used, not as ineffective.
+
+### What makes a condition inconclusive
+
+In any of the four runs, for the conditions it touches: the run ended early (`tasks.ended` is not null); a condition closed; any trial was skipped; the portal's origin stopped; the same condition's attempts do not hold the same questions in a way that changes the comparison's pairs by more than a quarter. The event is named, the counts are still shown, and no run is repeated with other settings to replace it. A run that failed before its first trial (a key, the network) is not a run and is made again.
+
+### Either way
+
+The write-up (`docs/validation-fixture.md`) has the same sections whatever is found: what was run, the repeat difference, each arm with its exposure, what was inconclusive, and the limits (one model, one fixture, one day, fourteen questions; a model is shown no response header and 20,000 characters of a page).
+
+### Amendment, 9 December 2026, after the first run and before any other
+
+**The first baseline run was not a baseline, by an error in the fixture.** In the phase-end fixes every state's home page was given ordinary links, so that `access.api-link` could not pass by taking any link for the relation. Two of them pointed at `/api/1`. The prediction above was then written as if the `bare` page were the empty shell it had been. The first run (`v/bare-1`, 20:48 to 21:07 UTC) was read against its log before anything else was run: in 34 of 56 `fetch` trials the model asked for `/` and then for `/api/1`. `access.api-link` fails on that page, correctly: the links carry no service relation.
+
+What was done, before any other run:
+
+- The fixture's `bare`, `llms` and `home` pages no longer link to the API by any ordinary link (`HOME_DECOYS`: a stylesheet, a feed, "About", "Help").
+- The page that was served is kept as a state of its own, **`anchor`**, byte for byte (a test pins it). The run made on it is kept and renamed `v/anchor`. It is an arm nobody predicted: **an ordinary link to the API description, with no relation.** No check reports it. It is written up as post-hoc, beside the arms that were predicted.
+- The owner chose to make the baseline again (asked on 9 December 2026). Five runs in all: `anchor` (made), then `bare-1`, `llms`, `home`, `bare-2`.
+
+The prediction above stands as written for `bare`, `llms` and `home` as they now are. Nothing in it is changed in the light of the `anchor` run, whose `fetch` counts were seen before this amendment (24 correct of 26 completed, 30 cut short at the tool-call cap; `fetch-guided` 52 of 54; `mcp` 56 of 56; `alone` 0 of 56). That is a limit on the prediction for arm B, and the write-up says so: the author had seen a run in which an ordinary link was followed 34 times in 56.
+
+Commands, amended: the same `tasks` command, with `--out v/bare-1`, `v/llms`, `v/home`, `v/bare-2`; the comparisons name `v/anchor` too:
+
+```bash
+opendata-agent-check compare v/bare-1 v/llms   --common-with v/home --common-with v/bare-2 --common-with v/anchor
+opendata-agent-check compare v/bare-1 v/home   --common-with v/llms --common-with v/bare-2 --common-with v/anchor
+opendata-agent-check compare v/bare-1 v/anchor --common-with v/llms --common-with v/home --common-with v/bare-2
+opendata-agent-check compare v/bare-1 v/bare-2 --common-with v/llms --common-with v/home --common-with v/anchor
+```
+
+## Stage 6 and 7: the runs and the write-up
+
+Six runs by the owner on 9 December 2026 (four planned, two not), each read against its request log before the next: `docs/validation-fixture.md`. By the rule set in the prediction: no difference seen for either arm, and `fetch` inconclusive for the few pairs left in common (9 of 56). `llms.txt` was asked for in 0 of 112 trials; the home-page link was followed in 52 of 56.
+
+What the phase's own "done when" asked (`PLAN.md`): a controlled change on a fixture portal, same questions, data, model settings and trial counts before and after, reported with the observed difference and its trial-to-trial spread. Done, twice over, with the difference observed being none that the spread does not cover.
+
+For whoever runs the next one:
+
+- **The measure set beforehand was the wrong first thing to look at.** Most of what varied was whether a trial finished. `docs/validation.md` now says to read the cut trials first. A `compare` line for "correct of all trials scheduled in both runs", beside the one over completed pairs, would have shown it at once: not built, since it would count a limit against a run, which `PLAN.md` says not to; worth the owner's thought.
+- **A run made against the wrong state** cost one run. The protocol now says to check the state before the run.
+- **The fixture's API description is a stub.** A link to it is a weak treatment. A real DKAN's description is the obvious next thing to link to.
+- The second `llms` run, unplanned, was worth having: it is a second measure of how far two identical runs differ (6 trials in 56, against 2 for the two baselines).
+
