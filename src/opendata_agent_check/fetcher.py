@@ -900,12 +900,21 @@ class Fetcher:
                 answers[token] = (st.token_rules[token].allowed(path), True)
         return answers
 
+    def robots_judged(self) -> dict:
+        """How many requests each origin's robots.txt has been asked about so far: a place in `robots_decisions`."""
+        return {origin: len(st.judged) for origin, st in self._states.items()}
+
     def robots_decisions(self) -> list:
         """(origin, purpose, request target, allowed) for each request the run set
         out to make on an origin it may request; allowed is None where that origin's
         robots.txt was not read."""
         return [(origin, purpose, target, allowed) for origin, st in self._states.items()
                 for purpose, target, allowed in st.judged]
+
+    def robots_decisions_placed(self) -> list:
+        """`robots_decisions`, each with its place among its origin's: (origin, place, purpose, target, allowed)."""
+        return [(origin, place, purpose, target, allowed) for origin, st in self._states.items()
+                for place, (purpose, target, allowed) in enumerate(st.judged)]
 
     @staticmethod
     def _judge(st, purpose, target):

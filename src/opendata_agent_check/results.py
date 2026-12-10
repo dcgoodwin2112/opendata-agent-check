@@ -158,9 +158,9 @@ class Results:
 
     def set_platform(self, name, version, detected_by, base_path="") -> None:
         """`base_path` is the path the platform answered under, "" for the root of the host. It is part of which
-        portal this is: cut short it could read as another's, so one too long to keep whole is not a platform found."""
+        portal this is: masked or cut it could read as another's, so it is kept whole or as the redactor's mark."""
         self._platform = {"name": self._clean(name, 20), "version": self._clean(version, 40),
-                          "detected_by": self._clean(detected_by, 80), "base_path": self._clean(base_path, 2000)}
+                          "detected_by": self._clean(detected_by, 80), "base_path": self._redactor.whole(base_path)}
 
     def set_sample(self, *, seed, reused, enumerated, truncated, datasets) -> None:
         self._sample = {

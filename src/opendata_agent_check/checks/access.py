@@ -163,12 +163,13 @@ def _api_decisions(run):
     """(origin, purpose, target, allowed) for each request to this portal's API that robots.txt was asked about.
     Where the platform was found at the root after nothing under the target's path answered as one, the probes
     under that path were requests to no API of this portal: what robots.txt says of them is not said of it."""
-    purposes, elsewhere = _api_purposes(run), run.probed_elsewhere
-    for origin, purpose, target, allowed in run.fetcher.robots_decisions():
+    purposes, elsewhere = _api_purposes(run), run.judged_elsewhere
+    for origin, place, purpose, target, allowed in run.fetcher.robots_decisions_placed():
         if purpose not in purposes:
             continue
-        if elsewhere and purpose.startswith("detect-") and origin == run.fetcher.origin and netpolicy.under(elsewhere, target) is not None:
-            continue
+        first, after = elsewhere.get(origin, (0, 0))
+        if first <= place < after:
+            continue  # by its place, not its path: a target of /api/ has probes that look like the root's own
         yield origin, purpose, target, allowed
 
 

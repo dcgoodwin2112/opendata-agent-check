@@ -29,7 +29,7 @@ def native(run, got) -> None:
 def dcat_us(run) -> None:
     results = run.results
     # A route of the platform, so under the path the portal is installed under; named as it was asked for.
-    where = run.fetcher.redactor.text(run.adapter.base_path, limit=200) + "/data.json"
+    where = run.adapter.written_path + "/data.json"
     result = run.fetcher.fetch(run.adapter.url("/data.json"), purpose="dcat-us", accept="application/json")
     if result.outcome != "fetched":
         results.add_fetch_failure("catalogue.dcat-us", 2, result, f"{where} was not read")

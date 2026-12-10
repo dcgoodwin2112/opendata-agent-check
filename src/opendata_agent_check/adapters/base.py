@@ -45,9 +45,12 @@ class Adapter:
         self.base_path = base_path  # the path the portal is installed under: "" at the root of its host
         self.base = f"{fetcher.origin}{base_path}"
         self.api_root = base_path + type(self).api_root
-        # What a model is told of the API, with every path under the base path. The base path is the operator's
-        # text: where any of it is a secret of this run, nothing is said in place of paths that would not work.
-        hidden = fetcher.redactor.secrets(base_path) != base_path
+        # The base path as results, a questions file and a model may be given it: itself, or the redactor's mark
+        # where any rule would change it (a credential written into the path, a secret of this run).
+        self.written_path = fetcher.redactor.whole(base_path)
+        # What a model is told of the API, with every path under the base path: nothing, where that path may not
+        # be shown, in place of paths that would not work.
+        hidden = self.written_path != base_path
         self.api_guide = "" if hidden else type(self).api_guide.replace("/api/", f"{base_path}/api/")
 
     # -- requests ---------------------------------------------------------

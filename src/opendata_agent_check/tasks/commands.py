@@ -12,6 +12,7 @@ from .. import jsonio, mcpstdio
 from ..fetcher import PACING_FLOOR, Fetcher, Limits, McpLimits, ModelLimits
 from ..mcpbroker import FORMAT as PROFILE_FORMAT
 from ..netpolicy import UrlError
+from ..redact import MARK
 from ..results import OUTPUT_FILES, Results
 from ..run import Options, Run
 from ..sample import MAX_SAMPLE
@@ -68,7 +69,7 @@ def questions(args, say, redactor) -> int:
     run.prepare()
     made, skipped, platform, base_path = [], [], None, ""
     if run.adapter is not None:
-        platform, base_path = run.adapter.platform, run.adapter.base_path
+        platform, base_path = run.adapter.platform, run.adapter.written_path  # as it may be written, or the mark
         made, skipped = q.generate(q.Source(run.adapter), run.sampled, redactor, seed=args.seed,
                                    per_template=args.per_template)
     contents = {
@@ -278,7 +279,8 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
                            "address is not one this tool requests): no question can be asked of it")
         if stopped is None:
             raise UrlError("no supported platform was detected at that address: no question can be asked of it")
-    elif run.adapter.platform != portal.get("platform") or run.adapter.base_path != portal.get("base_path", ""):
+    elif (run.adapter.platform != portal.get("platform") or run.adapter.written_path != portal.get("base_path", "")
+          or run.adapter.written_path == MARK):
         # Before a question is admitted or a model asked: the same identifiers under another path of the host
         # are another installation's.
         raise UrlError("--questions: the questions file was made for another portal or platform")

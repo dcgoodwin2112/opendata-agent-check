@@ -4,7 +4,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote_to_bytes, urlsplit
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _LABEL = re.compile(r"[a-z0-9_]([a-z0-9_\-]{0,61}[a-z0-9_])?\Z")
@@ -145,13 +145,13 @@ def base_path(url: str) -> str:
 
 def under(base: str, target: str):
     """The path of a request target with a base path taken off its front, or None when it is not under it.
-    Compared a segment at a time with percent escapes undone ("/d%61ta/x" is under "/data"; "/database" is
-    not); what is returned is as the target wrote it."""
+    Compared a segment at a time with percent escapes undone, as bytes ("/d%61ta/x" is under "/data";
+    "/database" is not, and "/%FE" is not "/%FF"); what is returned is as the target wrote it."""
     path = target.split("?", 1)[0]
     if not base:
         return path
     wanted, got = base.split("/")[1:], path.split("/")[1:]
-    if len(got) < len(wanted) or [unquote(part) for part in got[:len(wanted)]] != [unquote(part) for part in wanted]:
+    if len(got) < len(wanted) or [unquote_to_bytes(part) for part in got[:len(wanted)]] != [unquote_to_bytes(part) for part in wanted]:
         return None
     return "/" + "/".join(got[len(wanted):]) if len(got) > len(wanted) else ""
 

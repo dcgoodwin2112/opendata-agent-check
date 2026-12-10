@@ -192,6 +192,20 @@ class Robots(Case):
         finding = self.by_id(document)["access.robots-api"]
         self.assertEqual((document["platform"]["base_path"], label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("", "pass", 0))
         self.assertEqual(self.run_.probed_elsewhere, "/data")
+        # By which requests they were, not by how their paths read. A target of /api/ gives up probes under /api, and
+        # the root's own probe, which is under /api too, is still this portal's: closed to an agent, it is said so.
+        named = b"User-agent: GPTBot\nDisallow: /api/3/action/status_show\n"
+        portal = self.portal("ckan", routes={**rules(named), "/api/": page()})
+        document, _ = self.run_on(portal, target="/api/", sample_size=2)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((document["platform"]["base_path"], label(finding), finding["evidence"]["ai_tokens_disallowed"]), ("", "fail", 1))
+        # And a probe given up is given up with every hop it made, wherever a redirect took it.
+        named = b"User-agent: GPTBot\nDisallow: /moved\n"
+        portal = self.portal("ckan", routes={**rules(named), "/data/": page(), "/data/api/1": redirect("/moved"),
+                                             "/moved": (404, {"Content-Type": "text/html"}, b"<h1>404</h1>")})
+        document, _ = self.run_on(portal, sample_size=2)
+        finding = self.by_id(document)["access.robots-api"]
+        self.assertEqual((document["platform"]["base_path"], portal.count("/moved"), label(finding)), ("", 1, "pass"))
 
     def test_agents_are_judged_on_the_page_given(self):
         named = {"/robots.txt": page(b"User-agent: GPTBot\nDisallow: /data/\n", content_type="text/plain")}
@@ -234,6 +248,8 @@ class Paths(Case):
         self.assertEqual([under("/a/b", target) for target in ("/a/b/c", "/a/c/b", "/a", "/a/b%2Dx/c")], ["/c", None, None, None])
         self.assertEqual([under("/d%61ta", "/data/x"), under("", "/api/1?q=1"), under("", "/")], ["/x", "/api/1", "/"])
         self.assertEqual(under("/data", "/data/%61pi/1"), "/%61pi/1")  # what is left is as it was written
+        # Octets that are no text are still different octets.
+        self.assertEqual([under("/%FE", "/%FF/x"), under("/%FE", "/%fe/x"), under("/%C3%A9", "/é/x")], [None, "/x", "/x"])
 
     def test_routes_are_recognised_under_the_path_and_not_beside_it(self):
         key = fixtures.DATASETS[0]["id"]
@@ -280,6 +296,29 @@ class Paths(Case):
         redactor.register_secret("tok-9f8e7d6c5b4a")
         self.assertEqual((self.adapter("ckan", "/tok-9f8e7d6c5b4a", redactor).api_guide, bool(self.adapter("ckan", "/data", redactor).api_guide)),
                          ("", True))
+
+    def test_a_path_that_may_not_be_written_is_written_nowhere(self):
+        # A credential someone put in the path of a portal's address. The run uses the path; nothing it writes holds it.
+        secret = "/token%3Dfixture-value-1234/data"
+        redactor = Redactor()
+        self.assertEqual([redactor.whole(path) for path in ("", "/data", "/open%20data/v2", secret, "/u:p@host/data", "/" + "a" * 1000,
+                                                           "/%74oken%3Dfixture-value-1234/d", "/u%3Ap%40host/data")],
+                         ["", "/data", "/open%20data/v2", "REDACTED", "REDACTED", "REDACTED", "REDACTED", "REDACTED"])
+        portal = self.portal("ckan", secret)
+        document, fetcher = self.run_on(portal, target=secret + "/", sample_size=2)
+        found = self.by_id(document)["api.platform"]
+        self.assertEqual((label(found), document["platform"]["base_path"], found["evidence"]["base_path"], found["evidence"]["target_path"]),
+                         ("pass", "REDACTED", "REDACTED", "REDACTED"))
+        self.assertEqual((self.run_.adapter.base_path, self.run_.adapter.written_path, self.run_.adapter.api_guide), (secret, "REDACTED", ""))
+        import json
+        written = json.dumps(document) + self.results_.report(document) + fetcher.log.dumps()
+        self.assertEqual((written.count("fixture-value-1234"), label(self.by_id(document)["catalogue.native"])), (0, "pass"))
+        self.assertIn("REDACTED/data.json", self.by_id(document)["catalogue.dcat-us"]["summary"])
+        # Which portal that was cannot be said from the file: its sample is replayed nowhere, and it is the same portal as nothing.
+        saved = [{"key": entry["key"], "distributions": entry["distributions"], "found": True} for entry in document["sample"]["datasets"]]
+        with self.assertRaises(UrlError):
+            self.run_on(self.portal("ckan", secret), target=secret + "/", saved_sample=saved, saved_base_path="REDACTED")
+        self.assertNotEqual(compare._portal(document), compare._portal(copy.deepcopy(document)))
 
     def test_a_segment_of_the_path_is_not_read_as_a_resource(self):
         link = pages._is_distribution_link

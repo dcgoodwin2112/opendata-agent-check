@@ -364,6 +364,17 @@ class Arguments(Command):
             written[target] = json.loads(Path(where, "questions.json").read_text())["portal"]
         self.assertEqual(written, {"/data/": {"origin": self.base, "platform": "ckan", "base_path": "/data"},
                                    "/": {"origin": self.base, "platform": "ckan"}})
+        # A path that may not be written is not written, and a file that cannot say which portal it is of is asked of none.
+        secret = "/token%3Dfixture-value-1234"
+        self.portal.routes.update(fixtures.under(secret, fixtures.ckan_routes, self.base))
+        where = str(self.dir / "hidden")
+        self.assertEqual(run(["questions", self.base + secret + "/", "--allow-private", "--interval", "0", "--out", where])[0], 0)
+        text = Path(where, "questions.json").read_text()
+        self.assertEqual((json.loads(text)["portal"]["base_path"], "fixture-value" in text), ("REDACTED", False))
+        out = str(self.dir / "hidden-out")
+        code, _, stderr = run(["tasks", self.base + secret + "/", "--allow-private", "--interval", "0", "--questions",
+                               str(Path(where, "questions.json")), "--provider", "scripted", "--model", self.script(), "--out", out])
+        self.assertEqual((code, "made for another portal or platform" in stderr), (2, True), stderr)
 
     def test_a_platform_found_to_be_another_or_not_found(self):
         self.start("ckan")

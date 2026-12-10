@@ -10607,8 +10607,8 @@
   {
     "id": "rb-only-api-purposes",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "        if purpose not in purposes:\n            continue\n        if elsewhere and",
-    "new": "        if elsewhere and",
+    "old": "        if purpose not in purposes:\n            continue\n        first, after",
+    "new": "        first, after",
     "tests": [
       "tests.test_mcp_phase_end"
     ]
@@ -16240,8 +16240,8 @@
   {
     "id": "c9-platform-found",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    elif run.adapter.platform != portal.get(\"platform\") or run.adapter.base_path != portal.get(\"base_path\", \"\"):",
-    "new": "    elif run.adapter.base_path != portal.get(\"base_path\", \"\"):",
+    "old": "    elif (run.adapter.platform != portal.get(\"platform\") or run.adapter.written_path != portal.get(\"base_path\", \"\")",
+    "new": "    elif (run.adapter.written_path != portal.get(\"base_path\", \"\")",
     "tests": [
       "tests.test_task_command"
     ]
@@ -18009,7 +18009,7 @@
   {
     "id": "bp-under-as-written",
     "file": "src/opendata_agent_check/netpolicy.py",
-    "old": "[unquote(part) for part in got[:len(wanted)]] != [unquote(part) for part in wanted]",
+    "old": "[unquote_to_bytes(part) for part in got[:len(wanted)]] != [unquote_to_bytes(part) for part in wanted]",
     "new": "got[:len(wanted)] != wanted",
     "tests": [
       "tests.test_base_path"
@@ -18153,8 +18153,8 @@
   {
     "id": "bp-elsewhere-unset",
     "file": "src/opendata_agent_check/run.py",
-    "old": "            self.probed_elsewhere = self.base_path\n",
-    "new": "            self.probed_elsewhere = None\n",
+    "old": "self.probed_elsewhere, self.judged_elsewhere = self.base_path, given_up",
+    "new": "self.probed_elsewhere, self.judged_elsewhere = self.base_path, {}",
     "tests": [
       "tests.test_base_path"
     ]
@@ -18180,7 +18180,7 @@
   {
     "id": "bp-sample-any-install",
     "file": "src/opendata_agent_check/run.py",
-    "old": "if saved is not None and self.options.saved_base_path != self.adapter.base_path:",
+    "old": "if saved is not None and (self.options.saved_base_path != self.adapter.written_path or self.adapter.written_path == MARK):",
     "new": "if False:",
     "tests": [
       "tests.test_base_path",
@@ -18199,7 +18199,7 @@
   {
     "id": "bp-datajson-named-root",
     "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "where = run.fetcher.redactor.text(run.adapter.base_path, limit=200) + \"/data.json\"",
+    "old": "where = run.adapter.written_path + \"/data.json\"",
     "new": "where = \"/data.json\"",
     "tests": [
       "tests.test_base_path"
@@ -18244,8 +18244,8 @@
   {
     "id": "bp-probes-elsewhere-counted",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "        if elsewhere and purpose.startswith(\"detect-\")",
-    "new": "        if False and purpose.startswith(\"detect-\")",
+    "old": "        if first <= place < after:\n            continue  # by its place",
+    "new": "        if False:\n            continue  # by its place",
     "tests": [
       "tests.test_base_path"
     ]
@@ -18262,7 +18262,7 @@
   {
     "id": "bp-result-base-lost",
     "file": "src/opendata_agent_check/results.py",
-    "old": "\"base_path\": self._clean(base_path, 2000)}",
+    "old": "\"base_path\": self._redactor.whole(base_path)}",
     "new": "\"base_path\": \"\"}",
     "tests": [
       "tests.test_base_path"
@@ -18326,7 +18326,7 @@
   {
     "id": "bp-questions-any-install",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    elif run.adapter.platform != portal.get(\"platform\") or run.adapter.base_path != portal.get(\"base_path\", \"\"):",
+    "old": "    elif (run.adapter.platform != portal.get(\"platform\") or run.adapter.written_path != portal.get(\"base_path\", \"\")\n          or run.adapter.written_path == MARK):",
     "new": "    elif run.adapter.platform != portal.get(\"platform\"):",
     "tests": [
       "tests.test_task_command"
@@ -18400,6 +18400,96 @@
     "file": "src/opendata_agent_check/adapters/dkan.py",
     "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore",
     "new": "target.removeprefix(self.base_path).startswith(\"/api/1/metastore",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-under-as-text",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "from urllib.parse import quote, unquote_to_bytes, urlsplit",
+    "new": "from urllib.parse import quote, unquote as unquote_to_bytes, urlsplit",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-whole-as-written-only",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        forms = {path, unquote(path)}",
+    "new": "        forms = {path}",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-whole-any-length",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "return path if kept and len(path) <= 1000 else MARK",
+    "new": "return path if kept else MARK",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-whole-always",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "return path if kept and len(path) <= 1000 else MARK",
+    "new": "return path",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-written-raw",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "self.written_path = fetcher.redactor.whole(base_path)",
+    "new": "self.written_path = base_path",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-sample-hidden-replayed",
+    "file": "src/opendata_agent_check/run.py",
+    "old": " or self.adapter.written_path == MARK):",
+    "new": " or False):",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-questions-hidden-asked",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "          or run.adapter.written_path == MARK):",
+    "new": "          or False):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "bp-questions-raw-path",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "run.adapter.platform, run.adapter.written_path  # as it may",
+    "new": "run.adapter.platform, run.adapter.base_path  # as it may",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "bp-elsewhere-to-the-end",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if first <= place < after:",
+    "new": "        if first <= place and after:",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-target-path-raw",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "found, target_path = self.adapter.written_path, self.fetcher.redactor.whole(self.base_path)",
+    "new": "found, target_path = self.adapter.written_path, self.base_path",
     "tests": [
       "tests.test_base_path"
     ]
