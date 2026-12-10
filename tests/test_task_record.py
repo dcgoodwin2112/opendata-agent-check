@@ -178,7 +178,7 @@ class Written(Base):
         self.go()
         document = self.section()
         tasks = document["tasks"]
-        self.assertEqual((document["schema_version"], document["findings"], document["sample"]), ("0.4", [], None))
+        self.assertEqual((document["schema_version"], document["findings"], document["sample"]), ("0.5", [], None))
         self.assertTrue(document["run"]["complete"])
         self.assertEqual(len(tasks["trials"]), len(self.result.trials))
         self.assertEqual(set(tasks["trials"][0]), set(record._TRIAL))
@@ -809,7 +809,7 @@ class Comparing(Base):
         old.update(schema_version="0.3", findings=[dict(finding, status="fail")])
         result = compare.compare(old, new)
         self.assertEqual(([entry["id"] for entry in result["changed"]], result["coverage"]), (["access.home"], []))
-        self.assertIn("the results use different schema versions (0.3 and 0.4)", result["notes"])
+        self.assertIn("the results use different schema versions (0.3 and 0.5)", result["notes"])
 
     def test_a_file_with_a_condition_of_its_own_is_not_read(self):
         a = self.document()
@@ -821,7 +821,7 @@ class Comparing(Base):
             (directory / "results.json").write_text(json.dumps(bad))
             code, out, err = cli(["compare", str(directory), str(directory)])
             self.assertEqual((code, out), (2, ""))
-            self.assertIn("does not match the results schema, version 0.4", err)
+            self.assertIn("does not match the results schema, version 0.5", err)
             self.assertNotIn("forged", err)
         for change in (lambda d: d["tasks"]["trials"][0].update(condition="x"), lambda d: d["tasks"]["pairs"][0].update(a="x")):
             bad = copy.deepcopy(a)

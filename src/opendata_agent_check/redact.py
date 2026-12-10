@@ -276,6 +276,14 @@ class Redactor:
                 kept[name] = retry_after(value)
         return {name: self._known(value) for name, value in kept.items()}
 
+    def whole(self, path: str) -> str:
+        """A path that says which portal a run was of, as it may be written: the path itself where no rule of
+        this redactor changes it, read as written or with its escapes undone; MARK otherwise.
+        A path cut or masked could read as another portal's, so one that cannot be written whole is not written."""
+        forms = {path, unquote(path)}
+        kept = all(self.text(form, limit=len(form) + 1) == form for form in forms)
+        return path if kept and len(path) <= 1000 else MARK
+
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
         # Bound the work first; everything past `limit` is dropped below anyway.

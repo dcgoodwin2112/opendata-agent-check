@@ -4,7 +4,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote_to_bytes, urlsplit
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _LABEL = re.compile(r"[a-z0-9_]([a-z0-9_\-]{0,61}[a-z0-9_])?\Z")
@@ -133,6 +133,27 @@ def parse_url(url: str):
     if _ENCODED_SEPARATOR.search(target.split("?", 1)[0]):
         raise UrlError("the path holds an encoded path separator")
     return Origin(scheme, host, port), target
+
+
+def base_path(url: str) -> str:
+    """The path a portal is installed under, read from the URL its operator gave: the query and one trailing
+    slash dropped, "" for the root of the host. `parse_url` has refused a path with a dot segment, an empty
+    segment or an encoded separator, so what is returned can be put before a path as it is."""
+    path = parse_url(url)[1].split("?", 1)[0]
+    return path[:-1] if path.endswith("/") else path
+
+
+def under(base: str, target: str):
+    """The path of a request target with a base path taken off its front, or None when it is not under it.
+    Compared a segment at a time with percent escapes undone, as bytes ("/d%61ta/x" is under "/data";
+    "/database" is not, and "/%FE" is not "/%FF"); what is returned is as the target wrote it."""
+    path = target.split("?", 1)[0]
+    if not base:
+        return path
+    wanted, got = base.split("/")[1:], path.split("/")[1:]
+    if len(got) < len(wanted) or [unquote_to_bytes(part) for part in got[:len(wanted)]] != [unquote_to_bytes(part) for part in wanted]:
+        return None
+    return "/" + "/".join(got[len(wanted):]) if len(got) > len(wanted) else ""
 
 
 def parse_origin(value: str) -> Origin:

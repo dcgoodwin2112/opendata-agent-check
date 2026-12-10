@@ -289,6 +289,18 @@ def dkan_routes(base, datasets=DATASETS, home_markdown=False, state=None):
     return routes
 
 
+# -- a portal under a path ---------------------------------------------------------
+
+ROOT_FILES = ("/robots.txt", "/llms.txt")  # of the host, wherever on it a portal is installed
+
+
+def under(prefix, build, base, **kwargs):
+    """The routes of `build` (dkan_routes or ckan_routes) for a portal installed under `prefix` of its host: every
+    route under it, every URL the portal writes under it, and the host's own files where they always are."""
+    routes = build(base + prefix, **kwargs)
+    return {(name if name in ROOT_FILES or not name.startswith("/") else prefix + name): served for name, served in routes.items()}
+
+
 # -- CKAN ---------------------------------------------------------------------
 
 CKAN_VERSION = "2.11.3"

@@ -97,7 +97,8 @@ class CkanAdapter(Adapter):
         failure, answer, result = self.action("status_show", purpose="detect-ckan")
         if failure is not None:
             return failure
-        if not isinstance(result, dict) or not ("ckan_version" in result or "site_url" in result or "extensions" in result):
+        if not self.here(answer) or not isinstance(result, dict) or not (
+                "ckan_version" in result or "site_url" in result or "extensions" in result):
             return self.got("unsupported", answer, detail=f"status_show answered {answer.status} without a CKAN status")
         version = result.get("ckan_version")
         return self.got("ok", answer, value={

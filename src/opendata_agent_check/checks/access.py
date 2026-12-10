@@ -1,7 +1,7 @@
 """Layer 1: can this client reach the portal, and what does the portal say to agents."""
 
 from . import from_fetch
-from .. import htmlinfo
+from .. import htmlinfo, netpolicy
 from ..results import OUTCOME_TO_FINDING
 
 # Tokens that AI crawlers and agents publish for robots.txt.
@@ -53,8 +53,9 @@ def home_and_robots(run) -> None:
                             requests=seqs)
 
     if home.outcome != "fetched":
-        results.add_fetch_failure("access.home", 1, home, "The page at the target URL was not read")
-        results.add_fetch_failure("access.api-link", 1, home, "The page at the target URL was not read")
+        what = "The page at the target URL was not read" + _elsewhere(run, home)
+        results.add_fetch_failure("access.home", 1, home, what)
+        results.add_fetch_failure("access.api-link", 1, home, what)
         return
     response = home.response
     headers = response.headers
@@ -109,8 +110,18 @@ def api_link(run, home) -> None:
     run.results.add_finding("access.api-link", 1, "pass" if links else "fail", summary, evidence=evidence, requests=home.seqs)
 
 
+def _elsewhere(run, result) -> str:
+    """For a target whose redirect left the portal's origin: where it led, and the option that would let the run
+    follow. The origin is a host a redirect named: written as any text of the portal's is."""
+    if result.outcome != "off-origin" or result.last_origin is None:
+        return ""
+    origin = run.fetcher.redactor.text(str(result.last_origin), limit=200)
+    return f" (it redirects to {origin}, another origin; --allow-origin {origin} would let this run read it)"
+
+
 def robots_agents(run) -> None:
-    named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS)
+    # Judged on the page the run was given, which for a portal under a path is not the root of its host.
+    named = run.fetcher.robots_agents(run.fetcher.origin, AI_TOKENS, netpolicy.parse_url(run.target)[1].split("?", 1)[0])
     if named is None:
         state = run.fetcher.state_summary().get(str(run.fetcher.origin), {})
         # Not read because it could not be, or because the run was not allowed to ask at all.
@@ -148,12 +159,24 @@ def _api_purposes(run):
     return API_PURPOSES - ({"detect-dkan", "detect-ckan"} - {f"detect-{run.adapter.platform}"} if run.adapter else set())
 
 
+def _api_decisions(run):
+    """(origin, purpose, target, allowed) for each request to this portal's API that robots.txt was asked about.
+    Where the platform was found at the root after nothing under the target's path answered as one, the probes
+    under that path were requests to no API of this portal: what robots.txt says of them is not said of it."""
+    purposes, elsewhere = _api_purposes(run), run.judged_elsewhere
+    for origin, place, purpose, target, allowed in run.fetcher.robots_decisions_placed():
+        if purpose not in purposes:
+            continue
+        first, after = elsewhere.get(origin, (0, 0))
+        if first <= place < after:
+            continue  # by its place, not its path: a target of /api/ has probes that look like the root's own
+        yield origin, purpose, target, allowed
+
+
 def api_disallowed(run) -> bool:
     """Whether robots.txt stopped any API request this run set out to make to the portal's own origin."""
     fetcher = run.fetcher
-    purposes = _api_purposes(run)
-    return any(allowed is False and purpose in purposes and str(origin) == str(fetcher.origin)
-               for origin, purpose, target, allowed in fetcher.robots_decisions())
+    return any(allowed is False and str(origin) == str(fetcher.origin) for origin, purpose, target, allowed in _api_decisions(run))
 
 
 def robots_api(run) -> None:
@@ -171,9 +194,7 @@ def robots_api(run) -> None:
     # Once a platform is detected, the probe for the other one is not a request to this portal's API.
     purposes = _api_purposes(run)
     decisions, unread = {}, set()
-    for origin, purpose, target, allowed in fetcher.robots_decisions():
-        if purpose not in purposes:
-            continue
+    for origin, purpose, target, allowed in _api_decisions(run):
         if allowed is None:
             unread.add((origin, target))
         else:
@@ -267,7 +288,7 @@ def llms_txt(run) -> None:
 def markdown(run) -> None:
     result = run.fetcher.fetch(run.target, purpose="markdown", accept="text/markdown", max_bytes=SMALL)
     if result.outcome != "fetched":
-        run.results.add_fetch_failure("access.markdown", 1, result, "The page was not requested as Markdown")
+        run.results.add_fetch_failure("access.markdown", 1, result, "The page was not requested as Markdown" + _elsewhere(run, result))
         return
     response = result.response
     served = 200 <= response.status < 300 and response.headers.get("content-type", "").lower().startswith("text/markdown")

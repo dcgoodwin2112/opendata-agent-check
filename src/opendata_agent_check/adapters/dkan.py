@@ -27,7 +27,7 @@ class DkanAdapter(Adapter):
     api_root = "/api/1"
 
     def named(self, target) -> tuple:
-        path = target.split("?", 1)[0]
+        path = self.local(target) or ""
         last = unquote(path.rsplit("/", 1)[-1])  # as the portal reads it: "%61bc" is "abc"
         return (last,) if self.marked(target) and path != "/api/1/datastore/sql" and valid_key(last) else ()
 
@@ -43,8 +43,8 @@ class DkanAdapter(Adapter):
         "&conditions[0][operator]=%3D"
     )
 
-    def __init__(self, fetcher):
-        super().__init__(fetcher)
+    def __init__(self, fetcher, base_path=""):
+        super().__init__(fetcher, base_path)
         self._description = None  # the Got from /api/1, once fetched
 
     def _message(self, document) -> str:
@@ -64,7 +64,7 @@ class DkanAdapter(Adapter):
             else:
                 document = as_dict(answer.document)
                 paths = as_dict(document.get("paths"))
-                if answer.status == 200 and isinstance(document.get("openapi"), str) and any(
+                if self.here(answer) and answer.status == 200 and isinstance(document.get("openapi"), str) and any(
                         isinstance(path, str) and "/metastore/schemas" in path for path in paths):
                     generator = _GENERATOR.search(answer.response.headers.get("x-generator", ""))
                     self._description = self.got("ok", answer, value={
@@ -256,7 +256,7 @@ class DkanAdapter(Adapter):
         # without stopping its origin; any other URL a publisher put there is an ordinary request.
         try:
             origin, target = netpolicy.parse_url(distribution.dictionary_url)
-            own = origin == self.fetcher.origin and target.startswith("/api/1/metastore/schemas/data-dictionary/")
+            own = origin == self.fetcher.origin and (self.local(target) or "").startswith("/api/1/metastore/schemas/data-dictionary/")
         except netpolicy.UrlError:
             own = False  # the fetcher will refuse it
         # A link a publisher pointed anywhere else, on this site or another, is not a call to the portal's API.

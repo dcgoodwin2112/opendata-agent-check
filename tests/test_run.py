@@ -66,7 +66,7 @@ class FixtureTables(Case):
 
     def test_dkan_fixture_table(self):
         document = self._table("dkan")
-        self.assertEqual(document["platform"], {"name": "dkan", "version": None, "detected_by": "detected"})
+        self.assertEqual(document["platform"], {"name": "dkan", "version": None, "detected_by": "detected", "base_path": ""})
         self.assertEqual(self.by_id(document)["api.description"]["evidence"]["description"], "advertised")
 
     def test_ckan_fixture_table(self):
