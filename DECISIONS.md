@@ -337,3 +337,20 @@ Settled by the owner on 2026-12-09: Phase 4 tests two changes on the fixture (ar
 - **`compare` is not changed.** Counting a cut trial as not correct is what `PLAN.md` rules out for the tool's own report; the write-up does it once, by hand, and says so.
 - **The runs' outputs (`v/`) are not in the repository:** they are ignored, as `smoke/` is. The figures in the write-up are from them.
 
+## 2026-12-10: Portals under a path
+
+Asked for by the owner after a run on a CKAN portal at `https://HOST/data/` found no platform. Plan and ledger: `phases/path-prefix.md`.
+
+- **The base path is the path of the target URL as given** (query and one trailing slash dropped), never where a redirect led. Every adapter URL is built under it; `robots.txt` and `llms.txt` stay at the root of the host.
+- **`/data.json` is asked under the base path.** It is a route of the platform. Project Open Data wants it at the root of the host; a prefixed portal that also publishes there is not seen. Reverse: ask `fetcher.origin` again in `catalogue.dcat_us`. The owner may want both asked.
+- **Fallback to the root, once.** Where every probe under the base path was sent and answered, and none as a platform, the probes are made at the root (up to two more requests). Why: a target such as `/home` on a root install was detected before this change and must still be. Not when a probe under the path was not made (robots.txt, the budget) or stopped the origin: another installation at the root is not an answer about the path. Paths between the two are not tried. `api.platform` says where the platform was found whenever the target had a path.
+- **A probe under a base path that is redirected out of it found nothing there.** At the root of a host a redirect the run may follow is accepted as before.
+- **Probes under a path that was then given up are not counted by `access.robots-api`,** nor do they close the API to an MCP server.
+- **Results schema 0.5:** 0.4 with `platform.base_path` (`""` at the root). 0.1 to 0.4 are read. `compare` treats checks of 0.3 to 0.5 as the same ground, reads a file without the member as of the root, and treats runs with different base paths as different portals, for checks and task runs alike. A base path the run could not write whole (redacted) equals no other.
+- **Question files and saved samples carry the base path.** A questions file names it only where there is one, so a file for a root portal is unchanged; a file without it is of the root. `tasks` and `--same-sample` refuse one of another path after detection and before any identifier in it is asked for.
+- **`access.robots-agents` judges the target's own path,** which for a root target is `/` as before.
+- **Guidance shown to a model has the base path before each API path;** where the path holds a secret of the run, the adapter's guidance is withheld. For a root portal the text is byte for byte what it was (prompt version unchanged).
+- **MCP tools bound to the portal's origin are not called where the target has a path** (`portal-not-requested`). A profile binds the origin alone; handing a server the root of the host would ask another address under other robots.txt rules. Reverse, later: a profile binding for the portal's base URL.
+- **An off-origin target:** `access.home`, `access.api-link` and `access.markdown` name the origin the redirect led to and the option that would let the run follow. The fetcher's words for an off-origin hop are unchanged.
+- **Checked once, not kept as a test:** on both fixtures at the root, `results.json`, `report.md` and the request log equal `main`'s but for timings, `schema_version` and `platform.base_path`.
+- **Not done:** a version number for this change (the owner's; a schema change suggests 0.5.0). `tools/fixture_portal.py` serves no prefixed portal.

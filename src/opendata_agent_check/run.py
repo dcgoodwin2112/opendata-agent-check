@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from . import checks
+from . import checks, netpolicy
 from .adapters import ADAPTERS, DETECT_ORDER
 from .checks import access, api, catalogue, mcp, pages
 from .model import valid_key
@@ -24,6 +24,7 @@ class Options:
     sample_size: int = DEFAULT_SIZE
     seed: str = DEFAULT_SEED
     saved_sample: list = None  # [{"key": ..., "distributions": [...]}] from an earlier run
+    saved_base_path: str = ""  # the path the portal of that run was installed under
 
 
 @dataclass
@@ -51,6 +52,8 @@ class Run:
         self.target = target
         self.options = options or Options()
         self.adapter = None
+        self.base_path = netpolicy.base_path(target)  # from the URL as given, never from where a redirect led
+        self.probed_elsewhere = None  # a base path whose probes found no platform, when one was then found at the root
         self.probe_untested = None  # the reason, when a platform probe was refused or could not be made
         self.sampled = []
         self.queries = {}  # distribution label -> the adapter's answer to its first query
@@ -116,19 +119,31 @@ class Run:
     def _detect(self):
         forced = self.options.platform != "auto"
         got, seqs, untested = None, (), None
-        for name in ((self.options.platform,) if forced else DETECT_ORDER):
-            adapter = ADAPTERS[name](self.fetcher)
-            got = adapter.detect()
-            seqs += tuple(got.seqs)
-            if got.outcome in ("refused", "not-tested") and untested is None:
-                untested = got
-            if got.ok:
-                self.adapter = adapter
+        # Under the path the operator gave, then at the root of the host: a target such as /home on a portal
+        # installed at the root is that portal's page. The root is tried only where every probe under the path
+        # was answered, and not as a platform: one that was not made (robots.txt, the budget) or that stopped
+        # the origin leaves the path's own question open, and another installation at the root is not an answer to it.
+        for base_path in dict.fromkeys((self.base_path, "")):
+            answered = True
+            for name in ((self.options.platform,) if forced else DETECT_ORDER):
+                adapter = ADAPTERS[name](self.fetcher, base_path)
+                got = adapter.detect()
+                seqs += tuple(got.seqs)
+                if got.outcome in ("refused", "not-tested") and untested is None:
+                    untested = got
+                if got.ok:
+                    self.adapter = adapter
+                    break
+                answered = answered and got.status is not None  # a probe that was sent and answered
+                state = self.fetcher.state_summary().get(str(self.fetcher.origin), {})
+                if state.get("stopped") or got.reason == "budget":
+                    answered = False
+                    break  # nothing more can be asked of this origin
+                # Otherwise the next probe is tried: robots.txt may disallow one probe's path and not the other's.
+            if self.adapter is not None or not answered:
                 break
-            state = self.fetcher.state_summary().get(str(self.fetcher.origin), {})
-            if state.get("stopped") or got.reason == "budget":
-                break  # nothing more can be asked of this origin
-            # Otherwise the next probe is tried: robots.txt may disallow one probe's path and not the other's.
+        if self.adapter is not None and self.adapter.base_path != self.base_path:
+            self.probed_elsewhere = self.base_path
         if self.adapter is None:
             self.probe_untested = (untested.reason or "refused-earlier") if untested is not None else None
             # A probe that could not be made leaves the question open: that is not "no platform".
@@ -140,15 +155,26 @@ class Run:
             checks.add(self, "api.platform", 4, [item], summary)
             return untested or got
         value = got.value
-        self.results.set_platform(value["platform"], value["version"], "named with --platform and confirmed" if forced else "detected")
+        found = self.adapter.base_path
+        self.results.set_platform(value["platform"], value["version"], "named with --platform and confirmed" if forced else "detected",
+                                  base_path=found)
         version = f" {value['version']}" if value["version"] else " (the portal does not expose its version)"
+        # Said only where the target had a path: a portal at the root of its host reads as it always has.
+        where = "" if not self.base_path else (
+            f" It answers under {self.fetcher.redactor.text(found, limit=200)}, the path of the target URL." if found else
+            " It answers at the root of the host: nothing under the path of the target URL answered as a platform.")
+        evidence = {"platform": value["platform"], "version": value["version"], "generator": value["generator"]}
+        if self.base_path:
+            evidence.update(base_path=found, target_path=self.base_path)
         checks.add(self, "api.platform", 4, [checks.Item("platform", "pass", seqs=seqs)],
-                   f"The portal is {value['platform'].upper()}{version}.",
-                   evidence={"platform": value["platform"], "version": value["version"], "generator": value["generator"]})
+                   f"The portal is {value['platform'].upper()}{version}.{where}", evidence=evidence)
         return got
 
     def _sample(self, listing) -> None:
         saved = self.options.saved_sample
+        if saved is not None and self.options.saved_base_path != self.adapter.base_path:
+            # Before any identifier of that sample is asked for: the same keys on another installation are other datasets.
+            raise netpolicy.UrlError("--same-sample: that run was of a portal under another path of this host")
         if saved is not None:
             wanted = [(entry["key"], entry["distributions"], entry.get("found", True)) for entry in saved]
         elif listing.ok:

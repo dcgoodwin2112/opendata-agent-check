@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from urllib.parse import quote, unquote, urlencode
 
-from .. import jsonio
+from .. import jsonio, netpolicy
 from ..fetcher import www_authenticate_only
 from ..model import Got
 from ..results import OUTCOME_TO_FINDING
@@ -40,14 +40,20 @@ class Adapter:
     api_guide = ""  # how this platform's API is used, in this tool's own words: only what the adapter itself relies on
     auth_answer = staticmethod(www_authenticate_only)
 
-    def __init__(self, fetcher):
+    def __init__(self, fetcher, base_path=""):
         self.fetcher = fetcher
-        self.base = str(fetcher.origin)
+        self.base_path = base_path  # the path the portal is installed under: "" at the root of its host
+        self.base = f"{fetcher.origin}{base_path}"
+        self.api_root = base_path + type(self).api_root
+        # What a model is told of the API, with every path under the base path. The base path is the operator's
+        # text: where any of it is a secret of this run, nothing is said in place of paths that would not work.
+        hidden = fetcher.redactor.secrets(base_path) != base_path
+        self.api_guide = "" if hidden else type(self).api_guide.replace("/api/", f"{base_path}/api/")
 
     # -- requests ---------------------------------------------------------
 
     def url(self, path: str, params=None) -> str:
-        """A URL on the portal's origin. Path segments and values are encoded here."""
+        """A URL of the portal: its origin, the path it is installed under, then `path`. Values are encoded here."""
         query = "?" + urlencode(params, doseq=True) if params else ""
         return f"{self.base}{path}{query}"
 
@@ -93,7 +99,25 @@ class Adapter:
 
     def marked(self, target) -> bool:
         """Whether a request target is one of the routes this adapter itself asks with the authentication mark."""
-        return self.marked_routes is not None and self.marked_routes.match(target.split("?", 1)[0]) is not None
+        path = self.local(target)
+        return self.marked_routes is not None and path is not None and self.marked_routes.match(path) is not None
+
+    def local(self, target):
+        """A request target's path as this platform names it, with the base path taken off: None when the
+        target is not under the base path, and so is no route of this portal's."""
+        return netpolicy.under(self.base_path, target)
+
+    def here(self, answer) -> bool:
+        """Whether an answer came from this installation. A probe under a base path that was redirected out of
+        it (to the root of the host, to another origin) was answered by something else. At the root of a host
+        nothing is asked: a redirect the run was allowed to follow is the portal's own business, as before."""
+        if not self.base_path:
+            return True
+        try:
+            origin, target = netpolicy.parse_url(answer.response.url)
+        except netpolicy.UrlError:
+            return False
+        return origin == self.fetcher.origin and self.local(target) is not None
 
     def named(self, target) -> tuple:
         """The dataset or resource identifiers a marked route's target names: what a refusal there is a refusal of."""
@@ -101,8 +125,10 @@ class Adapter:
 
     def api_path(self, target) -> bool:
         # Read as robots.txt rules are matched: with percent escapes undone, so "/%61pi/1" is "/api/1".
-        path = unquote(target.split("?", 1)[0])
-        return bool(self.api_root) and (path == self.api_root or path.startswith(self.api_root + "/"))
+        path = self.local(target)
+        root = type(self).api_root
+        path = None if path is None else unquote(path)
+        return bool(root) and path is not None and (path == root or path.startswith(root + "/"))
 
     def api_guidance(self, until=None) -> Got:
         """The portal's own description of its API, as text, for showing to a model. One request, made as a

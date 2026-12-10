@@ -40,7 +40,7 @@ It first prints a ceiling on the requests the run can make (not a prediction). A
 
 | File | Holds |
 |---|---|
-| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.4.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
+| `results.json` | The client, the limits of the run, the platform, the sample, each origin's state, and the findings. Schema: `schema/results-0.5.schema.json` in the installed package (`src/opendata_agent_check/` in this repository) |
 | `requests.jsonl` | One line per request, sent or blocked: time, redacted URL, status, bytes, outcome |
 | `report.md` | The same findings to read, with the limits of the run first |
 
@@ -81,7 +81,7 @@ Why each check is there, and how strong the evidence for it is: [docs/checks.md]
 | | `access.llms-txt` | `/llms.txt` is a text file, not an HTML page with a success status |
 | | `access.markdown` | the target page is served as `text/markdown` when asked with `Accept: text/markdown` |
 | 2 Catalogue | `catalogue.native` | the platform's API lists datasets without a key |
-| | `catalogue.dcat-us` | `/data.json` is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
+| | `catalogue.dcat-us` | `/data.json` (under the portal's path, where it has one) is a DCAT-US catalogue. Absent is `fail` on DKAN, `not-applicable` on CKAN (where it comes from an extension) |
 | | `catalogue.dcat-us-fields` | `conformsTo` is declared and the first 20 datasets carry the DCAT-US 1.1 required fields. Presence only: nothing is validated against the schema |
 | | `catalogue.description`, `.licence`, `.modified`, `.distribution`, `.dictionary-link` | every sampled dataset has the field. `.dictionary-link` is `not-applicable` on CKAN, which keeps dictionaries in its datastore |
 | 3 Dataset pages | `pages.content` | without JavaScript, every sampled page has a title, the start of the dataset's description and a link to one of its distributions (a criterion the metadata cannot supply is skipped) |
@@ -120,7 +120,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 | `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
 | `--sample N` | Datasets to look at (default 5; 1 to 20). A larger sample may need a larger `--max-requests` |
 | `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
-| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 or 0.3). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
+| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 to 0.5, of a portal under the same path). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |
@@ -187,7 +187,7 @@ Limits worth knowing:
 
 - Challenge pages are recognised by a short list of vendor signals (`fetcher.py`); one that is not on the list is reported as an ordinary response.
 - Results over a sample say nothing certain about the rest of the catalogue.
-- The portal is assumed to be at the root of its origin. DKAN sites with an API path prefix are not found.
+- **A portal under a path.** Give the URL the portal is installed under (`https://HOST/data/`): its path is put before every API path, dataset page and `/data.json`. `robots.txt` and `llms.txt` are read at the root of the host. Where nothing under that path answers as a platform, the root is tried once, and `api.platform` says where the platform was found. A path between the two is not tried, so give the installation's own path, not a page beneath it. For a portal under a path, MCP tools that take the portal's address are not called: a profile hands them the origin alone.
 - `api.error-names-columns` reads the error's text for the table's column names; it can be wrong for a table whose column names are ordinary words of the message.
 
 ## Develop

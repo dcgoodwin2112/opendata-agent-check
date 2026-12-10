@@ -524,6 +524,7 @@ class Fetcher:
                  mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
                  mcp_generation=None, model=None, model_limits=None, mcp_max_calls=None):
         self.origin, _ = netpolicy.parse_url(target_url)
+        self.base_path = netpolicy.base_path(target_url)  # of the URL as given: "" for the root of the host
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)
         self.limits = limits or Limits()
@@ -564,7 +565,7 @@ class Fetcher:
             # ... nor repeated by the program as a tool's name, however short.
             self._mcp_pieces = frozenset(piece for piece in supplied if piece)
             if mcp_profile is not None:
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._portal_requested,
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, portal_origin=str(self.origin), portal_requested=self._origin_bound,
                                                   **calls)
         if mcp_endpoint is not None:
             origin, target = netpolicy.parse_url(mcp_endpoint)
@@ -588,7 +589,7 @@ class Fetcher:
             self._mcp_hidden = bool(mcp_hide_path)
             if mcp_profile is not None:
                 # Made here, for this endpoint and this portal origin, and never handed in or replaced.
-                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested, **calls)
+                self._mcp_grant = mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._origin_bound, **calls)
             # What of the address must not come back as a tool's name, however short: the query's values,
             # a query token with no "=", and the segments of a hidden path.
             bare = {form for token in parts.query.split("&") if "=" not in token for form in (token, unquote(token))}
@@ -735,6 +736,16 @@ class Fetcher:
         if state is not None and state.used >= self.limits.max_requests:
             return "portal-budget"  # a cap, and said as one
         return None
+
+    def _origin_bound(self):
+        """Why a tool that takes the portal's address is not called now, or None. A grant hands such a tool the
+        portal's origin and nothing more. For a portal under a path that is another address: a server given it
+        would ask the root of the host, which may be another installation and is judged by other robots.txt
+        rules than the requests this run made. So no such call is made where the target had a path, wherever
+        the platform was then found."""
+        if self.base_path:
+            return "portal-not-requested"
+        return self._portal_requested()
 
     def portal_stop(self, api=True):
         """As `_portal_requested`, for a call a model asked for: and a robots.txt that was never read for the

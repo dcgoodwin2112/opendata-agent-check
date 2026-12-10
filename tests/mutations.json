@@ -1754,8 +1754,8 @@
   {
     "id": "ckan-detect-any-result",
     "file": "src/opendata_agent_check/adapters/ckan.py",
-    "old": "if not isinstance(result, dict) or not (\"ckan_version\" in result or \"site_url\" in result or \"extensions\" in result):",
-    "new": "if result is None:",
+    "old": "not isinstance(result, dict) or not (\n                \"ckan_version\" in result or \"site_url\" in result or \"extensions\" in result):",
+    "new": "result is None:",
     "tests": [
       "tests.test_adapters"
     ]
@@ -2321,8 +2321,8 @@
   {
     "id": "pages-link-substring",
     "file": "src/opendata_agent_check/checks/pages.py",
-    "old": "return resolved in targets or any(key in path.split(\"/\") for key in keys)",
-    "new": "return resolved in targets or any(key in resolved for key in keys)",
+    "old": "any(key in (path if local is None else local).split(\"/\") for key in keys)",
+    "new": "any(key in resolved for key in keys)",
     "tests": [
       "tests.test_run"
     ]
@@ -2834,8 +2834,8 @@
   {
     "id": "dkan-dictionary-origin-by-prefix",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "own = origin == self.fetcher.origin and target.startswith",
-    "new": "own = distribution.dictionary_url.startswith(self.base) and target.startswith",
+    "old": "own = origin == self.fetcher.origin and (self.local(target) or \"\")",
+    "new": "own = distribution.dictionary_url.startswith(self.base) and (self.local(target) or \"\")",
     "tests": [
       "tests.test_adapters"
     ]
@@ -2843,7 +2843,7 @@
   {
     "id": "dkan-any-dictionary-url-marked",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "target.startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
+    "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
     "new": "True",
     "tests": [
       "tests.test_adapters"
@@ -5706,8 +5706,8 @@
   {
     "id": "s2-cli-old-schema-refused",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\")",
-    "new": "SAMPLE_SCHEMAS = (\"0.3\", \"0.4\")",
+    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\", \"0.5\")",
+    "new": "SAMPLE_SCHEMAS = (\"0.3\", \"0.4\", \"0.5\")",
     "tests": [
       "tests.test_cli"
     ]
@@ -9701,7 +9701,7 @@
   {
     "id": "s7r-http-grant-asks",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested, **calls)",
+    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._origin_bound, **calls)",
     "new": "mcpbroker.Grant(mcp_profile, str(self.origin), **calls)",
     "tests": [
       "tests.test_mcp_profiles"
@@ -10607,8 +10607,8 @@
   {
     "id": "rb-only-api-purposes",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "allowed is False and purpose in purposes and str(origin)",
-    "new": "allowed is False and str(origin)",
+    "old": "        if purpose not in purposes:\n            continue\n        if elsewhere and",
+    "new": "        if elsewhere and",
     "tests": [
       "tests.test_mcp_phase_end"
     ]
@@ -13541,8 +13541,8 @@
   {
     "id": "ad-marked-path",
     "file": "src/opendata_agent_check/adapters/base.py",
-    "old": "self.marked_routes.match(target.split(\"?\", 1)[0]) is not None",
-    "new": "self.marked_routes.match(target) is not None",
+    "old": "        path = self.local(target)\n        return self.marked_routes is not None and path is not None",
+    "new": "        path = target\n        return self.marked_routes is not None and path is not None",
     "tests": [
       "tests.test_task_fetch"
     ]
@@ -14144,8 +14144,8 @@
   {
     "id": "t5-api-path-boundary",
     "file": "src/opendata_agent_check/adapters/base.py",
-    "old": "(path == self.api_root or path.startswith(self.api_root + \"/\"))",
-    "new": "path.startswith(self.api_root)",
+    "old": "(path == root or path.startswith(root + \"/\"))",
+    "new": "path.startswith(root)",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -14216,8 +14216,8 @@
   {
     "id": "t5-api-path-decoded",
     "file": "src/opendata_agent_check/adapters/base.py",
-    "old": "        path = unquote(target.split(\"?\", 1)[0])\n        return bool(self.api_root)",
-    "new": "        path = target.split(\"?\", 1)[0]\n        return bool(self.api_root)",
+    "old": "path = None if path is None else unquote(path)",
+    "new": "path = None if path is None else path",
     "tests": [
       "tests.test_task_mcp"
     ]
@@ -15491,8 +15491,8 @@
   {
     "id": "r9-cmp-origin",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"] or (a.get(\"platform\") or {}).get(\"name\") != (b.get(\"platform\") or {}).get(\"name\"):\n        why.append",
-    "new": "if (a.get(\"platform\") or {}).get(\"name\") != (b.get(\"platform\") or {}).get(\"name\"):\n        why.append",
+    "old": "return run[\"run\"][\"origin\"], platform.get(\"name\"), object() if",
+    "new": "return None, platform.get(\"name\"), object() if",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15502,8 +15502,8 @@
   {
     "id": "r9-cmp-platform",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"] or (a.get(\"platform\") or {}).get(\"name\") != (b.get(\"platform\") or {}).get(\"name\"):\n        why.append",
-    "new": "if a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"]:\n        why.append",
+    "old": "return run[\"run\"][\"origin\"], platform.get(\"name\"), object() if",
+    "new": "return run[\"run\"][\"origin\"], None, object() if",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15645,7 +15645,7 @@
   {
     "id": "r9-cmp-ground",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "findings_of = lambda run: \"0.3\" if run[\"schema_version\"] == \"0.4\" else run[\"schema_version\"]",
+    "old": "findings_of = lambda run: \"0.3\" if run[\"schema_version\"] in (\"0.4\", \"0.5\") else run[\"schema_version\"]",
     "new": "findings_of = lambda run: run[\"schema_version\"]",
     "tests": [
       "tests.test_task_record",
@@ -15700,8 +15700,8 @@
   {
     "id": "r9-sample-04",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\")",
-    "new": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\")",
+    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\", \"0.5\")",
+    "new": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.5\")",
     "tests": [
       "tests.test_cli"
     ]
@@ -16240,8 +16240,8 @@
   {
     "id": "c9-platform-found",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    elif run.adapter.platform != portal.get(\"platform\"):",
-    "new": "    elif False:",
+    "old": "    elif run.adapter.platform != portal.get(\"platform\") or run.adapter.base_path != portal.get(\"base_path\", \"\"):",
+    "new": "    elif run.adapter.base_path != portal.get(\"base_path\", \"\"):",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16759,7 +16759,7 @@
   {
     "id": "al-unread",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "        results.add_fetch_failure(\"access.api-link\", 1, home, \"The page at the target URL was not read\")\n",
+    "old": "        results.add_fetch_failure(\"access.api-link\", 1, home, what)\n",
     "new": "",
     "tests": [
       "tests.test_run"
@@ -17986,6 +17986,422 @@
     "new": "if self.fetcher._mcp_grant is not None else 120)}",
     "tests": [
       "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "bp-trailing-slash",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    return path[:-1] if path.endswith(\"/\") else path",
+    "new": "    return path",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-query-kept",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    path = parse_url(url)[1].split(\"?\", 1)[0]\n    return path[:-1]",
+    "new": "    path = parse_url(url)[1]\n    return path[:-1]",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-under-as-written",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "[unquote(part) for part in got[:len(wanted)]] != [unquote(part) for part in wanted]",
+    "new": "got[:len(wanted)] != wanted",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-under-by-prefix",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    wanted, got = base.split(\"/\")[1:], path.split(\"/\")[1:]\n    if len(got) < len(wanted) or",
+    "new": "    if path.startswith(base):\n        return path[len(base):]\n    wanted, got = base.split(\"/\")[1:], path.split(\"/\")[1:]\n    if len(got) < len(wanted) or",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-under-root-of-install",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if len(got) > len(wanted) else \"\"",
+    "new": "if len(got) > len(wanted) else \"/\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-base-origin-only",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "self.base = f\"{fetcher.origin}{base_path}\"",
+    "new": "self.base = f\"{fetcher.origin}\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-api-root-unprefixed",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "self.api_root = base_path + type(self).api_root",
+    "new": "self.api_root = type(self).api_root",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-guide-secret-shown",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "self.api_guide = \"\" if hidden else",
+    "new": "self.api_guide = \"\" if False else",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-guide-unprefixed",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "type(self).api_guide.replace(\"/api/\", f\"{base_path}/api/\")",
+    "new": "type(self).api_guide",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-here-any-origin",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "return origin == self.fetcher.origin and self.local(target) is not None",
+    "new": "return self.local(target) is not None",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-here-any-path",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "return origin == self.fetcher.origin and self.local(target) is not None",
+    "new": "return origin == self.fetcher.origin",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-api-path-beside",
+    "file": "src/opendata_agent_check/adapters/base.py",
+    "old": "        path = self.local(target)\n        root = type(self).api_root",
+    "new": "        path = target.split(\"?\", 1)[0].removeprefix(self.base_path)\n        root = type(self).api_root",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-dkan-detect-anywhere",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "if self.here(answer) and answer.status == 200",
+    "new": "if answer.status == 200",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-dkan-named-raw",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "path = self.local(target) or \"\"",
+    "new": "path = target.split(\"?\", 1)[0]",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-ckan-detect-anywhere",
+    "file": "src/opendata_agent_check/adapters/ckan.py",
+    "old": "if not self.here(answer) or not isinstance(result, dict)",
+    "new": "if not isinstance(result, dict)",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-no-fallback",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "for base_path in dict.fromkeys((self.base_path, \"\")):",
+    "new": "for base_path in (self.base_path,):",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-root-first",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "for base_path in dict.fromkeys((self.base_path, \"\")):",
+    "new": "for base_path in dict.fromkeys((\"\", self.base_path)):",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-fallback-whatever",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "answered = answered and got.status is not None  # a probe",
+    "new": "answered = True  # a probe",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-elsewhere-unset",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "            self.probed_elsewhere = self.base_path\n",
+    "new": "            self.probed_elsewhere = None\n",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-platform-base-lost",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "\"named with --platform and confirmed\" if forced else \"detected\",\n                                  base_path=found)",
+    "new": "\"named with --platform and confirmed\" if forced else \"detected\")",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-evidence-always",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "        if self.base_path:\n            evidence.update",
+    "new": "        if True:\n            evidence.update",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-sample-any-install",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "if saved is not None and self.options.saved_base_path != self.adapter.base_path:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_base_path",
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "bp-datajson-root",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "run.fetcher.fetch(run.adapter.url(\"/data.json\"), purpose=\"dcat-us\"",
+    "new": "run.fetcher.fetch(f\"{run.fetcher.origin}/data.json\", purpose=\"dcat-us\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-datajson-named-root",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "where = run.fetcher.redactor.text(run.adapter.base_path, limit=200) + \"/data.json\"",
+    "new": "where = \"/data.json\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-elsewhere-any-outcome",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if result.outcome != \"off-origin\" or result.last_origin is None:",
+    "new": "if result.last_origin is None:",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-markdown-unsaid",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"The page was not requested as Markdown\" + _elsewhere(run, result))",
+    "new": "\"The page was not requested as Markdown\")",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-home-unsaid",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "what = \"The page at the target URL was not read\" + _elsewhere(run, home)",
+    "new": "what = \"The page at the target URL was not read\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-agents-root",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "AI_TOKENS, netpolicy.parse_url(run.target)[1].split(\"?\", 1)[0])",
+    "new": "AI_TOKENS)",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-probes-elsewhere-counted",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "        if elsewhere and purpose.startswith(\"detect-\")",
+    "new": "        if False and purpose.startswith(\"detect-\")",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-report-silent",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "{f', installed under {_cell(under)}' if under else ''}",
+    "new": "",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-result-base-lost",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"base_path\": self._clean(base_path, 2000)}",
+    "new": "\"base_path\": \"\"}",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-origin-bound-anyway",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if self.base_path:\n            return \"portal-not-requested\"",
+    "new": "        if False:\n            return \"portal-not-requested\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-origin-bound-only",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            return \"portal-not-requested\"\n        return self._portal_requested()",
+    "new": "            return \"portal-not-requested\"\n        return None",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-stdio-grant-asks",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "portal_origin=str(self.origin), portal_requested=self._origin_bound,",
+    "new": "portal_origin=str(self.origin), portal_requested=self._portal_requested,",
+    "tests": [
+      "tests.test_mcp_stdio",
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-http-grant-root-rule",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._origin_bound, **calls)",
+    "new": "mcpbroker.Grant(mcp_profile, str(self.origin), portal_requested=self._portal_requested, **calls)",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-questions-always-path",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "**({\"base_path\": base_path} if base_path else {})",
+    "new": "**({\"base_path\": base_path})",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-questions-path-unwritten",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "platform=platform, seed=args.seed, base_path=base_path,",
+    "new": "platform=platform, seed=args.seed,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "bp-questions-any-install",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    elif run.adapter.platform != portal.get(\"platform\") or run.adapter.base_path != portal.get(\"base_path\", \"\"):",
+    "new": "    elif run.adapter.platform != portal.get(\"platform\"):",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "bp-cli-sample-root",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "return entries, (document[\"platform\"] or {}).get(\"base_path\", \"\")",
+    "new": "return entries, \"\"",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "bp-cli-sample-05",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\", \"0.5\")",
+    "new": "SAMPLE_SCHEMAS = (\"0.2\", \"0.3\", \"0.4\")",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "bp-cmp-path-ignored",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "object() if MARK in base_path else base_path",
+    "new": "object() if MARK in base_path else \"\"",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-cmp-hidden-equal",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "object() if MARK in base_path else base_path",
+    "new": "base_path",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-cmp-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    elif _portal(a) != _portal(b) and a[\"run\"][\"origin\"] == b[\"run\"][\"origin\"]:",
+    "new": "    elif False:",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-cmp-05-other-ground",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "in (\"0.4\", \"0.5\") else",
+    "new": "in (\"0.4\",) else",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-pages-prefix-read",
+    "file": "src/opendata_agent_check/checks/pages.py",
+    "old": "(path if local is None else local).split(\"/\")",
+    "new": "path.split(\"/\")",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "bp-dkan-dictionary-beside",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore",
+    "new": "target.removeprefix(self.base_path).startswith(\"/api/1/metastore",
+    "tests": [
+      "tests.test_base_path"
     ]
   }
 ]

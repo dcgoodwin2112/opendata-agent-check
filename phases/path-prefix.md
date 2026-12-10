@@ -38,3 +38,22 @@ The suite and the full mutation run pass; a run on the portal that showed the pr
 ## Out of scope
 
 A `robots.txt` that disallows `/api/` while its comments permit scripts. Intermediate base paths. A version number for this change (the owner's).
+
+## Plan review, 10 December 2026
+
+Twelve findings, all taken; the design above is as first written, and these are what changed in the build (`DECISIONS.md`, "Portals under a path"):
+
+1. MCP tools bound to the portal's origin are not called where the target has a path.
+2. The root is tried only where every probe under the path was sent and answered.
+3. Probes under a path that was given up are not counted by `access.robots-api`.
+4. A probe redirected out of its base path found nothing there.
+5. `local()` compares whole segments with escapes undone and returns the rest as written.
+6. Guidance is withheld where the base path holds a secret of the run.
+7. Question files carry the base path; `tasks` checks it after detection.
+8. One portal identity (`compare._portal`) for checks, task runs and `--common-with`.
+9. A saved sample is refused for a portal under another path.
+10. Segments of the base path are not read as resource identifiers on dataset pages.
+11. `access.robots-agents` judges the target's path.
+12. The live run: asked for by the owner in the task itself ("Done when"), so it is made, last, with the interval the site asks for.
+
+Ledger additions: P10 (MCP withholding, over both transports), P11 (question files and saved samples, through the CLI), P12 (a root install equals `main` but for timings, `schema_version` and `platform.base_path`: checked once by script, not kept as a test).

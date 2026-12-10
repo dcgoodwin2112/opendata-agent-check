@@ -53,7 +53,7 @@ class Command(unittest.TestCase):
         self.mcp = ["--mcp", self.base + mcp_path, "--profile", "ckan-mcp-server" if platform == "ckan" else "dkan_mcp_server"]
         return self
 
-    def questions(self, hand=(), generated=True, origin=None, platform=None):
+    def questions(self, hand=(), generated=True, origin=None, platform=None, base_path=None):
         """A questions file: the command's own for this portal, and hand-written ones added."""
         made = []
         if generated:
@@ -62,7 +62,8 @@ class Command(unittest.TestCase):
             self.assertEqual((code, err), (0, ""))
             made = json.loads(Path(where, "questions.json").read_text())["questions"]
         document = {"format": "opendata-agent-check/questions/1",
-                    "portal": {"origin": origin or self.base, "platform": platform or self.platform or "dkan"},
+                    "portal": {"origin": origin or self.base, "platform": platform or self.platform or "dkan",
+                               **({} if base_path is None else {"base_path": base_path})},
                     "questions": made + [dict(HAND, **extra) for extra in hand]}
         path = self.dir / f"questions{len(list(self.dir.iterdir()))}.json"
         path.write_text(json.dumps(document))
@@ -342,6 +343,27 @@ class Arguments(Command):
             self.assertIn("--model: the script has steps for a question the questions file does not hold", self.stderr)
         # With no steps of their own, both are asked by the default.
         self.assertEqual(self.tasks("--provider", "scripted", "--model", self.script(), "--conditions", "alone", questions=path), 0)
+
+    def test_questions_made_under_another_path_of_the_host_are_not_asked(self):
+        # The same platform under another path is another portal. A file that names no path is of the root, as this
+        # portal is (every other test here); one that says so in full is too.
+        self.start("ckan")
+        model = self.provider([anthropic_reply("ANSWER: 7")])
+        code = self.tasks(*model, "--conditions", "alone", questions=self.questions(generated=False, hand=[{}], base_path="/data"))
+        self.assertEqual((code, self.model.requests), (2, []))
+        self.assertIn("--questions: the questions file was made for another portal or platform", self.stderr)
+        code = self.tasks(*model, "--conditions", "alone", questions=self.questions(generated=False, hand=[{}], base_path=""))
+        self.assertEqual((code, len(self.model.requests)), (0, 1), self.stderr)
+        # The file the tool writes for a portal under a path says so; for one at the root it says nothing new.
+        from . import fixtures
+        self.portal.routes.update(fixtures.under("/data", fixtures.ckan_routes, self.base))
+        written = {}
+        for target in ("/data/", "/"):
+            where = str(self.dir / f"under{len(written)}")
+            self.assertEqual(run(["questions", self.base + target, "--allow-private", "--interval", "0", "--out", where])[0], 0)
+            written[target] = json.loads(Path(where, "questions.json").read_text())["portal"]
+        self.assertEqual(written, {"/data/": {"origin": self.base, "platform": "ckan", "base_path": "/data"},
+                                   "/": {"origin": self.base, "platform": "ckan"}})
 
     def test_a_platform_found_to_be_another_or_not_found(self):
         self.start("ckan")

@@ -9,7 +9,7 @@ from importlib import resources
 
 from . import USER_AGENT, __version__
 
-SCHEMA_VERSION = "0.4"
+SCHEMA_VERSION = "0.5"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 MAX_ITEMS = 60  # rows kept under one finding
@@ -42,7 +42,7 @@ _TYPES = {
 }
 
 
-SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3", "0.4")
+SUPPORTED_SCHEMAS = ("0.1", "0.2", "0.3", "0.4", "0.5")
 
 
 def load_schema(version: str = SCHEMA_VERSION) -> dict:
@@ -156,9 +156,11 @@ class Results:
             }
         )
 
-    def set_platform(self, name, version, detected_by) -> None:
+    def set_platform(self, name, version, detected_by, base_path="") -> None:
+        """`base_path` is the path the platform answered under, "" for the root of the host. It is part of which
+        portal this is: cut short it could read as another's, so one too long to keep whole is not a platform found."""
         self._platform = {"name": self._clean(name, 20), "version": self._clean(version, 40),
-                          "detected_by": self._clean(detected_by, 80)}
+                          "detected_by": self._clean(detected_by, 80), "base_path": self._clean(base_path, 2000)}
 
     def set_sample(self, *, seed, reused, enumerated, truncated, datasets) -> None:
         self._sample = {
@@ -314,8 +316,9 @@ class Results:
                              "that the profile's tools only read is the operator's statement, which this tool cannot verify.")
         platform, sample = document["platform"], document["sample"]
         if platform:
+            under = platform.get("base_path")
             lines.append(f"- Platform: {_cell(platform['name'])}, version {_cell(platform['version'] or 'not exposed')} "
-                         f"({platform['detected_by']}).")
+                         f"({platform['detected_by']}){f', installed under {_cell(under)}' if under else ''}.")
         if sample:
             listed = "an unknown number of" if sample["enumerated"] is None else sample["enumerated"]
             more = " (the portal has more; only these were listed)" if sample["truncated"] else ""

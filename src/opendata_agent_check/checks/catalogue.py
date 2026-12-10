@@ -28,35 +28,37 @@ def native(run, got) -> None:
 
 def dcat_us(run) -> None:
     results = run.results
-    result = run.fetcher.fetch(f"{run.fetcher.origin}/data.json", purpose="dcat-us", accept="application/json")
+    # A route of the platform, so under the path the portal is installed under; named as it was asked for.
+    where = run.fetcher.redactor.text(run.adapter.base_path, limit=200) + "/data.json"
+    result = run.fetcher.fetch(run.adapter.url("/data.json"), purpose="dcat-us", accept="application/json")
     if result.outcome != "fetched":
-        results.add_fetch_failure("catalogue.dcat-us", 2, result, "/data.json was not read")
-        results.add_fetch_failure("catalogue.dcat-us-fields", 2, result, "/data.json was not read")
+        results.add_fetch_failure("catalogue.dcat-us", 2, result, f"{where} was not read")
+        results.add_fetch_failure("catalogue.dcat-us-fields", 2, result, f"{where} was not read")
         return
     response = result.response
     seqs = result.seqs
     if not 200 <= response.status < 300:
         if response.status in (404, 410) and run.adapter.capabilities().get("dcat_us") == "extension":
-            status, summary = "not-applicable", (f"This {run.adapter.platform.upper()} portal has no DCAT-US export at /data.json "
+            status, summary = "not-applicable", (f"This {run.adapter.platform.upper()} portal has no DCAT-US export at {where} "
                                                  f"(it answered {response.status}); on this platform one comes from an extension.")
         else:
-            status, summary = "fail", f"There is no DCAT-US export at /data.json (the portal answered {response.status})."
+            status, summary = "fail", f"There is no DCAT-US export at {where} (the portal answered {response.status})."
         results.add_finding("catalogue.dcat-us", 2, status, summary, evidence={"status": response.status}, requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US export to read fields from.")
         return
     if response.undecoded:
         for finding_id in ("catalogue.dcat-us", "catalogue.dcat-us-fields"):
-            results.add_finding(finding_id, 2, "not-tested", "/data.json came in a content coding this tool does not decode, "
+            results.add_finding(finding_id, 2, "not-tested", f"{where} came in a content coding this tool does not decode, "
                                 "so it was not read.", reason="error", requests=seqs)
         return
     if response.truncated:
         looks = response.body.lstrip()[:1] == b"{" and re.search(rb'"dataset"\s*:\s*\[', response.body) is not None
         results.add_finding(
             "catalogue.dcat-us", 2, "pass" if looks else "fail",
-            "/data.json is served; it is larger than this run reads, so only its start was seen." if looks else
-            "/data.json is larger than this run reads and its start is not a DCAT-US catalogue.",
+            f"{where} is served; it is larger than this run reads, so only its start was seen." if looks else
+            f"{where} is larger than this run reads and its start is not a DCAT-US catalogue.",
             evidence={"status": response.status, "bytes_read": len(response.body), "truncated": True}, requests=seqs)
-        results.add_finding("catalogue.dcat-us-fields", 2, "not-tested", "/data.json was too large to read whole, so its "
+        results.add_finding("catalogue.dcat-us-fields", 2, "not-tested", f"{where} was too large to read whole, so its "
                             "fields were not examined.", reason="error", requests=seqs)
         return
     document = jsonio.loads(response.body)
@@ -65,15 +67,15 @@ def dcat_us(run) -> None:
         if document is jsonio.INVALID and run.adapter.capabilities().get("dcat_us") == "extension":
             # A theme that answers unknown paths with a page and a success status: no export.
             results.add_finding("catalogue.dcat-us", 2, "not-applicable", f"This {run.adapter.platform.upper()} portal has no "
-                                "DCAT-US export at /data.json (the answer is not JSON); on this platform one comes from an "
+                                f"DCAT-US export at {where} (the answer is not JSON); on this platform one comes from an "
                                 "extension.", evidence={"status": response.status}, requests=seqs)
         else:
-            results.add_finding("catalogue.dcat-us", 2, "fail", "/data.json is served but is not a DCAT-US catalogue "
+            results.add_finding("catalogue.dcat-us", 2, "fail", f"{where} is served but is not a DCAT-US catalogue "
                                 "(a JSON object with a dataset list).", evidence={"status": response.status}, requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US catalogue to read fields from.")
         return
     conforms = text(document.get("conformsTo"), 200)
-    results.add_finding("catalogue.dcat-us", 2, "pass", f"/data.json is a DCAT-US catalogue of {len(datasets)} dataset(s).",
+    results.add_finding("catalogue.dcat-us", 2, "pass", f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).",
                         evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None},
                         requests=seqs)
     read = [as_dict(dataset) for dataset in datasets[:DCAT_US_READ]]
