@@ -402,3 +402,21 @@ Written by the agent that built the states, having seen all six runs of stage 6 
 - **Other conditions:** `alone` 0 and `mcp` 56 in every run; `fetch-guided` 50 to 54.
 - **Least sure of:** the size of `home-compact`'s lead. A count of 36 to 41 would be "above, by no more than the repeat difference": not a difference by the rule, and the write-up would say so.
 
+## Stage 8c and 8d: the runs and the write-up (10 December 2026)
+
+Four runs by the owner, in the planned order, from the tree at `cefd16e` (tool 0.5.0). Before the first, `questions` on `bare` gave the 14 frozen ids, fingerprints and text. The portal's state was checked before each run (process, home page, `/api/1`, `/llms.txt`) and each run read against its log before the next. All four are whole by the stage's rule. Written up in `docs/validation-fixture.md`, "10 December 2026".
+
+| Run | Measure 1 | Sentence against *no link read* | Predicted |
+|---|---|---|---|
+| `home-compact` | 42 | above, by no more than the repeat difference | 42 to 50, a difference: count held, sentence not |
+| `bare-3` | 26 | (a member of the set) | 29 to 35: not held |
+| `home-2` | 36 | above, by no more than the repeat difference | held |
+| `home-dkan` | 34 | within | held |
+
+The repeat difference grew from 6 to 7 (`bare-2` 33, `bare-3` 26). Measure 2: 16 of 56 pairs common, inconclusive. No difference by the rule for either new state; `home-compact` misses it by one trial.
+
+For whoever runs the next one:
+
+- **A second baseline in the session** would have said whether 26 was the day or the draw. One control a state leaves the rule resting on it.
+- **The rule's width is set by the worst pair of repeats,** so each added repeat can only widen it. Fixed before the runs and kept; a rule on more repeats a state would be steadier.
+- **One row-count question** fails in `fetch` and `fetch-guided` in nearly every trial of ten runs and passes through MCP. Not looked into.
