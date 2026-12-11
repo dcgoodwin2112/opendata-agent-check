@@ -18938,8 +18938,8 @@
   {
     "id": "nd-note-pass",
     "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}\"",
-    "new": "is a DCAT-US catalogue of {len(datasets)} dataset(s).\"",
+    "old": "dataset(s).{counts}{note}\",",
+    "new": "dataset(s).{counts}\",",
     "tests": [
       "tests.test_no_datastore"
     ]
@@ -18956,8 +18956,8 @@
   {
     "id": "nd-also-pass",
     "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "\"conforms_to\": conforms or None, **also}",
-    "new": "\"conforms_to\": conforms or None}",
+    "old": "**({\"listed_by_api\": listed} if differs else {}), **also},",
+    "new": "**({\"listed_by_api\": listed} if differs else {})},",
     "tests": [
       "tests.test_no_datastore"
     ]
