@@ -11,6 +11,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   alone: 0 of 28 -> 0 of 28
       per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 0 -> 0
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
@@ -18,6 +19,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   fetch: 18 of 28 -> 18 of 28
       per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 18 -> 18
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
@@ -25,6 +27,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   fetch-guided: 0 of 28 -> 0 of 28
       per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 0 -> 0
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
@@ -32,6 +35,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   mcp: 18 of 28 -> 18 of 28
       per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 18 -> 18
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
@@ -47,6 +51,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
       per attempt: 9 of 14, 2 of 2 -> 9 of 14, 2 of 2 (lowest to highest: 2 to 9 -> 2 to 9)
       the attempts do not hold the same questions: a difference between them is partly which questions were completed in each
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 18 -> 18
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 17 trials: cut short or not graded 1 (limit.mcp-calls 1); skipped 11 (mcp-calls 11); the condition closed (mcp-calls); 0 tokens, 51 tool calls attempted, 33 scripted completions
@@ -57,6 +62,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   alone: 0 of 28 -> 0 of 28
       per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 0 -> 0
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 0 tool calls attempted, 28 scripted completions
@@ -64,6 +70,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   fetch: 18 of 28 -> 18 of 28
       per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 18 -> 18
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 112 tool calls attempted, 56 scripted completions
@@ -71,6 +78,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   fetch-guided: 0 of 28 -> 0 of 28
       per attempt: 0 of 14, 0 of 14 -> 0 of 14, 0 of 14 (lowest to highest: 0 to 0 -> 0 to 0)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 0 -> 0
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 28 tool calls attempted, 56 scripted completions
@@ -78,6 +86,7 @@ Task results, correct of the question-and-attempt pairs every run named complete
   mcp: 18 of 28 -> 18 of 28
       per attempt: 9 of 14, 9 of 14 -> 9 of 14, 9 of 14 (lowest to highest: 9 to 9 -> 9 to 9)
       questions right more often: 0; less often: 0; as often: 14
+      correct of all 28 trials both runs set out to make, completed or not: 18 -> 18
       first run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
       second run, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions
       run 1 named with --common-with, all 28 trials: cut short or not graded 0; skipped 0; 0 tokens, 84 tool calls attempted, 56 scripted completions

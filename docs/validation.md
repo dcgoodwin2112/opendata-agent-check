@@ -45,6 +45,7 @@ opendata-agent-check compare before-1 before-2 --common-with after
 - correct of those pairs, in each run;
 - the same per attempt, with the lowest and highest;
 - how many questions were right more often, less often and as often;
+- correct of all the trials both runs set out to make, completed or not;
 - for each run, the first two and each one named with `--common-with`: its trials cut short and skipped, by reason, whether the condition closed, and the work done (tokens, tool calls attempted, model requests), over all of that run's trials. A pair left out because another run lacked it is counted in a note below the conditions.
 
 Notes also say when the runs had different token or time allowances, portal request budgets or MCP caps: none of these stops a comparison, and each is a setting that was meant to be frozen.

@@ -40,6 +40,14 @@ class Grading(Case):
         self.assertEqual(access.USER_TOKENS, kinds["user"])
         self.assertEqual(set(access.AI_CLASS.values()), {"user", "search", "other"})
 
+    def test_the_robots_finding_says_what_the_file_holds_for_this_client(self):
+        addressed = "robots.txt was read: it addresses this client, by name or as any agent (*)."
+        for robots, said in ((group("opendata-agent-check", rule="Allow: /"), addressed), (group("*", rule="Allow: /"), addressed),
+                             (group("opendata-agent-check", rule="Disallow:"), addressed),  # a group that disallows nothing is still one
+                             (group("GPTBot"), "robots.txt was read: it does not address this client, so nothing is disallowed to it."),
+                             (None, "robots.txt was read: none (404).")):
+            self.assertEqual(self.judged(robots, "access.robots")[:2], ("pass", said), robots)
+
     # access.robots-agents
 
     def test_crawlers_that_are_not_graded_do_not_fail_the_home_page(self):

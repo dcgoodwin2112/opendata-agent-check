@@ -73,7 +73,7 @@ Every reason and its meaning: [docs/reference.md](docs/reference.md#findings).
 |---|---|
 | `--out DIR` | Output directory (default `oac-results`). A directory that already holds results is refused |
 | `--sample N`, `--seed TEXT` | How many datasets to look at (default 5; 1 to 20), and which |
-| `--same-sample RESULTS_JSON` | Look at the datasets an earlier run sampled |
+| `--same-sample RESULTS_JSON` | Look at the datasets an earlier run sampled (its `results.json`, or the directory holding it) |
 | `--allow-origin ORIGIN` | Another origin the run may request (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http` |
 | `--max-requests N`, `--interval S` | Request budget per origin (default 60) and seconds between requests (default 1) |
@@ -111,7 +111,7 @@ Each argument is a `results.json` or the directory holding it. The output separa
 - **findings that changed**: same portal, platform and sample, and both runs could test the check;
 - **not comparable**: another sample, an incomplete or refused run, another target page, another platform or results version, or resources that have no identifier to match by.
 
-To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json`.
+To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json` or its directory.
 
 For two task runs, `compare` sets the conditions side by side with their spread between attempts, and `--common-with RUN` holds several comparisons to the same trials. Testing whether a change to a portal moved anything: [docs/validation.md](docs/validation.md).
 

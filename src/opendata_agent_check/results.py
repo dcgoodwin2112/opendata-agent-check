@@ -13,6 +13,7 @@ SCHEMA_VERSION = "0.5"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 MAX_ITEMS = 60  # rows kept under one finding
+CHECKS_PAGE = "https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md"
 MAX_ERRORS = 50  # schema errors gathered before validation stops looking
 LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API", 5: "MCP server"}
 
@@ -357,7 +358,9 @@ class Results:
                 "- The portal refused this client and no further request was made to it. "
                 "To compare, load the same page in your own browser."
             )
-        lines += ["", "## Findings", "", tally(document)]
+        lines += ["", "## Findings", "", tally(document), "",
+                  # A bare URL, not a Markdown link: no link is written into a report, so none there can be a portal's.
+                  f"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}"]
         details = []
         for layer in sorted({finding["layer"] for finding in document["findings"]}):
             lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]

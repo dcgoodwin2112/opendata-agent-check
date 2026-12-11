@@ -160,7 +160,9 @@ class Documents(unittest.TestCase):
         said = ("4 checks, by the status of each: 2 pass, 1 fail, 1 not-applicable. The run is complete: every check ran, and nothing was refused "
                 "or left untested. Complete does not mean passing.")
         self.assertEqual(tally(document), said)
-        self.assertIn(f"## Findings\n\n{said}\n\n### 1. Access", results.report(document))
+        self.assertIn(f"## Findings\n\n{said}\n\nWhy each check is there, how strong the evidence for it is, and which agents the "
+                      "robots checks name: https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md\n\n### 1. Access",
+                      results.report(document))
         self.assertNotIn("Items that did not pass", results.report(document))
         results.add_finding("a.five", 1, "pass", "s", items=[{"key": "k", "status": "refused", "detail": ""},
                                                              {"key": "l", "status": "pass", "detail": ""}])
