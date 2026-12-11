@@ -18938,8 +18938,8 @@
   {
     "id": "nd-note-pass",
     "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}\"",
-    "new": "is a DCAT-US catalogue of {len(datasets)} dataset(s).\"",
+    "old": "dataset(s).{counts}{note}\",",
+    "new": "dataset(s).{counts}\",",
     "tests": [
       "tests.test_no_datastore"
     ]
@@ -18956,8 +18956,8 @@
   {
     "id": "nd-also-pass",
     "file": "src/opendata_agent_check/checks/catalogue.py",
-    "old": "\"conforms_to\": conforms or None, **also}",
-    "new": "\"conforms_to\": conforms or None}",
+    "old": "**({\"listed_by_api\": listed} if differs else {}), **also},",
+    "new": "**({\"listed_by_api\": listed} if differs else {})},",
     "tests": [
       "tests.test_no_datastore"
     ]
@@ -20259,6 +20259,105 @@
     "new": "",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "counts-note-no-evidence",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "**({\"listed_by_api\": listed} if differs else {}), **also},",
+    "new": "**also},",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-evidence-always",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "**({\"listed_by_api\": listed} if differs else {}), **also},",
+    "new": "\"listed_by_api\": listed, **also},",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-truncated-listing",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    partial = listing.truncated or listing.skipped or listing.total not in (None, count)\n",
+    "new": "    partial = listing.skipped or listing.total not in (None, count)\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-skipped-identifiers",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    partial = listing.truncated or listing.skipped or listing.total not in (None, count)\n",
+    "new": "    partial = listing.truncated or listing.total not in (None, count)\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-total-not-reached",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    partial = listing.truncated or listing.skipped or listing.total not in (None, count)\n",
+    "new": "    partial = listing.truncated or listing.skipped\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-total-unknown",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    partial = listing.truncated or listing.skipped or listing.total not in (None, count)\n",
+    "new": "    partial = listing.truncated or listing.skipped or listing.total != count\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-never",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    differs = listed is not None and listed != len(datasets) and inside\n",
+    "new": "    differs = listed is not None and False and inside\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-always",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    differs = listed is not None and listed != len(datasets) and inside\n",
+    "new": "    differs = listed is not None and inside\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-outside-the-path",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    differs = listed is not None and listed != len(datasets) and inside\n",
+    "new": "    differs = listed is not None and listed != len(datasets)\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-another-origin",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    inside = origin == run.fetcher.origin and netpolicy.under(run.adapter.base_path, target) is not None\n",
+    "new": "    inside = netpolicy.under(run.adapter.base_path, target) is not None\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-any-path",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    inside = origin == run.fetcher.origin and netpolicy.under(run.adapter.base_path, target) is not None\n",
+    "new": "    inside = origin == run.fetcher.origin and True\n",
+    "tests": [
+      "tests.test_no_datastore"
     ]
   }
 ]

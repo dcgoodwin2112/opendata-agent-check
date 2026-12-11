@@ -136,12 +136,11 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 
 ## Parked for the owner
 
-- **A production portal for the datastore checks.** The CKAN adapter met one on 2026-12-10 (detection, listing, metadata, dataset pages); none of its sampled data was in the datastore, so row queries, pagination, SQL and dictionaries have run on no production portal, and the DKAN adapter has met none. The owner would name it.
+- **A production portal for the datastore checks that can be named.** The CKAN adapter met a production portal on 2026-12-10 (detection, listing, metadata, dataset pages); none of its sampled data was in the datastore. On 2026-12-11 the owner ran the tool on a production DKAN portal, not named here: 91 requests, complete, every layer 4 check judged (row queries, pagination, SQL, downloads; no dictionary is published there). The CKAN adapter's datastore checks have still met no production portal, and `docs/evidence.md` has no DKAN run it can cite. The owner would name one.
 - **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
 - **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
 - **After the fixture experiment** (2026-12-10; `docs/validation-fixture.md`): whether `compare` should also print correct of all trials scheduled in both runs. (Arm B was repeated against two fuller descriptions the same day: `phases/phase-4.md`, stage 8.)
 - **A GitHub release for 0.5.0.** The owner tagged `v0.4.0` at `8287e07` and `v0.5.0` at `ba457b3` on 2026-12-10 (CI green on the 0.5.0 head). No GitHub release has been made for either.
-- **A tag for 0.5.1.** The version was raised on 2026-12-10 at the owner's word, for what changed after `v0.5.0`: report wording (`phases/report-wording.md`), `api.datastore` and `api.dictionary` on a portal with no data in the datastore, and the root `/data.json` request (`phases/no-datastore.md`). The results schema stays 0.5. The owner tagged `v0.5.1` at `ac4ba66` the same day.
 - **A sample steered to datasets with a datastore resource** (2026-12-10). It would let the pagination, wrong-column and SQL checks run on a portal most of whose data is outside the datastore. Cost: a sample no longer drawn from the listing alone, a new member in `sample` saying it was steered, so a schema version; `--same-sample` and `compare` must refuse to pair a steered run with a drawn one. A change to `PLAN.md`'s scope. Recommended: not now.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
@@ -433,3 +432,12 @@ Asked for by the owner after a run with `--sample 20` and the default budget sto
 - **The run says so before its first request, and changes nothing else.** The estimate is 10 requests and 5 for each dataset (`cli.likely_requests`), from the request logs of runs on DKAN and CKAN portals with about one distribution per dataset. It is compared with `--max-requests`; a reused sample is counted by its own size. Reason for a warning and not a larger default or an automatic budget: the upper bound printed first is what the user agreed to send. Reverse: remove the block in `cli.main`.
 - **Not done:** a count from the sample actually drawn (distributions are known only after requests have been made).
 - **Diff review: 3 received, 3 reproduced, 3 fixed.** The preflight lines are flushed before the run starts (through a pipe they arrived at its end); a budget under the estimate for one dataset is not told to lower `--sample`; the tests sit in `CheckOptions`, not a subclass that ran its tests twice. Tests: `tests/test_cli.py`, the five `budget`, `sample` and `flushed` cases; 9 mutations.
+
+## 2026-12-11: Two counts of datasets
+
+On the production DKAN run above the portal's API listed one dataset fewer than its `/data.json`, and the report gave both numbers without remark. The owner tagged `v0.5.1` on 10 December 2026; that parked entry is removed.
+
+- **`catalogue.dcat-us` says when the two counts differ; nothing is graded.** Reason: either count can be the right one (a hidden dataset, a harvest not yet published), and the tool cannot tell which. Evidence gains `listed_by_api` when they differ (the evidence object is open: no schema change).
+- **Not compared:** a listing that is truncated, skipped identifiers or gives a total it did not reach; and a catalogue read from another origin or from outside the portal's path (found at the root of the host, or where a redirect led), which may describe more than the portal. Reverse: `checks/catalogue.py::_dcat_us`.
+- **Diff review: 3 received, 3 reproduced, 3 fixed** (a redirect out of the portal's path was compared; a listing short of its own total counted as whole; the reference did not say when the comparison is made). Tests: `tests/test_no_datastore.py`, class `TwoCounts`; 11 mutations.
+- The DKAN fixture itself differs (7 listed, 6 in `/data.json`: the search index holds one dataset the metastore no longer has), so its report now carries the sentence.
