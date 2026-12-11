@@ -182,6 +182,19 @@ class Documents(unittest.TestCase):
         self.assertIn("`api.metadata`:\n\n| Item | Status | Detail |\n|---|---|---|\n| `zoning` | fail | `package_show answered 500` |", report)
         self.assertNotIn("`api.sql`:", report)
 
+    def test_rows_left_out_are_counted_only_where_one_may_not_have_passed(self):
+        row = lambda n, status: {"key": f"k{n}", "status": status, "reason": None, "detail": ""}
+        results = Results(self.fetcher, target="https://portal.test/")
+        results.add_finding("a.most", 4, "fail", "s", items=[row(n, "fail") for n in range(65)])
+        results.add_finding("a.few", 4, "fail", "s", items=[row(n, "pass") for n in range(64)] + [row(64, "refused")])
+        document = results.document()
+        self.assertEqual([finding["items_omitted"] for finding in document["findings"]], [5, 5])
+        report = results.report(document)
+        self.assertEqual(report.count("are not listed"), 1)
+        self.assertIn("| `k59` | fail | ` ` |\n| | | 5 more item(s) are not listed; any of them may not have passed |\n\n`a.few`:", report)
+        self.assertIn("- **The run is incomplete.** A check, or an item within one, was refused or not tested, or an origin "
+                      "stopped early; see Findings and Origins below.", report)
+
     def test_one_check_is_not_called_checks(self):
         results = Results(self.fetcher, target="https://portal.test/")
         results.add_finding("a.one", 1, "not-tested", "s", reason="budget")
