@@ -293,7 +293,9 @@ def main(argv=None) -> int:
         if likely_requests(datasets) > args.max_requests:
             say(f"A sample of {datasets} datasets usually needs about {likely_requests(datasets)} requests to the portal, and more "
                 f"where datasets have several distributions. --max-requests is {args.max_requests}: checks may go untested. "
-                + ("Raise --max-requests." if saved is not None else "Raise --max-requests or lower --sample."))
+                + ("Raise --max-requests or lower --sample." if saved is None and likely_requests(1) <= args.max_requests
+                   else "Raise --max-requests."))
+        sys.stdout.flush()  # what the run will ask is read before it asks, through a pipe too
         Run(fetcher, results, args.url, Options(platform=args.platform, sample_size=args.sample, seed=args.seed,
                                                 saved_sample=saved, saved_base_path=saved_base_path,
                                                 validate=args.validate)).run()

@@ -416,10 +416,6 @@ class CheckOptions(unittest.TestCase):
             self.assertIn("--same-sample", stderr)
         self.assertEqual(self.portal.count(), hits)
 
-
-class BudgetWarning(CheckOptions):
-    """A sample the request budget is unlikely to cover is said so before the first request."""
-
     WARNING = ("A sample of {n} datasets usually needs about {need} requests to the portal, and more where datasets have "
                "several distributions. --max-requests is {budget}: checks may go untested. {advice}")
 
@@ -449,6 +445,41 @@ class BudgetWarning(CheckOptions):
         self.assertEqual(line, "access.robots: pass")  # three datasets, not the twenty asked for
         line, _ = self.second_line("c", "--same-sample", saved, "--max-requests", "24")
         self.assertEqual(line, self.WARNING.format(n=3, need=25, budget=24, advice="Raise --max-requests."))
+
+    def test_a_budget_under_any_sample_is_not_told_to_lower_it(self):
+        line, _ = self.second_line("a", "--sample", "1", "--max-requests", "14")
+        self.assertEqual(line, self.WARNING.format(n=1, need=15, budget=14, advice="Raise --max-requests."))
+        line, _ = self.second_line("b", "--sample", "2", "--max-requests", "15")
+        self.assertEqual(line, self.WARNING.format(n=2, need=20, budget=15, advice="Raise --max-requests or lower --sample."))
+
+    def test_what_the_run_will_ask_is_flushed_before_it_asks(self):
+        class Stream(io.StringIO):
+            unflushed = False
+
+            def write(self, text):
+                self.unflushed = True
+                return super().write(text)
+
+            def flush(self):
+                self.unflushed = False
+
+        seen = []
+
+        class Paused:
+            def __init__(self, *args):
+                pass
+
+            def run(self):
+                seen.append((stream.unflushed, stream.getvalue()))
+
+        stream = Stream()
+        with mock.patch.object(cli, "Run", Paused), contextlib.redirect_stdout(stream):
+            cli.main(["check", self.base + "/", "--allow-private", "--out", str(Path(self.tmp.name) / "a"), "--sample", "11"])
+        (unflushed, text), = seen
+        self.assertFalse(unflushed)
+        self.assertEqual(len(text.splitlines()), 2)
+        self.assertIn("A sample of 11 datasets", text)
+
 
 
 class McpOptions(Cli):
