@@ -2,6 +2,7 @@ import contextlib
 import functools
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,8 @@ from opendata_agent_check import cli
 from opendata_agent_check.results import Results, load_schema, tally, validate
 
 from .support import PUBLIC_IP, ROBOTS_NONE, Portal, Wiring, page, tls_files
+
+ROOT = Path(__file__).resolve().parent.parent
 
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
@@ -34,6 +37,15 @@ class Cli(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.out = str(Path(self.tmp.name) / "out")
+
+    def test_every_option_of_check_is_in_the_reference_and_the_reverse(self):
+        _, helped, _ = run(["check", "--help"])
+        offered = set(re.findall(r"^  (--[a-z-]+)", helped, re.M))
+        reference = (ROOT / "docs" / "reference.md").read_text().split("\n## Options\n")[1].split("\n## ")[0]
+        written = {option for line in reference.splitlines() if line.startswith("| `--")
+                   for option in re.findall(r"--[a-z-]+", line.split("|")[1])}
+        self.assertGreater(len(offered), 15)
+        self.assertEqual(offered, written)
 
     def test_help_says_a_profile_is_a_name_or_a_file(self):
         for command in ("check", "tasks"):

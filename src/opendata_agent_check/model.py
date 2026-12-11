@@ -6,8 +6,6 @@ from dataclasses import dataclass
 # An identifier the tool will put in a path, a query or an output file.
 _KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,99}\Z")
 
-OUTCOMES = ("ok", "unsupported", "refused", "not-tested", "error")
-
 
 def valid_key(value) -> bool:
     return isinstance(value, str) and _KEY.match(value) is not None and ".." not in value
