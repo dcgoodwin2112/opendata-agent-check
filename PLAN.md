@@ -1,6 +1,6 @@
 # Plan: opendata-agent-check
 
-A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, private for now, intended to be public.
+A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, public since 10 December 2026.
 
 Revision 9 (9 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
 
@@ -164,7 +164,7 @@ Each phase ends with a code review and a trial by someone who has only the READM
 
 ## Decisions for the owner
 
-Settled on 5 December 2026: the name (`opendata-agent-check`), the licence (GPL-2.0-or-later) and the location (the owner's personal GitHub account, private for now).
+Settled on 5 December 2026: the name (`opendata-agent-check`), the licence (GPL-2.0-or-later) and the location (the owner's personal GitHub account; made public by the owner on 10 December 2026).
 
 Also settled that day: no browser User-Agent comparison; no default model provider.
 
