@@ -523,7 +523,7 @@ class Fetcher:
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
                  mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
                  mcp_generation=None, model=None, model_limits=None, mcp_max_calls=None):
-        self.origin, _ = netpolicy.parse_url(target_url)
+        self.origin, _ = netpolicy.portal_url(target_url)  # no query, no credential: refused before anything else
         self.base_path = netpolicy.base_path(target_url)  # of the URL as given: "" for the root of the host
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
         self.allow_private = bool(allow_private)

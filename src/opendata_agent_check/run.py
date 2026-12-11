@@ -54,6 +54,7 @@ class Run:
         self.target = target
         self.options = options or Options()
         self.adapter = None
+        netpolicy.portal_url(target)  # the fetcher's own target was held to this; so is the page this run asks for
         self.base_path = netpolicy.base_path(target)  # from the URL as given, never from where a redirect led
         self.probed_elsewhere = None  # a base path whose probes found no platform, when one was then found at the root
         self.judged_elsewhere = {}  # origin -> (from, to): the places in its robots decisions of those probes and their redirects

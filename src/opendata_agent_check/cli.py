@@ -13,7 +13,7 @@ from .fetcher import PACING_FLOOR, Fetcher, Limits
 from . import mcpstdio
 from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shipped
 from .model import valid_key
-from .netpolicy import UrlError
+from .netpolicy import UrlError, portal_url
 from .redact import Redactor
 from .results import OUTPUT_FILES, Results, load_schema, tally, validate
 from .run import Options, Run
@@ -229,6 +229,7 @@ def main(argv=None) -> int:
         print(USAGE_ERROR, file=sys.stderr)
         return 2
     try:
+        portal_url(args.url)  # before a file is opened or a variable read: a URL that is refused costs nothing
         if args.command == "questions":
             return task_commands.questions(args, say, redactor)
         if args.command == "tasks":

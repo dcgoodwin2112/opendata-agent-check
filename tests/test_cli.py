@@ -301,6 +301,16 @@ class CheckOptions(unittest.TestCase):
         document = json.loads((Path(out) / "results.json").read_text()) if code == 0 else None
         return code, stdout, stderr, document, out
 
+    def test_the_sample_of_an_older_run_whose_target_had_a_query_is_still_reused(self):
+        code, _, _, document, out = self.check("old")
+        self.assertEqual(code, 0)
+        document["run"]["target"] += "?view=REDACTED"  # as a run made before such a URL was refused wrote it
+        (Path(out) / "results.json").write_text(json.dumps(document))
+        code, stdout, stderr, again, _ = self.check("new", "--same-sample", str(Path(out) / "results.json"))
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual([d["key"] for d in again["sample"]["datasets"]], [d["key"] for d in document["sample"]["datasets"]])
+        self.assertTrue(again["sample"]["reused"])
+
     def test_full_run_writes_valid_results_and_a_layered_report(self):
         code, stdout, stderr, document, out = self.check("a")
         self.assertEqual((code, stderr), (0, ""))
