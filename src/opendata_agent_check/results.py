@@ -367,7 +367,7 @@ class Results:
                 status = finding["status"] + (f" ({finding['reason']})" if finding["reason"] else "")
                 lines.append(f"| {_cell(finding['id'])} | {status} | {_cell(finding['summary'])} |")
                 shown = [item for item in finding["items"] if item["status"] != "pass"]
-                if shown and (len(finding["items"]) > 1 or finding["layer"] == 5):
+                if shown:  # a check of one item too: its detail is nowhere else in the report
                     details += ["", f"{_cell(finding['id'])}:", "", "| Item | Status | Detail |", "|---|---|---|"]
                     for item in shown:
                         status = item["status"] + (f" ({item['reason']})" if item["reason"] else "")
@@ -376,8 +376,8 @@ class Results:
                         details.append(f"| | | {finding['items_omitted']} more item(s) are not listed |")
         if details:
             lines += ["", "## Items that did not pass", "",
-                      "The rows that did not pass, of the checks made over several items (datasets, distributions) and of "
-                      "the MCP checks. Any other check has all it found in its summary above."] + details
+                      "The rows that did not pass, check by check: a sampled dataset or distribution, a tool, or the one "
+                      "thing a check looked at, with what was found there."] + details
         lines += ["", "## Origins", "", "| Origin | Requests | Interval used | robots.txt | Stopped |", "|---|---|---|---|---|"]
         for origin, state in document["origins"].items():
             stopped = f"{state['stopped']}: {state['stop_detail']}" if state["stopped"] else "no"
