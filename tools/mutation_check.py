@@ -59,8 +59,10 @@ def changed_since(ref, mutations) -> set:
         before = {m["id"]: m for m in json.loads(git("show", f"{ref}:tests/mutations.json"))}
     except (subprocess.CalledProcessError, ValueError):
         before = {}
+    tests_changed = any(name.startswith("tests/") for name in files)
     return {m["id"] for m in mutations if m["file"] in files or before.get(m["id"]) != m
-            or any(module.replace(".", "/") + ".py" in files for module in m.get("tests", []))}
+            # no tests named means the whole suite: any change under tests/ can have affected it
+            or (any(module.replace(".", "/") + ".py" in files for module in m["tests"]) if m.get("tests") else tests_changed)}
 
 
 def main(argv):
@@ -77,17 +79,26 @@ def main(argv):
     if len(ids) != len(set(ids)):
         print("duplicate mutation ids")
         return 2
-    with tempfile.TemporaryDirectory(prefix="oac-mut-") as tmp:
-        copy_tree(tmp)  # the baseline runs where the mutants do, so a suite that only passes in the checkout is caught here
-        if run_tests(tmp, []) != 0:
-            print("baseline suite fails in a copy of src, tests, docs and tools; fix it before mutating")
-            return 2
     unknown = sorted(only - set(ids))
     if unknown:  # an id that matches nothing would otherwise be a run of nothing, reported as a pass
         print(f"no such mutation: {', '.join(unknown[:5])}")
         return 2
     chosen = [m for m in mutations if not only or m["id"] in only]
+    with tempfile.TemporaryDirectory(prefix="oac-mut-") as tmp:
+        copy_tree(tmp)  # the baseline runs where the mutants do, so a suite that only passes in the checkout is caught here
+        if run_tests(tmp, []) != 0:
+            print("baseline suite fails in a copy of src, tests, docs and tools; fix it before mutating")
+            return 2
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as pool:
+        # Any failure reads as killed, so each set of tests a mutation names must pass unmutated when run as the
+        # mutation runs it: a module that is misspelt, gone, or fails on its own would kill whatever it was given.
+        named = sorted({tuple(m["tests"]) for m in chosen if m.get("tests")})
+        with tempfile.TemporaryDirectory(prefix="oac-mut-") as tmp:
+            copy_tree(tmp)
+            failing = [" ".join(tests) for tests, code in zip(named, pool.map(lambda tests: run_tests(tmp, list(tests)), named)) if code != 0]
+        if failing:
+            print(f"tests named by a mutation fail with nothing mutated: {'; '.join(failing[:5])}")
+            return 2
         outcomes = list(pool.map(check, chosen))
     for mutation, outcome in zip(chosen, outcomes):
         print(f"{outcome:<8} {mutation['id']}")
