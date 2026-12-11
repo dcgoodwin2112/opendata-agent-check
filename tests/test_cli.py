@@ -417,6 +417,40 @@ class CheckOptions(unittest.TestCase):
         self.assertEqual(self.portal.count(), hits)
 
 
+class BudgetWarning(CheckOptions):
+    """A sample the request budget is unlikely to cover is said so before the first request."""
+
+    WARNING = ("A sample of {n} datasets usually needs about {need} requests to the portal, and more where datasets have "
+               "several distributions. --max-requests is {budget}: checks may go untested. {advice}")
+
+    def second_line(self, name, *extra):
+        code, stdout, _, _, out = self.check(name, *extra)
+        self.assertEqual(code, 0)
+        lines = stdout.splitlines()
+        self.assertTrue(lines[0].startswith("Up to "), lines[0])
+        return lines[1], out
+
+    def test_a_sample_the_budget_is_unlikely_to_cover_is_said_first(self):
+        line, _ = self.second_line("a", "--sample", "11")
+        self.assertEqual(line, self.WARNING.format(n=11, need=65, budget=60, advice="Raise --max-requests or lower --sample."))
+        line, _ = self.second_line("b", "--sample", "20", "--max-requests", "109")
+        self.assertEqual(line, self.WARNING.format(n=20, need=110, budget=109, advice="Raise --max-requests or lower --sample."))
+
+    def test_a_sample_the_budget_is_likely_to_cover_is_not_warned_of(self):
+        for name, extra in (("a", []), ("b", ["--sample", "10"]), ("c", ["--sample", "20", "--max-requests", "110"])):
+            with self.subTest(extra=extra):
+                line, _ = self.second_line(name, *extra)
+                self.assertEqual(line, "access.robots: pass")
+
+    def test_a_reused_sample_is_counted_by_its_own_size(self):
+        _, out = self.second_line("a", "--sample", "3")
+        saved = str(Path(out) / "results.json")
+        line, _ = self.second_line("b", "--same-sample", saved, "--sample", "20", "--max-requests", "30")
+        self.assertEqual(line, "access.robots: pass")  # three datasets, not the twenty asked for
+        line, _ = self.second_line("c", "--same-sample", saved, "--max-requests", "24")
+        self.assertEqual(line, self.WARNING.format(n=3, need=25, budget=24, advice="Raise --max-requests."))
+
+
 class McpOptions(Cli):
     """`--mcp` and `--mcp-hide-path`."""
 

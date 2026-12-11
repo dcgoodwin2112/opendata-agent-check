@@ -20179,5 +20179,59 @@
     "tests": [
       "tests.test_dcat_us"
     ]
+  },
+  {
+    "id": "budget-warning-never",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if likely_requests(datasets) > args.max_requests:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-at-the-budget",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if likely_requests(datasets) > args.max_requests:\n",
+    "new": "        if likely_requests(datasets) >= args.max_requests:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-ignores-saved-sample",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        datasets = len(saved) if saved is not None else args.sample\n",
+    "new": "        datasets = args.sample\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-per-dataset",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    return 10 + 5 * datasets\n",
+    "new": "    return 10 + 4 * datasets\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-fixed-part",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    return 10 + 5 * datasets\n",
+    "new": "    return 9 + 5 * datasets\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-advice-for-saved",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "(\"Raise --max-requests.\" if saved is not None else",
+    "new": "(\"Raise --max-requests.\" if saved is None else",
+    "tests": [
+      "tests.test_cli"
+    ]
   }
 ]
