@@ -20644,7 +20644,7 @@
   {
     "id": "report-checks-page-link",
     "file": "src/opendata_agent_check/results.py",
-    "old": "tally(document), \"\",\n                  f\"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: \"\n                  f\"[docs/checks.md]({CHECKS_PAGE}).\"]",
+    "old": "tally(document), \"\",\n                  # A bare URL, not a Markdown link: no link is written into a report, so none there can be a portal's.\n                  f\"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}\"]",
     "new": "tally(document)]",
     "tests": [
       "tests.test_results"
