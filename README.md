@@ -63,7 +63,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`.
 - `refused`: the portal refused the request (401, 403, 429, `Retry-After`, a challenge page). The tool does not retry or work around it.
 - `not-tested` carries a reason, such as `robots-disallowed`, `off-origin` or `budget`.
 - `run.complete` is false when anything was refused or not tested. Complete does not mean passing. The report says which, with the count of each status, above the findings.
-- "Items that did not pass" in the report holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there. A status with no check is left out of the counts.
+- "Items that did not pass" in the report holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there; at most 60 rows a check, with a count of any left out. A status with no check is left out of the counts.
 
 Every reason and its meaning: [docs/reference.md](docs/reference.md#findings).
 

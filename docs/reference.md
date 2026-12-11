@@ -23,7 +23,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There 
 | `missing` | a dataset or distribution that the earlier run read (`--same-sample`) now answers "not found" |
 | `error` | the request failed, or something the check needs was not read |
 
-- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early. Complete does not mean passing. The terminal and `report.md` state the count of each status and whether the run was complete, in both cases. "Items that did not pass" in `report.md` holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there. The counts are of checks, by the status of each; a status with no check is left out, and an item refused or not tested within a passing check still makes the run incomplete.
+- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early. Complete does not mean passing. The terminal and `report.md` state the count of each status and whether the run was complete, in both cases. "Items that did not pass" in `report.md` holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there; at most 60 rows a check are kept, those that did not pass first, and the report counts any left out. The counts are of checks, by the status of each; a status with no check is left out, and an item refused or not tested within a passing check still makes the run incomplete.
 
 ## Checks
 

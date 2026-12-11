@@ -470,3 +470,4 @@ Found by the adversarial pass over the changes since 0.6.0, reproduced with `--s
 - **Every row that did not pass is listed, whatever the number of items.** Reason: the row's detail is what says what to fix (which request, what the portal answered). Cost: a check whose one row repeats its summary is listed twice. Reverse: the test on `shown` in `results.py::report`.
 - The sentence under the heading, the README and the reference now say what is listed and claim nothing about summaries.
 - Tests: `tests/test_results.py::test_a_check_of_one_item_has_its_row_in_the_report`; mutation `s2-single-failure-hidden` repointed, `items-passing-row-shown` added.
+- **Diff review: 1 received, 1 reproduced by reading `results.py` (`MAX_ITEMS`), 1 fixed:** the documents said each row is listed, where a check keeps at most 60 and counts the rest.
