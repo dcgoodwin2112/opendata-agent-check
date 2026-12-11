@@ -482,3 +482,4 @@ From the second adversarial pass and a cold read of the code, all older than the
 - The pacing notice's reason "its address is not loopback" had no test: one assertion and a mutation (`pacing-why-loopback-text`).
 - Parked: a value in the target URL's query that the portal repeats (above, "Parked for the owner"). The reference states the limit.
 - Tests: `tests/test_results.py::test_rows_left_out_are_counted_only_where_one_may_not_have_passed`, `tests/test_mcp_static.py::test_failures_are_kept_when_there_are_more_tools_than_rows`, `tests/test_cli.py::test_fast_interval_is_raised_for_any_other_address_and_said`; 4 mutations.
+- **Diff review: 1 received, 1 reproduced by reading `redact.py` (`SAFE_QUERY`), 1 fixed:** the reference's new note did not say that a value under a paging or shape name is written in the clear.
