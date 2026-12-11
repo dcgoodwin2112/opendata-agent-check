@@ -1,0 +1,4 @@
+DCAT-US 3.0.0 examples.
+
+Source: https://github.com/GSA/dcat-us, jsonschema/examples/Catalog and jsonschema/examples/Dataset, at commit 4996591483b52f4ccc0cb72c42e4ec3fe59a4b06 (7 October 2026)
+Read: 10 December 2026. Each file named Class-good-or-bad-name.json, contents unchanged. Licence: CC0 1.0 (the repository LICENSE.md).

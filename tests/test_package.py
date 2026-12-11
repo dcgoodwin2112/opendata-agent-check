@@ -41,6 +41,10 @@ class Package(unittest.TestCase):
             for line in path.read_text().splitlines():
                 m = re.match(r"\s*(?:from|import)\s+([A-Za-z_][\w]*)", line)
                 if m and not line.lstrip().startswith(("from .", "import .")):
+                    # The one optional dependency (the validate extra): in one module, and only inside a function,
+                    # so that importing the package never needs it.
+                    if path.name == "dcatus.py" and m.group(1) in ("jsonschema", "referencing") and line.startswith("        "):
+                        continue
                     self.assertIn(m.group(1), allowed, f"{path.name}: {line.strip()}")
 
     def test_only_the_fetcher_and_the_net_policy_touch_the_network(self):

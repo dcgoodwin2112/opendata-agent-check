@@ -1,0 +1,8 @@
+DCAT-US 1.1 (Project Open Data metadata schema v1.1) JSON schemas.
+
+Source: https://resources.data.gov/schemas/dcat-us/v1.1/schema/ (where https://project-open-data.cio.gov/v1.1/schema/ redirects)
+Read: 10 December 2026. Files: catalog.json, dataset.json, distribution.json, organization.json, vcard.json, as served.
+A work of the United States Government; in the public domain in the United States.
+
+The non-federal form (the same dataset schema without bureauCode and programCode among its required fields) is made by
+this package from dataset.json (dcatus.py); no file for it is served at the source.

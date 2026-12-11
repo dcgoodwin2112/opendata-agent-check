@@ -69,3 +69,5 @@ python -m unittest discover -s tests -t .
 python tools/mutation_check.py            # every mutation
 python tools/mutation_check.py --changed  # those a change since HEAD can have affected
 ```
+
+The `validate` extra (`jsonschema`) is the one optional dependency. Its tests (`tests/test_dcat_us.py`, class `Validated`) are skipped without it. Run the suite both ways before a merge that touches `dcatus.py` or the catalogue check: with the system interpreter (no dependency), and with one that has the extra (`.venv/bin/python`, after `python -m venv .venv && .venv/bin/pip install jsonschema`). Run `tools/mutation_check.py` with the interpreter that has the extra: without it the mutations of the validation code survive.

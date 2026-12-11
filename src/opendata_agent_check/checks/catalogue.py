@@ -2,13 +2,13 @@
 
 import re
 
-from .. import jsonio, netpolicy
+from .. import dcatus, jsonio, netpolicy
 from ..jsonio import as_dict, text
 from . import Item, add, from_fetch, from_got, share, unread
 
-# DCAT-US 1.1 fields required of every dataset. Presence only: the core does
-# not validate against the schema.
-DCAT_US_REQUIRED = ("title", "description", "keyword", "modified", "publisher", "contactPoint", "identifier", "accessLevel")
+# Fields required of every dataset where the catalogue declares no version this tool knows: DCAT-US 1.1's.
+# Presence only: without --validate nothing is validated against a schema.
+DCAT_US_REQUIRED = dcatus.REQUIRED["1.1"]
 DCAT_US_READ = 20  # datasets looked at for required fields
 
 
@@ -143,12 +143,22 @@ def _dcat_us(run, result, where, note="", also=None, earlier=()) -> None:
                                 "(a JSON object with a dataset list).", evidence={"status": response.status}, requests=seqs)
         results.add_finding("catalogue.dcat-us-fields", 2, "not-applicable", "There is no DCAT-US catalogue to read fields from.")
         return
-    conforms = text(document.get("conformsTo"), 200)
+    conforms, version = dcatus.declared(document.get("conformsTo"))
+    # The portal's own words: redacted, then bounded, as any text of its is.
+    conforms = run.fetcher.redactor.text(text(conforms, 2000), limit=200)
     results.add_finding("catalogue.dcat-us", 2, "pass", f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}",
                         evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None, **also},
                         requests=seqs)
     read = [as_dict(dataset) for dataset in datasets[:DCAT_US_READ]]
-    missing = {name: sum(1 for dataset in read if dataset.get(name) in (None, "", [], {})) for name in DCAT_US_REQUIRED}
+    unknown = ""
+    if run.options.validate and version is not None and read:
+        _validated(run, read, version, conforms, seqs)
+        return
+    if run.options.validate and read:
+        unknown = (" Nothing was validated: conformsTo names no schema this tool holds (DCAT-US 1.1 or 3.0)." if conforms else
+                   " Nothing was validated: with no conformsTo there is no schema to validate against.")
+    required = dcatus.REQUIRED.get(version, DCAT_US_REQUIRED)
+    missing = {name: sum(1 for dataset in read if dataset.get(name) in (None, "", [], {})) for name in required}
     lacking = [f"{name} ({count})" for name, count in missing.items() if count]
     problems = ([] if conforms else ["conformsTo is not declared"]) + (
         [f"some of the first {len(read)} datasets lack: {', '.join(lacking)}"] if lacking else [])
@@ -157,9 +167,34 @@ def _dcat_us(run, result, where, note="", also=None, earlier=()) -> None:
         ("Required-field presence only, not schema validation. " +
          ("Problems: " + "; ".join(problems) + "." if problems else
           f"conformsTo is declared and the first {len(read)} datasets carry every required field." if read else
-          "The catalogue lists no dataset.")),
-        evidence={"conforms_to": conforms or None, "datasets_read": len(read), "validated_against_schema": False},
+          "The catalogue lists no dataset.")) + unknown,
+        evidence={"conforms_to": conforms or None, "datasets_read": len(read), "validated_against_schema": False,
+                  "dcat_us_version": version},
         requests=seqs)
+
+
+def _validated(run, read, version, conforms, seqs) -> None:
+    """`catalogue.dcat-us-fields` with --validate: each of the first datasets against the schema of the version the
+    catalogue declares. A dataset's errors are named by field and by the schema's own keyword, never by a value."""
+    validators = dcatus.validators(version)
+    items, federal = [], 0
+    for number, dataset in enumerate(read, 1):
+        # DCAT-US 1.1 asks two more fields of a federal agency: a dataset that carries one is held to both.
+        owed = version == "1.1" and any(dataset.get(name) not in (None, "", [], {}) for name in dcatus.FEDERAL_ONLY)
+        federal += owed
+        found = dcatus.errors(validators["dataset" if owed or version != "1.1" else "dataset-non-federal"], dataset)
+        if found == ["could not be checked"]:
+            items.append(Item(f"dataset {number}", "not-tested", "the dataset could not be checked against the schema", "error", tuple(seqs)))
+        else:
+            items.append(Item(f"dataset {number}", "fail" if found else "pass", dcatus.phrase(found), seqs=tuple(seqs)))
+    valid = sum(1 for item in items if item.status == "pass")
+    judged = sum(1 for item in items if item.status in ("pass", "fail"))
+    form = "" if version != "1.1" else (f" ({federal} in the federal form, which also requires bureauCode and programCode)" if federal
+                                        else " (the non-federal form: bureauCode and programCode are not required)")
+    add(run, "catalogue.dcat-us-fields", 2, items,
+        f"Validated against the schema of {dcatus.SOURCES[version]}{form}: {valid} of the first {judged} datasets are valid.",
+        evidence={"conforms_to": conforms or None, "datasets_read": len(read), "validated_against_schema": True,
+                  "dcat_us_version": version, "federal_form": federal if version == "1.1" else None})
 
 
 def metadata(run) -> None:

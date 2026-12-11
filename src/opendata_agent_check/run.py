@@ -26,6 +26,7 @@ class Options:
     seed: str = DEFAULT_SEED
     saved_sample: list = None  # [{"key": ..., "distributions": [...]}] from an earlier run
     saved_base_path: str = ""  # the path the portal of that run was installed under
+    validate: bool = False  # validate the DCAT-US export against its declared version's schema (the validate extra)
 
 
 @dataclass

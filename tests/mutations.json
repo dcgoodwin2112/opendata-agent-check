@@ -19765,5 +19765,419 @@
     "tests": [
       "tests.test_robots_grading"
     ]
+  },
+  {
+    "id": "dv-list-uncapped",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "(value if isinstance(value, list) else [value])[:10]",
+    "new": "(value if isinstance(value, list) else [value])",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-object-not-read",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "            entry = entry.get(\"identifier\") or entry.get(\"@id\") or entry.get(\"title\")\n",
+    "new": "            entry = None\n",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-not-a-version",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    for texts, patterns in ((said, _DECLARES), (titles, _TITLES)):",
+    "new": "    for texts, patterns in ((said, _DECLARES),):",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-before-identifier",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    for texts, patterns in ((said, _DECLARES), (titles, _TITLES)):",
+    "new": "    for texts, patterns in ((titles, _TITLES), (said, _DECLARES)):",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-anywhere",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "re.compile(r\"DCAT-US 3\\.0(\\.\\d{1,3})?\\Z\")),)",
+    "new": "re.compile(r\".*DCAT-US 3\\.0(\\.\\d{1,3})?\\Z\")),)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-pattern-unbounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "        if isinstance(instance, str) and len(instance) > MAX_PATTERN_TEXT:\n            raise _TooMuch()\n",
+    "new": "",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-pattern-bound-early",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "len(instance) > MAX_PATTERN_TEXT:",
+    "new": "len(instance) >= MAX_PATTERN_TEXT:",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unique-unbounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "        if isinstance(instance, list) and len(instance) > MAX_UNIQUE_ITEMS:\n            raise _TooMuch()\n",
+    "new": "",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unique-bound-early",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "len(instance) > MAX_UNIQUE_ITEMS:",
+    "new": "len(instance) >= MAX_UNIQUE_ITEMS:",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-1-1-not-bounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "_bounded(jsonschema, jsonschema.Draft4Validator)",
+    "new": "jsonschema.Draft4Validator",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-3-0-not-bounded",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "_bounded(jsonschema, jsonschema.Draft202012Validator)",
+    "new": "jsonschema.Draft202012Validator",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-dialect-kept",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "if key != \"$schema\"}",
+    "new": "if key != \"$nothing\"}",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-conforms-not-redacted",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    conforms = run.fetcher.redactor.text(text(conforms, 2000), limit=200)",
+    "new": "    conforms = text(conforms, 200)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-no-at-id",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "entry.get(\"identifier\") or entry.get(\"@id\") or entry.get(\"title\")",
+    "new": "entry.get(\"identifier\") or entry.get(\"title\")",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-title-first",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "entry.get(\"identifier\") or entry.get(\"@id\") or entry.get(\"title\")",
+    "new": "entry.get(\"title\") or entry.get(\"identifier\") or entry.get(\"@id\")",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-not-stripped",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "            said.append(entry.strip())",
+    "new": "            said.append(entry)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-match-anywhere",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "                if pattern.match(text):",
+    "new": "                if pattern.search(text):",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-first-entry-only",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "        for text in texts:\n",
+    "new": "        for text in texts[:1]:\n",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-3-any-minor",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "dcat-us/3\\.0(\\.\\d{1,3})?/?\\Z\")))",
+    "new": "dcat-us/3\\.\\d(\\.\\d{1,3})?/?\\Z\")))",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-1-1-prefix",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "v1\\.1/schema/?(catalog\\.json)?#?\\Z\")),",
+    "new": "v1\\.1/schema\")),",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-non-federal-is-federal",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "if name not in FEDERAL_ONLY])",
+    "new": "if name])",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-required-not-named",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "            if error.validator == \"required\" and isinstance(error.instance, dict):",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-value-in-path",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "piece if _NAME.match(str(piece)) else \"?\"",
+    "new": "str(piece)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-index-in-path",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "\"[]\" if isinstance(piece, int) else piece",
+    "new": "str(piece) if isinstance(piece, int) else piece",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-errors-uncapped",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "            if len(found) >= MAX_ERRORS:\n                break\n",
+    "new": "",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-failure-is-valid",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "        return [\"could not be checked\"]\n    return sorted",
+    "new": "        return []\n    return sorted",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-duplicates-kept",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    return sorted(set(found))",
+    "new": "    return sorted(found)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unsorted",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    return sorted(set(found))",
+    "new": "    return list(dict.fromkeys(found))",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-shown-uncut",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "    return \"; \".join(found[:MAX_SHOWN])",
+    "new": "    return \"; \".join(found)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-more-uncounted",
+    "file": "src/opendata_agent_check/dcatus.py",
+    "old": "(f\"; and {len(found) - MAX_SHOWN} more\" if len(found) > MAX_SHOWN else \"\")",
+    "new": "\"\"",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-3-fields-as-1-1",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    required = dcatus.REQUIRED.get(version, DCAT_US_REQUIRED)",
+    "new": "    required = DCAT_US_REQUIRED",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-validated-unasked",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.options.validate and version is not None and read:\n        _validated",
+    "new": "    if version is not None and read:\n        _validated",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-validated-unknown-version",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.options.validate and version is not None and read:\n        _validated",
+    "new": "    if run.options.validate and read:\n        _validated",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-validated-empty",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.options.validate and version is not None and read:\n        _validated",
+    "new": "    if run.options.validate and version is not None:\n        _validated",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-never-validated",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.options.validate and version is not None and read:\n        _validated",
+    "new": "    if False:\n        _validated",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unknown-unsaid",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.options.validate and read:\n        unknown = ",
+    "new": "    if False:\n        unknown = ",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unknown-said-unasked",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    if run.options.validate and read:\n        unknown = ",
+    "new": "    if read:\n        unknown = ",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-federal-never",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "        owed = version == \"1.1\" and any(",
+    "new": "        owed = False and any(",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-federal-on-empty",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "any(dataset.get(name) not in (None, \"\", [], {}) for name in dcatus.FEDERAL_ONLY)",
+    "new": "any(name in dataset for name in dcatus.FEDERAL_ONLY)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-federal-always",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "found = dcatus.errors(validators[\"dataset\" if owed or version != \"1.1\" else \"dataset-non-federal\"], dataset)",
+    "new": "found = dcatus.errors(validators[\"dataset\"], dataset)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-unchecked-is-fail",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "        if found == [\"could not be checked\"]:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-invalid-passes",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "\"fail\" if found else \"pass\", dcatus.phrase(found)",
+    "new": "\"pass\", dcatus.phrase(found)",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-evidence-not-validated",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "\"validated_against_schema\": True,",
+    "new": "\"validated_against_schema\": False,\n                  \"x\": True,",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-conforms-raw",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    conforms, version = dcatus.declared(document.get(\"conformsTo\"))\n",
+    "new": "    conforms, version = document.get(\"conformsTo\"), dcatus.declared(document.get(\"conformsTo\"))[1]\n",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-cli-no-preflight",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.validate:\n            try:\n                dcatus.library()\n            except dcatus.Unavailable as error:\n                raise UrlError(str(error)) from None\n",
+    "new": "",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
+  },
+  {
+    "id": "dv-cli-option-dropped",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "validate=args.validate)).run()",
+    "new": "validate=False)).run()",
+    "tests": [
+      "tests.test_dcat_us"
+    ]
   }
 ]

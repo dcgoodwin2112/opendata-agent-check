@@ -12,6 +12,9 @@ license = "GPL-2.0-or-later"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.optional-dependencies]
+validate = ["jsonschema>=4.18,<5"]
+
 [project.scripts]
 opendata-agent-check = "opendata_agent_check.cli:main"
 
@@ -22,4 +25,4 @@ version = { attr = "opendata_agent_check.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-opendata_agent_check = ["schema/*.json", "profiles/*.json"]
+opendata_agent_check = ["schema/*.json", "schema/dcat-us-1.1/*", "schema/dcat-us-3.0/*", "profiles/*.json"]
