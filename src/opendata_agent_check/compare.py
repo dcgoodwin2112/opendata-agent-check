@@ -4,6 +4,7 @@ import os
 import re
 
 from . import jsonio
+from .netpolicy import UrlError, parse_url
 from .redact import MARK
 from .results import SUPPORTED_SCHEMAS, load_schema, validate
 from .run import SAMPLE_FINDINGS
@@ -13,6 +14,17 @@ _UNTESTED = ("refused", "not-tested")
 _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
 # Checks of the page the run was pointed at, not of the portal as a whole.
 _OF_TARGET = frozenset({"access.home", "access.api-link", "access.markdown", "access.robots-agents"})
+
+
+def _same_page(a, b) -> bool:
+    """Whether two runs asked for the same page: as requested, so a host given with and without its "/" is one page."""
+    def page(run):
+        try:
+            return parse_url(run["run"]["target"])
+        except UrlError:
+            return run["run"]["target"]
+    return page(a) == page(b)
+
 # The walk's findings are over the run's sample, like those of layers 2 to 4.
 _MCP_WALK = frozenset({"mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.sample", "mcp.paging", "mcp.errors",
                        "mcp.error-names-columns", "mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows"})
@@ -87,7 +99,7 @@ def _coverage(a, b) -> list:
         notes.append("the runs were made from different vantage points")
     if a["run"]["origin"] != b["run"]["origin"]:
         notes.append("the runs are of different origins")
-    elif a["run"]["target"] != b["run"]["target"]:
+    elif not _same_page(a, b):
         notes.append("the runs requested different target pages")
     if (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
         notes.append("the runs detected different platforms")
@@ -413,7 +425,7 @@ def compare(a: dict, b: dict, also=()) -> dict:
             coverage.append(dict(entry, why="an MCP tool list was not read to its end"))
         elif untested:
             coverage.append(dict(entry, why="one run could not test this"))
-        elif finding_id in _OF_TARGET and a["run"]["target"] != b["run"]["target"]:
+        elif finding_id in _OF_TARGET and not _same_page(a, b):
             coverage.append(dict(entry, why="the runs requested different target pages"))
         elif (finding_id in _SAMPLED or finding_id in _MCP_WALK) and not same_sample:
             coverage.append(dict(entry, why="the runs sampled different datasets"))

@@ -2393,7 +2393,7 @@
   {
     "id": "cmp-target-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        elif finding_id in _OF_TARGET and a[\"run\"][\"target\"] != b[\"run\"][\"target\"]:\n",
+    "old": "        elif finding_id in _OF_TARGET and not _same_page(a, b):\n",
     "new": "        elif False:\n",
     "tests": [
       "tests.test_compare"
@@ -20592,6 +20592,24 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "\"access.markdown\", \"access.robots-agents\"})",
     "new": "\"access.markdown\"})",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "compare-same-page-by-text",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "            return parse_url(run[\"run\"][\"target\"])\n",
+    "new": "            return run[\"run\"][\"target\"]\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "compare-same-page-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return page(a) == page(b)",
+    "new": "    return True",
     "tests": [
       "tests.test_compare"
     ]

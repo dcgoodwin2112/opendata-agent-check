@@ -132,6 +132,17 @@ class Compare(unittest.TestCase):
         # robots.txt is judged for the page asked for: another page, another question.
         self.assertEqual(sorted(self.ids(result["coverage"])), ["access.api-link", "access.home", "access.markdown", "access.robots-agents"])
 
+    def test_a_host_with_and_without_its_slash_is_one_page(self):
+        before = self.document(datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        before["run"]["target"], after["run"]["target"] = BASE, BASE + "/"
+        for finding in after["findings"]:
+            if finding["id"] in ("access.home", "access.robots-agents"):
+                finding["status"] = "pass" if finding["status"] == "fail" else "fail"
+        result = compare.compare(before, after)
+        self.assertNotIn("the runs requested different target pages", result["notes"])
+        self.assertEqual(sorted(self.ids(result["changed"])), ["access.home", "access.robots-agents"])
+
     def test_resources_without_identifiers_are_not_matched_across_runs(self):
         before = self.document(datasets=DATASETS[:3])
         after = copy.deepcopy(before)
