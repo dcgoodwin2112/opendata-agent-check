@@ -463,6 +463,15 @@ A reader given only the README and a complete run could not find a total of pass
 - From a second cold read of the README (11 December): the source-checkout line says `python3`; `--ca-file` names its use for a development site.
 - Found clean: links and anchors between the documents; `tests/mutations.json` (no duplicate id, every `old` once).
 
+## 2026-12-11: A check of one item has its row in the report
+
+Found by the adversarial pass over the changes since 0.6.0, reproduced with `--sample 1` on both fixtures: `report.md` listed the rows that did not pass only for checks with more than one item (and for MCP checks), so with a sample of one, or a check that always has one item (`api.error-names-columns`, `api.sql`, `api.description`), the detail of the failing row was in `results.json` and nowhere in the report. The sentence added under "Items that did not pass" earlier that day said nothing was lost.
+
+- **Every row that did not pass is listed, whatever the number of items.** Reason: the row's detail is what says what to fix (which request, what the portal answered). Cost: a check whose one row repeats its summary is listed twice. Reverse: the test on `shown` in `results.py::report`.
+- The sentence under the heading, the README and the reference now say what is listed and claim nothing about summaries.
+- Tests: `tests/test_results.py::test_a_check_of_one_item_has_its_row_in_the_report`; mutation `s2-single-failure-hidden` repointed, `items-passing-row-shown` added.
+- **Diff review: 1 received, 1 reproduced by reading `results.py` (`MAX_ITEMS`), 1 fixed:** the documents said each row is listed, where a check keeps at most 60 and counts the rest.
+
 ## 2026-12-11: The mutation tool proves its tests pass before it trusts them to fail
 
 From a cold read of the tool the same day. `tools/mutation_check.py` reads any failing test run as a kill.

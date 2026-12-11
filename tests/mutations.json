@@ -5579,10 +5579,11 @@
   {
     "id": "s2-single-failure-hidden",
     "file": "src/opendata_agent_check/results.py",
-    "old": "if shown and (len(finding[\"items\"]) > 1 or finding[\"layer\"] == 5):",
-    "new": "if shown and len(finding[\"items\"]) > 1:",
+    "old": "if shown:  # a check of one item too",
+    "new": "if shown and len(finding[\"items\"]) > 1:  # a check of one item too",
     "tests": [
-      "tests.test_mcp_static"
+      "tests.test_mcp_static",
+      "tests.test_results"
     ]
   },
   {
@@ -20435,7 +20436,7 @@
   {
     "id": "totals-items-note",
     "file": "src/opendata_agent_check/results.py",
-    "old": "            lines += [\"\", \"## Items that did not pass\", \"\",\n                      \"The rows that did not pass, of the checks made over several items (datasets, distributions) and of \"\n                      \"the MCP checks. Any other check has all it found in its summary above.\"] + details",
+    "old": "            lines += [\"\", \"## Items that did not pass\", \"\",\n                      \"The rows that did not pass, check by check: a sampled dataset or distribution, a tool, or the one \"\n                      \"thing a check looked at, with what was found there.\"] + details",
     "new": "            lines += [\"\", \"## Items that did not pass\"] + details",
     "tests": [
       "tests.test_results"
@@ -20466,6 +20467,15 @@
     "new": "\"metavar\": \"FILE\"",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "items-passing-row-shown",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "shown = [item for item in finding[\"items\"] if item[\"status\"] != \"pass\"]",
+    "new": "shown = list(finding[\"items\"])",
+    "tests": [
+      "tests.test_results"
     ]
   }
 ]
