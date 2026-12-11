@@ -471,3 +471,11 @@ Found by the adversarial pass over the changes since 0.6.0, reproduced with `--s
 - The sentence under the heading, the README and the reference now say what is listed and claim nothing about summaries.
 - Tests: `tests/test_results.py::test_a_check_of_one_item_has_its_row_in_the_report`; mutation `s2-single-failure-hidden` repointed, `items-passing-row-shown` added.
 - **Diff review: 1 received, 1 reproduced by reading `results.py` (`MAX_ITEMS`), 1 fixed:** the documents said each row is listed, where a check keeps at most 60 and counts the rest.
+
+## 2026-12-11: The mutation tool proves its tests pass before it trusts them to fail
+
+From a cold read of the tool the same day. `tools/mutation_check.py` reads any failing test run as a kill.
+
+- **Each set of tests a mutation names is run with nothing mutated, in a copy, before any mutation; a set that fails stops the run.** Reason: a misspelt or renamed module, or one that fails when run on its own, would otherwise kill every mutation given to it. Checked by hand: a mutation pointed at `tests.test_clii` stops the run with "tests named by a mutation fail with nothing mutated". Cost: one extra pass over the named test sets (87 today), run in parallel. Reverse: the `named` block in `main`.
+- **`--changed` reruns a mutation that names no tests whenever anything under `tests/` changed.** It runs the whole suite, and was skipped before unless its source file changed.
+- Not changed: the tool cannot tell a skipped test from a passing one, so the `dv-*` mutations survive without `jsonschema` (`AGENTS.md`, Commands: run it with the interpreter that has the extra); `--changed` does not see an untracked file.
