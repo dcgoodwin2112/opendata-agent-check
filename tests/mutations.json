@@ -20179,5 +20179,86 @@
     "tests": [
       "tests.test_dcat_us"
     ]
+  },
+  {
+    "id": "budget-warning-never",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if likely_requests(datasets) > args.max_requests:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-at-the-budget",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if likely_requests(datasets) > args.max_requests:\n",
+    "new": "        if likely_requests(datasets) >= args.max_requests:\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-ignores-saved-sample",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        datasets = len(saved) if saved is not None else args.sample\n",
+    "new": "        datasets = args.sample\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-per-dataset",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    return 10 + 5 * datasets\n",
+    "new": "    return 10 + 4 * datasets\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-fixed-part",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    return 10 + 5 * datasets\n",
+    "new": "    return 9 + 5 * datasets\n",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-advice-for-saved",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "if saved is None and likely_requests(1) <= args.max_requests",
+    "new": "if likely_requests(1) <= args.max_requests",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-advice-under-any-sample",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "if saved is None and likely_requests(1) <= args.max_requests",
+    "new": "if saved is None",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-advice-at-one",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "likely_requests(1) <= args.max_requests",
+    "new": "likely_requests(1) < args.max_requests",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "budget-warning-not-flushed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        sys.stdout.flush()  # what the run will ask is read before it asks, through a pipe too\n",
+    "new": "",
+    "tests": [
+      "tests.test_cli"
+    ]
   }
 ]

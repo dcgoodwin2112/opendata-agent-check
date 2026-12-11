@@ -164,6 +164,13 @@ def _profile(path):
         raise UrlError(f"--profile: {exc}") from None
 
 
+def likely_requests(datasets: int) -> int:
+    """About what a run asks of the portal's origin, where each dataset has one distribution: some ten requests
+    whatever the sample, and for each dataset its metadata, its page, a download and one or two datastore queries.
+    From runs on DKAN and CKAN portals; an estimate for a warning, not a limit."""
+    return 10 + 5 * datasets
+
+
 SAMPLE_SCHEMAS = ("0.2", "0.3", "0.4", "0.5")  # results a sample can be reused from
 
 
@@ -282,6 +289,13 @@ def main(argv=None) -> int:
         pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
+        datasets = len(saved) if saved is not None else args.sample
+        if likely_requests(datasets) > args.max_requests:
+            say(f"A sample of {datasets} datasets usually needs about {likely_requests(datasets)} requests to the portal, and more "
+                f"where datasets have several distributions. --max-requests is {args.max_requests}: checks may go untested. "
+                + ("Raise --max-requests or lower --sample." if saved is None and likely_requests(1) <= args.max_requests
+                   else "Raise --max-requests."))
+        sys.stdout.flush()  # what the run will ask is read before it asks, through a pipe too
         Run(fetcher, results, args.url, Options(platform=args.platform, sample_size=args.sample, seed=args.seed,
                                                 saved_sample=saved, saved_base_path=saved_base_path,
                                                 validate=args.validate)).run()

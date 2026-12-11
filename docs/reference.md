@@ -78,7 +78,7 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 |---|---|
 | `--out DIR` | Output directory (default `oac-results`). If it already holds results the run is refused before any request: choose another directory or remove them |
 | `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
-| `--sample N` | Datasets to look at (default 5; 1 to 20). A larger sample may need a larger `--max-requests` |
+| `--sample N` | Datasets to look at (default 5; 1 to 20). A sample over 10 usually needs a larger `--max-requests` (about 10 requests, and 5 for each dataset); the run says so before it starts |
 | `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
 | `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 to 0.5, of a portal under the same path). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |

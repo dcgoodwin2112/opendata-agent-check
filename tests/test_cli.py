@@ -416,6 +416,71 @@ class CheckOptions(unittest.TestCase):
             self.assertIn("--same-sample", stderr)
         self.assertEqual(self.portal.count(), hits)
 
+    WARNING = ("A sample of {n} datasets usually needs about {need} requests to the portal, and more where datasets have "
+               "several distributions. --max-requests is {budget}: checks may go untested. {advice}")
+
+    def second_line(self, name, *extra):
+        code, stdout, _, _, out = self.check(name, *extra)
+        self.assertEqual(code, 0)
+        lines = stdout.splitlines()
+        self.assertTrue(lines[0].startswith("Up to "), lines[0])
+        return lines[1], out
+
+    def test_a_sample_the_budget_is_unlikely_to_cover_is_said_first(self):
+        line, _ = self.second_line("a", "--sample", "11")
+        self.assertEqual(line, self.WARNING.format(n=11, need=65, budget=60, advice="Raise --max-requests or lower --sample."))
+        line, _ = self.second_line("b", "--sample", "20", "--max-requests", "109")
+        self.assertEqual(line, self.WARNING.format(n=20, need=110, budget=109, advice="Raise --max-requests or lower --sample."))
+
+    def test_a_sample_the_budget_is_likely_to_cover_is_not_warned_of(self):
+        for name, extra in (("a", []), ("b", ["--sample", "10"]), ("c", ["--sample", "20", "--max-requests", "110"])):
+            with self.subTest(extra=extra):
+                line, _ = self.second_line(name, *extra)
+                self.assertEqual(line, "access.robots: pass")
+
+    def test_a_reused_sample_is_counted_by_its_own_size(self):
+        _, out = self.second_line("a", "--sample", "3")
+        saved = str(Path(out) / "results.json")
+        line, _ = self.second_line("b", "--same-sample", saved, "--sample", "20", "--max-requests", "30")
+        self.assertEqual(line, "access.robots: pass")  # three datasets, not the twenty asked for
+        line, _ = self.second_line("c", "--same-sample", saved, "--max-requests", "24")
+        self.assertEqual(line, self.WARNING.format(n=3, need=25, budget=24, advice="Raise --max-requests."))
+
+    def test_a_budget_under_any_sample_is_not_told_to_lower_it(self):
+        line, _ = self.second_line("a", "--sample", "1", "--max-requests", "14")
+        self.assertEqual(line, self.WARNING.format(n=1, need=15, budget=14, advice="Raise --max-requests."))
+        line, _ = self.second_line("b", "--sample", "2", "--max-requests", "15")
+        self.assertEqual(line, self.WARNING.format(n=2, need=20, budget=15, advice="Raise --max-requests or lower --sample."))
+
+    def test_what_the_run_will_ask_is_flushed_before_it_asks(self):
+        class Stream(io.StringIO):
+            unflushed = False
+
+            def write(self, text):
+                self.unflushed = True
+                return super().write(text)
+
+            def flush(self):
+                self.unflushed = False
+
+        seen = []
+
+        class Paused:
+            def __init__(self, *args):
+                pass
+
+            def run(self):
+                seen.append((stream.unflushed, stream.getvalue()))
+
+        stream = Stream()
+        with mock.patch.object(cli, "Run", Paused), contextlib.redirect_stdout(stream):
+            cli.main(["check", self.base + "/", "--allow-private", "--out", str(Path(self.tmp.name) / "a"), "--sample", "11"])
+        (unflushed, text), = seen
+        self.assertFalse(unflushed)
+        self.assertEqual(len(text.splitlines()), 2)
+        self.assertIn("A sample of 11 datasets", text)
+
+
 
 class McpOptions(Cli):
     """`--mcp` and `--mcp-hide-path`."""
