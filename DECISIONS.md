@@ -462,3 +462,11 @@ A reader given only the README and a complete run could not find a total of pass
 - **`tools/mutation_check.py` copies `docs` and `tools` too, and runs its baseline suite in such a copy.** The new test reads `docs/reference.md`; in a copy without it the test failed under every mutation, so each mutation whose tests include `tests.test_cli` read as killed whatever it changed. A gate run started on the first commit of this branch was stopped for that reason and does not count. The baseline in a copy then showed an older gap of the same kind: tests that read `tools/` (`tests.test_wheel_check`, `tests.test_ckan_sample`) failed in every copy. One mutation runs the whole suite (`latch-body-reads-followed-redirects`) and so had been read as killed for that reason since those tests were added; rerun with the copy made whole, it is killed. No other mutation names those test modules. Reverse: `copy_tree`.
 - From a second cold read of the README (11 December): the source-checkout line says `python3`; `--ca-file` names its use for a development site.
 - Found clean: links and anchors between the documents; `tests/mutations.json` (no duplicate id, every `old` once).
+
+## 2026-12-11: A check of one item has its row in the report
+
+Found by the adversarial pass over the changes since 0.6.0, reproduced with `--sample 1` on both fixtures: `report.md` listed the rows that did not pass only for checks with more than one item (and for MCP checks), so with a sample of one, or a check that always has one item (`api.error-names-columns`, `api.sql`, `api.description`), the detail of the failing row was in `results.json` and nowhere in the report. The sentence added under "Items that did not pass" earlier that day said nothing was lost.
+
+- **Every row that did not pass is listed, whatever the number of items.** Reason: the row's detail is what says what to fix (which request, what the portal answered). Cost: a check whose one row repeats its summary is listed twice. Reverse: the test on `shown` in `results.py::report`.
+- The sentence under the heading, the README and the reference now say what is listed and claim nothing about summaries.
+- Tests: `tests/test_results.py::test_a_check_of_one_item_has_its_row_in_the_report`; mutation `s2-single-failure-hidden` repointed, `items-passing-row-shown` added.

@@ -169,8 +169,18 @@ class Documents(unittest.TestCase):
         self.assertEqual(tally(document), said)
         report = results.report(document)
         self.assertIn(said, report)
-        self.assertIn("## Items that did not pass\n\nThe rows that did not pass, of the checks made over several items (datasets, "
-                      "distributions) and of the MCP checks. Any other check has all it found in its summary above.\n\n`a.five`:", report)
+        self.assertIn("## Items that did not pass\n\nThe rows that did not pass, check by check: a sampled dataset or distribution, "
+                      "a tool, or the one thing a check looked at, with what was found there.\n\n`a.five`:", report)
+
+    def test_a_check_of_one_item_has_its_row_in_the_report(self):
+        # --sample 1, or a sample with one distribution: the detail of the one row is in no summary.
+        results = Results(self.fetcher, target="https://portal.test/")
+        results.add_finding("api.metadata", 4, "fail", "0 of 1", items=[
+            {"key": "zoning", "status": "fail", "reason": None, "detail": "package_show answered 500"}])
+        results.add_finding("api.sql", 4, "pass", "1 of 1", items=[{"key": "roads", "status": "pass", "reason": None, "detail": "fine"}])
+        report = results.report(results.document())
+        self.assertIn("`api.metadata`:\n\n| Item | Status | Detail |\n|---|---|---|\n| `zoning` | fail | `package_show answered 500` |", report)
+        self.assertNotIn("`api.sql`:", report)
 
     def test_one_check_is_not_called_checks(self):
         results = Results(self.fetcher, target="https://portal.test/")
