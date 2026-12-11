@@ -157,7 +157,7 @@ class Documents(unittest.TestCase):
         for name, status in (("a.one", "pass"), ("a.two", "fail"), ("a.three", "pass"), ("a.four", "not-applicable")):
             results.add_finding(name, 1, status, "s")
         document = results.document()
-        said = ("4 checks: 2 pass, 1 fail, 1 not-applicable. The run is complete: every check ran, and nothing was refused "
+        said = ("4 checks, by the status of each: 2 pass, 1 fail, 1 not-applicable. The run is complete: every check ran, and nothing was refused "
                 "or left untested. Complete does not mean passing.")
         self.assertEqual(tally(document), said)
         self.assertIn(f"## Findings\n\n{said}\n\n### 1. Access", results.report(document))
@@ -165,17 +165,17 @@ class Documents(unittest.TestCase):
         results.add_finding("a.five", 1, "pass", "s", items=[{"key": "k", "status": "refused", "detail": ""},
                                                              {"key": "l", "status": "pass", "detail": ""}])
         document = results.document()
-        said = "5 checks: 3 pass, 1 fail, 1 not-applicable. The run is incomplete: a check was refused or not tested, or an origin stopped early."
+        said = "5 checks, by the status of each: 3 pass, 1 fail, 1 not-applicable. The run is incomplete: a check, or an item within one, was refused or not tested, or an origin stopped early."
         self.assertEqual(tally(document), said)
         report = results.report(document)
         self.assertIn(said, report)
-        self.assertIn("## Items that did not pass\n\nThe rows of the checks made over several items (datasets, distributions, "
-                      "tools). A check of one thing has all it found in its summary above.\n\n`a.five`:", report)
+        self.assertIn("## Items that did not pass\n\nThe rows that did not pass, of the checks made over several items (datasets, "
+                      "distributions) and of the MCP checks. Any other check has all it found in its summary above.\n\n`a.five`:", report)
 
     def test_one_check_is_not_called_checks(self):
         results = Results(self.fetcher, target="https://portal.test/")
         results.add_finding("a.one", 1, "not-tested", "s", reason="budget")
-        self.assertTrue(tally(results.document()).startswith("1 check: 1 not-tested. The run is incomplete"))
+        self.assertTrue(tally(results.document()).startswith("1 check, by the status of each: 1 not-tested. The run is incomplete"))
 
     def test_a_0_2_file_written_before_crawl_delay_was_recorded_still_validates(self):
         results = Results(self.fetcher, target="https://portal.test/")

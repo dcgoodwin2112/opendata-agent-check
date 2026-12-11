@@ -112,8 +112,8 @@ def tally(document) -> str:
     counts = ", ".join(f"{count} {status}" for status in STATUSES
                        if (count := sum(1 for finding in findings if finding["status"] == status)))
     whole = ("The run is complete: every check ran, and nothing was refused or left untested. Complete does not mean passing." if document["run"]["complete"]
-             else "The run is incomplete: a check was refused or not tested, or an origin stopped early.")
-    return f"{len(findings)} check{'' if len(findings) == 1 else 's'}: {counts}. {whole}"
+             else "The run is incomplete: a check, or an item within one, was refused or not tested, or an origin stopped early.")
+    return f"{len(findings)} check{'' if len(findings) == 1 else 's'}, by the status of each: {counts}. {whole}"
 
 
 class Results:
@@ -376,8 +376,8 @@ class Results:
                         details.append(f"| | | {finding['items_omitted']} more item(s) are not listed |")
         if details:
             lines += ["", "## Items that did not pass", "",
-                      "The rows of the checks made over several items (datasets, distributions, tools). A check of one thing "
-                      "has all it found in its summary above."] + details
+                      "The rows that did not pass, of the checks made over several items (datasets, distributions) and of "
+                      "the MCP checks. Any other check has all it found in its summary above."] + details
         lines += ["", "## Origins", "", "| Origin | Requests | Interval used | robots.txt | Stopped |", "|---|---|---|---|---|"]
         for origin, state in document["origins"].items():
             stopped = f"{state['stopped']}: {state['stop_detail']}" if state["stopped"] else "no"

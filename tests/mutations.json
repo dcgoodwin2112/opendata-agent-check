@@ -20435,7 +20435,7 @@
   {
     "id": "totals-items-note",
     "file": "src/opendata_agent_check/results.py",
-    "old": "            lines += [\"\", \"## Items that did not pass\", \"\",\n                      \"The rows of the checks made over several items (datasets, distributions, tools). A check of one thing \"\n                      \"has all it found in its summary above.\"] + details",
+    "old": "            lines += [\"\", \"## Items that did not pass\", \"\",\n                      \"The rows that did not pass, of the checks made over several items (datasets, distributions) and of \"\n                      \"the MCP checks. Any other check has all it found in its summary above.\"] + details",
     "new": "            lines += [\"\", \"## Items that did not pass\"] + details",
     "tests": [
       "tests.test_results"

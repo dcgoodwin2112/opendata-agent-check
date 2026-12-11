@@ -63,7 +63,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`.
 - `refused`: the portal refused the request (401, 403, 429, `Retry-After`, a challenge page). The tool does not retry or work around it.
 - `not-tested` carries a reason, such as `robots-disallowed`, `off-origin` or `budget`.
 - `run.complete` is false when anything was refused or not tested. Complete does not mean passing. The report says which, with the count of each status, above the findings.
-- "Items that did not pass" in the report holds the rows of checks made over several items. A check of one thing has all it found in its summary.
+- "Items that did not pass" in the report holds the rows that did not pass, of checks made over several items (datasets, distributions) and of the MCP checks; any other check has all it found in its summary. A status with no check is left out of the counts.
 
 Every reason and its meaning: [docs/reference.md](docs/reference.md#findings).
 
@@ -93,7 +93,7 @@ opendata-agent-check check https://data.example.gov/ --mcp https://data.example.
 
 With `--mcp` or `--mcp-command` alone, the server's tools are listed and judged and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Two profiles ship, given by name: `dkan_mcp_server` (the Drupal module of that name) and `ckan-mcp-server` (`ondata/ckan-mcp-server` 0.4.147). Writing one: [docs/profiles.md](docs/profiles.md).
 
-A server run as a local program takes its arguments one `--mcp-arg` each, and gets only the environment variables named with `--mcp-env`:
+A server run as a local program takes its arguments one `--mcp-arg` each, and gets a short default environment plus the variables named with `--mcp-env` ([which](docs/reference.md#options)):
 
 ```bash
 opendata-agent-check check https://data.example.gov/ --mcp-command node --mcp-arg /path/to/ckan-mcp-server/dist/index.js \

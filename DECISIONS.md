@@ -451,3 +451,4 @@ A reader given only the README and a complete run could not find a total of pass
 - **`--profile` shows `NAME_OR_FILE` in `--help`**, as the README and the reference do.
 - README: who the tool is for, running from a source checkout, the shipped profiles by the names `--profile` takes, and an `--mcp-command` example with `--mcp-arg` and `--mcp-env`.
 - Tests: `tests/test_results.py` (`test_the_report_counts_each_status_and_says_whether_the_run_was_complete`, `test_one_check_is_not_called_checks`), `tests/test_cli.py` (`test_help_says_a_profile_is_a_name_or_a_file`, and the full run); 12 mutations.
+- **Diff review: 3 received, 3 reproduced, 3 fixed** (an item refused within a passing check made the run incomplete with no status in the counts to show for it; the note on "Items that did not pass" left out the MCP checks, which list a single row; the README said a local program gets only the named variables, where it also gets a default set).
