@@ -2,7 +2,7 @@
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents: whether an automated client can reach it, find its catalogue, read dataset pages, query its data API and, optionally, use its MCP server. It reports findings, not a score. It is for the people who run a portal, and for anyone assessing one. Design and roadmap: [PLAN.md](PLAN.md).
 
-**Status: 0.6.0, a pre-release.** It has been run on a handful of installations, one of them a production portal: [docs/evidence.md](docs/evidence.md). Treat a `fail` on another portal as something to verify.
+**Status: 0.7.0, a pre-release.** It has been run on a handful of installations, one of them a production portal: [docs/evidence.md](docs/evidence.md). Treat a `fail` on another portal as something to verify.
 
 ## Install
 
