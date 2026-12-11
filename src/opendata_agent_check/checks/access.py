@@ -228,11 +228,17 @@ def robots_agents(run) -> None:
 
 
 # Request purposes that are calls to the portal's data API.
-API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary"})
+MADE_DESPITE_ROBOTS = "made_despite_robots"  # evidence of access.robots-api: requests sent under --test-disallowed-api
+API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary",
+                          "dictionary-path"})
+# What --test-disallowed-api waives: requests whose URL this tool builds, or that are exactly the route the API names.
+# Not a link under the API that a publisher wrote to some other route there.
+WAIVABLE = API_PURPOSES - {"dictionary-path"}
 MAX_TARGETS = 300  # distinct API requests re-judged for the AI agent tokens; more than a default run makes
 _PURPOSE_WORDS = {"detect-dkan": "the DKAN platform probe", "detect-ckan": "the CKAN platform probe",
                   "enumerate": "listing the catalogue", "metadata": "dataset metadata", "datastore-query": "datastore queries",
-                  "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries"}
+                  "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries",
+                  "dictionary-path": "data dictionary links to other API routes"}
 
 
 def _api_purposes(run):
@@ -302,17 +308,27 @@ def robots_api(run) -> None:
               if entry["purpose"] in purposes and entry["outcome"] in ("off-origin", "blocked-url", "too-many-redirects")]
     evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped),
                 "not_judged": len(unread) + len(unmade), "tokens_checked": len(AI_TOKENS)}
+    # Requests robots.txt disallows that were made all the same (--test-disallowed-api): counted as sent, whichever
+    # of them this finding goes on to judge (a probe for the other platform is not one), and said whatever it finds.
+    made = fetcher.robots_waived_sent
+    if made:
+        evidence[MADE_DESPITE_ROBOTS] = made
+    waived = f" This run made {made} request(s) that robots.txt disallows, as asked (--test-disallowed-api)." if made else ""
+
+    def add(status, summary, **more):
+        run.results.add_finding("access.robots-api", 1, status, summary + ("" if status == "fail" and stopped else waived), **more)
+
     if not decisions and not unread and not unmade:
-        run.results.add_finding("access.robots-api", 1, "not-tested", "The run did not get as far as an API request, so "
+        add("not-tested", "The run did not get as far as an API request, so "
                                 "robots.txt was not consulted about the API.", reason="error", evidence=evidence)
         return
     if stopped:
         # Named by what they were for, not by their paths: a path can be the portal's own text.
         kinds = ", ".join(dict.fromkeys(_PURPOSE_WORDS[purpose] for purpose in stopped))
-        run.results.add_finding(
-            "access.robots-api", 1, "fail", f"robots.txt disallowed {len(stopped)} of the {len(decisions)} API requests this run "
-            f"set out to make ({kinds}). An agent that follows robots.txt cannot make them, and the checks that need them "
-            "were not run. The requests are in requests.jsonl."
+        add(
+            "fail", f"robots.txt disallowed {len(stopped)} of the {len(decisions)} API requests this run "
+            f"set out to make ({kinds}). An agent that follows robots.txt cannot make them"
+            + (f".{waived}" if made else ", and the checks that need them were not run.") + " The requests are in requests.jsonl."
             + (" The file's rules for agents it does not name disallow /api/, as the robots.txt CKAN ships does."
                if _shipped_rule(run, decisions) else ""), evidence=evidence)
         return
@@ -333,38 +349,38 @@ def robots_api(run) -> None:
             also = f" It disallows one or more of them to {_ungraded(kinds)}: counted, not graded."
         if kinds["user"]:
             # Before anything that leaves the question open: a confirmed denial is a denial whatever else is unknown.
-            run.results.add_finding(
-                "access.robots-api", 1, "fail", "robots.txt did not stop this client's API requests, but disallows one or "
+            add(
+                "fail", "robots.txt did not stop this client's API requests, but disallows one or "
                 f"more of the same requests to {len(kinds['user'])} of the {len(USER_TOKENS)} agents acting for a user that "
                 f"were checked ({', '.join(kinds['user'])}).{also}", evidence=evidence)
             return
     # An API request to an origin whose robots.txt was not read (one a redirect led to, say), or a hop the
     # tool would not make, was never judged: without a confirmed denial, that leaves the question open.
     if unread:
-        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unread)} API request(s) went to an origin whose "
+        add("not-tested", f"{len(unread)} API request(s) went to an origin whose "
                                 f"robots.txt was not read, so what it says about them is unknown.{also}",
                                 reason="robots-unreachable", evidence=evidence)
     elif unmade:
-        run.results.add_finding("access.robots-api", 1, "not-tested", f"{len(unmade)} API request(s) were redirected to a URL "
+        add("not-tested", f"{len(unmade)} API request(s) were redirected to a URL "
                                 f"this run did not request, so robots.txt was not judged for where they led.{also}",
                                 reason=OUTCOME_TO_FINDING[unmade[0]][1], evidence=evidence)
     elif run.adapter is None and run.probe_untested:
-        run.results.add_finding("access.robots-api", 1, "not-tested", "robots.txt allows the platform probes, but one was "
+        add("not-tested", "robots.txt allows the platform probes, but one was "
                                 f"refused or was not made, so the platform and its API requests are unknown.{also}",
                                 reason=run.probe_untested, evidence=evidence)
     elif run.adapter is None:
         # The probes were allowed and made; nothing answered as a supported platform.
-        run.results.add_finding("access.robots-api", 1, "not-applicable", "No supported platform was detected, so there is no "
+        add("not-applicable", "No supported platform was detected, so there is no "
                                 "data API to judge robots.txt against.", evidence=evidence)
     elif len(judged) < len(decisions):
         # No denial among those judged is not "no denial".
-        run.results.add_finding(
-            "access.robots-api", 1, "not-tested", f"robots.txt allowed this client all {len(decisions)} API requests it set out to make. "
+        add(
+            "not-tested", f"robots.txt allowed this client all {len(decisions)} API requests it set out to make. "
             f"Only the first {len(judged)} were judged for the AI agent tokens, with no denial to an agent acting for a user "
             f"among them; the rest were not.{also}",
             reason="budget", evidence=evidence)
     else:
-        run.results.add_finding("access.robots-api", 1, "pass", f"robots.txt allowed all {len(decisions)} API requests this run "
+        add("pass", f"robots.txt allowed all {len(decisions)} API requests this run "
                                 f"set out to make, to this client and to the {len(USER_TOKENS)} agents acting for a user that "
                                 f"were checked.{also}", evidence=evidence)
 

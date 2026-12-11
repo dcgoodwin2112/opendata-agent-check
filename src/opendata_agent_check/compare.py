@@ -16,6 +16,12 @@ _SAMPLED = frozenset(name for name, _ in SAMPLE_FINDINGS)
 _OF_TARGET = frozenset({"access.home", "access.api-link", "access.markdown", "access.robots-agents"})
 
 
+def _waived(run) -> bool:
+    """Whether a run made requests its portal's robots.txt disallows: said by the finding that judges the file."""
+    made = next((f.get("evidence", {}).get("made_despite_robots") for f in run["findings"] if f["id"] == "access.robots-api"), None)
+    return type(made) is int and made > 0
+
+
 def _same_page(a, b) -> bool:
     """Whether two runs asked for the same page: as requested, so a host given with and without its "/" is one page."""
     def page(run):
@@ -101,6 +107,8 @@ def _coverage(a, b) -> list:
         notes.append("the runs are of different origins")
     elif not _same_page(a, b):
         notes.append("the runs requested different target pages")
+    if _waived(a) != _waived(b):
+        notes.append("one run made API requests that robots.txt disallows (--test-disallowed-api) and the other did not")
     if (a.get("platform") or {}).get("name") != (b.get("platform") or {}).get("name"):
         notes.append("the runs detected different platforms")
     elif _portal(a) != _portal(b) and a["run"]["origin"] == b["run"]["origin"]:

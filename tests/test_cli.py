@@ -302,6 +302,28 @@ class CheckOptions(unittest.TestCase):
         document = json.loads((Path(out) / "results.json").read_text()) if code == 0 else None
         return code, stdout, stderr, document, out
 
+    def test_the_api_of_a_portal_whose_robots_disallows_it_is_tested_when_asked(self):
+        self.portal.routes["/robots.txt"] = (200, {"Content-Type": "text/plain"}, b"User-agent: *\nDisallow: /api/\n")
+        code, stdout, stderr, document, out = self.check("asked", "--test-disallowed-api")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(stdout.splitlines()[1], "robots.txt will not stop this run's API requests to the portal (--test-disallowed-api). "
+                                                 "Use it on a portal you operate, or with its operator's agreement.")
+        findings = {finding["id"]: finding for finding in document["findings"]}
+        made = findings["access.robots-api"]["evidence"]["made_despite_robots"]
+        self.assertEqual((findings["access.robots-api"]["status"], findings["api.platform"]["status"]), ("fail", "pass"))
+        self.assertIn(f"- **robots.txt was not followed for {made} API request(s) to the portal**", (Path(out) / "report.md").read_text())
+        lines = [json.loads(line) for line in (Path(out) / "requests.jsonl").read_text().splitlines()]
+        self.assertEqual(sum(1 for line in lines if line["detail"].startswith("robots.txt disallows this request; it was made as asked")), made)
+        # Not asked: as before.
+        code, stdout, _, document, out = self.check("plain")
+        findings = {finding["id"]: finding for finding in document["findings"]}
+        self.assertEqual((findings["access.robots-api"]["status"], findings["api.platform"]["reason"]), ("fail", "robots-disallowed"))
+        self.assertNotIn("--test-disallowed-api", stdout + (Path(out) / "report.md").read_text() + (Path(out) / "requests.jsonl").read_text())
+        # A model's requests follow robots.txt: the task commands do not take the option.
+        for command in (["questions", self.base + "/"], ["tasks", self.base + "/", "--questions", "q.json", "--provider", "anthropic", "--model", "m"]):
+            code, _, stderr = run(command + ["--allow-private", "--test-disallowed-api"])
+            self.assertEqual(code, 2, command[0])
+
     def test_same_sample_takes_the_directory_a_run_wrote_to(self):
         code, _, _, document, out = self.check("first")
         self.assertEqual(code, 0)

@@ -62,6 +62,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`.
 - A finding over the sample lists each dataset or distribution it looked at, and passes only when every one that could be tested passes.
 - `refused`: the portal refused the request (401, 403, 429, `Retry-After`, a challenge page). The tool does not retry or work around it.
 - `not-tested` carries a reason, such as `robots-disallowed`, `off-origin` or `budget`.
+- **A `robots.txt` that disallows the API.** The `robots.txt` CKAN ships disallows `/api/` to every agent. The tool follows it: `access.robots-api` fails and the data API checks are `not-tested (robots-disallowed)`. On a portal you operate, `--test-disallowed-api` makes those requests anyway: the finding about `robots.txt` stands, the API is tested, and the report says the file was not followed for them. Nothing else in `robots.txt` is waived, and a refusal (403, 429, a challenge page) still ends the run's requests.
 - `run.complete` is false when anything was refused or not tested. Complete does not mean passing. The report says which, with the count of each status, above the findings.
 - "Items that did not pass" in the report holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there; at most 60 rows a check, and the report says so where a row that did not pass may have been left out. A status with no check is left out of the counts.
 
@@ -80,6 +81,7 @@ Every reason and its meaning: [docs/reference.md](docs/reference.md#findings).
 | `--vantage LABEL` | A label for where the run was made from; the tool records nothing about the machine |
 | `--ca-file PEM` | Authorities to trust in addition to the system's: a development site's local authority, for example |
 | `--validate` | Validate the datasets of `/data.json` against the schema of the DCAT-US version it declares (1.1 or 3.0). Needs the `validate` extra |
+| `--test-disallowed-api` | Test the data API though `robots.txt` disallows it (stock CKAN does). For a portal you operate, or with its operator's agreement |
 | `--mcp ENDPOINT` or `--mcp-command PROGRAM` | An MCP server to list the tools of, over Streamable HTTP or stdio. `--mcp-command` runs local code with your permissions |
 | `--profile NAME_OR_FILE` | Which of the server's tools may be called, and how. Without one, no tool is called |
 

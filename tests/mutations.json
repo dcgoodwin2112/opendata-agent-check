@@ -322,8 +322,8 @@
   {
     "id": "f-latch-not-consulted",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if judge:",
-    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if judge:",
+    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            waived = False",
+    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            waived = False",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -2825,8 +2825,8 @@
   {
     "id": "dkan-dictionary-origin-by-prefix",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "own = origin == self.fetcher.origin and (self.local(target) or \"\")",
-    "new": "own = distribution.dictionary_url.startswith(self.base) and (self.local(target) or \"\")",
+    "old": "own = origin == self.fetcher.origin and local",
+    "new": "own = distribution.dictionary_url.startswith(self.base) and local",
     "tests": [
       "tests.test_adapters"
     ]
@@ -2834,8 +2834,8 @@
   {
     "id": "dkan-any-dictionary-url-marked",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
-    "new": "True",
+    "old": "own = origin == self.fetcher.origin and local.startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
+    "new": "own = origin == self.fetcher.origin",
     "tests": [
       "tests.test_adapters"
     ]
@@ -3410,8 +3410,8 @@
   {
     "id": "dictionary-link-counted-as-api",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "purpose=\"dictionary\" if own else \"dictionary-link\"",
-    "new": "purpose=\"dictionary\"",
+    "old": "\"dictionary-path\" if own else \"dictionary-link\"",
+    "new": "\"dictionary-path\"",
     "tests": [
       "tests.test_run"
     ]
@@ -18354,8 +18354,8 @@
   {
     "id": "bp-dkan-dictionary-beside",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore",
-    "new": "target.removeprefix(self.base_path).startswith(\"/api/1/metastore",
+    "old": "            local = self.local(target) or \"\"\n",
+    "new": "            local = target.removeprefix(self.base_path)\n",
     "tests": [
       "tests.test_base_path"
     ]
@@ -20720,6 +20720,213 @@
     "new": "right = lambda run: len({id(t) for t in run[\"tasks\"][\"trials\"]",
     "tests": [
       "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "waive-any-purpose",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and origin == self.origin\n                          and redirects == 0 and not task)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-any-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and purpose in self.robots_waived\n                          and redirects == 0 and not task)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-redirects",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin and not task)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-task-requests",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-never",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = False",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-not-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            waived = waived and hop.address is not None\n            if waived:\n                self.robots_waived_sent += 1\n",
+    "new": "            waived = waived and hop.address is not None\n",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-not-marked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "said = lambda detail=\"\": (f\"{WAIVED_DETAIL}. {detail}\" if detail else WAIVED_DETAIL) if waived else detail",
+    "new": "said = lambda detail=\"\": detail",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-mark-drops-detail",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(f\"{WAIVED_DETAIL}. {detail}\" if detail else WAIVED_DETAIL) if waived else detail",
+    "new": "WAIVED_DETAIL if waived else detail",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-default-on",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self.robots_waived = frozenset(robots_waived)",
+    "new": "self.robots_waived = frozenset(robots_waived) or frozenset({'detect-ckan'})",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-evidence-missing",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if made:\n        evidence[MADE_DESPITE_ROBOTS] = made\n",
+    "new": "",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-summary-silent",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "summary + (\"\" if status == \"fail\" and stopped else waived)",
+    "new": "summary",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-stopped-summary-old",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "+ (f\".{waived}\" if made else \", and the checks that need them were not run.\")",
+    "new": "+ \", and the checks that need them were not run.\"",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-report-bullet",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if isinstance(made, int) and made > 0:\n            lines.append(f\"- **robots.txt was not followed",
+    "new": "        if False:\n            lines.append(f\"- **robots.txt was not followed",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-compare-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if _waived(a) != _waived(b):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-compare-note-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return type(made) is int and made > 0",
+    "new": "    return True",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-cli-not-passed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "robots_waived=WAIVABLE if args.test_disallowed_api else (),",
+    "new": "robots_waived=(),",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "waive-cli-always",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "robots_waived=WAIVABLE if args.test_disallowed_api else (),",
+    "new": "robots_waived=WAIVABLE,",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "waive-cli-silent",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.test_disallowed_api:\n            say(\"robots.txt will not stop",
+    "new": "        if False:\n            say(\"robots.txt will not stop",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "waive-counts-failed-dial",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            waived = waived and hop.address is not None\n            if waived:",
+    "new": "            if waived:",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-dictionary-path",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "WAIVABLE = API_PURPOSES - {\"dictionary-path\"}",
+    "new": "WAIVABLE = API_PURPOSES",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "dictionary-item-any-route",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "item = own and _DICTIONARY_ITEM.fullmatch(local) is not None",
+    "new": "item = own",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "dictionary-item-prefix-match",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "item = own and _DICTIONARY_ITEM.fullmatch(local) is not None",
+    "new": "item = own and _DICTIONARY_ITEM.match(local) is not None",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "dictionary-path-not-api",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"sql\", \"row-limit\", \"dictionary\",\n                          \"dictionary-path\"})",
+    "new": "\"sql\", \"row-limit\", \"dictionary\"})",
+    "tests": [
+      "tests.test_disallowed_api"
     ]
   }
 ]

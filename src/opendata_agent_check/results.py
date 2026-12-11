@@ -350,6 +350,13 @@ class Results:
         if "budget" in reasons:
             lines.append("- **The request budget ran out** (`--max-requests`). Checks marked `budget` were not made; "
                          "that is a limit of this run, not a finding about the portal.")
+        made = next((finding["evidence"].get("made_despite_robots") for finding in document["findings"]
+                     if finding["id"] == "access.robots-api"), None)
+        if isinstance(made, int) and made > 0:
+            lines.append(f"- **robots.txt was not followed for {made} API request(s) to the portal**, as asked with "
+                         "`--test-disallowed-api`: the operator's word that the API may be tested. The file asks agents not to make "
+                         "them; `access.robots-api` says so, and the findings that rest on them describe an API an agent that "
+                         "follows robots.txt does not reach. Each is marked in `requests.jsonl`.")
         if not run["complete"]:
             lines.append("- **The run is incomplete.** A check, or an item within one, was refused or not tested, or an origin stopped early; "
                          "see Findings and Origins below.")
