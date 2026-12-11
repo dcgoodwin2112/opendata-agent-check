@@ -20202,8 +20202,8 @@
   {
     "id": "budget-warning-per-dataset",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "    return 10 + 5 * datasets\n",
-    "new": "    return 10 + 4 * datasets\n",
+    "old": "    return 20 + 4 * datasets\n",
+    "new": "    return 20 + 3 * datasets\n",
     "tests": [
       "tests.test_cli"
     ]
@@ -20211,8 +20211,8 @@
   {
     "id": "budget-warning-fixed-part",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "    return 10 + 5 * datasets\n",
-    "new": "    return 9 + 5 * datasets\n",
+    "old": "    return 20 + 4 * datasets\n",
+    "new": "    return 19 + 4 * datasets\n",
     "tests": [
       "tests.test_cli"
     ]
@@ -20418,8 +20418,8 @@
   {
     "id": "totals-not-in-report",
     "file": "src/opendata_agent_check/results.py",
-    "old": "lines += [\"\", \"## Findings\", \"\", tally(document)]",
-    "new": "lines += [\"\", \"## Findings\"]",
+    "old": "lines += [\"\", \"## Findings\", \"\", tally(document), \"\",",
+    "new": "lines += [\"\", \"## Findings\", \"\",",
     "tests": [
       "tests.test_results"
     ]
@@ -20612,6 +20612,96 @@
     "new": "    return True",
     "tests": [
       "tests.test_compare"
+    ]
+  },
+  {
+    "id": "same-sample-file-only",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "    if os.path.isdir(path):\n        path = os.path.join(path, \"results.json\")  # the directory a run wrote to",
+    "new": "    if False:\n        path = os.path.join(path, \"results.json\")  # the directory a run wrote to",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "robots-said-rules",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"rules\": \"robots.txt was read: it has rules for this client.\",",
+    "new": "\"rulez\": \"robots.txt was read: it has rules for this client.\",",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "robots-said-no-rules",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"no-rules-for-this-client\": \"robots.txt was read: it has no rules",
+    "new": "\"no-rules\": \"robots.txt was read: it has no rules",
+    "tests": [
+      "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "report-checks-page-link",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "tally(document), \"\",\n                  f\"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}\"]",
+    "new": "tally(document)]",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "all-trials-any-outcome",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "if t[\"condition\"] == condition and t[\"outcome\"] == \"correct\"\n                                and t[\"question\"] in common",
+    "new": "if t[\"condition\"] == condition and t[\"outcome\"] in _COMPLETED\n                                and t[\"question\"] in common",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-any-condition",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "sum(1 for t in run[\"tasks\"][\"trials\"] if t[\"condition\"] == condition and t[\"outcome\"] == \"correct\"",
+    "new": "sum(1 for t in run[\"tasks\"][\"trials\"] if t[\"outcome\"] == \"correct\"",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-past-attempts",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "and t[\"question\"] in common and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"] <= made)\n        rows.append",
+    "new": "and t[\"question\"] in common and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"])\n        rows.append",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-scheduled",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"scheduled\": len(common) * made,",
+    "new": "\"scheduled\": len(every),",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-sides-swapped",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"before_all\": right(a), \"after_all\": right(b),",
+    "new": "\"before_all\": right(b), \"after_all\": right(a),",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-not-printed",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    lines.append(f\"      correct of all {row['scheduled']} trials both runs set out to make, completed or not: \"\n                 f\"{row['before_all']} -> {row['after_all']}\")\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_record"
     ]
   }
 ]

@@ -23,7 +23,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There 
 | `missing` | a dataset or distribution that the earlier run read (`--same-sample`) now answers "not found" |
 | `error` | the request failed, or something the check needs was not read |
 
-- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early. Complete does not mean passing. The terminal and `report.md` state the count of each status and whether the run was complete, in both cases. "Items that did not pass" in `report.md` holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there; at most 60 rows a check are kept, those that did not pass first, and the report counts the rows left out where one of them may not have passed (`items_omitted` in `results.json` counts them always). The counts are of checks, by the status of each; a status with no check is left out, and an item refused or not tested within a passing check still makes the run incomplete.
+- `run.complete` in `results.json` is false when anything was refused or not tested, or an origin stopped early. Complete does not mean passing. The terminal and `report.md` state the count of each status and whether the run was complete, in both cases. `report.md` links `docs/checks.md` (why each check is there, how strong the evidence is, which agents the robots checks name). "Items that did not pass" in `report.md` holds each row that did not pass, check by check (a sampled dataset or distribution, a tool, or the one thing a check looked at), with what was found there; at most 60 rows a check are kept, those that did not pass first, and the report counts the rows left out where one of them may not have passed (`items_omitted` in `results.json` counts them always). The counts are of checks, by the status of each; a status with no check is left out, and an item refused or not tested within a passing check still makes the run incomplete.
 
 ## Checks
 
@@ -31,7 +31,7 @@ Why each check is there, and how strong the evidence for it is: [checks.md](chec
 
 | Layer | Check | Passes when |
 |---|---|---|
-| 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing) |
+| 1 Access | `access.robots` | `robots.txt` was read (a missing file counts: it forbids nothing). The summary says whether the file has rules for this client |
 | | `access.home` | the page at the target URL answers 2xx to this client. Where a redirect the run followed led to another origin, or out of the target's path, this finding, `access.api-link` and `access.markdown` say which page was read; evidence lists rate-limit headers and a guessed edge vendor |
 | | `access.api-link` | the page at the target URL, as served without JavaScript, carries a `service-desc` or `service-doc` link ([RFC 8631](https://www.rfc-editor.org/rfc/rfc8631.html)) in its `Link` header or its markup. No extra request: the home page's answer is read. An ordinary link with no such relation is not counted, nor one whose target a client without scripts cannot follow (`javascript:`, `#`, the page's own address with a fragment), nor a `Link` value with an `anchor`. Where the home page was refused, so is this. A page that answered 404 or 5xx, came in a content coding this tool does not decode, or was cut short (its markup, or a `Link` header past 16 KiB) with no link in the part read is `not-tested (error)` |
 | | `access.robots-agents` | `robots.txt` does not disallow the page at the target URL to an agent acting for a user (6 published tokens, such as `ChatGPT-User` and `Claude-User`), nor to agents it does not name. A disallow to a search indexer (4 tokens) or to another crawler (10: training, a public corpus, or a token with no first-party page) is counted in the summary and evidence and does not fail the check. No file is a `pass`; a file that could not be read is `not-tested` |
@@ -78,9 +78,9 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 |---|---|
 | `--out DIR` | Output directory (default `oac-results`). If it already holds results the run is refused before any request: choose another directory or remove them |
 | `--platform auto\|dkan\|ckan` | The platform (default: detect it). A named platform is still confirmed with one request |
-| `--sample N` | Datasets to look at (default 5; 1 to 20). A sample over 10 usually needs a larger `--max-requests` (about 10 requests, and 5 for each dataset); the run says so before it starts |
+| `--sample N` | Datasets to look at (default 5; 1 to 20). A sample over 10 usually needs a larger `--max-requests` (about 20 requests, and 4 for each dataset); the run says so before it starts |
 | `--seed TEXT` | Fixes which datasets are sampled. The same seed and catalogue give the same sample |
-| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 to 0.5, of a portal under the same path). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
+| `--same-sample RESULTS_JSON` | Look at the datasets and distributions an earlier run of the same portal sampled (a `results.json` of schema 0.2 to 0.5, or the directory that holds it, of a portal under the same path). `--seed` and `--sample` are then ignored. One that is gone is reported `not-tested (missing)`; nothing replaces it |
 | `--allow-origin ORIGIN` | Another origin the run may request, as `scheme://host[:port]` (a separate download host, for example). Repeatable |
 | `--allow-private` | Allow loopback and private addresses and plain `http`. For a local development site |
 | `--max-requests N` | Request budget per origin (default 60; 1 to 1000) |

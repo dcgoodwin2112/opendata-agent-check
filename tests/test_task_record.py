@@ -460,6 +460,29 @@ class Comparing(Base):
         self.assertEqual(lines.count("      per attempt: one attempt in common, so no spread between attempts"), 4)
         self.assertNotIn("Counts, not rates", "\n".join(lines))
 
+    def test_correct_is_also_counted_over_every_trial_both_runs_set_out_to_make(self):
+        a = self.document(attempts=3)
+        n = len(self.questions)
+        right = lambda run: sum(1 for t in run["tasks"]["trials"] if t["condition"] == "fetch" and t["outcome"] == "correct")
+        self.set_outcome(a, "fetch", "correct", lambda q, attempt: True)
+        self.set_outcome(a, "fetch", "wrong", lambda q, attempt: q == 1)
+        b = copy.deepcopy(a)
+        # The second run lost a question's three trials to a limit, and a wrong answer of the first is cut short in it.
+        self.set_outcome(b, "fetch", "limit", lambda q, attempt: q == 0 or (q, attempt) == (1, 1), "tokens")
+        row = self.row(a, b)
+        self.assertEqual((row["scheduled"], row["before_all"], row["after_all"]), (3 * n, right(a), right(b)))
+        self.assertEqual((right(a), right(b)), (3 * (n - 1), 3 * (n - 2)))
+        # Over what both completed the runs look alike; over all they set out to do, the second did less.
+        self.assertEqual((row["before"], row["after"]), (3 * (n - 2), 3 * (n - 2)))
+        lines = compare.render(compare.compare(a, b))
+        self.assertIn(f"      correct of all {3 * n} trials both runs set out to make, completed or not: {3 * (n - 1)} -> {3 * (n - 2)}", lines)
+        # A trial past the attempts both made, or of a question one run did not ask, is in neither count.
+        fewer = copy.deepcopy(b)
+        fewer["tasks"]["limits"]["attempts"] = 2
+        fewer["tasks"]["trials"] = [t for t in fewer["tasks"]["trials"] if t["attempt"] <= 2]
+        row = self.row(a, fewer)
+        self.assertEqual((row["scheduled"], row["before_all"], row["after_all"]), (2 * n, 2 * (n - 1), 2 * (n - 2)))
+
     def test_per_attempt_counts_are_over_pairs_both_runs_completed(self):
         a = self.document(attempts=3)
         n = len(self.questions)

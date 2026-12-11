@@ -93,7 +93,10 @@ def home_and_robots(run) -> None:
         asked = state.get("crawl_delay_seconds")
         delay = "" if asked is None else (f" It asks for {asked:g} s between requests; this run's interval is "
                                           f"{state.get('min_interval_seconds'):g} s.")
-        results.add_finding("access.robots", 1, "pass", f"robots.txt was read: {robots}.{delay}",
+        said = {"rules": "robots.txt was read: it has rules for this client.",
+                "no-rules-for-this-client": "robots.txt was read: it has no rules for this client, so nothing is disallowed to it."}.get(
+                    robots, f"robots.txt was read: {robots}.")  # "none (404)": there is no file, which disallows nothing
+        results.add_finding("access.robots", 1, "pass", f"{said}{delay}",
                             evidence={"robots": robots, "group": state.get("robots_group"), "crawl_delay_seconds": asked},
                             requests=seqs)
 

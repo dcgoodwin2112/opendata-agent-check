@@ -301,6 +301,18 @@ class CheckOptions(unittest.TestCase):
         document = json.loads((Path(out) / "results.json").read_text()) if code == 0 else None
         return code, stdout, stderr, document, out
 
+    def test_same_sample_takes_the_directory_a_run_wrote_to(self):
+        code, _, _, document, out = self.check("first")
+        self.assertEqual(code, 0)
+        code, _, stderr, again, _ = self.check("second", "--same-sample", out)
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertTrue(again["sample"]["reused"])
+        self.assertEqual([d["key"] for d in again["sample"]["datasets"]], [d["key"] for d in document["sample"]["datasets"]])
+        empty = Path(self.tmp.name) / "empty"
+        empty.mkdir()
+        code, _, stderr, _, _ = self.check("third", "--same-sample", str(empty))
+        self.assertEqual((code, stderr.strip()), (2, "opendata-agent-check: --same-sample: the file could not be read"))
+
     def test_the_sample_of_an_older_run_whose_target_had_a_query_is_still_reused(self):
         code, _, _, document, out = self.check("old")
         self.assertEqual(code, 0)
@@ -458,12 +470,12 @@ class CheckOptions(unittest.TestCase):
 
     def test_a_sample_the_budget_is_unlikely_to_cover_is_said_first(self):
         line, _ = self.second_line("a", "--sample", "11")
-        self.assertEqual(line, self.WARNING.format(n=11, need=65, budget=60, advice="Raise --max-requests or lower --sample."))
-        line, _ = self.second_line("b", "--sample", "20", "--max-requests", "109")
-        self.assertEqual(line, self.WARNING.format(n=20, need=110, budget=109, advice="Raise --max-requests or lower --sample."))
+        self.assertEqual(line, self.WARNING.format(n=11, need=64, budget=60, advice="Raise --max-requests or lower --sample."))
+        line, _ = self.second_line("b", "--sample", "20", "--max-requests", "99")
+        self.assertEqual(line, self.WARNING.format(n=20, need=100, budget=99, advice="Raise --max-requests or lower --sample."))
 
     def test_a_sample_the_budget_is_likely_to_cover_is_not_warned_of(self):
-        for name, extra in (("a", []), ("b", ["--sample", "10"]), ("c", ["--sample", "20", "--max-requests", "110"])):
+        for name, extra in (("a", []), ("b", ["--sample", "10"]), ("c", ["--sample", "20", "--max-requests", "100"])):
             with self.subTest(extra=extra):
                 line, _ = self.second_line(name, *extra)
                 self.assertEqual(line, "access.robots: pass")
@@ -471,16 +483,16 @@ class CheckOptions(unittest.TestCase):
     def test_a_reused_sample_is_counted_by_its_own_size(self):
         _, out = self.second_line("a", "--sample", "3")
         saved = str(Path(out) / "results.json")
-        line, _ = self.second_line("b", "--same-sample", saved, "--sample", "20", "--max-requests", "30")
+        line, _ = self.second_line("b", "--same-sample", saved, "--sample", "20", "--max-requests", "32")
         self.assertEqual(line, "access.robots: pass")  # three datasets, not the twenty asked for
-        line, _ = self.second_line("c", "--same-sample", saved, "--max-requests", "24")
-        self.assertEqual(line, self.WARNING.format(n=3, need=25, budget=24, advice="Raise --max-requests."))
+        line, _ = self.second_line("c", "--same-sample", saved, "--max-requests", "31")
+        self.assertEqual(line, self.WARNING.format(n=3, need=32, budget=31, advice="Raise --max-requests."))
 
     def test_a_budget_under_any_sample_is_not_told_to_lower_it(self):
-        line, _ = self.second_line("a", "--sample", "1", "--max-requests", "14")
-        self.assertEqual(line, self.WARNING.format(n=1, need=15, budget=14, advice="Raise --max-requests."))
-        line, _ = self.second_line("b", "--sample", "2", "--max-requests", "15")
-        self.assertEqual(line, self.WARNING.format(n=2, need=20, budget=15, advice="Raise --max-requests or lower --sample."))
+        line, _ = self.second_line("a", "--sample", "1", "--max-requests", "23")
+        self.assertEqual(line, self.WARNING.format(n=1, need=24, budget=23, advice="Raise --max-requests."))
+        line, _ = self.second_line("b", "--sample", "2", "--max-requests", "24")
+        self.assertEqual(line, self.WARNING.format(n=2, need=28, budget=24, advice="Raise --max-requests or lower --sample."))
 
     def test_what_the_run_will_ask_is_flushed_before_it_asks(self):
         class Stream(io.StringIO):

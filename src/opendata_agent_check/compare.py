@@ -368,7 +368,12 @@ def _tasks(a, b, also=()):
             after = sum(done[1][pair] for pair in every if pair[0] == question)
             moved["up" if after > before else "down" if after < before else "same"] += 1
         asked_in = [frozenset(pair[0] for pair in every if pair[1] == entry["attempt"]) for entry in attempts]
+        # Of every trial both runs set out to make, completed or not: a run that lost trials (a refusal, a limit) and
+        # was right in the rest must not read as better than one that completed them all.
+        right = lambda run: sum(1 for t in run["tasks"]["trials"] if t["condition"] == condition and t["outcome"] == "correct"
+                                and t["question"] in common and type(t["attempt"]) is int and 1 <= t["attempt"] <= made)
         rows.append({"condition": condition, "pairs": len(every), "before": sum(done[0][pair] for pair in every),
+                     "scheduled": len(common) * made, "before_all": right(a), "after_all": right(b),
                      "same_questions": len(set(asked_in)) <= 1,
                      "after": sum(done[1][pair] for pair in every), "attempts": attempts, "moved": moved,
                      "runs": [_side(run["tasks"], condition) for run in every_run]})
@@ -459,6 +464,9 @@ def _spread(row) -> list:
         lines.append("      per attempt: no pair in common")
     moved = row["moved"]
     lines.append(f"      questions right more often: {moved['up']}; less often: {moved['down']}; as often: {moved['same']}")
+    # After the counts over what both completed: the same two runs over all they set out to do.
+    lines.append(f"      correct of all {row['scheduled']} trials both runs set out to make, completed or not: "
+                 f"{row['before_all']} -> {row['after_all']}")
     names = ["first run", "second run"] + [f"run {n} named with --common-with" for n in range(1, len(row["runs"]) - 1)]
     for name, side in zip(names, row["runs"]):
         listed = lambda counts: f"{sum(counts.values())}" + (
