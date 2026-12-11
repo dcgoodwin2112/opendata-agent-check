@@ -359,7 +359,8 @@ class Results:
                 "To compare, load the same page in your own browser."
             )
         lines += ["", "## Findings", "", tally(document), "",
-                  f"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}"]
+                  f"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: "
+                  f"[docs/checks.md]({CHECKS_PAGE})."]
         details = []
         for layer in sorted({finding["layer"] for finding in document["findings"]}):
             lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]

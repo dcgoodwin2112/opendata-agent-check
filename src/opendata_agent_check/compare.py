@@ -370,10 +370,13 @@ def _tasks(a, b, also=()):
         asked_in = [frozenset(pair[0] for pair in every if pair[1] == entry["attempt"]) for entry in attempts]
         # Of every trial both runs set out to make, completed or not: a run that lost trials (a refusal, a limit) and
         # was right in the rest must not read as better than one that completed them all.
-        right = lambda run: sum(1 for t in run["tasks"]["trials"] if t["condition"] == condition and t["outcome"] == "correct"
-                                and t["question"] in common and type(t["attempt"]) is int and 1 <= t["attempt"] <= made)
+        # Of the questions these two asked alike (`shared`): what a run named with --common-with asked changes neither
+        # count. A pair is counted once, however many records a file holds for it.
+        right = lambda run: len({(t["question"], t["attempt"]) for t in run["tasks"]["trials"]
+                                 if t["condition"] == condition and t["outcome"] == "correct"
+                                 and t["question"] in shared and type(t["attempt"]) is int and 1 <= t["attempt"] <= made})
         rows.append({"condition": condition, "pairs": len(every), "before": sum(done[0][pair] for pair in every),
-                     "scheduled": len(common) * made, "before_all": right(a), "after_all": right(b),
+                     "scheduled": len(shared) * made, "before_all": right(a), "after_all": right(b),
                      "same_questions": len(set(asked_in)) <= 1,
                      "after": sum(done[1][pair] for pair in every), "attempts": attempts, "moved": moved,
                      "runs": [_side(run["tasks"], condition) for run in every_run]})

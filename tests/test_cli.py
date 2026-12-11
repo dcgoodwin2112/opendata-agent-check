@@ -2,6 +2,7 @@ import contextlib
 import functools
 import io
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -312,6 +313,11 @@ class CheckOptions(unittest.TestCase):
         empty.mkdir()
         code, _, stderr, _, _ = self.check("third", "--same-sample", str(empty))
         self.assertEqual((code, stderr.strip()), (2, "opendata-agent-check: --same-sample: the file could not be read"))
+        pipe = Path(self.tmp.name) / "pipe" / "results.json"
+        pipe.parent.mkdir()
+        os.mkfifo(pipe)  # no writer: opened to block, this would wait for one
+        code, _, stderr, _, _ = self.check("fourth", "--same-sample", str(pipe.parent))
+        self.assertEqual(code, 2, stderr)
 
     def test_the_sample_of_an_older_run_whose_target_had_a_query_is_still_reused(self):
         code, _, _, document, out = self.check("old")

@@ -476,6 +476,14 @@ class Comparing(Base):
         self.assertEqual((row["before"], row["after"]), (3 * (n - 2), 3 * (n - 2)))
         lines = compare.render(compare.compare(a, b))
         self.assertIn(f"      correct of all {3 * n} trials both runs set out to make, completed or not: {3 * (n - 1)} -> {3 * (n - 2)}", lines)
+        # A record written twice is one trial; and what a third run asked changes neither count.
+        twice = copy.deepcopy(a)
+        twice["tasks"]["trials"] += [copy.deepcopy(t) for t in a["tasks"]["trials"] if t["condition"] == "fetch" and t["outcome"] == "correct"][:2]
+        self.assertEqual(self.row(twice, b)["before_all"], 3 * (n - 1))
+        third = copy.deepcopy(a)
+        third["tasks"]["questions"][2]["fingerprint"] = "0" * len(third["tasks"]["questions"][2]["fingerprint"])
+        row = self.row(a, b, also=(third,))
+        self.assertEqual((row["scheduled"], row["before_all"], row["after_all"]), (3 * n, 3 * (n - 1), 3 * (n - 2)))
         # A trial past the attempts both made, or of a question one run did not ask, is in neither count.
         fewer = copy.deepcopy(b)
         fewer["tasks"]["limits"]["attempts"] = 2

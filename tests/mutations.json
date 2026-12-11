@@ -17175,8 +17175,8 @@
   {
     "id": "p4-attempt-bound",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"] <= made}",
-    "new": "and type(t[\"attempt\"]) is int}",
+    "old": "in common\n            and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"] <= made}",
+    "new": "in common\n            and type(t[\"attempt\"]) is int}",
     "tests": [
       "tests.test_task_record"
     ]
@@ -20626,8 +20626,8 @@
   {
     "id": "robots-said-rules",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "\"rules\": \"robots.txt was read: it has rules for this client.\",",
-    "new": "\"rulez\": \"robots.txt was read: it has rules for this client.\",",
+    "old": "\"rules\": \"robots.txt was read: it addresses this client",
+    "new": "\"rulez\": \"robots.txt was read: it addresses this client",
     "tests": [
       "tests.test_robots_grading"
     ]
@@ -20635,8 +20635,8 @@
   {
     "id": "robots-said-no-rules",
     "file": "src/opendata_agent_check/checks/access.py",
-    "old": "\"no-rules-for-this-client\": \"robots.txt was read: it has no rules",
-    "new": "\"no-rules\": \"robots.txt was read: it has no rules",
+    "old": "\"no-rules-for-this-client\": \"robots.txt was read: it does not address",
+    "new": "\"no-rules\": \"robots.txt was read: it does not address",
     "tests": [
       "tests.test_robots_grading"
     ]
@@ -20644,7 +20644,7 @@
   {
     "id": "report-checks-page-link",
     "file": "src/opendata_agent_check/results.py",
-    "old": "tally(document), \"\",\n                  f\"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}\"]",
+    "old": "tally(document), \"\",\n                  f\"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: \"\n                  f\"[docs/checks.md]({CHECKS_PAGE}).\"]",
     "new": "tally(document)]",
     "tests": [
       "tests.test_results"
@@ -20653,8 +20653,8 @@
   {
     "id": "all-trials-any-outcome",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "if t[\"condition\"] == condition and t[\"outcome\"] == \"correct\"\n                                and t[\"question\"] in common",
-    "new": "if t[\"condition\"] == condition and t[\"outcome\"] in _COMPLETED\n                                and t[\"question\"] in common",
+    "old": "if t[\"condition\"] == condition and t[\"outcome\"] == \"correct\"\n                                 and t[\"question\"] in shared",
+    "new": "if t[\"condition\"] == condition and t[\"outcome\"] in _COMPLETED\n                                 and t[\"question\"] in shared",
     "tests": [
       "tests.test_task_record"
     ]
@@ -20662,8 +20662,8 @@
   {
     "id": "all-trials-any-condition",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "sum(1 for t in run[\"tasks\"][\"trials\"] if t[\"condition\"] == condition and t[\"outcome\"] == \"correct\"",
-    "new": "sum(1 for t in run[\"tasks\"][\"trials\"] if t[\"outcome\"] == \"correct\"",
+    "old": "                                 if t[\"condition\"] == condition and t[\"outcome\"] == \"correct\"",
+    "new": "                                 if t[\"outcome\"] == \"correct\"",
     "tests": [
       "tests.test_task_record"
     ]
@@ -20671,8 +20671,8 @@
   {
     "id": "all-trials-past-attempts",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "and t[\"question\"] in common and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"] <= made)\n        rows.append",
-    "new": "and t[\"question\"] in common and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"])\n        rows.append",
+    "old": "and t[\"question\"] in shared and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"] <= made})",
+    "new": "and t[\"question\"] in shared and type(t[\"attempt\"]) is int and 1 <= t[\"attempt\"]})",
     "tests": [
       "tests.test_task_record"
     ]
@@ -20680,7 +20680,7 @@
   {
     "id": "all-trials-scheduled",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "\"scheduled\": len(common) * made,",
+    "old": "\"scheduled\": len(shared) * made,",
     "new": "\"scheduled\": len(every),",
     "tests": [
       "tests.test_task_record"
@@ -20700,6 +20700,24 @@
     "file": "src/opendata_agent_check/compare.py",
     "old": "    lines.append(f\"      correct of all {row['scheduled']} trials both runs set out to make, completed or not: \"\n                 f\"{row['before_all']} -> {row['after_all']}\")\n",
     "new": "",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-common-not-shared",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"scheduled\": len(shared) * made,",
+    "new": "\"scheduled\": len(common) * made,",
+    "tests": [
+      "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "all-trials-records-not-pairs",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        right = lambda run: len({(t[\"question\"], t[\"attempt\"]) for t in run[\"tasks\"][\"trials\"]",
+    "new": "        right = lambda run: len([(t[\"question\"], t[\"attempt\"]) for t in run[\"tasks\"][\"trials\"]",
     "tests": [
       "tests.test_task_record"
     ]

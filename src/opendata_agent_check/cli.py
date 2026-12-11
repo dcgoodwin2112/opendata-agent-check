@@ -180,8 +180,8 @@ def _saved_sample(path) -> tuple:
     if os.path.isdir(path):
         path = os.path.join(path, "results.json")  # the directory a run wrote to, as compare takes it
     try:
-        with open(path, "rb") as handle:
-            document = jsonio.loads(handle.read(MAX_RESULTS_BYTES + 1), limit=MAX_RESULTS_BYTES)
+        # Read as compare reads a results file: a path that is a pipe with no writer is an error, not a wait.
+        document = jsonio.loads(compare_runs.read_file(path, MAX_RESULTS_BYTES), limit=MAX_RESULTS_BYTES)
     except OSError:
         raise UrlError("--same-sample: the file could not be read") from None
     version = document.get("schema_version") if isinstance(document, dict) else None
