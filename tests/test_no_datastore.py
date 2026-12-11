@@ -10,7 +10,7 @@ from opendata_agent_check.adapters.dkan import DkanAdapter
 from opendata_agent_check.fetcher import Limits
 
 from . import fixtures
-from .support import page, redirect
+from .support import SECOND_IP, Wiring, page, redirect
 from .test_base_path import Case, label
 
 BY_NAME = {d["name"]: d for d in fixtures.DATASETS}
@@ -193,6 +193,9 @@ class DataJsonAtTheRoot(Case):
         finding, portal, _ = self.dcat("ckan", routes={"/data/data.json": redirect("/data.json"),
                                                         "/data.json": page(CATALOGUE, content_type="application/json")})
         self.assertEqual((label(finding), portal.count("/data.json"), "root" in finding["evidence"]), ("pass", 1, False))
+        # Read from outside the portal's path, as the one found at the root is: its count is not held against the API's.
+        self.assertEqual((finding["summary"], "listed_by_api" in finding["evidence"]),
+                         ("/data/data.json is a DCAT-US catalogue of 2 dataset(s).", False))
 
 
 class TwoCounts(Case):
@@ -230,8 +233,24 @@ class TwoCounts(Case):
 
     def test_a_listing_that_is_not_whole_is_not_a_count(self):
         _, listed = self.dcat()
-        for listing in ({"truncated": True}, {"skipped": 1}):
+        for listing in ({"truncated": True}, {"skipped": 1}, {"total": listed + 1}):
             with self.subTest(listing=listing):
                 finding, _ = self.dcat(listed + 1, listing)
                 self.assertEqual(finding["summary"], f"/data.json is a DCAT-US catalogue of {listed + 1} dataset(s).")
                 self.assertNotIn("listed_by_api", finding["evidence"])
+
+    def test_a_listing_that_gives_no_total_is_a_count(self):
+        _, listed = self.dcat()
+        finding, _ = self.dcat(listed + 1, {"total": None})
+        self.assertIn(f"The portal's API lists {listed}: the two counts differ.", finding["summary"])
+
+    def test_a_catalogue_on_another_origin_is_not_compared(self):
+        other = "https://files.test"
+        portal = self.portal("dkan", routes={"/data.json": redirect(other + "/data.json")})
+        elsewhere = self.portal(routes={"/data.json": page(json.dumps({"dataset": [{"title": "t"}]}).encode(),
+                                                             content_type="application/json")})
+        document, _ = self.run_on(portal, target="/", sample_size=1, allow_origins=[other],
+                                  wiring=Wiring(names={"files.test": [SECOND_IP]}, routes={SECOND_IP: elsewhere.port}))
+        finding = self.by_id(document)["catalogue.dcat-us"]
+        self.assertEqual((label(finding), "listed_by_api" in finding["evidence"]), ("pass", False))
+        self.assertNotIn("counts differ", finding["summary"])
