@@ -15,7 +15,7 @@ from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shippe
 from .model import valid_key
 from .netpolicy import UrlError
 from .redact import Redactor
-from .results import OUTPUT_FILES, Results, load_schema, validate
+from .results import OUTPUT_FILES, Results, load_schema, tally, validate
 from .run import Options, Run
 from .sample import DEFAULT_SEED, DEFAULT_SIZE, MAX_DISTRIBUTIONS, MAX_SAMPLE
 from .tasks import commands as task_commands
@@ -75,7 +75,7 @@ def build_parser():
                        help="which generation of the protocol to speak to the MCP server: auto (default) asks the server "
                             "with one discovery request and falls back to the handshake; handshake (revisions 2025-03-26 "
                             "to 2025-11-25) and stateless (2026-07-28) speak one and never the other")
-    check.add_argument("--profile", default=None, metavar="FILE",
+    check.add_argument("--profile", default=None, metavar="NAME_OR_FILE",
                        help="a profile paired with the --mcp endpoint or --mcp-command: which of its tools may be called, "
                             "and how. The name of a shipped profile (" + ", ".join(SHIPPED) + "), or a JSON file; a file "
                             "with a shipped profile's name is given as ./NAME")
@@ -123,7 +123,7 @@ def build_parser():
                           ("--mcp-arg", {"action": "append", "default": [], "metavar": "ARG"}),
                           ("--mcp-env", {"action": "append", "default": [], "metavar": "NAME"}),
                           ("--mcp-generation", {"default": None, "choices": ("auto", "handshake", "stateless")}),
-                          ("--profile", {"default": None, "metavar": "FILE"}), ("--allow-private", {"action": "store_true"}),
+                          ("--profile", {"default": None, "metavar": "NAME_OR_FILE"}), ("--allow-private", {"action": "store_true"}),
                           ("--platform", {"choices": ("auto", "dkan", "ckan"), "default": "auto"}),
                           ("--ca-file", {"default": None}), ("--vantage", {"default": "unspecified"})):
         tasks.add_argument(flag, help="as for check", **options)
@@ -304,6 +304,7 @@ def main(argv=None) -> int:
             reason = f" ({finding['reason']})" if finding["reason"] else ""
             why = "" if finding["status"] == "pass" else f": {finding['summary']}"
             say(f"{finding['id']}: {finding['status']}{reason}{why}")
+        say(tally(document))
         for origin, state in document["origins"].items():
             if state["min_interval_seconds"] is not None and state["min_interval_seconds"] > args.interval:
                 asked = state.get("crawl_delay_seconds")

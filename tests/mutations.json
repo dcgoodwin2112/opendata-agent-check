@@ -20359,5 +20359,113 @@
     "tests": [
       "tests.test_no_datastore"
     ]
+  },
+  {
+    "id": "totals-status-filter",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if finding[\"status\"] == status)))",
+    "new": "if finding[\"status\"] != status)))",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-order",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "for status in STATUSES\n                       if (count",
+    "new": "for status in reversed(STATUSES)\n                       if (count",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-zero-shown",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if (count := sum(1 for finding in findings if finding[\"status\"] == status)))",
+    "new": "if (count := sum(1 for finding in findings if finding[\"status\"] == status)) is not None)",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-complete-flipped",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "left untested. Complete does not mean passing.\" if document[\"run\"][\"complete\"]",
+    "new": "left untested. Complete does not mean passing.\" if not document[\"run\"][\"complete\"]",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-always-complete",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "left untested. Complete does not mean passing.\" if document[\"run\"][\"complete\"]",
+    "new": "left untested. Complete does not mean passing.\" if True",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-plural",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "{'' if len(findings) == 1 else 's'}",
+    "new": "{'s'}",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-count",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "return f\"{len(findings)} check",
+    "new": "return f\"{len(findings) + 1} check",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-not-in-report",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "lines += [\"\", \"## Findings\", \"\", tally(document)]",
+    "new": "lines += [\"\", \"## Findings\"]",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-items-note",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "            lines += [\"\", \"## Items that did not pass\", \"\",\n                      \"The rows that did not pass, of the checks made over several items (datasets, distributions) and of \"\n                      \"the MCP checks. Any other check has all it found in its summary above.\"] + details",
+    "new": "            lines += [\"\", \"## Items that did not pass\"] + details",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "totals-not-printed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        say(tally(document))\n",
+    "new": "",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "profile-metavar-check",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "metavar=\"NAME_OR_FILE\"",
+    "new": "metavar=\"FILE\"",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "profile-metavar-tasks",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "\"metavar\": \"NAME_OR_FILE\"",
+    "new": "\"metavar\": \"FILE\"",
+    "tests": [
+      "tests.test_cli"
+    ]
   }
 ]

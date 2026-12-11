@@ -1,6 +1,6 @@
 # opendata-agent-check
 
-Checks how well an open data portal (DKAN or CKAN) serves AI agents: whether an automated client can reach it, find its catalogue, read dataset pages, query its data API and, optionally, use its MCP server. It reports findings, not a score. Design and roadmap: [PLAN.md](PLAN.md).
+Checks how well an open data portal (DKAN or CKAN) serves AI agents: whether an automated client can reach it, find its catalogue, read dataset pages, query its data API and, optionally, use its MCP server. It reports findings, not a score. It is for the people who run a portal, and for anyone assessing one. Design and roadmap: [PLAN.md](PLAN.md).
 
 **Status: 0.6.0, a pre-release.** It has been run on a handful of installations, one of them a production portal: [docs/evidence.md](docs/evidence.md). Treat a `fail` on another portal as something to verify.
 
@@ -11,6 +11,8 @@ Python 3.11 or later. No dependencies.
 ```bash
 pip install .
 ```
+
+From a source checkout, without installing: `PYTHONPATH=src python -m opendata_agent_check check ...`.
 
 One optional extra: `pip install ".[validate]"` adds `jsonschema`, for `--validate` (below). Nothing else needs it.
 
@@ -28,7 +30,7 @@ A run:
 2. detects the platform and lists up to 500 datasets through its API;
 3. picks a sample of datasets (5 by default, 3 distributions each), fixed by `--seed`;
 4. runs the checks against the portal and the sample;
-5. prints each finding and writes three files to `--out`.
+5. prints each finding, then the count of each status and whether the run was complete, and writes three files to `--out`.
 
 It first prints a ceiling on the requests the run can make. A default run sends about 30 to 60, one a second.
 
@@ -60,7 +62,8 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`.
 - A finding over the sample lists each dataset or distribution it looked at, and passes only when every one that could be tested passes.
 - `refused`: the portal refused the request (401, 403, 429, `Retry-After`, a challenge page). The tool does not retry or work around it.
 - `not-tested` carries a reason, such as `robots-disallowed`, `off-origin` or `budget`.
-- `run.complete` is false when anything was refused or not tested. Complete does not mean passing.
+- `run.complete` is false when anything was refused or not tested. Complete does not mean passing. The report says which, with the count of each status, above the findings.
+- "Items that did not pass" in the report holds the rows that did not pass, of checks made over several items (datasets, distributions) and of the MCP checks; any other check has all it found in its summary. A status with no check is left out of the counts.
 
 Every reason and its meaning: [docs/reference.md](docs/reference.md#findings).
 
@@ -88,7 +91,14 @@ All options, with their limits: [docs/reference.md](docs/reference.md#options).
 opendata-agent-check check https://data.example.gov/ --mcp https://data.example.gov/mcp --profile dkan_mcp_server --out results
 ```
 
-With `--mcp` or `--mcp-command` alone, the server's tools are listed and judged and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Profiles ship for `dkan_mcp_server` and `ondata/ckan-mcp-server` 0.4.147. Writing one: [docs/profiles.md](docs/profiles.md).
+With `--mcp` or `--mcp-command` alone, the server's tools are listed and judged and none is called. With `--profile`, the tools the profile approves, and only those, are called in a short walk (up to 16 calls) over the run's sample, and the first rows, totals and field names they return are compared with the portal's own API. Two profiles ship, given by name: `dkan_mcp_server` (the Drupal module of that name) and `ckan-mcp-server` (`ondata/ckan-mcp-server` 0.4.147). Writing one: [docs/profiles.md](docs/profiles.md).
+
+A server run as a local program takes its arguments one `--mcp-arg` each, and gets a short default environment plus the variables named with `--mcp-env` ([which](docs/reference.md#options)):
+
+```bash
+opendata-agent-check check https://data.example.gov/ --mcp-command node --mcp-arg /path/to/ckan-mcp-server/dist/index.js \
+  --mcp-env NODE_EXTRA_CA_CERTS --profile ckan-mcp-server --out results
+```
 
 ## Compare two runs
 
