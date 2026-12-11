@@ -1,6 +1,6 @@
 """Checks how well an open data portal serves AI agents."""
 
-__version__ = "0.5.1"
+__version__ = "0.6.0"
 
 REPOSITORY_URL = "https://github.com/dcgoodwin2112/opendata-agent-check"
 USER_AGENT = f"opendata-agent-check/{__version__} (+{REPOSITORY_URL})"
