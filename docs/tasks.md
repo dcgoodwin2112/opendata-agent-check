@@ -10,7 +10,7 @@ What a result is evidence of: this model, on this portal, with these questions, 
 opendata-agent-check questions https://data.example.gov/ --out questions
 ```
 
-Reads a sample of tables whole through the portal's API and writes `questions.json`: questions with one checkable answer each, made from templates.
+Reads a sample of tables whole through the portal's API and writes `questions.json`: questions with one checkable answer each, made from templates (`--per-template N` of each; default 5, 1 to 20).
 
 | Template | Asks |
 |---|---|

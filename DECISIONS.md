@@ -137,10 +137,9 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 ## Parked for the owner
 
 - **A production portal for the datastore checks that can be named.** The CKAN adapter met a production portal on 2026-12-10 (detection, listing, metadata, dataset pages); none of its sampled data was in the datastore. On 2026-12-11 the owner ran the tool on a production DKAN portal, not named here: 91 requests, complete, every layer 4 check judged (row queries, pagination, SQL, downloads; no dictionary is published there). The CKAN adapter's datastore checks have still met no production portal, and `docs/evidence.md` has no DKAN run it can cite. The owner would name one.
-- **A GitHub release for 0.3.0.** The owner created the tag `v0.3.0` on 2026-12-09 (the merge of the version bump, CI green on its head). No GitHub release has been made.
+- **GitHub releases.** The owner has tagged `v0.1.0` to `v0.6.0` (eight tags; `v0.6.0` at `cb13e0d` on 2026-12-11). No GitHub release has been made for any.
 - **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
 - **After the fixture experiment** (2026-12-10; `docs/validation-fixture.md`): whether `compare` should also print correct of all trials scheduled in both runs. (Arm B was repeated against two fuller descriptions the same day: `phases/phase-4.md`, stage 8.)
-- **A GitHub release for 0.5.0.** The owner tagged `v0.4.0` at `8287e07` and `v0.5.0` at `ba457b3` on 2026-12-10 (CI green on the 0.5.0 head). No GitHub release has been made for either.
 - **A sample steered to datasets with a datastore resource** (2026-12-10). It would let the pagination, wrong-column and SQL checks run on a portal most of whose data is outside the datastore. Cost: a sample no longer drawn from the listing alone, a new member in `sample` saying it was steered, so a schema version; `--same-sample` and `compare` must refuse to pair a steered run with a drawn one. A change to `PLAN.md`'s scope. Recommended: not now.
 
 Settled by the owner on 2026-12-08 (`PLAN.md`, revision 8): layer 6 uses the tool's own model-provider client through the fetcher, not the vendors' SDKs; no `[tasks]` extra. Reverse: restore the extra and make Phase 3 stage 2 an SDK transport confined by the same policy.
@@ -452,3 +451,14 @@ A reader given only the README and a complete run could not find a total of pass
 - README: who the tool is for, running from a source checkout, the shipped profiles by the names `--profile` takes, and an `--mcp-command` example with `--mcp-arg` and `--mcp-env`.
 - Tests: `tests/test_results.py` (`test_the_report_counts_each_status_and_says_whether_the_run_was_complete`, `test_one_check_is_not_called_checks`), `tests/test_cli.py` (`test_help_says_a_profile_is_a_name_or_a_file`, and the full run); 12 mutations.
 - **Diff review: 3 received, 3 reproduced, 3 fixed** (an item refused within a passing check made the run incomplete with no status in the counts to show for it; the note on "Items that did not pass" left out the MCP checks, which list a single row; the README said a local program gets only the named variables, where it also gets a default set).
+
+## 2026-12-11: Cleanup after 0.6.0
+
+- **A test holds `check --help` and the reference's Options table to the same set of options** (`tests/test_cli.py::test_every_option_of_check_is_in_the_reference_and_the_reverse`). They agreed; nothing kept them so.
+- **`model.OUTCOMES` is removed:** nothing in `src`, `tests` or `tools` referred to it. The outcome words stay in `Got`'s docstring.
+- `docs/tasks.md` names `questions --per-template`, which no document did.
+- **The install line the tool prints for the `validate` extra names the package, which is not on PyPI.** Left as it is: it becomes right on upload, and a checkout is the only way to have the tool until then. The reference now says so. Reverse: `dcatus.py` and `cli.py`, the two messages.
+- Parked: the two release entries are one.
+- **`tools/mutation_check.py` copies `docs` and `tools` too, and runs its baseline suite in such a copy.** The new test reads `docs/reference.md`; in a copy without it the test failed under every mutation, so each mutation whose tests include `tests.test_cli` read as killed whatever it changed. A gate run started on the first commit of this branch was stopped for that reason and does not count. The baseline in a copy then showed an older gap of the same kind: tests that read `tools/` (`tests.test_wheel_check`, `tests.test_ckan_sample`) failed in every copy. One mutation runs the whole suite (`latch-body-reads-followed-redirects`) and so had been read as killed for that reason since those tests were added; rerun with the copy made whole, it is killed. No other mutation names those test modules. Reverse: `copy_tree`.
+- From a second cold read of the README (11 December): the source-checkout line says `python3`; `--ca-file` names its use for a development site.
+- Found clean: links and anchors between the documents; `tests/mutations.json` (no duplicate id, every `old` once).

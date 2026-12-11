@@ -12,7 +12,7 @@ Python 3.11 or later. No dependencies.
 pip install .
 ```
 
-From a source checkout, without installing: `PYTHONPATH=src python -m opendata_agent_check check ...`.
+From a source checkout, without installing: `PYTHONPATH=src python3 -m opendata_agent_check check ...`.
 
 One optional extra: `pip install ".[validate]"` adds `jsonschema`, for `--validate` (below). Nothing else needs it.
 
@@ -78,7 +78,7 @@ Every reason and its meaning: [docs/reference.md](docs/reference.md#findings).
 | `--allow-private` | Allow loopback and private addresses and plain `http` |
 | `--max-requests N`, `--interval S` | Request budget per origin (default 60) and seconds between requests (default 1) |
 | `--vantage LABEL` | A label for where the run was made from; the tool records nothing about the machine |
-| `--ca-file PEM` | Authorities to trust in addition to the system's |
+| `--ca-file PEM` | Authorities to trust in addition to the system's: a development site's local authority, for example |
 | `--validate` | Validate the datasets of `/data.json` against the schema of the DCAT-US version it declares (1.1 or 3.0). Needs the `validate` extra |
 | `--mcp ENDPOINT` or `--mcp-command PROGRAM` | An MCP server to list the tools of, over Streamable HTTP or stdio. `--mcp-command` runs local code with your permissions |
 | `--profile NAME_OR_FILE` | Which of the server's tools may be called, and how. Without one, no tool is called |
