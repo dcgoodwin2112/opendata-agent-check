@@ -238,7 +238,7 @@ class Cli(unittest.TestCase):
                                       "--ca-file", tls_files()[0], "--out", out_dir])
             self.assertEqual((code, err), (0, ""), address)
             self.assertIn("at most one every 0.1 s to a loopback address, 1 s to any other per origin.", out)
-            self.assertIn("Requests to https://portal.test were paced at 1 s, not 0.1 s", out)
+            self.assertIn("Requests to https://portal.test were paced at 1 s, not 0.1 s: its address is not loopback.\n", out)
             document = json.loads((Path(out_dir) / "results.json").read_text())
             self.assertEqual(document["origins"]["https://portal.test"]["min_interval_seconds"], 1.0)
             self.assertEqual(document["run"]["limits"]["min_interval_seconds"], 0.1)

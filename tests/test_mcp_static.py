@@ -324,7 +324,9 @@ class Tools(Base):
         finding = self.findings["mcp.descriptions"]
         self.assertEqual((finding["status"], len(finding["items"]), finding["items_omitted"], finding["items"][0]["key"]),
                          ("fail", 60, 11, "last"))
-        self.assertIn("| `last` | fail | `no description` |", self.results.report(self.document))
+        report = self.results.report(self.document)
+        self.assertIn("| `last` | fail | `no description` |", report)
+        self.assertNotIn("are not listed", report)  # the 11 left out passed: nothing under this heading is missing
 
     def test_a_single_failing_tool_is_named_in_the_report(self):
         self.run_check(tools=[tool("only", description=None)])

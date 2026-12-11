@@ -20477,5 +20477,42 @@
     "tests": [
       "tests.test_results"
     ]
+  },
+  {
+    "id": "rows-left-out-always",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if finding[\"items_omitted\"] and len(shown) == len(finding[\"items\"]):",
+    "new": "if finding[\"items_omitted\"]:",
+    "tests": [
+      "tests.test_results",
+      "tests.test_mcp_static"
+    ]
+  },
+  {
+    "id": "rows-left-out-never",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if finding[\"items_omitted\"] and len(shown) == len(finding[\"items\"]):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "incomplete-bullet-items",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "\"- **The run is incomplete.** A check, or an item within one, was refused",
+    "new": "\"- **The run is incomplete.** A check was refused",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "pacing-why-loopback-text",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "else \"its address is not loopback\")",
+    "new": "else \"its robots.txt asks for a crawl delay\")",
+    "tests": [
+      "tests.test_cli"
+    ]
   }
 ]

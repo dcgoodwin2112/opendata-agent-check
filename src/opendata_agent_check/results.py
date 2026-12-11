@@ -350,7 +350,7 @@ class Results:
             lines.append("- **The request budget ran out** (`--max-requests`). Checks marked `budget` were not made; "
                          "that is a limit of this run, not a finding about the portal.")
         if not run["complete"]:
-            lines.append("- **The run is incomplete.** A check was refused or not tested, or an origin stopped early; "
+            lines.append("- **The run is incomplete.** A check, or an item within one, was refused or not tested, or an origin stopped early; "
                          "see Findings and Origins below.")
         if any(state["stopped"] == "refused-earlier" for state in document["origins"].values()):
             lines.append(
@@ -372,8 +372,9 @@ class Results:
                     for item in shown:
                         status = item["status"] + (f" ({item['reason']})" if item["reason"] else "")
                         details.append(f"| {_cell(item['key'])} | {status} | {_cell(item['detail'])} |")
-                    if finding["items_omitted"]:
-                        details.append(f"| | | {finding['items_omitted']} more item(s) are not listed |")
+                    if finding["items_omitted"] and len(shown) == len(finding["items"]):
+                        # Rows that did not pass are kept first: where a kept row passed, every row left out passed too.
+                        details.append(f"| | | {finding['items_omitted']} more item(s) are not listed; any of them may not have passed |")
         if details:
             lines += ["", "## Items that did not pass", "",
                       "The rows that did not pass, check by check: a sampled dataset or distribution, a tool, or the one "
