@@ -20,6 +20,8 @@ _NO_DATASTORE = ("No datastore storage found", "Could not find identifier and ve
 _EMPTY_DATASTORE = "does not contain any data"
 
 
+_DICTIONARY_ITEM = re.compile(r"/api/1/metastore/schemas/data-dictionary/items/[^/?]+")
+
 class DkanAdapter(Adapter):
     platform = "dkan"
     row_numbers = frozenset({"record_number"})  # in a row only where the portal was set to show it
@@ -256,11 +258,16 @@ class DkanAdapter(Adapter):
         # without stopping its origin; any other URL a publisher put there is an ordinary request.
         try:
             origin, target = netpolicy.parse_url(distribution.dictionary_url)
-            own = origin == self.fetcher.origin and (self.local(target) or "").startswith("/api/1/metastore/schemas/data-dictionary/")
+            local = self.local(target) or ""
+            own = origin == self.fetcher.origin and local.startswith("/api/1/metastore/schemas/data-dictionary/")
+            # The dictionary itself, as the API names one: an identifier and nothing after it. A publisher writes
+            # this link, and can write another route under the same prefix (an item's revisions, say).
+            item = own and _DICTIONARY_ITEM.fullmatch(local) is not None
         except netpolicy.UrlError:
-            own = False  # the fetcher will refuse it
+            own = item = False  # the fetcher will refuse it
         # A link a publisher pointed anywhere else, on this site or another, is not a call to the portal's API.
-        failure, answer = self.get_json(distribution.dictionary_url, purpose="dictionary" if own else "dictionary-link", marked=own)
+        purpose = "dictionary" if item else "dictionary-path" if own else "dictionary-link"
+        failure, answer = self.get_json(distribution.dictionary_url, purpose=purpose, marked=own)
         if failure is not None:
             return failure
         document = as_dict(answer.document)

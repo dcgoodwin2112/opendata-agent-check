@@ -229,11 +229,16 @@ def robots_agents(run) -> None:
 
 # Request purposes that are calls to the portal's data API.
 MADE_DESPITE_ROBOTS = "made_despite_robots"  # evidence of access.robots-api: requests sent under --test-disallowed-api
-API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary"})
+API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary",
+                          "dictionary-path"})
+# What --test-disallowed-api waives: requests whose URL this tool builds, or that are exactly the route the API names.
+# Not a link under the API that a publisher wrote to some other route there.
+WAIVABLE = API_PURPOSES - {"dictionary-path"}
 MAX_TARGETS = 300  # distinct API requests re-judged for the AI agent tokens; more than a default run makes
 _PURPOSE_WORDS = {"detect-dkan": "the DKAN platform probe", "detect-ckan": "the CKAN platform probe",
                   "enumerate": "listing the catalogue", "metadata": "dataset metadata", "datastore-query": "datastore queries",
-                  "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries"}
+                  "sql": "the SQL endpoint", "row-limit": "the row limit", "dictionary": "data dictionaries",
+                  "dictionary-path": "data dictionary links to other API routes"}
 
 
 def _api_purposes(run):

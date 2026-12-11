@@ -2825,8 +2825,8 @@
   {
     "id": "dkan-dictionary-origin-by-prefix",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "own = origin == self.fetcher.origin and (self.local(target) or \"\")",
-    "new": "own = distribution.dictionary_url.startswith(self.base) and (self.local(target) or \"\")",
+    "old": "own = origin == self.fetcher.origin and local",
+    "new": "own = distribution.dictionary_url.startswith(self.base) and local",
     "tests": [
       "tests.test_adapters"
     ]
@@ -2834,8 +2834,8 @@
   {
     "id": "dkan-any-dictionary-url-marked",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
-    "new": "True",
+    "old": "own = origin == self.fetcher.origin and local.startswith(\"/api/1/metastore/schemas/data-dictionary/\")",
+    "new": "own = origin == self.fetcher.origin",
     "tests": [
       "tests.test_adapters"
     ]
@@ -3410,8 +3410,8 @@
   {
     "id": "dictionary-link-counted-as-api",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "purpose=\"dictionary\" if own else \"dictionary-link\"",
-    "new": "purpose=\"dictionary\"",
+    "old": "\"dictionary-path\" if own else \"dictionary-link\"",
+    "new": "\"dictionary-path\"",
     "tests": [
       "tests.test_run"
     ]
@@ -18354,8 +18354,8 @@
   {
     "id": "bp-dkan-dictionary-beside",
     "file": "src/opendata_agent_check/adapters/dkan.py",
-    "old": "(self.local(target) or \"\").startswith(\"/api/1/metastore",
-    "new": "target.removeprefix(self.base_path).startswith(\"/api/1/metastore",
+    "old": "            local = self.local(target) or \"\"\n",
+    "new": "            local = target.removeprefix(self.base_path)\n",
     "tests": [
       "tests.test_base_path"
     ]
@@ -20770,8 +20770,8 @@
   {
     "id": "waive-not-counted",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if waived:\n                self.robots_waived_sent += 1\n",
-    "new": "",
+    "old": "            waived = waived and hop.address is not None\n            if waived:\n                self.robots_waived_sent += 1\n",
+    "new": "            waived = waived and hop.address is not None\n",
     "tests": [
       "tests.test_disallowed_api"
     ]
@@ -20860,7 +20860,7 @@
   {
     "id": "waive-cli-not-passed",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "robots_waived=API_PURPOSES if args.test_disallowed_api else (),",
+    "old": "robots_waived=WAIVABLE if args.test_disallowed_api else (),",
     "new": "robots_waived=(),",
     "tests": [
       "tests.test_cli"
@@ -20869,8 +20869,8 @@
   {
     "id": "waive-cli-always",
     "file": "src/opendata_agent_check/cli.py",
-    "old": "robots_waived=API_PURPOSES if args.test_disallowed_api else (),",
-    "new": "robots_waived=API_PURPOSES,",
+    "old": "robots_waived=WAIVABLE if args.test_disallowed_api else (),",
+    "new": "robots_waived=WAIVABLE,",
     "tests": [
       "tests.test_cli"
     ]
@@ -20882,6 +20882,51 @@
     "new": "        if False:\n            say(\"robots.txt will not stop",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "waive-counts-failed-dial",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            waived = waived and hop.address is not None\n            if waived:",
+    "new": "            if waived:",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-dictionary-path",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "WAIVABLE = API_PURPOSES - {\"dictionary-path\"}",
+    "new": "WAIVABLE = API_PURPOSES",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "dictionary-item-any-route",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "item = own and _DICTIONARY_ITEM.fullmatch(local) is not None",
+    "new": "item = own",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "dictionary-item-prefix-match",
+    "file": "src/opendata_agent_check/adapters/dkan.py",
+    "old": "item = own and _DICTIONARY_ITEM.fullmatch(local) is not None",
+    "new": "item = own and _DICTIONARY_ITEM.match(local) is not None",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "dictionary-path-not-api",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "\"sql\", \"row-limit\", \"dictionary\",\n                          \"dictionary-path\"})",
+    "new": "\"sql\", \"row-limit\", \"dictionary\"})",
+    "tests": [
+      "tests.test_disallowed_api"
     ]
   }
 ]

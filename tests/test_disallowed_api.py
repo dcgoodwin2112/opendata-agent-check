@@ -1,10 +1,11 @@
 """--test-disallowed-api: a robots.txt disallow of the portal's API is a finding and not a gate (phases/test-disallowed-api.md)."""
 
+import copy
 import json
 import unittest
 
 from opendata_agent_check import compare
-from opendata_agent_check.checks.access import API_PURPOSES
+from opendata_agent_check.checks.access import API_PURPOSES, WAIVABLE
 from opendata_agent_check.fetcher import WAIVED_DETAIL, Limits
 from opendata_agent_check.mcpbroker import Profile, shipped
 from opendata_agent_check.results import Results, load_schema, validate
@@ -34,7 +35,7 @@ class Case(unittest.TestCase):
             portal.routes["/robots.txt"] = text(robots)
         return portal
 
-    def run_on(self, portal, waived=API_PURPOSES, limits=None, **options):
+    def run_on(self, portal, waived=WAIVABLE, limits=None, **options):
         fetcher = make_fetcher(portal, limits=limits or Limits(hop_timeout=5, io_timeout=3), robots_waived=waived)
         results = Results(fetcher, target=BASE + "/")
         Run(fetcher, results, BASE + "/", Options(**options)).run()
@@ -104,6 +105,35 @@ class WholeRun(Case):
         self.assertTrue(robots["summary"].endswith(f" This run made 1 {SAID}"), robots["summary"])
         self.assertIn("- **robots.txt was not followed for 1 API request(s) to the portal**", results.report(document))
 
+    def test_a_dictionary_link_a_publisher_pointed_at_another_api_route_is_not_waived(self):
+        # `describedBy` is the publisher's. Under the dictionary prefix it can name a route that is not a dictionary.
+        item = "/api/1/metastore/schemas/data-dictionary/items/"
+        for link, purpose, asked in ((item + "dict-x/revisions", "dictionary-path", False), (item + "dict-x/", "dictionary-path", False),
+                                     (item + "dict-x?show-reference-ids", "dictionary", True),  # the item's own route, with a query
+                                     (item + "dict-x", "dictionary", True)):
+            datasets = copy.deepcopy(fixtures.DATASETS)
+            datasets[0]["resources"][0].update(dictionary=True, dictionary_override=BASE + link)
+            portal = Portal(routes={})
+            self.addCleanup(portal.close)
+            portal.routes.update(fixtures.dkan_routes(BASE, datasets=datasets))
+            portal.routes[link.split("?")[0]] = page(b'{"data": {"fields": [{"name": "station"}]}}', content_type="application/json")
+            portal.routes["/robots.txt"] = text(b"User-agent: *\nDisallow: /api/\n")
+            document, fetcher, _ = self.run_on(portal, sample_size=7)
+            entries = [entry for entry in fetcher.log.entries if "/items/dict-x" in entry["url"]]
+            self.assertEqual([(entry["purpose"], entry["sent"]) for entry in entries], [(purpose, asked)], link)
+            self.assertEqual(link.split("?")[0] in [path.split("?")[0] for path in portal.paths()], asked, link)
+            # Either way it is a request to the portal's API that robots.txt disallows, and is judged as one.
+            self.assertIn(purpose, API_PURPOSES)
+
+    def test_a_request_that_reached_no_server_is_not_counted_as_made(self):
+        portal = self.portal(routes={"/api/3/action/status_show": page(b"{}")})
+        fetcher = make_fetcher(portal, robots_waived=WAIVABLE)
+        self.assertEqual(fetcher.fetch(BASE + "/", purpose="home").outcome, "fetched")  # robots.txt is read
+        fetcher.wiring.routes.clear()  # every later dial fails
+        result = fetcher.fetch(BASE + "/api/3/action/status_show", purpose="detect-ckan")
+        self.assertEqual((result.outcome, fetcher.robots_waived_sent), ("error", 0))
+        self.assertEqual((fetcher.log.entries[-1]["sent"], WAIVED_DETAIL in fetcher.log.entries[-1]["detail"]), (False, False))
+
     def test_a_budget_that_ends_the_run_leaves_the_count_at_what_was_sent(self):
         portal = self.portal("ckan")
         document, fetcher, _ = self.run_on(portal, limits=Limits(hop_timeout=5, io_timeout=3, max_requests=6))
@@ -118,7 +148,7 @@ class OneRequest(Case):
     API = BASE + "/api/3/action/status_show"
 
     def fetcher(self, portal, wiring=None, **kwargs):
-        kwargs.setdefault("robots_waived", API_PURPOSES)
+        kwargs.setdefault("robots_waived", WAIVABLE)
         return make_fetcher(portal, wiring, **kwargs)
 
     def test_a_purpose_that_is_not_waived_is_stopped(self):
@@ -211,7 +241,7 @@ class WithAnMcpServer(Case):
         fake = McpFake(tools=tools)
         portal = self.portal(platform)
         portal.routes["/mcp"] = fake.route
-        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_profile=Profile.load(shipped(name)), robots_waived=API_PURPOSES)
+        fetcher = make_fetcher(portal, mcp_endpoint=BASE + "/mcp", mcp_profile=Profile.load(shipped(name)), robots_waived=WAIVABLE)
         results = Results(fetcher, target=BASE + "/")
         Run(fetcher, results, BASE + "/", Options(sample_size=2)).run()
         return fake, self.by_id(results.document()), fetcher

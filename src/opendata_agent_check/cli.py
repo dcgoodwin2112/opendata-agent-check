@@ -9,7 +9,7 @@ import sys
 from . import __version__
 from . import compare as compare_runs
 from . import dcatus, jsonio
-from .checks.access import API_PURPOSES
+from .checks.access import WAIVABLE
 from .fetcher import PACING_FLOOR, Fetcher, Limits
 from . import mcpstdio
 from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shipped
@@ -278,7 +278,7 @@ def main(argv=None) -> int:
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
                 redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,
                 mcp_command=command, mcp_generation=args.mcp_generation,
-                robots_waived=API_PURPOSES if args.test_disallowed_api else (),
+                robots_waived=WAIVABLE if args.test_disallowed_api else (),
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None

@@ -1061,8 +1061,6 @@ class Fetcher:
                 deadline = deadline + wait if until is None else min(deadline + wait, until)
             st.used += 1
             sent_at = self._monotonic()
-            if waived:
-                self.robots_waived_sent += 1
 
             # The marking holds for the URL the caller named, not for where a redirect led.
             hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st,
@@ -1076,6 +1074,10 @@ class Fetcher:
             # "sent" means a connection was made; a failed dial still used budget.
             entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
                          elapsed_ms=elapsed, address=hop.address, extra_safe=safe)
+            # Counted and marked as made only where a connection was: a dial that failed sent the portal nothing.
+            waived = waived and hop.address is not None
+            if waived:
+                self.robots_waived_sent += 1
             # Every line of a request made under the waiver says so, after whatever else it has to say.
             said = lambda detail="": (f"{WAIVED_DETAIL}. {detail}" if detail else WAIVED_DETAIL) if waived else detail
             # The run's time ending a request is the run's limit, not the portal's failure.
