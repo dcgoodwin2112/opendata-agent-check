@@ -70,6 +70,8 @@ Why each check is there, and how strong the evidence for it is: [checks.md](chec
 
 **The robots checks across versions.** Through 0.5.1 a disallow to any of 18 tokens failed both checks; from 0.6.0 they grade as above. A `compare` of a run from before with one after can report these findings as changed for a portal whose `robots.txt` is the same; and a change in what is counted, with the status the same, is not reported (`compare` reads statuses).
 
+**From 0.7.0.** A portal URL with a query or a user name and password is refused; earlier versions sent the query and dropped the credential. `report.md` states the count of each status and lists the row of a check that has one item; the summary of `access.robots` is worded anew (its status and evidence are as before). `compare` of a run from before with one after reports none of this as a change: statuses and the results schema (0.5) are the same. Where two runs asked for different pages, `access.robots-agents` is now set apart as a difference in coverage, as the other findings of the target page are.
+
 Exit status: 0 when the run finished and the files were written, whatever the findings (also when nothing could be requested); 2 for a usage error (nothing is requested); 1 for an unexpected failure.
 
 ## Options
