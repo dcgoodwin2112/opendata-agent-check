@@ -462,3 +462,11 @@ A reader given only the README and a complete run could not find a total of pass
 - **`tools/mutation_check.py` copies `docs` and `tools` too, and runs its baseline suite in such a copy.** The new test reads `docs/reference.md`; in a copy without it the test failed under every mutation, so each mutation whose tests include `tests.test_cli` read as killed whatever it changed. A gate run started on the first commit of this branch was stopped for that reason and does not count. The baseline in a copy then showed an older gap of the same kind: tests that read `tools/` (`tests.test_wheel_check`, `tests.test_ckan_sample`) failed in every copy. One mutation runs the whole suite (`latch-body-reads-followed-redirects`) and so had been read as killed for that reason since those tests were added; rerun with the copy made whole, it is killed. No other mutation names those test modules. Reverse: `copy_tree`.
 - From a second cold read of the README (11 December): the source-checkout line says `python3`; `--ca-file` names its use for a development site.
 - Found clean: links and anchors between the documents; `tests/mutations.json` (no duplicate id, every `old` once).
+
+## 2026-12-11: The mutation tool proves its tests pass before it trusts them to fail
+
+From a cold read of the tool the same day. `tools/mutation_check.py` reads any failing test run as a kill.
+
+- **Each set of tests a mutation names is run with nothing mutated, in a copy, before any mutation; a set that fails stops the run.** Reason: a misspelt or renamed module, or one that fails when run on its own, would otherwise kill every mutation given to it. Checked by hand: a mutation pointed at `tests.test_clii` stops the run with "tests named by a mutation fail with nothing mutated". Cost: one extra pass over the named test sets (87 today), run in parallel. Reverse: the `named` block in `main`.
+- **`--changed` reruns a mutation that names no tests whenever anything under `tests/` changed.** It runs the whole suite, and was skipped before unless its source file changed.
+- Not changed: the tool cannot tell a skipped test from a passing one, so the `dv-*` mutations survive without `jsonschema` (`AGENTS.md`, Commands: run it with the interpreter that has the extra); `--changed` does not see an untracked file.
