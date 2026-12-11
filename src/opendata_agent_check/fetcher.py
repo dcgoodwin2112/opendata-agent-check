@@ -518,11 +518,14 @@ class _PinnedConnection(http.client.HTTPConnection):
                 pass
 
 
+WAIVED_DETAIL = "robots.txt disallows this request; it was made as asked with --test-disallowed-api"
+
+
 class Fetcher:
     def __init__(self, target_url, *, allow_origins=(), allow_private=False, limits=None, redactor=None,
                  log=None, resolver=None, dial=None, sleep=time.sleep, monotonic=time.monotonic, ca_file=None,
                  mcp_endpoint=None, mcp_limits=None, mcp_hide_path=False, mcp_profile=None, mcp_command=None,
-                 mcp_generation=None, model=None, model_limits=None, mcp_max_calls=None):
+                 mcp_generation=None, model=None, model_limits=None, mcp_max_calls=None, robots_waived=()):
         self.origin, _ = netpolicy.portal_url(target_url)  # no query, no credential: refused before anything else
         self.base_path = netpolicy.base_path(target_url)  # of the URL as given: "" for the root of the host
         self.allowed = {self.origin} | {netpolicy.parse_origin(o) for o in allow_origins}
@@ -544,6 +547,10 @@ class Fetcher:
         self._mcp = None
         self._mcp_grant = None
         self._mcp_command, self._mcp_stdio = mcp_command, None
+        # Purposes whose request robots.txt does not stop (--test-disallowed-api): the operator's word that the
+        # portal's API may be tested though the file asks agents not to use it. See `_run` for how little that is.
+        self.robots_waived = frozenset(robots_waived)
+        self.robots_waived_sent = 0  # requests made that the portal's robots.txt disallows
         self.portal_api_disallowed = False  # set by the run once robots.txt has stopped one of its own API requests
         self.mcp_until = None  # an absolute time, set by a task run: nothing is written to the MCP server past it
         self.run_until = None  # the same for the portal: every request, a check's own included, ends by it
@@ -1014,8 +1021,14 @@ class Fetcher:
             allowed = self._judge(st, purpose, target) if judge else True
             if st.stopped:
                 return blocked(st.stopped[0], st.stopped[1], origin)
-            if judge:
-                if not allowed:
+            waived = False
+            if judge and not allowed:
+                # The waiver is of a rule that was read and says no (never of a file that was not read), for the
+                # request the caller named (never where a redirect led), to the portal's own origin, and not for
+                # a model's request. The decision stays recorded as a disallow: what robots.txt says is unchanged.
+                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin
+                          and redirects == 0 and not task)
+                if not waived:
                     return blocked("robots-disallowed", "disallowed by robots.txt", origin)
             if target in st.auth_denied:
                 return blocked("auth-required", f"not requested again: it answered {st.auth_denied[target]}, "
@@ -1048,6 +1061,8 @@ class Fetcher:
                 deadline = deadline + wait if until is None else min(deadline + wait, until)
             st.used += 1
             sent_at = self._monotonic()
+            if waived:
+                self.robots_waived_sent += 1
 
             # The marking holds for the URL the caller named, not for where a redirect led.
             hop = self._send(origin, target, method, accept, cap, ranged, addresses, deadline, st,
@@ -1061,10 +1076,12 @@ class Fetcher:
             # "sent" means a connection was made; a failed dial still used budget.
             entry = dict(purpose=purpose, method=method, url=url_now, origin=origin, sent=hop.address is not None,
                          elapsed_ms=elapsed, address=hop.address, extra_safe=safe)
+            # Every line of a request made under the waiver says so, after whatever else it has to say.
+            said = lambda detail="": (f"{WAIVED_DETAIL}. {detail}" if detail else WAIVED_DETAIL) if waived else detail
             # The run's time ending a request is the run's limit, not the portal's failure.
             failed = "deadline" if until is not None and hop.error is not None and self._monotonic() >= until else "error"
             if hop.error is not None and hop.status is None:
-                seqs.append(self.log.record(outcome=failed, detail=hop.error, **entry))
+                seqs.append(self.log.record(outcome=failed, detail=said(hop.error), **entry))
                 return FetchResult(failed, None, self.redactor.text(hop.error), seqs, origin)
 
             response = Response(url_now, hop.status, hop.headers, hop.body, hop.truncated,
@@ -1073,19 +1090,19 @@ class Fetcher:
             if hop.auth_required:
                 st.auth_denied[target] = hop.status
                 detail = f"the application answered {hop.status}: authentication is required for this resource"
-                seqs.append(self.log.record(outcome="auth-required", detail=detail, **entry))
+                seqs.append(self.log.record(outcome="auth-required", detail=said(detail), **entry))
                 return FetchResult("auth-required", response, detail, seqs, origin)
             if st.stopped:
-                seqs.append(self.log.record(outcome="refused", detail=st.stopped[1], **entry))
+                seqs.append(self.log.record(outcome="refused", detail=said(st.stopped[1]), **entry))
                 return FetchResult("refused", response, self.redactor.text(st.stopped[1]), seqs, origin)
             if hop.error is not None:
-                seqs.append(self.log.record(outcome=failed, detail=hop.error, **entry))
+                seqs.append(self.log.record(outcome=failed, detail=said(hop.error), **entry))
                 return FetchResult(failed, response, self.redactor.text(hop.error), seqs, origin)
 
             location = hop.headers.get("location")
             # A task request is one request: a redirect is the answer it got, and is not followed.
             if not task and hop.status in REDIRECTS and (location or hop.repeated_location):
-                seqs.append(self.log.record(outcome="redirect", **entry))
+                seqs.append(self.log.record(outcome="redirect", detail=said(), **entry))
                 redirects += 1
                 current = "[redirect target]"
                 if hop.repeated_location:
@@ -1099,7 +1116,7 @@ class Fetcher:
                 if redirects > self.limits.max_redirects:
                     return blocked("too-many-redirects", f"more than {self.limits.max_redirects} redirects")
                 continue
-            seqs.append(self.log.record(outcome="response", **entry))
+            seqs.append(self.log.record(outcome="response", detail=said(), **entry))
             return FetchResult("fetched", response, "", seqs, origin)
 
     def _pacing_wait(self, st, addresses) -> float:

@@ -322,8 +322,8 @@
   {
     "id": "f-latch-not-consulted",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if judge:",
-    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            if judge:",
+    "old": "            if st.stopped:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            waived = False",
+    "new": "            if False:\n                return blocked(st.stopped[0], st.stopped[1], origin)\n            waived = False",
     "tests": [
       "tests.test_fetcher"
     ]
@@ -20720,6 +20720,168 @@
     "new": "right = lambda run: len({id(t) for t in run[\"tasks\"][\"trials\"]",
     "tests": [
       "tests.test_task_record"
+    ]
+  },
+  {
+    "id": "waive-any-purpose",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and origin == self.origin\n                          and redirects == 0 and not task)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-any-origin",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and purpose in self.robots_waived\n                          and redirects == 0 and not task)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-redirects",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin and not task)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-task-requests",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0)",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-never",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                waived = (allowed is False and purpose in self.robots_waived and origin == self.origin\n                          and redirects == 0 and not task)",
+    "new": "                waived = False",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-not-counted",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if waived:\n                self.robots_waived_sent += 1\n",
+    "new": "",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-not-marked",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "said = lambda detail=\"\": (f\"{WAIVED_DETAIL}. {detail}\" if detail else WAIVED_DETAIL) if waived else detail",
+    "new": "said = lambda detail=\"\": detail",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-mark-drops-detail",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "(f\"{WAIVED_DETAIL}. {detail}\" if detail else WAIVED_DETAIL) if waived else detail",
+    "new": "WAIVED_DETAIL if waived else detail",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-default-on",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self.robots_waived = frozenset(robots_waived)",
+    "new": "self.robots_waived = frozenset(robots_waived) or frozenset({'detect-ckan'})",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-evidence-missing",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "    if made:\n        evidence[MADE_DESPITE_ROBOTS] = made\n",
+    "new": "",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-summary-silent",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "summary + (\"\" if status == \"fail\" and stopped else waived)",
+    "new": "summary",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-stopped-summary-old",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "+ (f\".{waived}\" if made else \", and the checks that need them were not run.\")",
+    "new": "+ \", and the checks that need them were not run.\"",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-report-bullet",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        if isinstance(made, int) and made > 0:\n            lines.append(f\"- **robots.txt was not followed",
+    "new": "        if False:\n            lines.append(f\"- **robots.txt was not followed",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-compare-note",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if _waived(a) != _waived(b):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-compare-note-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return type(made) is int and made > 0",
+    "new": "    return True",
+    "tests": [
+      "tests.test_disallowed_api"
+    ]
+  },
+  {
+    "id": "waive-cli-not-passed",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "robots_waived=API_PURPOSES if args.test_disallowed_api else (),",
+    "new": "robots_waived=(),",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "waive-cli-always",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "robots_waived=API_PURPOSES if args.test_disallowed_api else (),",
+    "new": "robots_waived=API_PURPOSES,",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
+    "id": "waive-cli-silent",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        if args.test_disallowed_api:\n            say(\"robots.txt will not stop",
+    "new": "        if False:\n            say(\"robots.txt will not stop",
+    "tests": [
+      "tests.test_cli"
     ]
   }
 ]

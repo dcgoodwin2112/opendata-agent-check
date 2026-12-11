@@ -43,7 +43,7 @@ Every HTTP request in every layer goes through it.
   - 404 or 410: no rules, proceed.
   - Unreachable or 5xx: treated as disallow-all; the run stops for that origin.
   - 401, 403, 429 or a challenge page: a refusal of this client (below).
-  - Rules for the tool's token (or `*`) apply to every request the tool makes.
+  - Rules for the tool's token (or `*`) apply to every request the tool makes, with one exception an operator may ask for: `--test-disallowed-api` makes the run's own API requests to the portal's origin though the file disallows them (revision 10).
 - **Refusals.** No confirming request and no retry. A 403, 401, challenge page, 429 or any `Retry-After` ends all further requests to that origin, in every layer, for the run; remaining checks are `not-tested (refused)` and any `Retry-After` header is recorded.
 - **"Authentication required" is not a refusal of the client, in one narrow case.** An application answering that one resource needs a login is a finding about that resource. The answer is recorded as `refused (auth-required)` and the origin is not stopped only when all of these hold:
   - the adapter marked that request as one where authentication may be required (an API endpoint; never the home page, the catalogue or a dataset page);
@@ -205,3 +205,5 @@ Revision 7, owner's decisions (7 December 2026): layer 5 uses the tool's own MCP
 Revision 8, owner's decision (8 December 2026): layer 6 speaks to a model provider with the tool's own client on the standard library, through the shared fetcher, not the vendors' SDKs, so the `[tasks]` extra is dropped. Also that day: CI is started by hand and has no mutation job (`AGENTS.md`, "Phase gates").
 
 Revision 9, owner's decision (9 December 2026): layer 1 gains `access.api-link`, so that Phase 4 can test a change to the home page as a change a check reports. Phase 4 tests two changes on the fixture (an `llms.txt`, and that link), sharing one baseline.
+
+Revision 10, owner's decision (11 December 2026): `check --test-disallowed-api`. The `robots.txt` CKAN ships disallows `/api/`, and five of six production CKAN portals looked at that day carry the rule, so layer 4 went untested on most of them while agents that do not follow the file, or that run code, reach the API regardless. With the option a disallow of the portal's API is a finding and not a gate: `access.robots-api` still fails, the API requests are made, and the report says the file was not followed for them. Polite by default stands: the option is off unless asked for, is for a portal the user operates or has agreement to test, waives nothing but those requests, and never a refusal. `phases/test-disallowed-api.md`.

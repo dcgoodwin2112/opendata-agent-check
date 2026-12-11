@@ -9,6 +9,7 @@ import sys
 from . import __version__
 from . import compare as compare_runs
 from . import dcatus, jsonio
+from .checks.access import API_PURPOSES
 from .fetcher import PACING_FLOOR, Fetcher, Limits
 from . import mcpstdio
 from .mcpbroker import MAX_PROFILE_BYTES, SHIPPED, Profile, ProfileError, shipped
@@ -75,6 +76,10 @@ def build_parser():
                        help="which generation of the protocol to speak to the MCP server: auto (default) asks the server "
                             "with one discovery request and falls back to the handshake; handshake (revisions 2025-03-26 "
                             "to 2025-11-25) and stateless (2026-07-28) speak one and never the other")
+    check.add_argument("--test-disallowed-api", action="store_true",
+                       help="make this run's API requests to the portal though its robots.txt disallows them (the robots.txt CKAN "
+                            "ships disallows /api/). For a portal you operate, or with its operator's agreement. The findings about "
+                            "robots.txt are unchanged; nothing else it says is waived, and a refusal still ends the run's requests")
     check.add_argument("--profile", default=None, metavar="NAME_OR_FILE",
                        help="a profile paired with the --mcp endpoint or --mcp-command: which of its tools may be called, "
                             "and how. The name of a shipped profile (" + ", ".join(SHIPPED) + "), or a JSON file; a file "
@@ -273,6 +278,7 @@ def main(argv=None) -> int:
                 limits=Limits(max_requests=args.max_requests, min_interval=args.interval),
                 redactor=redactor, ca_file=args.ca_file, mcp_endpoint=args.mcp, mcp_hide_path=args.mcp_hide_path, mcp_profile=profile,
                 mcp_command=command, mcp_generation=args.mcp_generation,
+                robots_waived=API_PURPOSES if args.test_disallowed_api else (),
             )
         except (OSError, ssl.SSLError):
             raise UrlError("the --ca-file could not be read as PEM certificates") from None
@@ -292,6 +298,9 @@ def main(argv=None) -> int:
         pace = f"{args.interval:g} s" if args.interval >= PACING_FLOOR else (
             f"{args.interval:g} s to a loopback address, {PACING_FLOOR:g} s to any other")
         say(f"Up to {fetcher.upper_bound()} requests to {origins}, at most one every {pace} per origin.")
+        if args.test_disallowed_api:
+            say("robots.txt will not stop this run's API requests to the portal (--test-disallowed-api). Use it on a portal "
+                "you operate, or with its operator's agreement.")
         datasets = len(saved) if saved is not None else args.sample
         if likely_requests(datasets) > args.max_requests:
             say(f"A sample of {datasets} datasets usually needs about {likely_requests(datasets)} requests to the portal, and more "
