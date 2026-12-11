@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from opendata_agent_check import cli
-from opendata_agent_check.results import Results, load_schema, validate
+from opendata_agent_check.results import Results, load_schema, tally, validate
 
 from .support import PUBLIC_IP, ROBOTS_NONE, Portal, Wiring, page, tls_files
 
@@ -34,6 +34,12 @@ class Cli(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.out = str(Path(self.tmp.name) / "out")
+
+    def test_help_says_a_profile_is_a_name_or_a_file(self):
+        for command in ("check", "tasks"):
+            code, stdout, _ = run([command, "--help"])
+            self.assertEqual(code, 0)
+            self.assertIn("--profile NAME_OR_FILE", stdout)
 
     def portal(self, routes):
         routes.setdefault("/robots.txt", ROBOTS_NONE)
@@ -290,7 +296,9 @@ class CheckOptions(unittest.TestCase):
         self.assertEqual((document["platform"]["name"], len(document["sample"]["datasets"]), len(document["findings"])), ("ckan", 5, 26))
         self.assertIn("api.platform: pass", stdout)
         self.assertIn("pages.json-ld: pass", stdout)
+        self.assertIn("\n" + tally(document) + "\nWrote results.json", stdout)
         report = (Path(out) / "report.md").read_text()
+        self.assertIn(tally(document), report)
         for heading in ("### 1. Access", "### 2. Catalogue", "### 3. Dataset pages", "### 4. Data API", "## Items that did not pass"):
             self.assertIn(heading, report)
         self.assertIn("- Platform: `ckan`, version `2.11.3` (detected).", report)

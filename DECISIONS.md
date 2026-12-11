@@ -441,3 +441,13 @@ On the production DKAN run above the portal's API listed one dataset fewer than 
 - **Not compared:** a listing that is truncated, skipped identifiers or gives a total it did not reach; and a catalogue read from another origin or from outside the portal's path (found at the root of the host, or where a redirect led), which may describe more than the portal. Reverse: `checks/catalogue.py::_dcat_us`.
 - **Diff review: 3 received, 3 reproduced, 3 fixed** (a redirect out of the portal's path was compared; a listing short of its own total counted as whole; the reference did not say when the comparison is made). Tests: `tests/test_no_datastore.py`, class `TwoCounts`; 11 mutations.
 - The DKAN fixture itself differs (7 listed, 6 in `/data.json`: the search index holds one dataset the metastore no longer has), so its report now carries the sentence.
+
+## 2026-12-11: The report says how many, and that it was complete
+
+A reader given only the README and a complete run could not find a total of passes and failures, could not tell that silence meant the run was complete, and took "Items that did not pass" for a list of every failing check.
+
+- **One line of counts above the findings and at the end of the terminal output:** the number of checks, the count of each status in the schema's order, and whether the run was complete, said of a complete run too. Reason: an absent warning is not a statement. It is a count, not a score: nothing is weighted or ranked. Reverse: `results.py::tally` and its two callers.
+- **"Items that did not pass" keeps its title and gains a sentence saying what it lists** (the rows of checks made over several items). Reason: listing every failing check there would repeat the tables above it; a new title would break links to the heading for no gain in meaning.
+- **`--profile` shows `NAME_OR_FILE` in `--help`**, as the README and the reference do.
+- README: who the tool is for, running from a source checkout, the shipped profiles by the names `--profile` takes, and an `--mcp-command` example with `--mcp-arg` and `--mcp-env`.
+- Tests: `tests/test_results.py` (`test_the_report_counts_each_status_and_says_whether_the_run_was_complete`, `test_one_check_is_not_called_checks`), `tests/test_cli.py` (`test_help_says_a_profile_is_a_name_or_a_file`, and the full run); 12 mutations.

@@ -106,6 +106,16 @@ def _cell(text) -> str:
     return "`" + (text.replace("|", "\\|") or " ") + "`"
 
 
+def tally(document) -> str:
+    """The count of each status and whether every check ran: said of a complete run too."""
+    findings = document["findings"]
+    counts = ", ".join(f"{count} {status}" for status in STATUSES
+                       if (count := sum(1 for finding in findings if finding["status"] == status)))
+    whole = ("The run is complete: every check ran, and nothing was refused or left untested. Complete does not mean passing." if document["run"]["complete"]
+             else "The run is incomplete: a check was refused or not tested, or an origin stopped early.")
+    return f"{len(findings)} check{'' if len(findings) == 1 else 's'}: {counts}. {whole}"
+
+
 class Results:
     def __init__(self, fetcher, *, target, vantage="unspecified"):
         self._fetcher = fetcher
@@ -347,7 +357,7 @@ class Results:
                 "- The portal refused this client and no further request was made to it. "
                 "To compare, load the same page in your own browser."
             )
-        lines += ["", "## Findings"]
+        lines += ["", "## Findings", "", tally(document)]
         details = []
         for layer in sorted({finding["layer"] for finding in document["findings"]}):
             lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]
@@ -365,7 +375,9 @@ class Results:
                     if finding["items_omitted"]:
                         details.append(f"| | | {finding['items_omitted']} more item(s) are not listed |")
         if details:
-            lines += ["", "## Items that did not pass"] + details
+            lines += ["", "## Items that did not pass", "",
+                      "The rows of the checks made over several items (datasets, distributions, tools). A check of one thing "
+                      "has all it found in its summary above."] + details
         lines += ["", "## Origins", "", "| Origin | Requests | Interval used | robots.txt | Stopped |", "|---|---|---|---|---|"]
         for origin, state in document["origins"].items():
             stopped = f"{state['stopped']}: {state['stop_detail']}" if state["stopped"] else "no"
