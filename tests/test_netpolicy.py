@@ -22,6 +22,27 @@ class Origins(unittest.TestCase):
         self.assertNotEqual(parse_url("https://example.org:8443/")[0], expected)
         self.assertNotEqual(parse_url("http://example.org/")[0], expected)
 
+    def test_a_portal_url_holds_no_query_and_no_credential(self):
+        from opendata_agent_check.netpolicy import portal_url
+
+        for url in ("https://e.org/data/", "https://e.org", "https://e.org/@owner/x", "https://e.org/a%3Fb", "https://e.org/#?a=b",
+                    "https://e.org/data/#user:pw@x", "https://e.org/a%40b"):
+            self.assertEqual(portal_url(url), parse_url(url), url)
+        for url in ("https://e.org/?a=b", "https://e.org/?", "https://e.org/data?x#y", "https://e.org?a"):
+            with self.assertRaises(UrlError, msg=url) as caught:
+                portal_url(url)
+            self.assertTrue(str(caught.exception).startswith("the portal URL holds a query"), url)
+        for url in ("https://user@e.org/", "https://user:hunter22@e.org/", "https://@e.org/", "https://us%65r:p%40ss@e.org/"):
+            with self.assertRaises(UrlError, msg=url) as caught:
+                portal_url(url)
+            self.assertEqual(str(caught.exception), "the portal URL holds a user name or password: give the address without one. "
+                                                    "This tool sends no credential", url)
+        with self.assertRaises(UrlError) as caught:
+            portal_url("https://user:hunter22@e.org/?token=hunter33")
+        self.assertNotIn("hunter", str(caught.exception))
+        with self.assertRaises(UrlError):
+            portal_url("ftp://e.org/")  # what parse_url refuses is refused first
+
     def test_idna_and_ip_literals(self):
         self.assertEqual(parse_url("https://bücher.example/")[0].host, "xn--bcher-kva.example")
         self.assertEqual(parse_url("https://[2001:DB8:0:0::1]/")[0].host, "2001:db8::1")

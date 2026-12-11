@@ -66,14 +66,28 @@ class PlantedSecrets(unittest.TestCase):
         }
         body = f"<title>{secret(8)}</title><a href='/dl?code={secret(8)}'>x</a> api_key={secret(8)}".encode()
         portal = self.portal({"/robots.txt": (404, noisy, b""), "/home": (200, noisy, body)})
-        outputs = self.run_cli(self.argv(
-            portal, f"/home?api_key={secret(2)}&session={secret(3)}&limit=5",
-            "--vantage", f"lab token={secret(9)}", userinfo=f"user:{secret(1)}@"))
-        # The secrets were really in play: the portal received the query as given.
-        self.assertIn(secret(2), portal.paths()[-1])
-        self.assertIn("api_key=REDACTED&session=REDACTED&limit=5", outputs["requests.jsonl"])
-        self.assertIn("api_key=REDACTED", outputs["results.json"])
+        outputs = self.run_cli(self.argv(portal, "/home", "--vantage", f"lab token={secret(9)}"))
+        # The secrets were really in play: the page with them was read.
+        self.assertIn("/home", portal.paths()[-1])
         self.assertIn("access.home: pass", outputs["stdout"])
+        self.assertIn("token=REDACTED", outputs["results.json"])
+
+    def test_a_portal_url_with_a_query_or_a_credential_is_refused_and_not_repeated(self):
+        portal = self.portal({"/robots.txt": (404, {}, b""), "/home": page()})
+        questions = Path(self.tmp.name) / "missing-questions.json"
+        for command, extra in (("check", ()), ("check", ("--same-sample", str(Path(self.tmp.name) / "missing.json"))), ("questions", ()),
+                               ("tasks", ("--questions", str(questions), "--provider", "anthropic", "--model", "m"))):
+            for url, said in ((f"/home?api_key={secret(2)}&session={secret(3)}&limit=5", "the portal URL holds a query"),
+                              (f"/home?{secret(28)}", "the portal URL holds a query"),
+                              ("/home?", "the portal URL holds a query")):
+                argv = self.argv(portal, url, *extra)
+                outputs = self.run_cli([command] + argv[1:], expect_code=2, expect_files=False)
+                self.assertIn(said, outputs["stderr"], (command, url))
+            argv = self.argv(portal, "/home", *extra, userinfo=f"user:{secret(1)}@")
+            outputs = self.run_cli([command] + argv[1:], expect_code=2, expect_files=False)
+            self.assertIn("the portal URL holds a user name or password", outputs["stderr"], command)
+        self.assertEqual(portal.count(), 0)
+        self.assertFalse(self.out.exists())
 
     def test_redirect_chain(self):
         portal = self.portal({"/robots.txt": (404, {}, b"")})
@@ -119,7 +133,7 @@ class PlantedSecrets(unittest.TestCase):
         portal = self.portal({"/robots.txt": (404, {}, b""), "/home": page()})
         failure = RuntimeError(f"could not write: password={secret(19)} https://u:{secret(20)}@e.org/")
         with mock.patch.object(Results, "write", side_effect=failure):
-            outputs = self.run_cli(self.argv(portal, f"/home?token={secret(21)}"), expect_code=1, expect_files=False)
+            outputs = self.run_cli(self.argv(portal, "/home"), expect_code=1, expect_files=False)
         self.assertIn("password=REDACTED", outputs["stderr"])
 
     def test_usage_errors(self):

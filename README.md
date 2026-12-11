@@ -22,7 +22,7 @@ One optional extra: `pip install ".[validate]"` adds `jsonschema`, for `--valida
 opendata-agent-check check https://data.example.gov/ --out results
 ```
 
-For a site on your own machine or network, add `--allow-private` (without it, loopback and private addresses and plain `http` are blocked and nothing is requested). For a portal installed under a path, give that URL (`https://HOST/data/`).
+For a site on your own machine or network, add `--allow-private` (without it, loopback and private addresses and plain `http` are blocked and nothing is requested). For a portal installed under a path, give that URL (`https://HOST/data/`). A URL with a query (`?...`) or a user name and password is refused.
 
 A run:
 

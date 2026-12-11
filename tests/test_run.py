@@ -6,6 +6,7 @@ import ssl
 import unittest
 from pathlib import Path
 
+from opendata_agent_check import netpolicy
 from opendata_agent_check.fetcher import Limits
 from opendata_agent_check.results import Results, load_schema, validate
 from opendata_agent_check.run import PLATFORM_FINDINGS, SAMPLE_FINDINGS, Options, Run
@@ -44,6 +45,16 @@ class Case(unittest.TestCase):
     @staticmethod
     def by_id(document):
         return {finding["id"]: finding for finding in document["findings"]}
+
+
+class Target(Case):
+    def test_a_run_is_not_made_for_a_page_with_a_query(self):
+        # The fetcher's target is clean; the page the run would ask for is held to the same rule.
+        portal = self.portal("ckan")
+        fetcher = make_fetcher(portal)
+        with self.assertRaises(netpolicy.UrlError):
+            Run(fetcher, Results(fetcher, target=BASE + "/"), BASE + "/?view=abcdefgh")
+        self.assertEqual(portal.count(), 0)
 
 
 class FixtureTables(Case):

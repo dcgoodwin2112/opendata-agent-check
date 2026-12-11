@@ -154,6 +154,19 @@ def parse_url(url: str):
     return Origin(scheme, host, port), target
 
 
+def portal_url(url: str):
+    """`parse_url` for the address an operator gives for a portal, which holds no query and no credential.
+    A query would be sent to the portal, which can repeat it in text this tool writes; a credential is never
+    sent. The words of a refusal repeat nothing of the URL. A fragment is discarded, as ever."""
+    parsed = parse_url(url)
+    if "?" in url.split("#", 1)[0]:
+        raise UrlError("the portal URL holds a query: give the portal's address without one. A query is sent to the "
+                       "portal, which can repeat it in text this tool writes")
+    if "@" in urlsplit(url).netloc:
+        raise UrlError("the portal URL holds a user name or password: give the address without one. This tool sends no credential")
+    return parsed
+
+
 def base_path(url: str) -> str:
     """The path a portal is installed under, read from the URL its operator gave: the query and one trailing
     slash dropped, "" for the root of the host. `parse_url` has refused a path with a dot segment, an empty

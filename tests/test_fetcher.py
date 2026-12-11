@@ -23,6 +23,16 @@ class Case(unittest.TestCase):
 
 
 class Basics(Case):
+    def test_a_fetcher_is_not_built_for_a_portal_url_with_a_query_or_a_credential(self):
+        from opendata_agent_check.fetcher import Fetcher
+        from opendata_agent_check.netpolicy import UrlError
+
+        for url in ("https://portal.test/?token=abcdefgh", "https://user:abcdefgh@portal.test/"):
+            with self.assertRaises(UrlError) as caught:
+                Fetcher(url)
+            self.assertIn("the portal URL holds", str(caught.exception))
+            self.assertNotIn("abcdefgh", str(caught.exception))
+
     def test_fetch_sends_the_fixed_client_headers(self):
         portal = self.portal({"/": page(b"hello")})
         fetcher = make_fetcher(portal)

@@ -85,17 +85,17 @@ class Grading(Case):
         self.assertNotIn("Claude-User", evidence["disallowed_user"])
         self.assertEqual(len(evidence["disallowed_user"].split(", ")), 5)
 
-    def test_the_page_is_judged_with_its_query(self):
-        # Every token named and allowed; any other agent may not ask for /data itself, and may ask for it with a query.
+    def test_the_page_is_judged_by_its_own_path(self):
+        # Every token named and allowed; any other agent may not ask for /data/ itself. (A target with a query is refused.)
         robots = group("opendata-agent-check", *access.AI_TOKENS, rule="Allow: /") + group("*", rule="Disallow: /data/$")
         portal = self.portal("ckan", "/data")
         portal.routes["/robots.txt"] = page(robots.encode(), content_type="text/plain")
-        for target, expected in (("/data/?view=public", ("pass", True)), ("/data/", ("fail", False))):
+        for target, expected in (("/data/", ("fail", False)),):
             finding = self.by_id(self.run_on(portal, target=target, sample_size=1)[0])["access.robots-agents"]
             self.assertEqual((label(finding), finding["evidence"]["unnamed_agents_allowed"]), expected, target)
         # And a token named with the same rule.
         portal.routes["/robots.txt"] = page(group("Claude-User", rule="Disallow: /data/$").encode(), content_type="text/plain")
-        for target, expected in (("/data/?view=public", "pass"), ("/data/", "fail")):
+        for target, expected in (("/data/", "fail"),):
             self.assertEqual(label(self.by_id(self.run_on(portal, target=target, sample_size=1)[0])["access.robots-agents"]), expected, target)
 
     def test_no_file_is_not_a_file_that_could_not_be_read(self):

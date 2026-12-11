@@ -2393,7 +2393,7 @@
   {
     "id": "cmp-target-ignored",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        elif finding_id in _OF_TARGET and a[\"run\"][\"target\"] != b[\"run\"][\"target\"]:\n",
+    "old": "        elif finding_id in _OF_TARGET and not _same_page(a, b):\n",
     "new": "        elif False:\n",
     "tests": [
       "tests.test_compare"
@@ -16733,8 +16733,8 @@
   {
     "id": "al-of-target",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "_OF_TARGET = frozenset({\"access.home\", \"access.api-link\", \"access.markdown\"})",
-    "new": "_OF_TARGET = frozenset({\"access.home\", \"access.markdown\"})",
+    "old": "_OF_TARGET = frozenset({\"access.home\", \"access.api-link\", \"access.markdown\", \"access.robots-agents\"})",
+    "new": "_OF_TARGET = frozenset({\"access.home\", \"access.markdown\", \"access.robots-agents\"})",
     "tests": [
       "tests.test_compare"
     ]
@@ -19606,15 +19606,6 @@
     ]
   },
   {
-    "id": "rg-query-dropped",
-    "file": "src/opendata_agent_check/checks/access.py",
-    "old": "    path = netpolicy.parse_url(run.target)[1]\n    named = run.fetcher.robots_agents",
-    "new": "    path = netpolicy.parse_url(run.target)[1].split(\"?\", 1)[0]\n    named = run.fetcher.robots_agents",
-    "tests": [
-      "tests.test_robots_grading"
-    ]
-  },
-  {
     "id": "rg-any-4xx-is-missing",
     "file": "src/opendata_agent_check/checks/access.py",
     "old": "if code in (\"404\", \"410\") else",
@@ -20513,6 +20504,114 @@
     "new": "else \"its robots.txt asks for a crawl delay\")",
     "tests": [
       "tests.test_cli"
+    ]
+  },
+  {
+    "id": "portal-url-query-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "    if \"?\" in url.split(\"#\", 1)[0]:\n        raise UrlError(\"the portal URL holds a query",
+    "new": "    if False:\n        raise UrlError(\"the portal URL holds a query",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "portal-url-query-in-fragment",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if \"?\" in url.split(\"#\", 1)[0]:",
+    "new": "if \"?\" in url:",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "portal-url-empty-query-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if \"?\" in url.split(\"#\", 1)[0]:",
+    "new": "if urlsplit(url).query:",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "portal-url-credential-allowed",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if \"@\" in urlsplit(url).netloc:",
+    "new": "if False:",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "portal-url-at-anywhere",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if \"@\" in urlsplit(url).netloc:",
+    "new": "if \"@\" in url:",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "portal-url-password-only",
+    "file": "src/opendata_agent_check/netpolicy.py",
+    "old": "if \"@\" in urlsplit(url).netloc:",
+    "new": "if urlsplit(url).password:",
+    "tests": [
+      "tests.test_netpolicy"
+    ]
+  },
+  {
+    "id": "fetcher-target-not-held",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "self.origin, _ = netpolicy.portal_url(target_url)",
+    "new": "self.origin, _ = netpolicy.parse_url(target_url)",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "run-target-not-held",
+    "file": "src/opendata_agent_check/run.py",
+    "old": "        netpolicy.portal_url(target)  # the fetcher's own target was held to this; so is the page this run asks for\n",
+    "new": "",
+    "tests": [
+      "tests.test_run"
+    ]
+  },
+  {
+    "id": "cli-url-checked-late",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        portal_url(args.url)  # before a file is opened or a variable read: a URL that is refused costs nothing\n",
+    "new": "",
+    "tests": [
+      "tests.test_secrets_e2e"
+    ]
+  },
+  {
+    "id": "compare-robots-agents-of-target",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "\"access.markdown\", \"access.robots-agents\"})",
+    "new": "\"access.markdown\"})",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "compare-same-page-by-text",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "            return parse_url(run[\"run\"][\"target\"])\n",
+    "new": "            return run[\"run\"][\"target\"]\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "compare-same-page-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return page(a) == page(b)",
+    "new": "    return True",
+    "tests": [
+      "tests.test_compare"
     ]
   }
 ]
