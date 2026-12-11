@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reverse-mutation check: each mutation in tests/mutations.json must make its tests fail.
 
-Each mutation is applied to a temporary copy of `src`, `tests` and `docs`, so the working
+Each mutation is applied to a temporary copy of `src`, `tests`, `docs` and `tools`, so the working
 tree is never changed and mutations run in parallel.
 """
 
@@ -25,7 +25,7 @@ def run_tests(root, modules):
 
 def copy_tree(tmp):
     """What a test may read: a file missing from the copy fails its test under every mutation, which then all read as killed."""
-    for name in ("src", "tests", "docs", "pyproject.toml"):
+    for name in ("src", "tests", "docs", "tools", "pyproject.toml"):
         source = ROOT / name
         if source.is_dir():
             shutil.copytree(source, Path(tmp) / name, ignore=shutil.ignore_patterns("__pycache__"))
@@ -80,7 +80,7 @@ def main(argv):
     with tempfile.TemporaryDirectory(prefix="oac-mut-") as tmp:
         copy_tree(tmp)  # the baseline runs where the mutants do, so a suite that only passes in the checkout is caught here
         if run_tests(tmp, []) != 0:
-            print("baseline suite fails in a copy of src, tests and docs; fix it before mutating")
+            print("baseline suite fails in a copy of src, tests, docs and tools; fix it before mutating")
             return 2
     unknown = sorted(only - set(ids))
     if unknown:  # an id that matches nothing would otherwise be a run of nothing, reported as a pass
