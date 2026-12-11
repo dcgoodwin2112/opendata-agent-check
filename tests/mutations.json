@@ -20716,8 +20716,8 @@
   {
     "id": "all-trials-records-not-pairs",
     "file": "src/opendata_agent_check/compare.py",
-    "old": "        right = lambda run: len({(t[\"question\"], t[\"attempt\"]) for t in run[\"tasks\"][\"trials\"]",
-    "new": "        right = lambda run: len([(t[\"question\"], t[\"attempt\"]) for t in run[\"tasks\"][\"trials\"]",
+    "old": "right = lambda run: len({(t[\"question\"], t[\"attempt\"]) for t in run[\"tasks\"][\"trials\"]",
+    "new": "right = lambda run: len({id(t) for t in run[\"tasks\"][\"trials\"]",
     "tests": [
       "tests.test_task_record"
     ]
