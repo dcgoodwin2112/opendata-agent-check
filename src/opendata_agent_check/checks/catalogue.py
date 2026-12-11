@@ -20,6 +20,8 @@ def native(run, got) -> None:
     listing = got.value
     more = " The portal has more; this run looked at the first ones only." if listing.truncated else ""
     count = len(listing.handles)
+    # A count to hold the DCAT-US catalogue's against: only where the listing is whole.
+    run.listed = None if listing.truncated or listing.skipped else count
     add(run, "catalogue.native", 2, [Item("catalogue", "pass" if count else "fail", seqs=got.seqs)],
         f"The portal's API lists {count} dataset(s) without a key.{more}",
         evidence={"listed": count, "total_reported": listing.total, "truncated": listing.truncated,
@@ -146,8 +148,14 @@ def _dcat_us(run, result, where, note="", also=None, earlier=()) -> None:
     conforms, version = dcatus.declared(document.get("conformsTo"))
     # The portal's own words: redacted, then bounded, as any text of its is.
     conforms = run.fetcher.redactor.text(text(conforms, 2000), limit=200)
-    results.add_finding("catalogue.dcat-us", 2, "pass", f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).{note}",
-                        evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None, **also},
+    listed = getattr(run, "listed", None)
+    # A catalogue found at the root of the host, outside the portal's path, may be of more than this portal.
+    differs = listed is not None and listed != len(datasets) and also.get("root") != "catalogue"
+    counts = f" The portal's API lists {listed}: the two counts differ." if differs else ""
+    results.add_finding("catalogue.dcat-us", 2, "pass",
+                        f"{where} is a DCAT-US catalogue of {len(datasets)} dataset(s).{counts}{note}",
+                        evidence={"status": response.status, "datasets": len(datasets), "conforms_to": conforms or None,
+                                  **({"listed_by_api": listed} if differs else {}), **also},
                         requests=seqs)
     read = [as_dict(dataset) for dataset in datasets[:DCAT_US_READ]]
     unknown = ""

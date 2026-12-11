@@ -20260,5 +20260,68 @@
     "tests": [
       "tests.test_cli"
     ]
+  },
+  {
+    "id": "counts-note-truncated-listing",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    run.listed = None if listing.truncated or listing.skipped else count\n",
+    "new": "    run.listed = None if listing.skipped else count\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-skipped-identifiers",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "    run.listed = None if listing.truncated or listing.skipped else count\n",
+    "new": "    run.listed = None if listing.truncated else count\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-never",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "listed is not None and listed != len(datasets) and also.get",
+    "new": "listed is not None and False and also.get",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-always",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "listed is not None and listed != len(datasets) and also.get",
+    "new": "listed is not None and also.get",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-root-catalogue",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": " and also.get(\"root\") != \"catalogue\"\n",
+    "new": "\n",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-no-evidence",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "**({\"listed_by_api\": listed} if differs else {}), **also},",
+    "new": "**also},",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
+  },
+  {
+    "id": "counts-note-evidence-always",
+    "file": "src/opendata_agent_check/checks/catalogue.py",
+    "old": "**({\"listed_by_api\": listed} if differs else {}), **also},",
+    "new": "\"listed_by_api\": listed, **also},",
+    "tests": [
+      "tests.test_no_datastore"
+    ]
   }
 ]
