@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reverse-mutation check: each mutation in tests/mutations.json must make its tests fail.
 
-Each mutation is applied to a temporary copy of `src` and `tests`, so the working
+Each mutation is applied to a temporary copy of `src`, `tests` and `docs`, so the working
 tree is never changed and mutations run in parallel.
 """
 
@@ -23,18 +23,23 @@ def run_tests(root, modules):
     return subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=900).returncode
 
 
+def copy_tree(tmp):
+    """What a test may read: a file missing from the copy fails its test under every mutation, which then all read as killed."""
+    for name in ("src", "tests", "docs", "pyproject.toml"):
+        source = ROOT / name
+        if source.is_dir():
+            shutil.copytree(source, Path(tmp) / name, ignore=shutil.ignore_patterns("__pycache__"))
+        else:
+            shutil.copy(source, Path(tmp) / name)
+
+
 def check(mutation):
     """Return "killed", "SURVIVED" or "BROKEN" for one mutation."""
     original = (ROOT / mutation["file"]).read_text()
     if original.count(mutation["old"]) != 1:
         return "BROKEN"
     with tempfile.TemporaryDirectory(prefix="oac-mut-") as tmp:
-        for name in ("src", "tests", "pyproject.toml"):
-            source = ROOT / name
-            if source.is_dir():
-                shutil.copytree(source, Path(tmp) / name, ignore=shutil.ignore_patterns("__pycache__"))
-            else:
-                shutil.copy(source, Path(tmp) / name)
+        copy_tree(tmp)
         mutated = original.replace(mutation["old"], mutation["new"])
         try:
             compile(mutated, mutation["file"], "exec")
@@ -72,9 +77,11 @@ def main(argv):
     if len(ids) != len(set(ids)):
         print("duplicate mutation ids")
         return 2
-    if run_tests(ROOT, []) != 0:
-        print("baseline suite fails; fix it before mutating")
-        return 2
+    with tempfile.TemporaryDirectory(prefix="oac-mut-") as tmp:
+        copy_tree(tmp)  # the baseline runs where the mutants do, so a suite that only passes in the checkout is caught here
+        if run_tests(tmp, []) != 0:
+            print("baseline suite fails in a copy of src, tests and docs; fix it before mutating")
+            return 2
     unknown = sorted(only - set(ids))
     if unknown:  # an id that matches nothing would otherwise be a run of nothing, reported as a pass
         print(f"no such mutation: {', '.join(unknown[:5])}")

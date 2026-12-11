@@ -459,4 +459,6 @@ A reader given only the README and a complete run could not find a total of pass
 - `docs/tasks.md` names `questions --per-template`, which no document did.
 - **The install line the tool prints for the `validate` extra names the package, which is not on PyPI.** Left as it is: it becomes right on upload, and a checkout is the only way to have the tool until then. The reference now says so. Reverse: `dcatus.py` and `cli.py`, the two messages.
 - Parked: the two release entries are one.
+- **`tools/mutation_check.py` copies `docs` too, and runs its baseline suite in such a copy.** The new test reads `docs/reference.md`; in a copy without it the test failed under every mutation, so each mutation whose tests include `tests.test_cli` read as killed whatever it changed. A gate run started on the first commit of this branch was stopped for that reason and does not count. Reverse: `copy_tree`.
+- From a second cold read of the README (11 December): the source-checkout line says `python3`; `--ca-file` names its use for a development site.
 - Found clean: links and anchors between the documents; `tests/mutations.json` (no duplicate id, every `old` once).
