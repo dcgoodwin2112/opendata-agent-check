@@ -12,9 +12,11 @@ change that is known.
     llms=off | on | FILE   no llms.txt; a short one written here; a copy of FILE without its comment lines (an llms-draft.txt)
     api-link=off | on      the home page links the API's description (rel="service-desc")
     json-ld=off | on       dataset pages carry schema.org Dataset JSON-LD
+    dcat=1.1 | 3.0         what /data.json is: DKAN's own DCAT-US 1.1, or the 3.0 the module dkan_dcatus3_bridge
+                           makes of it (the module must be installed; 1.1 is then at /v1-1-data.json)
 
-Only files and state of the test site are touched: docroot/robots.txt, docroot/llms.txt and two values the
-`oac_test` module reads. The stock robots.txt is kept in SITE_DIR the first time this runs.
+Only files and state of the test site are touched: docroot/robots.txt, docroot/llms.txt, two values the
+`oac_test` module reads, and the bridge module's routing setting. The stock robots.txt is kept in SITE_DIR the first time this runs.
 """
 
 import pathlib
@@ -32,6 +34,7 @@ LLMS = """# Department of Examples open data (sample)
 - [Catalogue](/data.json): every dataset, as DCAT-US 1.1
 """
 LINK = '<p><a rel="service-desc" href="/api/1">API description</a></p>'
+DCAT = {"1.1": "dkan:dcatus3:disable", "3.0": "dkan:dcatus3:enable"}  # the bridge module's own commands
 
 
 def into_star_group(text, lines) -> str:
@@ -59,8 +62,8 @@ def main(argv) -> int:
         kept.write_text((docroot / "robots.txt").read_text(encoding="utf-8"), encoding="utf-8")
     stock = kept.read_text(encoding="utf-8")
 
-    def state(name, value):
-        done = subprocess.run(["ddev", "drush", "state:set", name, value], cwd=site, capture_output=True, text=True)
+    def drush(*arguments):
+        done = subprocess.run(["ddev", "drush", *arguments], cwd=site, capture_output=True, text=True)
         if done.returncode != 0:
             raise SystemExit(done.stderr.strip()[-400:])
 
@@ -86,9 +89,11 @@ def main(argv) -> int:
                                                           if not row.startswith("<!--"))
                 target.write_text(text.lstrip("\n"), encoding="utf-8")
         elif name == "api-link" and value in ("on", "off"):
-            state("oac_test.home_extra", LINK if value == "on" else "")
+            drush("state:set", "oac_test.home_extra", LINK if value == "on" else "")
         elif name == "json-ld" and value in ("on", "off"):
-            state("oac_test.json_ld", "1" if value == "on" else "0")
+            drush("state:set", "oac_test.json_ld", "1" if value == "on" else "0")
+        elif name == "dcat" and value in DCAT:
+            drush(DCAT[value])
         else:
             raise SystemExit(f"not a state: {name}={value}")
         print(f"{name}={value}")
