@@ -8,6 +8,7 @@ import sys
 
 from . import __version__
 from . import compare as compare_runs
+from . import suggest as suggestions
 from . import dcatus, jsonio
 from .checks.access import WAIVABLE
 from .fetcher import PACING_FLOOR, Fetcher, Limits
@@ -25,7 +26,7 @@ from .tasks import questions as task_questions
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
 USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], "
-               "opendata-agent-check questions URL [options], opendata-agent-check tasks URL --questions FILE --provider P --model M [options], or opendata-agent-check compare RUN_A RUN_B. Run opendata-agent-check check --help for the options.")
+               "opendata-agent-check questions URL [options], opendata-agent-check tasks URL --questions FILE --provider P --model M [options], opendata-agent-check compare RUN_A RUN_B, or opendata-agent-check suggest RUN. Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -145,6 +146,13 @@ def build_parser():
     compare.add_argument("--common-with", action="append", default=[], metavar="RUN",
                          help="for task runs: count only the question-and-attempt pairs this run completed too (may be repeated, "
                               f"up to {compare_runs.MAX_ALSO} times). It must be comparable with the first run")
+    suggest = commands.add_parser("suggest", help="draft robots.txt lines and an llms.txt from a check run, for its operator to edit")
+    suggest.add_argument("run", help="a check run: its results.json, or the directory holding it")
+    suggest.add_argument("--out", default="oac-suggest", help=f"directory for {suggestions.ROBOTS_DRAFT} and {suggestions.LLMS_DRAFT}")
+    suggest.add_argument("--platform", choices=sorted(suggestions.ROUTES),
+                         help="the portal's platform, for a run that could not detect it (with --base-path)")
+    suggest.add_argument("--base-path", metavar="PATH",
+                         help="the path the platform is installed under, / for the root of the host (with --platform)")
     return parser
 
 
@@ -231,6 +239,25 @@ def main(argv=None) -> int:
         # Statuses and reasons come from fixed lists (the schema); ids and keys are free text.
         for line in compare_runs.render(result, clean=lambda value: redactor.text(value, limit=140)):
             print(line.encode("utf-8", "replace").decode("utf-8"))
+        return 0
+    if args.command == "suggest":
+        try:
+            files, notes = suggestions.drafts(suggestions.read(args.run), args.platform, args.base_path)
+            if files:
+                suggestions.write(args.out, files)
+        except suggestions.SuggestError as exc:
+            say(f"opendata-agent-check: {exc}", sys.stderr)
+            return 2
+        except FileExistsError as exc:
+            say(f"opendata-agent-check: {exc}", sys.stderr)
+            return 2
+        except OSError:
+            say("opendata-agent-check: the drafts could not be written", sys.stderr)
+            return 2
+        for note in notes:  # fixed sentences of this tool
+            say(note)
+        say(f"Wrote {' and '.join(files)} to {args.out}. They are drafts: read and edit them before anything is published."
+            if files else "Nothing was drafted.")
         return 0
     if args.command not in ("check", "questions", "tasks"):
         print(USAGE_ERROR, file=sys.stderr)

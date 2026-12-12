@@ -175,7 +175,7 @@ Open: whether the README shows example output from a named public portal, and wh
 ## Out of scope
 
 - A hosted service, a public ranking, or scheduled scanning of portals the operator does not run.
-- Fixing anything on the portal.
+- Fixing anything on the portal. Drafting text for its operator to edit is in scope (`suggest`, revision 11): the tool sends nothing and decides nothing about whom to admit.
 - Data quality of the datasets themselves.
 - Write operations through any API or MCP server.
 
@@ -207,3 +207,5 @@ Revision 8, owner's decision (8 December 2026): layer 6 speaks to a model provid
 Revision 9, owner's decision (9 December 2026): layer 1 gains `access.api-link`, so that Phase 4 can test a change to the home page as a change a check reports. Phase 4 tests two changes on the fixture (an `llms.txt`, and that link), sharing one baseline.
 
 Revision 10, owner's decision (11 December 2026): `check --test-disallowed-api`. The `robots.txt` CKAN ships disallows `/api/`, and five of six production CKAN portals looked at that day carry the rule, so layer 4 went untested on most of them while agents that do not follow the file, or that run code, reach the API regardless. With the option a disallow of the portal's API is a finding and not a gate: `access.robots-api` still fails, the API requests are made, and the report says the file was not followed for them. Polite by default stands: the option is off unless asked for, is for a portal the user operates or has agreement to test, waives nothing but those requests, and never a refusal. `phases/test-disallowed-api.md`.
+
+Revision 11, owner's decision (11 December 2026): a `suggest` command. From a check run it drafts candidate `robots.txt` lines for the API's read routes and an `llms.txt` skeleton, for the operator to edit. It makes no request, copies no text of the run, and leaves whom to admit to the operator. `phases/suggest.md`.
