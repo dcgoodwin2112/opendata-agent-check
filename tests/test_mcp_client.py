@@ -11,7 +11,7 @@ from opendata_agent_check.mcpclient import McpClient
 from opendata_agent_check.netpolicy import UrlError
 
 from tests.mcp_fake import McpFake, demo_tools, DEMO_DATASETS
-from tests.support import PUBLIC_IP, SECOND_IP, Portal, Wiring, make_fetcher, page
+from tests.support import PUBLIC_IP, SECOND_IP, Portal, Wiring, make_fetcher, page, closes_what_it_opens
 
 ENDPOINT = "https://portal.test/mcp"
 INIT = {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": "scripted", "version": "0"}}
@@ -79,6 +79,7 @@ def events(*messages):
 
 class Base(unittest.TestCase):
     def start(self, route=None, routes=None, wiring=None, endpoint=ENDPOINT, limits=None, mcp_limits=None, **switches):
+        closes_what_it_opens(self)  # a stream left once it answered, a body not read: closed all the same
         self.fake = McpFake(**switches)
         self.portal = Portal(routes={"/mcp": route or self.fake.route, **(routes or {})})
         self.addCleanup(self.portal.close)

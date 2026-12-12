@@ -11,7 +11,7 @@ from opendata_agent_check.tasks import providers
 from opendata_agent_check.tasks.model import Call, ProviderError, Reply
 
 from .provider_fake import ANTHROPIC_PATH, OPENAI_PATH, Provider, anthropic_reply, openai_reply
-from .support import PUBLIC_IP, ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher, page
+from .support import PUBLIC_IP, ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher, page, closes_what_it_opens
 
 KEY = "sk-test-Zx9Qv7Lp2Kd8"
 JSON = ("Content-Type", "application/json")
@@ -25,6 +25,7 @@ def status(code, *headers, body=None):
 class Base(unittest.TestCase):
     def start(self, script=(), provider="anthropic", key=KEY, local=False, limits=None, host="second.test", tls=True,
               names=None, routes=None, **kwargs):
+        closes_what_it_opens(self)  # an answer cut short, a status that ends the channel: closed all the same
         self.fake = Provider(script, tls=tls)
         self.addCleanup(self.fake.close)
         self.portal = Portal(routes={"/robots.txt": ROBOTS_NONE, "/": page()})

@@ -148,4 +148,39 @@ def redirect(location, status=302, **headers):
     return (status, {"Location": location, **{k.replace("_", "-"): v for k, v in headers.items()}}, b"")
 
 
+def responses_made(case) -> list:
+    """Every response the fetcher reads from here to the end of the test, held so that none is closed by being let go."""
+    from opendata_agent_check import fetcher
+
+    made, real = [], fetcher._Response.__init__
+
+    def init(self, *args, **kwargs):
+        made.append(self)
+        real(self, *args, **kwargs)
+
+    fetcher._Response.__init__ = init
+    case.addCleanup(setattr, fetcher._Response, "__init__", real)
+    return made
+
+
+def closes_what_it_opens(case) -> None:
+    """At the end of the test, every response the fetcher read from here on is closed and every connection it
+    made holds no socket: by the fetcher's own doing, since each is still held here."""
+    from opendata_agent_check import fetcher
+
+    made, opened, real = responses_made(case), [], fetcher._PinnedConnection.__init__
+
+    def init(self, *args, **kwargs):
+        opened.append(self)
+        real(self, *args, **kwargs)
+
+    def check():
+        case.assertEqual(([response.isclosed() for response in made], [connection.sock for connection in opened]),
+                         ([True] * len(made), [None] * len(opened)))
+
+    fetcher._PinnedConnection.__init__ = init
+    case.addCleanup(setattr, fetcher._PinnedConnection, "__init__", real)
+    case.addCleanup(check)  # run first: cleanups run last-added first
+
+
 ROBOTS_NONE = (404, {"Content-Type": "text/plain"}, b"")
