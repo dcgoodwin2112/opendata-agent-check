@@ -9,10 +9,11 @@ What stands behind the tool beyond its own tests. Thin: one or two versions of e
 | 6 December 2026 | The DKAN project's demo site | `check`, layers 1 to 4 | |
 | 6 December 2026 | A stock CKAN 2.11 in Docker ([local-ckan.md](local-ckan.md)) | `check`, layers 1 to 4 | |
 | 10 December 2026 | A production CKAN 2.10.8 installed under a path (`https://open.canada.ca/data/`), at the 20 s between requests its `robots.txt` asks for; 21 requests | The platform found under the path; 500 datasets listed of a larger catalogue (the listing cap); 5 sampled | The page at the target URL (it redirects to an origin the run was not allowed to read); any datastore query (no sampled distribution is in the datastore); any download (all on other origins) |
+| 11 December 2026 | A production CKAN 2.11.3 at the root of its host (`https://ckan0.cf.opendata.inter.prod-toronto.ca/`), whose `robots.txt` allows the API and disallows dataset pages; 35 requests, 13 more stopped by `robots.txt` | The datastore checks on a production portal: 7 of 29 sampled distributions in the datastore, paging by offset with a total, a column error that does not list the columns, dictionaries for 5 of 7 tables, 7 downloads from the datastore dump; SQL answered 404 (off); 500 datasets listed (the listing cap), 10 sampled | Dataset pages and 3 downloads under `/dataset/` (disallowed by `robots.txt`); a DCAT-US export (none) |
 | 10 December 2026 | Two local DKAN installs with sample content | `check`, layers 1 to 4, complete: every check ran | |
 | 10 December 2026 | A local CKAN 2.11.7 with the sample catalogue (`tools/ckan_sample.py`) | `check`, layers 1 to 4, complete | SQL (off by default on CKAN) |
 
-No DKAN production portal has been run. The datastore checks (row queries, paging, SQL, dictionaries) have run on local installs only.
+No DKAN production portal has been run. The datastore checks have run on one production CKAN and on local installs; SQL and `--test-disallowed-api` on local installs only.
 
 ## MCP servers
 

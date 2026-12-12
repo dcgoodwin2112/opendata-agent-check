@@ -21002,6 +21002,52 @@
     ]
   },
   {
+    "id": "response-closed-with-connection",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if response is not None:\n                response.close()\n        finally:\n            self.close()",
+    "new": "            pass\n        finally:\n            self.close()",
+    "tests": [
+      "tests.test_fetcher",
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "connection-closed-with-response",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "                response.close()\n        finally:\n            self.close()",
+    "new": "                response.close()\n        finally:\n            pass",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "fetch-response-closed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.finish()\n        return hop\n\n    # -- model",
+    "new": "            conn.close()\n        return hop\n\n    # -- model",
+    "tests": [
+      "tests.test_fetcher"
+    ]
+  },
+  {
+    "id": "mcp-response-closed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.finish()\n        return hop\n\n    def _mcp_stream",
+    "new": "            conn.close()\n        return hop\n\n    def _mcp_stream",
+    "tests": [
+      "tests.test_mcp_client"
+    ]
+  },
+  {
+    "id": "model-response-closed",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.finish()\n        return hop\n\n    # -- MCP",
+    "new": "            conn.close()\n        return hop\n\n    # -- MCP",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
     "id": "suggest-base-plain-only",
     "file": "src/opendata_agent_check/suggest.py",
     "old": "_BASE = re.compile(r\"(/[A-Za-z0-9._~-]{1,60}){1,8}\\Z\")",

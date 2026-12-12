@@ -538,6 +538,16 @@ Asked for by the owner on 2026-12-11.
 - Tests: `tests/test_results.py::test_a_distribution_row_names_the_sampled_dataset_it_is_of` and `::test_the_dataset_a_row_is_of_is_redacted_and_follows_the_rows_kept`, `tests/test_cli.py::test_the_api_of_a_portal_whose_robots_disallows_it_is_tested_when_asked`; 8 mutations added.
 - **Diff review: 2 received, 2 reproduced by reading the code, 2 fixed.** The label was looked up by key in any check, so a resource a portal named `api` labelled the one row of `api.description`; and by the redacted key, so two resources that redaction made read alike were both given the first one's dataset.
 - Left: `api.pagination` has a row keyed `row-limit` beside its distribution's. A sampled resource with that identifier would give that row a dataset. The two rows would already share a key in `results.json`.
+- **A tag for 0.8.0.** The version was raised on 2026-12-11 at the owner's word, for the changes after `v0.7.0`: `check --test-disallowed-api` (`phases/test-disallowed-api.md`), a new option; the two report details above; and responses closed with their connections (the entry below). No schema change. The tag and its push are the owner's.
+- **A second production portal in `docs/evidence.md`:** a plain run of a production CKAN whose `robots.txt` allows the API, made at the owner's word on 2026-12-11. The report was read against its request log.
+
+## 2026-12-11: Responses are closed with their connections
+
+Found by the CI run for 0.8.0 (Python 3.13 only, three runs of three): `tests/test_task_command.py` saw `ResourceWarning: unclosed <socket.socket [closed] ...>` in a command's error output.
+
+- **The fetcher closes the response it read, then the connection** (`_PinnedConnection.finish`, in the `finally` of the portal, model and MCP request paths). `http.client` keeps no hold on a response that ends with its connection (`Connection: close`, which every request sends), so `conn.close()` alone left the response's reader, and the socket under it, open until the response was read to its end or collected. Wherever a body was not read whole (a HEAD, a cap, a refusal, a redirect, an event stream left once it answered), the socket waited for the collector. Present since the fetcher was written; no request, finding or log entry changes.
+- Not reproduced on the local interpreter (3.15), where the response is released when the function returns. Confirmed there by holding each response: before the change 2 of 6 in the new fetcher test were open after their fetch, and tests across the fetcher, MCP and model suites left one or more open.
+- Tests: `tests/support.py::closes_what_it_opens`, run at the end of every test of `tests/test_fetcher.py`, `tests/test_mcp_client.py` and `tests/test_model_egress.py` (each response closed, no connection holding a socket); `tests/test_fetcher.py::test_a_response_is_closed_with_its_connection_whatever_was_read_of_it`; 5 mutations added.
 ## 2026-12-11: `suggest`
 
 Settled by the owner on 2026-12-11 (`PLAN.md`, revision 11): both drafts, for version 0.9.0.
