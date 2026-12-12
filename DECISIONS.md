@@ -567,3 +567,11 @@ Settled by the owner on 2026-12-11 (`PLAN.md`, revision 11): both drafts, for ve
 - Tests: `tests/test_suggest.py`, `tests/test_robots_grading.py::test_the_rule_is_not_named_for_a_denial_on_another_origin`; 34 mutations added, 9 moved with the writer.
 - **Second diff review (security): 3 received, 3 reproduced, 2 fixed, 1 left.** Fixed: a `Disallow` line in the draft could close paths the file allows (now a comment); a file a broken test wrote was committed at the repository root (removed; the test no longer writes outside its directory). Left: the writer follows a link given as the output directory itself, for `suggest` as for `check` since `Results.write` was written. Reason: `--out` is the operator's word and a linked directory is a fair destination; nothing is written through a link inside it, and nothing there is replaced. Reverse it by opening the directory with `O_NOFOLLOW` in `results.publish`, which would refuse such a destination for every command.
 - **A tag for 0.9.0.** The version was raised on 2026-12-12, as the owner settled with the plan, for `suggest` and the evidence key it reads. No schema change. The tag and its push are the owner's.
+
+## 2026-12-12: Public portals are not named
+
+Settled by the owner on 2026-12-12: runs on public portals are not named; `docs/evidence.md` keeps to the test sites for now.
+
+- **The two production CKAN rows are removed from `docs/evidence.md`,** and one sentence says that production portals were run and are not named. `README.md` and `phases/report-wording.md` no longer name a portal. This replaces the earlier entries that a production portal would be named there.
+- Left: earlier commits, pull requests and the tag `v0.8.0` hold the names; removing them is a history rewrite, which is the owner's. A third-party MCP server's own tool list in `tests/data/ckan-mcp-server-tools.json` gives portals as examples; it is that server's text, not a run.
+- Reverse it by restoring the rows from the commit before this one.
