@@ -100,6 +100,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# The checks whose rows are sampled distributions (resources).
+OVER_DISTRIBUTIONS = frozenset({
+    "api.datastore", "api.pagination", "api.error-names-columns", "api.sql", "api.dictionary", "api.download",
+    "mcp.schema", "mcp.rows", "mcp.sample", "mcp.paging", "mcp.error-names-columns",
+    "mcp.consistent-total", "mcp.consistent-fields", "mcp.consistent-rows"})
+
+
 def _cell(text) -> str:
     """Untrusted text as a Markdown code span, where nothing renders: no link (not
     even an automatic one for a bare URL), image, emphasis, HTML or table break."""
@@ -130,6 +137,9 @@ class Results:
         self._mcp = None
         self._tasks = None
         self._untested = set()  # findings with something refused or not tested, counted before rows are capped
+        # For report.md only, as the checks gave them (redaction can make two keys read alike): the rows of the checks
+        # made over distributions, and the sampled dataset each distribution is of.
+        self._row_keys, self._dataset_of, self._dataset_keys = {}, {}, set()
 
     def _clean(self, value, limit=200):
         """Everything stored passes through here: text is redacted and bounded,
@@ -154,6 +164,8 @@ class Results:
         if len(items) > MAX_ITEMS:
             # What did not pass is kept first: the rows are there to say what to fix.
             items = [item for item in items if item["status"] != "pass"] + [item for item in items if item["status"] == "pass"]
+        if finding_id in OVER_DISTRIBUTIONS:
+            self._row_keys[len(self._findings)] = [str(item["key"]) for item in items[:MAX_ITEMS]]
         for item in items[:MAX_ITEMS]:
             if item["status"] not in STATUSES:
                 raise ValueError("unknown status")
@@ -174,6 +186,10 @@ class Results:
                           "detected_by": self._clean(detected_by, 80), "base_path": self._redactor.whole(base_path)}
 
     def set_sample(self, *, seed, reused, enumerated, truncated, datasets) -> None:
+        self._dataset_of, self._dataset_keys = {}, {str(d["key"]) for d in datasets}
+        for d in datasets:
+            for key in d["distributions"]:
+                self._dataset_of.setdefault(str(key), str(d["key"]))  # the first sampled dataset that lists it
         self._sample = {
             "seed": self._clean(str(seed), 100), "reused": bool(reused), "enumerated": enumerated, "truncated": truncated,
             "datasets": [{"key": self._clean(str(d["key"]), 140), "found": bool(d["found"]),
@@ -369,19 +385,28 @@ class Results:
                   # A bare URL, not a Markdown link: no link is written into a report, so none there can be a portal's.
                   f"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}"]
         details = []
+
+        def of(number, row) -> str:
+            """A distribution's row says which sampled dataset it is of: its identifier alone does not lead back to one.
+            Only in a check made over distributions, where a key is a distribution's and not a word of this tool's."""
+            keys = self._row_keys.get(number, ())
+            key = keys[row] if row < len(keys) else None
+            if key not in self._dataset_of or key in self._dataset_keys:
+                return ""
+            return f" of dataset {_cell(self._clean(self._dataset_of[key], 140))}"
         for layer in sorted({finding["layer"] for finding in document["findings"]}):
             lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]
-            for finding in document["findings"]:
+            for number, finding in enumerate(document["findings"]):
                 if finding["layer"] != layer:
                     continue
                 status = finding["status"] + (f" ({finding['reason']})" if finding["reason"] else "")
                 lines.append(f"| {_cell(finding['id'])} | {status} | {_cell(finding['summary'])} |")
-                shown = [item for item in finding["items"] if item["status"] != "pass"]
+                shown = [(row, item) for row, item in enumerate(finding["items"]) if item["status"] != "pass"]
                 if shown:  # a check of one item too: its detail is nowhere else in the report
                     details += ["", f"{_cell(finding['id'])}:", "", "| Item | Status | Detail |", "|---|---|---|"]
-                    for item in shown:
+                    for row, item in shown:
                         status = item["status"] + (f" ({item['reason']})" if item["reason"] else "")
-                        details.append(f"| {_cell(item['key'])} | {status} | {_cell(item['detail'])} |")
+                        details.append(f"| {_cell(item['key'])}{of(number, row)} | {status} | {_cell(item['detail'])} |")
                     if finding["items_omitted"] and len(shown) == len(finding["items"]):
                         # Rows that did not pass are kept first: where a kept row passed, every row left out passed too.
                         details.append(f"| | | {finding['items_omitted']} more item(s) are not listed; any of them may not have passed |")
