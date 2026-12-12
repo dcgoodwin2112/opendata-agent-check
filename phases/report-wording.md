@@ -1,6 +1,6 @@
 # Task: report wording from the first production CKAN run
 
-Asked for by the owner on 10 December 2026, after their run on `https://open.canada.ca/data/` (`--interval 20 --sample 20 --allow-origin https://search.open.canada.ca`; 73 log lines, 55 sent). The run is sound; three summaries misdescribe it. Not a phase of `PLAN.md`; one stage with the usual gate (plan review, suite, diff review, full mutation run).
+Asked for by the owner on 10 December 2026, after their run on a production CKAN portal installed under a path (`--interval 20 --sample 20`, one further origin allowed; 73 log lines, 55 sent). The run is sound; three summaries misdescribe it. Not a phase of `PLAN.md`; one stage with the usual gate (plan review, suite, diff review, full mutation run).
 
 ## 1. `api.download`: a summary that claims a read
 
