@@ -6,7 +6,7 @@ table, a data dictionary for most, and a manifest that says which dataset is whi
 
 The data is generated here, from a fixed seed: nothing is downloaded, the department, its bureaus and their codes
 are invented, and no row describes anything real. The same arguments write the same bytes. `--base-url` is where
-the files will be served from (default https://portal.example/files); a loader for a platform rewrites it.
+OUT_DIR will be served from (default https://portal.example/sample).
 
     OUT_DIR/data.json          the catalogue (public and non-public datasets; a loader keeps the latter private)
     OUT_DIR/files/NAME.csv     one per table, and one .zip that no datastore reads
@@ -187,7 +187,7 @@ def zip_bytes(name, body) -> bytes:
     return data.getvalue()
 
 
-def build(base_url="https://portal.example/files"):
+def build(base_url="https://portal.example/sample"):
     """(catalogue, {file name: bytes}, {dictionary name: dict}, manifest). Nothing is written."""
     base_url = base_url.rstrip("/")
     files, dictionaries, datasets, manifest = {}, {}, [], {}
@@ -202,17 +202,17 @@ def build(base_url="https://portal.example/files"):
             files[f"{name}.csv"] = csv_bytes(fields, rows)
             office, bureau_code, program_code = BUREAUS[bureau]
             distribution = [{"@type": "dcat:Distribution", "title": f"{title}, fiscal year {year} (CSV)", "format": "CSV",
-                             "mediaType": "text/csv", "downloadURL": f"{base_url}/{name}.csv"}]
+                             "mediaType": "text/csv", "downloadURL": f"{base_url}/files/{name}.csv"}]
             if "no-dictionary" not in cases:
                 dictionaries[f"{name}.json"] = {"title": f"{title}, fiscal year {year}", "fields": fields}
                 distribution[0].update(describedBy=f"{base_url}/dictionaries/{name}.json", describedByType="application/json")
             if "dead-link" in cases:
                 distribution.append({"@type": "dcat:Distribution", "title": "Earlier release (withdrawn)", "format": "CSV",
-                                     "mediaType": "text/csv", "downloadURL": f"{base_url}/{name}-withdrawn.csv"})
+                                     "mediaType": "text/csv", "downloadURL": f"{base_url}/files/{name}-withdrawn.csv"})
             if "not-in-datastore" in cases:
                 files[f"{name}-notes.zip"] = zip_bytes("notes.txt", f"Notes on {title}, fiscal year {year}. Invented.\n")
                 distribution.append({"@type": "dcat:Distribution", "title": "Method notes (ZIP)", "format": "ZIP",
-                                     "mediaType": "application/zip", "downloadURL": f"{base_url}/{name}-notes.zip"})
+                                     "mediaType": "application/zip", "downloadURL": f"{base_url}/files/{name}-notes.zip"})
             if "other-origin" in cases:
                 distribution.append({"@type": "dcat:Distribution", "title": "Map layer (another host)", "format": "GeoJSON",
                                      "mediaType": "application/geo+json", "downloadURL": f"https://maps.agency.example/{name}.geojson"})
@@ -260,7 +260,7 @@ def build(base_url="https://portal.example/files"):
 def main(argv) -> int:
     parser = argparse.ArgumentParser(description="Write the sample catalogue of an invented federal department.")
     parser.add_argument("out", help="a directory that does not exist yet")
-    parser.add_argument("--base-url", default="https://portal.example/files", help="where the files will be served from")
+    parser.add_argument("--base-url", default="https://portal.example/sample", help="where the directory will be served from")
     options = parser.parse_args(argv)
     out = pathlib.Path(options.out)
     catalogue, files, dictionaries, manifest = build(options.base_url)

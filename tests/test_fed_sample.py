@@ -73,7 +73,7 @@ class Sample(unittest.TestCase):
             self.assertEqual(len(rows), entry["rows"], identifier)
             self.assertGreaterEqual(len(rows), 40, identifier)  # enough to page through
             first = self.datasets[identifier]["distribution"][0]
-            self.assertEqual(first["downloadURL"], f"https://portal.test/f/{entry['csv']}")
+            self.assertEqual(first["downloadURL"], f"https://portal.test/f/files/{entry['csv']}")
             if entry["dictionary"]:
                 fields = self.dictionaries[entry["dictionary"]]["fields"]
                 self.assertEqual([field["name"] for field in fields], list(rows[0]), identifier)
@@ -91,10 +91,10 @@ class Sample(unittest.TestCase):
                                            "not-in-datastore", "other-origin", "stale-modified"])
         self.assertTrue(all(len(found) == 1 for found in by_case.values()))
         one = {case: self.datasets[found[0]] for case, found in by_case.items()}
-        served = {f"https://portal.test/f/{name}" for name in self.files}
+        served = {f"https://portal.test/f/files/{name}" for name in self.files}
         links = lambda dataset: [entry["downloadURL"] for entry in dataset.get("distribution", [])]
         self.assertGreater(self.manifest[by_case["big-table"][0]]["rows"], 32000)
-        self.assertEqual([link for link in links(one["dead-link"]) if link not in served], ["https://portal.test/f/program-spending-2023-withdrawn.csv"])
+        self.assertEqual([link for link in links(one["dead-link"]) if link not in served], ["https://portal.test/f/files/program-spending-2023-withdrawn.csv"])
         self.assertNotIn("describedBy", one["no-dictionary"]["distribution"][0])
         self.assertNotIn("distribution", one["no-distribution"])
         self.assertNotIn("license", one["no-licence"])
@@ -109,3 +109,47 @@ class Sample(unittest.TestCase):
             if not self.manifest[identifier]["cases"]:
                 self.assertEqual((dataset["accessLevel"], "license" in dataset, [link in served for link in links(dataset)]),
                                  ("public", True, [True]), identifier)
+
+
+def tool(name):
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        return __import__(name)
+    finally:
+        sys.path.pop(0)
+
+
+class ForDkan(unittest.TestCase):
+    def test_the_catalogue_given_to_dkan_points_at_its_own_dictionaries_and_is_still_valid_1_1(self):
+        loader, sample = tool("dkan_fed_sample"), load()
+        catalogue = loader.for_dkan(sample.build("https://oac.ddev.site/sites/default/files/fed-sample")[0], "https://oac.ddev.site")
+        described = [entry["describedBy"] for dataset in catalogue["dataset"] for entry in dataset.get("distribution", []) if "describedBy" in entry]
+        self.assertEqual(len(described), 18)
+        self.assertIn("https://oac.ddev.site/api/1/metastore/schemas/data-dictionary/items/grant-awards-2023", described)
+        self.assertTrue(all("subOrganizationOf" not in dataset["publisher"] for dataset in catalogue["dataset"]))
+        if HAVE:
+            validator = dcatus.validators("1.1")["dataset"]
+            self.assertEqual([dcatus.errors(validator, dataset) for dataset in catalogue["dataset"]], [[]] * 20)
+
+    def test_only_a_local_site_is_loaded(self):
+        loader = tool("dkan_fed_sample")
+        for url in ("https://data.example.gov", "http://oac.ddev.site", "https://oac.ddev.site.example.org", "https://a.ddev.site/x"):
+            with self.assertRaises(SystemExit) as refused:
+                loader.main(["/nonexistent", url])
+            self.assertIn("local site only", str(refused.exception))
+
+
+class States(unittest.TestCase):
+    def test_a_rule_is_added_inside_the_group_for_every_agent(self):
+        state = tool("dkan_state")
+        stock = "# c\nUser-agent: *\nDisallow: /admin/\n\nUser-agent: other\nDisallow: /\n"
+        self.assertEqual(state.into_star_group(stock, ["Disallow: /api/", "Allow: /api/1$"]),
+                         "# c\nUser-agent: *\nDisallow: /api/\nAllow: /api/1$\nDisallow: /admin/\n\nUser-agent: other\nDisallow: /\n")
+        self.assertEqual(state.into_star_group("Sitemap: x\n", ["Disallow: /api/"]), "Sitemap: x\n\nUser-agent: *\nDisallow: /api/\n")
+
+    def test_a_draft_s_comments_are_not_rules(self):
+        state = tool("dkan_state")
+        with tempfile.TemporaryDirectory() as parent:
+            draft = Path(parent) / "robots-draft.txt"
+            draft.write_text("# DRAFT\n#\n\nAllow: /api/1$\n# Disallow: /api/1/x/*/\nAllow: /api/1/x/\n", encoding="utf-8")
+            self.assertEqual(state.rules(draft), ["Allow: /api/1$", "Allow: /api/1/x/"])
