@@ -3,6 +3,7 @@
 import unittest
 import unittest.mock
 
+from opendata_agent_check import suggest
 from opendata_agent_check.checks import access
 
 from .support import SECOND_IP, Portal, Wiring, page, redirect
@@ -155,6 +156,12 @@ class Grading(Case):
         document, _ = self.run_on(portal, wiring=wiring, allow_origins=["https://files.test"], sample_size=2)
         finding = self.by_id(document)["access.robots-api"]
         self.assertEqual((label(finding), finding["evidence"]["disallowed_to_this_client"], SHIPPED in finding["summary"]), ("fail", 1, False))
+        # The count of those on the portal's own origin is kept apart: its file is not what stopped this one, and suggest drafts no line for it.
+        self.assertEqual((finding["evidence"]["disallowed_to_this_client_at_portal"], document["origins"]["https://portal.test"]["robots_group"]),
+                         (0, "star"))
+        files, notes = suggest.drafts(document)
+        self.assertEqual((suggest.ROBOTS_DRAFT in files, notes[0][:71]),
+                         (False, "No robots-draft.txt: the portal's robots.txt did not stop this tool at "))
         # Nor for a portal under a path that another rule of the same file closes: /api/ is not where its API is.
         portal = self.portal("ckan", "/data")
         portal.routes["/robots.txt"] = page(b"User-agent: *\nDisallow: /api/\nDisallow: /data/api/\n", content_type="text/plain")
