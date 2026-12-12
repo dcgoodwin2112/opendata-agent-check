@@ -152,6 +152,42 @@ class Documents(unittest.TestCase):
         self.assertIn("| `b\\|<img src=x>` | not-tested (budget) | `[click](http://evil.test) 'x'` |", report)
         self.assertNotIn("| `a` |", report)
 
+    def test_a_distribution_row_names_the_sampled_dataset_it_is_of(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        entry = {"found": True, "missing_distributions": [], "distributions_recorded": True, "unmatched_distributions": 0}
+        results.set_sample(seed="s", reused=False, enumerated=3, truncated=False, datasets=[
+            {"key": "ds-1", "distributions": ["r-1", "r|2", "ds-2", "api", "key=aaaa1111"], **entry},
+            {"key": "ds-2", "distributions": ["r-1", "key=bbbb2222"], **entry}])
+        fail = lambda key: {"key": key, "status": "fail", "reason": None, "detail": "d"}
+        passed = {"key": "r-0", "status": "pass", "reason": None, "detail": ""}
+        results.add_finding("api.datastore", 4, "fail", "s", items=[passed, fail("r-1"), fail("r|2"), fail("ds-2"), fail("other")])
+        # Not a check over distributions: its key is this tool's word, whatever a portal named a resource.
+        results.add_finding("api.description", 4, "fail", "s", items=[fail("api")])
+        # Two resources that redaction makes read alike are each of their own dataset.
+        results.add_finding("api.dictionary", 4, "fail", "s", items=[fail("key=aaaa1111"), fail("key=bbbb2222")])
+        document = results.document()
+        self.assertEqual(validate(document, load_schema()), [])
+        self.assertEqual(set(document["findings"][0]["items"][1]), {"key", "status", "reason", "detail"})
+        report = results.report(document)
+        # The first dataset that lists it; a key that is itself a sampled dataset, or in no dataset, stands alone.
+        for row in ("| `r-1` of dataset `ds-1` | fail | `d` |", "| `r\\|2` of dataset `ds-1` | fail | `d` |",
+                    "| `ds-2` | fail | `d` |", "| `other` | fail | `d` |", "| `api` | fail | `d` |",
+                    "| `key=REDACTED` of dataset `ds-1` | fail | `d` |\n| `key=REDACTED` of dataset `ds-2` | fail | `d` |"):
+            self.assertIn(row, report)
+        self.assertNotIn("aaaa1111", json.dumps(document) + report)
+
+    def test_the_dataset_a_row_is_of_is_redacted_and_follows_the_rows_kept(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        entry = {"found": True, "missing_distributions": [], "distributions_recorded": True, "unmatched_distributions": 0}
+        results.set_sample(seed="s", reused=False, enumerated=1, truncated=False, datasets=[
+            {"key": f"token={SECRET}", "distributions": [f"r-{n}" for n in range(70)], **entry}])
+        # More rows than are kept: those that did not pass come first, and each still names its dataset.
+        results.add_finding("api.download", 4, "fail", "s", items=[
+            {"key": f"r-{n}", "status": "fail" if n == 69 else "pass", "reason": None, "detail": "d"} for n in range(70)])
+        report = results.report(results.document())
+        self.assertIn("| `r-69` of dataset `token=REDACTED` | fail | `d` |", report)
+        self.assertNotIn(SECRET, report)
+
     def test_the_report_counts_each_status_and_says_whether_the_run_was_complete(self):
         results = Results(self.fetcher, target="https://portal.test/")
         for name, status in (("a.one", "pass"), ("a.two", "fail"), ("a.three", "pass"), ("a.four", "not-applicable")):

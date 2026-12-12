@@ -314,6 +314,11 @@ class CheckOptions(unittest.TestCase):
         self.assertIn(f"- **robots.txt was not followed for {made} API request(s) to the portal**", (Path(out) / "report.md").read_text())
         lines = [json.loads(line) for line in (Path(out) / "requests.jsonl").read_text().splitlines()]
         self.assertEqual(sum(1 for line in lines if line["detail"].startswith("robots.txt disallows this request; it was made as asked")), made)
+        # The terminal lists the checks by layer, as the report does: the one judged last is with the other access lines.
+        ids = [line.split(":")[0] for line in stdout.splitlines() if line.split(":")[0] in findings]
+        self.assertEqual(ids, [f["id"] for f in sorted(document["findings"], key=lambda f: f["layer"])])
+        self.assertEqual((document["findings"][-1]["id"], ids.index("access.robots-api") < ids.index("api.platform")),
+                         ("access.robots-api", True))
         # Not asked: as before.
         code, stdout, _, document, out = self.check("plain")
         findings = {finding["id"]: finding for finding in document["findings"]}

@@ -339,7 +339,8 @@ def main(argv=None) -> int:
                                                 saved_sample=saved, saved_base_path=saved_base_path,
                                                 validate=args.validate)).run()
         document = results.write(args.out)
-        for finding in document["findings"]:
+        # By layer, as report.md has them: access.robots-api is judged last and reads with the other access lines.
+        for finding in sorted(document["findings"], key=lambda finding: finding["layer"]):
             reason = f" ({finding['reason']})" if finding["reason"] else ""
             why = "" if finding["status"] == "pass" else f": {finding['summary']}"
             say(f"{finding['id']}: {finding['status']}{reason}{why}")
