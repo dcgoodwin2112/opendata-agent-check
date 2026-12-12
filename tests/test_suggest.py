@@ -22,8 +22,9 @@ def target(url):
     return parts.path + (f"?{parts.query}" if parts.query else "")
 
 
-def with_lines(lines, file=STOCK):
-    """The file with the lines put inside its * group, as the draft says to."""
+def with_lines(lines, file=STOCK, optional=False):
+    """The file with the lines put inside its * group, as the draft says to; with the commented lines taken up, or not."""
+    lines = [line.removeprefix("# ") for line in lines] if optional else lines
     return robots.parse(file + ("\n".join(lines) + "\n").encode())
 
 
@@ -40,16 +41,32 @@ class Routes(Case):
             # One route each, bounded: not a route with a longer name, not the rest of the API, not what else the file disallows.
             for path in ("/api/3/action/package_show_private?id=x", "/api/3/action/package_showx", "/api/3/action/package_create",
                          "/api/3/action/", "/api/1/searching", "/api/1/metastore/schemas/dataset", "/api/1/datastore/import/x",
-                         "/api/1x", "/api/2/x", "/dataset/rate/1", "/revision/2",
-                         "/api/1/metastore/schemas/data-dictionary/items/demo/revisions", "/api/1/metastore/schemas/dataset/items/a/docs",
-                         "/api/1/datastore/query/a/0"):
+                         "/api/1x", "/api/2/x", "/dataset/rate/1", "/revision/2"):
                 self.assertFalse(after.allowed(path), (platform, path))
+            # What lies beneath an item is admitted with it, as the draft says, and kept out by the lines it offers as comments,
+            # which still admit every request the run made.
+            taken = with_lines(suggest.robots_lines(platform, ""), optional=True)
+            self.assertTrue(all(taken.allowed(path) for path in asked), platform)
+            for path in ("/api/1/metastore/schemas/data-dictionary/items/demo/revisions", "/api/1/metastore/schemas/dataset/items/a/docs",
+                         "/api/1/datastore/query/a/0"):
+                self.assertEqual((after.allowed(path), taken.allowed(path)), (platform == "dkan", False), (platform, path))
+
+    def test_the_lines_close_nothing_a_file_allows(self):
+        # A file that stops one route only: with the draft in, every path it allowed is still allowed.
+        narrow = b"User-agent: *\nDisallow: /api/1/search\n"
+        for platform in ("ckan", "dkan"):
+            lines = suggest.robots_lines(platform, "")
+            self.assertTrue(all(line.startswith(("Allow: ", "# Disallow: ")) for line in lines), lines)
+            before, after = robots.parse(narrow), with_lines(lines, narrow)
+            for path in ("/api/1/metastore/schemas/dataset/items/a/revisions", "/api/1/metastore/schemas/dataset/items/a?x=b/c",
+                         "/api/1/datastore/query/a/0", "/api/3/action/package_create", "/dataset/a", "/"):
+                self.assertEqual((before.allowed(path), after.allowed(path)), (True, True), (platform, path))
 
     def test_the_lines_carry_a_plain_base_path_and_no_other(self):
         lines = suggest.robots_lines("ckan", "/data")
         self.assertEqual(lines[:2], ["Allow: /data/api/3/action/status_show$", "Allow: /data/api/3/action/status_show?"])
         self.assertEqual(suggest.robots_lines("dkan", "")[4:6], ["Allow: /api/1/metastore/schemas/dataset/items/",
-                                                                 "Disallow: /api/1/metastore/schemas/dataset/items/*/"])
+                                                                 "# Disallow: /api/1/metastore/schemas/dataset/items/*/"])
         rules = with_lines(lines, b"User-agent: *\nDisallow: /data/api/\nDisallow: /api/\nDisallow: /data2/\n")
         self.assertEqual([rules.allowed(path) for path in ("/data/api/3/action/package_show?id=a", "/api/3/action/package_show?id=a",
                                                              "/data2/api/3/action/package_show?id=a")], [True, False, False])
@@ -84,7 +101,7 @@ class Drafts(Case):
         self.assertTrue(draft.startswith(f"# DRAFT lines for robots.txt, written by opendata-agent-check {suggest.__version__} "
                                          f"from a run of https://portal.test on {day}.\n# Not a recommendation of whom to admit"), draft)
         self.assertIn("(CKAN, installed at /: the operator's word (--platform, --base-path), not detected by the run)", draft)
-        self.assertEqual([line for line in draft.splitlines() if line and not line.startswith("#")], suggest.robots_lines("ckan", ""))
+        self.assertEqual(draft.split("\n\n", 1)[1].splitlines(), suggest.robots_lines("ckan", ""))
         self.assertIn("TODO: confirm; the platform was not detected by the run", files[suggest.LLMS_DRAFT])
         self.assertIn("- `https://portal.test/data/api/3/action/package_show?id=DATASET_ID`: one dataset's metadata",
                       suggest.drafts(document, "ckan", "/data")[0][suggest.LLMS_DRAFT])

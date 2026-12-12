@@ -21220,7 +21220,7 @@
   {
     "id": "suggest-beneath-an-identifier-kept-out",
     "file": "src/opendata_agent_check/suggest.py",
-    "old": "[f\"Allow: {base}{path}/\", f\"Disallow: {base}{path}/*/\"]",
+    "old": "[f\"Allow: {base}{path}/\", f\"# Disallow: {base}{path}/*/\"]",
     "new": "[f\"Allow: {base}{path}/\"]",
     "tests": [
       "tests.test_suggest"
@@ -21229,8 +21229,8 @@
   {
     "id": "suggest-identifier-route-is-a-segment",
     "file": "src/opendata_agent_check/suggest.py",
-    "old": "[f\"Allow: {base}{path}/\", f\"Disallow",
-    "new": "[f\"Allow: {base}{path}\", f\"Disallow",
+    "old": "[f\"Allow: {base}{path}/\", f\"# Disallow",
+    "new": "[f\"Allow: {base}{path}\", f\"# Disallow",
     "tests": [
       "tests.test_suggest"
     ]
@@ -21305,6 +21305,15 @@
     "new": "if not allowed)}",
     "tests": [
       "tests.test_robots_grading"
+    ]
+  },
+  {
+    "id": "suggest-draft-closes-nothing",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "f\"# Disallow: {base}{path}/*/\"]",
+    "new": "f\"Disallow: {base}{path}/*/\"]",
+    "tests": [
+      "tests.test_suggest"
     ]
   }
 ]

@@ -69,11 +69,13 @@ def base_path(text):
 
 
 def robots_lines(platform, base) -> list:
-    """One route, bounded: the path alone and the path with a query; or the path with an identifier after it, and
-    a Disallow for what lies beneath an identifier (an item's revisions, say), which no pattern can leave out otherwise."""
+    """One route, bounded: the path alone and the path with a query; or the path with an identifier after it. No
+    pattern can say "one segment", so the second kind admits what lies beneath an item too (its revisions, say). A
+    Disallow that keeps that out is offered as a comment and never as a line: the file may allow those today, and a
+    draft closes nothing."""
     lines = []
     for path, takes_identifier, _, _ in ROUTES[platform]:
-        lines += ([f"Allow: {base}{path}/", f"Disallow: {base}{path}/*/"] if takes_identifier else
+        lines += ([f"Allow: {base}{path}/", f"# Disallow: {base}{path}/*/"] if takes_identifier else
                   [f"Allow: {base}{path}$", f"Allow: {base}{path}?"])
     return lines
 
@@ -158,7 +160,9 @@ def drafts(document, platform=None, base=None) -> tuple:
             "# Run the check again afterwards to see what an agent now finds.",
             "#",
             f"# They cover the read routes of the API this tool uses ({by}).",
-            "# Where an identifier follows a route, a Disallow keeps what lies beneath an item (its revisions, say) out.",
+            "# A line that ends in / admits everything beneath an item as well (its revisions, say). The commented",
+            "# Disallow under it keeps that out; it also stops a query that holds a /. Remove its # only if the file",
+            "# does not allow those today: no line here should close what is open.",
             "# Not covered: where a redirect leads, another host, a data dictionary a publisher linked at some other",
             "# route, downloads and dataset pages. robots.txt is a request to automated clients, not access control.",
             "",
