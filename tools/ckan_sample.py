@@ -51,6 +51,14 @@ def client(token, ca_file):
     return call
 
 
+def no_pusher(call):
+    """Stop where CKAN loads uploaded files into the datastore itself: its rows would be added to the loader's."""
+    loads = {"datapusher", "xloader"} & set(call("status_show")["extensions"])
+    if loads:
+        raise SystemExit(f"the CKAN plugin {', '.join(sorted(loads))} is on: it would put each uploaded file's rows in the "
+                         "datastore a second time. Take it out of CKAN__PLUGINS in .env and run `docker compose up -d`")
+
+
 def days(rng, start, end):
     first = datetime.date.fromisoformat(start)
     return (first + datetime.timedelta(days=rng.randrange((datetime.date.fromisoformat(end) - first).days + 1))).isoformat()
@@ -220,6 +228,7 @@ def main(argv):
     if len(argv) < 2:
         raise SystemExit(__doc__)
     call = client(open(argv[0]).read().strip(), argv[1])
+    no_pusher(call)
     if ORG not in call("organization_list"):
         call("organization_create", name=ORG, title="City")
     existing = [d["name"] for d in call("package_search", fq=f"organization:{ORG}", include_private=True, rows=1000)["results"]]
