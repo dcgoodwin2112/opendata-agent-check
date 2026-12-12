@@ -611,3 +611,13 @@ Every row of `docs/test-plan.md` was run on both local sites; the page now shows
 - **The CKAN loaders refuse where `datapusher` or `xloader` is on** (`ckan_sample.no_pusher`). Reason: the plugin loaded each uploaded file again and eight tables held every row twice. The fix on the site is to take it out of `CKAN__PLUGINS`. The CKAN runs recorded earlier today were made on the doubled tables; their check counts are the same on the corrected ones.
 - **Left open, for the owner:** `compare` reads a run that detected no platform as a run of another platform, so the documented `check`, `suggest`, apply, `check`, `compare` loop from a closed API lists every change as not comparable; and `compare` does not report a change of the catalogue's declared version. Either is a change to what `compare` says two runs are.
 - Test: `tests/test_fed_sample.py::ForCkan::test_a_site_that_loads_uploads_itself_is_refused`.
+
+## 2026-12-12: `compare` and a run that detected no platform; the declared DCAT-US version
+
+Settled by the owner on 2026-12-12: fix both gaps the first pass over the test plan left open.
+
+- **A run that detected no platform and one that did, of the same origin and the same target page, are runs of one portal to `compare`.** The note reads "the first (or second) run detected no platform". Checks both made are compared; each the stopped run could not make is "one run could not test this", as before. Reason: the documented loop (`check` stopped by `robots.txt`, `suggest`, apply, `check`, `compare`) listed every change as not comparable. Another origin or another target page is still not the same portal. Two runs that each detected no platform already compared.
+- **Where `catalogue.dcat-us-fields` records a different `dcat_us_version` in each run, `compare` says so in one line** (`declared` in its result). Not a changed finding: the check can pass under either version's schema. Only `1.1` and `3.0` are printed; any other word in a file reads "none this tool knows". A file without the member (schema 0.2) gives no line.
+- Task runs are untouched: `_settings_apart` still wants the same detected platform.
+- Tests: `tests/test_compare.py::test_a_run_stopped_before_the_platform_compares_with_the_run_after_the_fix`, `::test_a_change_of_the_declared_dcat_us_version_is_said`; 9 mutations added.
+- Reverse it by removing `_undetected` and `_declared` from `compare.py`.

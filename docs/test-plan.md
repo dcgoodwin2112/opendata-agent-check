@@ -4,7 +4,7 @@ What to run against the two local test sites ([local-dkan.md](local-dkan.md), [l
 
 Run one site at a time (Solr is killed where both share 8 GB). `check ...` below stands for the full command of each site's page, with `--sample 19 --max-requests 300 --interval 0.2 --validate`.
 
-Every row was run on 12 December 2026 (tool 0.9.0) and gave the result shown. Where the first pass differed from what this page expected, the cause is under "What the first pass found".
+Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `compare` fixes) and gave the result shown. Where the first pass differed from what this page expected, the cause is under "What the first pass found".
 
 ## Seeded cases
 
@@ -54,9 +54,9 @@ Every row was run on 12 December 2026 (tool 0.9.0) and gave the result shown. Wh
 |---|---|---|---|
 | 3.1 | DKAN | `robots=closed-api` → `check` → `suggest` → apply both drafts, `api-link=on json-ld=on` → `check` | drafts hold an `Allow` for the API and an llms.txt naming the API description; after: 19 pass, 7 fail (the seeded cases remain) |
 | 3.2 | CKAN | `robots=stock llms=off` → `check --sample 5` → `suggest` → apply both → `check --sample 5` | after: 19 pass, 6 fail |
-| 3.3 | both | `compare before after` | says the first run is incomplete, and lists every check that moved under "Not comparable", none under "changed": a run stopped at the API detected no platform, which `compare` reads as another platform (see below) |
+| 3.3 | both | `compare before after` | notes that the first run detected no platform and is incomplete; changed: `access.robots-api`, `access.llms-txt` (and on DKAN `access.api-link`), fail to pass; the 19 checks the first run could not make are listed as not comparable |
 | 3.4 | DKAN | `compare` of 1.1 and 1.4, the second made with `--same-sample` | same portal, platform and sample; 3 changed (`access.api-link`, `access.llms-txt`, `pages.json-ld`), 23 the same |
-| 3.5 | DKAN | `compare` of 1.1 and 1.5 | 26 the same, none changed. `compare` does not say that the catalogue's declared version changed (see below) |
+| 3.5 | DKAN | `compare` of 1.1 and 1.5 | 26 the same, none changed; one line says the declared DCAT-US version changed, 1.1 to 3.0 |
 | 3.6 | either | `suggest` into a directory that exists; `--same-sample` of a run that sampled nothing | both refused before any request |
 
 ## 4. `questions` and `tasks`
@@ -96,8 +96,8 @@ Expected today: three checks never pass (`access.markdown`, `api.error-names-col
 - **The DKAN state script could leave the old `robots.txt` in place for a run started at once** (ddev's file sync is not immediate). It now waits for the sync.
 - **The DKAN site's kept copy of the stock `robots.txt` had an earlier state's lines in it,** so `robots=closed-api` closed nothing. The script now reads Drupal's own copy.
 - **CKAN's `datapusher` loaded each uploaded file into the datastore a second time:** eight tables held every row twice, and two generated questions had the doubled count as their answer. The loaders now stop where that plugin is on ([local-ckan.md](local-ckan.md)).
-- **`compare` of a run stopped at the API and the run after the fix lists every change as not comparable** (3.3). Open: whether a run that detected no platform should compare with one that did, on the same origin and target page.
-- **`compare` does not report a change of the catalogue's declared DCAT-US version** (3.5). Open.
+- **`compare` of a run stopped at the API and the run after the fix listed every change as not comparable** (3.3): a run that detected no platform was read as a run of another platform. Fixed: the two compare where they are of the same origin and target page.
+- **`compare` did not report a change of the catalogue's declared DCAT-US version** (3.5). Fixed: one line says so.
 
 None of the five is a wrong finding by `check` on a correctly loaded site.
 

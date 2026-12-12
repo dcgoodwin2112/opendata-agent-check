@@ -21415,5 +21415,86 @@
     "tests": [
       "tests.test_cli"
     ]
+  },
+  {
+    "id": "cmp-undetected-never",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return \"first\" if names[0] is None else \"second\"\n",
+    "new": "    return None\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-any-origin",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(names[1] is None) or a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"] or not _same_page(a, b):",
+    "new": "(names[1] is None) or not _same_page(a, b):",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-any-page",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "b[\"run\"][\"origin\"] or not _same_page(a, b):\n        return None\n    return \"first\"",
+    "new": "b[\"run\"][\"origin\"]:\n        return None\n    return \"first\"",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-which",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "return \"first\" if names[0] is None else \"second\"",
+    "new": "return \"first\"",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-not-ground",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(_portal(a) == _portal(b) or _undetected(a, b) is not None)",
+    "new": "(_portal(a) == _portal(b))",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-file-word",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "evidence[\"dcat_us_version\"] if evidence[\"dcat_us_version\"] in _VERSIONS else \"none this tool knows\"",
+    "new": "evidence[\"dcat_us_version\"]",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return None if found[0] == found[1] else found\n",
+    "new": "    return found\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-unrecorded",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if \"dcat_us_version\" not in evidence:\n            return None\n",
+    "new": "        if \"dcat_us_version\" not in evidence:\n            evidence = {\"dcat_us_version\": None}\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-not-rendered",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if result.get(\"declared\"):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_compare"
+    ]
   }
 ]

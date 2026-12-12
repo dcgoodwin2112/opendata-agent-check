@@ -119,6 +119,49 @@ class Compare(unittest.TestCase):
         self.assertEqual((result["changed"], result["coverage"][0]["why"]),
                          ([], "the runs are not of the same portal, platform or results version"))
 
+    def test_a_run_stopped_before_the_platform_compares_with_the_run_after_the_fix(self):
+        closed = (200, {"Content-Type": "text/plain"}, b"User-agent: *\nDisallow: /api/\n")
+        llms = (200, {"Content-Type": "text/plain"}, b"# Portal\n")
+        before = self.document(datasets=DATASETS[:3], routes={"/robots.txt": closed})
+        after = self.document(datasets=DATASETS[:3], routes={"/llms.txt": llms})
+        self.assertIsNone(before["platform"])
+        result = compare.compare(before, after)
+        self.assertIn("the first run detected no platform", result["notes"])
+        self.assertNotIn("the runs detected different platforms", result["notes"])
+        changed, coverage = self.ids(result["changed"]), {entry["id"]: entry["why"] for entry in result["coverage"]}
+        self.assertEqual((changed["access.robots-api"], changed["access.llms-txt"]), (("fail", "pass"), ("fail", "pass")))
+        self.assertEqual(coverage["api.platform"], "one run could not test this")
+        self.assertNotIn("the runs are not of the same portal, platform or results version", coverage.values())
+        self.assertIn("the second run detected no platform", compare.compare(after, before)["notes"])
+        # Another origin, or another page of this one, is not known to be the same portal.
+        for change in ({"origin": "https://other.test"}, {"target": BASE + "/about"}):
+            elsewhere = copy.deepcopy(before)
+            elsewhere["run"].update(change)
+            result = compare.compare(elsewhere, after)
+            self.assertEqual((result["changed"], {entry["why"] for entry in result["coverage"]}),
+                             ([], {"the runs are not of the same portal, platform or results version"}), change)
+            self.assertNotIn("the first run detected no platform", result["notes"])
+
+    def test_a_change_of_the_declared_dcat_us_version_is_said(self):
+        before = self.document("dkan", datasets=DATASETS[:3])
+        after = copy.deepcopy(before)
+        fields = lambda run: next(f for f in run["findings"] if f["id"] == "catalogue.dcat-us-fields")["evidence"]
+        self.assertEqual(fields(before)["dcat_us_version"], "1.1")
+        self.assertIsNone(compare.compare(before, after)["declared"])
+        self.assertFalse([line for line in compare.render(compare.compare(before, after)) if "declared" in line])
+        fields(after)["dcat_us_version"] = "3.0"
+        result = compare.compare(before, after)
+        self.assertEqual((result["declared"], result["changed"], result["unchanged"]), (["1.1", "3.0"], [], 26))
+        self.assertEqual(len([line for line in compare.render(result)
+                              if line.startswith("The catalogue's declared DCAT-US version changed: 1.1 -> 3.0.")]), 1)
+        fields(after)["dcat_us_version"] = "9.9 [a file's own word]"
+        self.assertEqual(compare.compare(before, after)["declared"], ["1.1", "none this tool knows"])
+        fields(before)["dcat_us_version"] = None  # neither names a version this tool knows: nothing to say
+        self.assertIsNone(compare.compare(before, after)["declared"])
+        fields(before)["dcat_us_version"] = "1.1"
+        del fields(after)["dcat_us_version"]  # a file from before the version was recorded
+        self.assertIsNone(compare.compare(before, after)["declared"])
+
     def test_another_target_page_is_coverage_for_the_checks_of_that_page(self):
         before = self.document(datasets=DATASETS[:3])
         after = copy.deepcopy(before)
