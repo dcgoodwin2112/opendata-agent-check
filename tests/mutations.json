@@ -20463,8 +20463,8 @@
   {
     "id": "items-passing-row-shown",
     "file": "src/opendata_agent_check/results.py",
-    "old": "shown = [item for item in finding[\"items\"] if item[\"status\"] != \"pass\"]",
-    "new": "shown = list(finding[\"items\"])",
+    "old": "shown = [(row, item) for row, item in enumerate(finding[\"items\"]) if item[\"status\"] != \"pass\"]",
+    "new": "shown = list(enumerate(finding[\"items\"]))",
     "tests": [
       "tests.test_results"
     ]
