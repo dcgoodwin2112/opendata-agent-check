@@ -575,3 +575,10 @@ Settled by the owner on 2026-12-12: runs on public portals are not named; `docs/
 - **The two production CKAN rows are removed from `docs/evidence.md`,** and one sentence says that production portals were run and are not named. `README.md` and `phases/report-wording.md` no longer name a portal. This replaces the earlier entries that a production portal would be named there.
 - Left: earlier commits, pull requests and the tag `v0.8.0` hold the names; removing them is a history rewrite, which is the owner's. A third-party MCP server's own tool list in `tests/data/ckan-mcp-server-tools.json` gives portals as examples; it is that server's text, not a run.
 - Reverse it by restoring the rows from the commit before this one.
+
+## 2026-12-12: Where a check did not pass, the report says where its reasons are
+
+- **Each layer's table in `report.md` is preceded by the address of that layer's section of `docs/checks.md`, where a check of the layer did not pass.** Reason: both README trials asked what to fix first; a ranking is a score, and the page already says why each check is there and how strong the evidence is. A bare address, as the one under Findings: no link is written into a report. Per layer and not per check: the page's rows have no anchors. `results.json` is unchanged. Reverse it by removing `results.WHY`.
+- **The hint for the `validate` extra names a checkout** (`pip install '.[validate]'`), in `--help` and the error. The package is not on PyPI; `docs/reference.md` already said so.
+- Tests: `tests/test_results.py::test_a_layer_where_a_check_did_not_pass_gives_the_address_of_its_reasons` and `::test_each_layer_s_address_is_a_heading_of_the_page`; 5 mutations added.
+

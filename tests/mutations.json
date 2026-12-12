@@ -21361,5 +21361,50 @@
     "tests": [
       "tests.test_suggest"
     ]
+  },
+  {
+    "id": "why-link-only-where-not-passed",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "finding[\"layer\"] == layer and finding[\"status\"] != \"pass\" for finding",
+    "new": "finding[\"layer\"] == layer for finding",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "why-link-of-this-layer",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if layer in WHY and any(finding[\"layer\"] == layer and",
+    "new": "if layer in WHY and any(",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "why-link-known-layers-only",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if layer in WHY and any(",
+    "new": "if any(",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "why-link-fragment",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "f\"Why these checks are there: {CHECKS_PAGE}#{WHY[layer]}\"",
+    "new": "f\"Why these checks are there: {CHECKS_PAGE}\"",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "why-fragment-is-a-heading",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "4: \"layer-4-data-api\"",
+    "new": "4: \"layer-4-api\"",
+    "tests": [
+      "tests.test_results"
+    ]
   }
 ]

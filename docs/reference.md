@@ -27,7 +27,7 @@ A finding is `pass`, `fail`, `refused`, `not-applicable` or `not-tested`. There 
 
 ## Checks
 
-Why each check is there, and how strong the evidence for it is: [checks.md](checks.md).
+Why each check is there, and how strong the evidence for it is: [checks.md](checks.md). In `report.md`, each layer where a check did not pass gives the address of its section of that page.
 
 | Layer | Check | Passes when |
 |---|---|---|
