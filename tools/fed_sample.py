@@ -2,7 +2,7 @@
 """Write a sample catalogue of an invented federal department: a DCAT-US 1.1 `data.json`, a CSV file for each
 table, a data dictionary for most, and a manifest that says which dataset is which edge case.
 
-    python3 tools/fed_sample.py OUT_DIR [--base-url URL]
+    python3 tools/fed_sample.py OUT_DIR [--base-url URL] [--clean]
 
 The data is generated here, from a fixed seed: nothing is downloaded, the department, its bureaus and their codes
 are invented, and no row describes anything real. The same arguments write the same bytes. `--base-url` is where
@@ -187,9 +187,10 @@ def zip_bytes(name, body) -> bytes:
     return data.getvalue()
 
 
-def build(base_url="https://portal.example/sample"):
-    """(catalogue, {file name: bytes}, {dictionary name: dict}, manifest). Nothing is written."""
-    base_url = base_url.rstrip("/")
+def build(base_url="https://portal.example/sample", cases=True):
+    """(catalogue, {file name: bytes}, {dictionary name: dict}, manifest). Nothing is written. Without `cases`, the
+    same tables with no edge case among them: every dataset public, licensed, described, with one file that is there."""
+    base_url, cases_wanted = base_url.rstrip("/"), cases
     files, dictionaries, datasets, manifest = {}, {}, [], {}
     for slug, maker, bureau, title, description, theme, keywords, periodicity in TABLES:
         for year in YEARS:
@@ -198,7 +199,7 @@ def build(base_url="https://portal.example/sample"):
             name = f"{slug}-{year}"
             rng = random.Random(f"{SEED} {name}")
             rows, fields = maker(rng, year)
-            cases = CASES.get(name, [])
+            cases = CASES.get(name, []) if cases_wanted else []
             files[f"{name}.csv"] = csv_bytes(fields, rows)
             office, bureau_code, program_code = BUREAUS[bureau]
             distribution = [{"@type": "dcat:Distribution", "title": f"{title}, fiscal year {year} (CSV)", "format": "CSV",
@@ -238,6 +239,8 @@ def build(base_url="https://portal.example/sample"):
                 "other_files": [f"{name}-notes.zip"] if "not-in-datastore" in cases else [],
             }
     office, bureau_code, program_code = BUREAUS["bss"]
+    if not cases_wanted:
+        return _catalogue(datasets), files, dictionaries, manifest
     datasets.append({
         "@type": "dcat:Dataset", "identifier": "doe-strategic-plan", "title": "Data strategy, 2024 to 2027",
         "description": "The department's plan for its data. A document, listed without a file. Sample data: invented.",
@@ -249,21 +252,25 @@ def build(base_url="https://portal.example/sample"):
     })
     manifest["doe-strategic-plan"] = {"name": "strategic-plan", "cases": CASES["strategic-plan"], "rows": 0, "csv": None,
                                       "dictionary": None, "other_files": []}
-    catalogue = {
+    return _catalogue(datasets), files, dictionaries, manifest
+
+
+def _catalogue(datasets) -> dict:
+    return {
         "@context": "https://project-open-data.cio.gov/v1.1/schema/catalog.jsonld", "@type": "dcat:Catalog",
         "conformsTo": "https://project-open-data.cio.gov/v1.1/schema",
         "describedBy": "https://project-open-data.cio.gov/v1.1/schema/catalog.json", "dataset": datasets,
     }
-    return catalogue, files, dictionaries, manifest
 
 
 def main(argv) -> int:
     parser = argparse.ArgumentParser(description="Write the sample catalogue of an invented federal department.")
     parser.add_argument("out", help="a directory that does not exist yet")
     parser.add_argument("--base-url", default="https://portal.example/sample", help="where the directory will be served from")
+    parser.add_argument("--clean", action="store_true", help="no edge case: every dataset is the plain one")
     options = parser.parse_args(argv)
     out = pathlib.Path(options.out)
-    catalogue, files, dictionaries, manifest = build(options.base_url)
+    catalogue, files, dictionaries, manifest = build(options.base_url, cases=not options.clean)
     out.mkdir(parents=True)  # never into a directory that is there
     (out / "files").mkdir()
     (out / "dictionaries").mkdir()

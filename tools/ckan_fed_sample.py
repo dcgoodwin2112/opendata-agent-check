@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Load the sample federal catalogue (tools/fed_sample.py) into the local CKAN (docs/local-ckan.md).
 
-    python3 tools/ckan_fed_sample.py TOKEN_FILE CA_FILE OUT_DIR [--replace]
+    python3 tools/ckan_fed_sample.py TOKEN_FILE CA_FILE OUT_DIR [--replace] [--clean]
 
 Each dataset becomes a CKAN dataset of the organisation `doe`; each CSV file is uploaded and its rows put in the
 datastore, with the dictionary as the fields' labels and notes; the non-public dataset is private. OUT_DIR (made
 here) gets `data.json`: the catalogue as DCAT-US 1.1 with every file's address the portal's own, for the site to
-serve at /data.json (tools/ckan_state.py). Loopback only. `--replace` first purges every dataset of `doe`.
+serve at /data.json (tools/ckan_state.py). Loopback only. `--replace` first purges every dataset of `doe`; `--clean` loads the
+sample without its edge cases.
 """
 
 import json
@@ -55,7 +56,7 @@ def main(argv) -> int:
     call = ckan_sample.client(open(argv[0]).read().strip(), argv[1])
     out = pathlib.Path(argv[2])
     out.mkdir(parents=True)  # never into a directory that is there
-    catalogue, files, dictionaries, manifest = fed_sample.build(f"{SITE}/sample")
+    catalogue, files, dictionaries, manifest = fed_sample.build(f"{SITE}/sample", cases="--clean" not in argv)
     if ORG not in call("organization_list"):
         call("organization_create", name=ORG, title=fed_sample.DEPARTMENT, description="Sample data: an invented department.")
     existing = [found["name"] for found in call("package_search", fq=f"organization:{ORG}", include_private=True, rows=1000)["results"]]

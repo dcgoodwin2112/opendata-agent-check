@@ -185,3 +185,24 @@ class ForCkan(unittest.TestCase):
         state = tool("ckan_state")
         stock = "User-agent: *\nDisallow: /dataset/rate/\nDisallow: /api/\nCrawl-Delay: 10\n"
         self.assertEqual(state.opened(stock), "User-agent: *\nDisallow: /dataset/rate/\n")
+
+
+class Clean(unittest.TestCase):
+    def test_the_clean_sample_has_no_edge_case(self):
+        catalogue, files, dictionaries, manifest = load().build("https://portal.test/f", cases=False)
+        self.assertEqual((len(catalogue["dataset"]), len(files), len(dictionaries)), (19, 19, 19))
+        self.assertEqual({tuple(entry["cases"]) for entry in manifest.values()}, {()})
+        for dataset in catalogue["dataset"]:
+            self.assertEqual((dataset["accessLevel"], "license" in dataset, len(dataset["distribution"]), "describedBy" in dataset["distribution"][0]),
+                             ("public", True, 1, True), dataset["identifier"])
+            self.assertGreater(dataset["modified"], "2023")
+
+
+class Coverage(unittest.TestCase):
+    def test_the_table_says_what_no_run_passed_and_what_none_failed(self):
+        coverage = tool("coverage_table")
+        one = {"findings": [{"id": "a", "status": "pass"}, {"id": "b", "status": "fail"}, {"id": "c", "status": "not-tested"}]}
+        two = {"findings": [{"id": "a", "status": "fail"}, {"id": "b", "status": "fail"}]}
+        reached, never_passed, never_failed = coverage.table({"one": one, "two": two})
+        self.assertEqual(reached["a"], {"pass": ["one"], "fail": ["two"]})
+        self.assertEqual((never_passed, never_failed), (["b", "c"], ["c"]))

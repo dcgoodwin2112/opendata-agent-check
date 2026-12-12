@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Load the sample federal catalogue (tools/fed_sample.py) into a local DKAN that ddev runs (docs/local-dkan.md).
 
-    python3 tools/dkan_fed_sample.py SITE_DIR URL [--replace]
+    python3 tools/dkan_fed_sample.py SITE_DIR URL [--replace] [--clean]
 
 SITE_DIR is the ddev project's directory, URL where it answers (https://NAME.ddev.site). The files are written under
 the site's public files; the dictionaries become data-dictionary items; the catalogue is harvested from the file;
@@ -9,7 +9,8 @@ the queues are run until the tables are in the datastore; the non-public dataset
 one page (`oac_test`) gives the site a home page an anonymous visitor can read. Every step is a `ddev`
 command run in SITE_DIR: no password is asked for or used. Loopback only: the URL must be a ddev.site name.
 
-`--replace` reverts an earlier load of this sample (its harvest, its files, its dictionaries) first.
+`--replace` reverts an earlier load of this sample (its harvest, its files, its dictionaries) first. `--clean` loads
+the sample without its edge cases, for the run in which the checks they fail pass.
 """
 
 import argparse
@@ -168,6 +169,7 @@ def main(argv) -> int:
     parser.add_argument("site", help="the ddev project's directory")
     parser.add_argument("url", help="where the site answers, https://NAME.ddev.site")
     parser.add_argument("--replace", action="store_true", help="revert an earlier load of this sample first")
+    parser.add_argument("--clean", action="store_true", help="the sample without its edge cases")
     options = parser.parse_args(argv)
     url = options.url.rstrip("/")
     if not re.fullmatch(r"https://[a-z0-9-]+\.ddev\.site", url):
@@ -186,7 +188,7 @@ def main(argv) -> int:
         ddev(site, "drush", "php:script", f"{inside}/load.php", "--", "drop-dictionaries", check=False)
         shutil.rmtree(out)  # this script's own folder, by its fixed name
 
-    catalogue, files, dictionaries, manifest = fed_sample.build(f"{url}/sites/default/files/{FOLDER}")
+    catalogue, files, dictionaries, manifest = fed_sample.build(f"{url}/sites/default/files/{FOLDER}", cases=not options.clean)
     for_dkan(catalogue, url)
     (out / "files").mkdir(parents=True)
     (out / "dictionaries").mkdir()
