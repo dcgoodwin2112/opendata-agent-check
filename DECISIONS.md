@@ -538,6 +538,8 @@ Asked for by the owner on 2026-12-11.
 - Tests: `tests/test_results.py::test_a_distribution_row_names_the_sampled_dataset_it_is_of` and `::test_the_dataset_a_row_is_of_is_redacted_and_follows_the_rows_kept`, `tests/test_cli.py::test_the_api_of_a_portal_whose_robots_disallows_it_is_tested_when_asked`; 8 mutations added.
 - **Diff review: 2 received, 2 reproduced by reading the code, 2 fixed.** The label was looked up by key in any check, so a resource a portal named `api` labelled the one row of `api.description`; and by the redacted key, so two resources that redaction made read alike were both given the first one's dataset.
 - Left: `api.pagination` has a row keyed `row-limit` beside its distribution's. A sampled resource with that identifier would give that row a dataset. The two rows would already share a key in `results.json`.
+- **A tag for 0.8.0.** The version was raised on 2026-12-11 at the owner's word, for the changes after `v0.7.0`: `check --test-disallowed-api` (`phases/test-disallowed-api.md`), a new option; the two report details above; and responses closed with their connections (the entry below). No schema change. The tag and its push are the owner's.
+- **A second production portal in `docs/evidence.md`:** a plain run of a production CKAN whose `robots.txt` allows the API, made at the owner's word on 2026-12-11. The report was read against its request log.
 
 ## 2026-12-11: Responses are closed with their connections
 
