@@ -597,3 +597,8 @@ Settled by the owner on 2026-12-12: no public portal for now; two local test sit
 - **Diff review: 7 received, 7 reproduced by reading the code, 5 fixed, 2 left.** Fixed: the non-public dataset's file and the whole catalogue sat under DKAN's public files; the CKAN loader's `--replace` purged every dataset of the organisation, not the sample's own; the stock `robots.txt` was kept in a folder a reload deletes; the coverage table named runs by the last part of their path, so two of one name were one; the clean sample kept the 40,000-row table. Left: `--replace` on DKAN goes on when the revert of an earlier load fails (an earlier load that is not there fails the same way, and the load that follows is whole); `tools/ckan_state.py` reads CKAN's own `robots.txt` with `urllib` inside the CKAN container (the fetcher rule is the package's; the tools that load a local site are not the tool).
 - What the sites cannot show is in `docs/local-dkan.md` ("What the states cover"). Tests: `tests/test_fed_sample.py`.
 
+## 2026-12-12: A test plan for the local sites
+
+- **`docs/test-plan.md` lists the runs to make against the two local sites, by command, site and state, with what each should find.** Reason: the owner asked for thorough local testing and a test plan once the sites were set up. Each row is marked `run` (made on 12 December, result shown) or `to run` (expectation from the design, not yet observed).
+- `tasks` rows use a scripted model. A real-model run on the sites spends money and stays parked.
+- Reverse it by removing the page and its link in `docs/local-dkan.md`.
