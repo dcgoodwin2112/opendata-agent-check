@@ -14,7 +14,7 @@ change that is known.
     json-ld=off | on       dataset pages carry schema.org Dataset JSON-LD
 
 Only files and state of the test site are touched: docroot/robots.txt, docroot/llms.txt and two values the
-`oac_test` module reads. The stock robots.txt is kept beside the sample the first time this runs.
+`oac_test` module reads. The stock robots.txt is kept in SITE_DIR the first time this runs.
 """
 
 import pathlib
@@ -52,9 +52,9 @@ def main(argv) -> int:
         print(__doc__)
         return 2
     site = pathlib.Path(argv[0]).resolve()
-    docroot, kept = site / "docroot", site / "docroot" / "sites" / "default" / "files" / "fed-sample" / "robots.stock.txt"
-    if not kept.parent.is_dir():
-        raise SystemExit(f"{kept.parent} is not there: load the sample first (tools/dkan_fed_sample.py)")
+    docroot, kept = site / "docroot", site / "oac-robots.stock.txt"  # beside the sample's folder, which a reload replaces
+    if not (site / "oac-sample").is_dir():
+        raise SystemExit(f"{site / 'oac-sample'} is not there: load the sample first (tools/dkan_fed_sample.py)")
     if not kept.exists():
         kept.write_text((docroot / "robots.txt").read_text(encoding="utf-8"), encoding="utf-8")
     stock = kept.read_text(encoding="utf-8")

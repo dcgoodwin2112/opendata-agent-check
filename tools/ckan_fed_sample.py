@@ -6,7 +6,8 @@
 Each dataset becomes a CKAN dataset of the organisation `doe`; each CSV file is uploaded and its rows put in the
 datastore, with the dictionary as the fields' labels and notes; the non-public dataset is private. OUT_DIR (made
 here) gets `data.json`: the catalogue as DCAT-US 1.1 with every file's address the portal's own, for the site to
-serve at /data.json (tools/ckan_state.py). Loopback only. `--replace` first purges every dataset of `doe`; `--clean` loads the
+serve at /data.json (tools/ckan_state.py). Loopback only. `--replace` first purges the sample's own datasets, by their
+names, and no other; `--clean` loads the
 sample without its edge cases.
 """
 
@@ -59,9 +60,11 @@ def main(argv) -> int:
     catalogue, files, dictionaries, manifest = fed_sample.build(f"{SITE}/sample", cases="--clean" not in argv)
     if ORG not in call("organization_list"):
         call("organization_create", name=ORG, title=fed_sample.DEPARTMENT, description="Sample data: an invented department.")
-    existing = [found["name"] for found in call("package_search", fq=f"organization:{ORG}", include_private=True, rows=1000)["results"]]
+    ours = {dataset["identifier"] for dataset in fed_sample.build()[0]["dataset"]}  # only these are ever purged
+    existing = [found["name"] for found in call("package_search", fq=f"organization:{ORG}", include_private=True, rows=1000)["results"]
+                if found["name"] in ours]
     if existing and "--replace" not in argv:
-        raise SystemExit(f"the {ORG} organisation already holds {len(existing)} dataset(s); pass --replace to purge them first")
+        raise SystemExit(f"the {ORG} organisation already holds {len(existing)} dataset(s) of this sample; pass --replace to purge them first")
     for name in existing:
         call("dataset_purge", id=name)
 

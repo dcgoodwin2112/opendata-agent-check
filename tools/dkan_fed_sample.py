@@ -3,8 +3,9 @@
 
     python3 tools/dkan_fed_sample.py SITE_DIR URL [--replace] [--clean]
 
-SITE_DIR is the ddev project's directory, URL where it answers (https://NAME.ddev.site). The files are written under
-the site's public files; the dictionaries become data-dictionary items; the catalogue is harvested from the file;
+SITE_DIR is the ddev project's directory, URL where it answers (https://NAME.ddev.site). The public datasets' files
+are written under the site's public files, and the catalogue, with what else the load needs, in SITE_DIR/oac-sample,
+which the site does not serve; the dictionaries become data-dictionary items; the catalogue is harvested from the file;
 the queues are run until the tables are in the datastore; the non-public dataset is archived; a module of
 one page (`oac_test`) gives the site a home page an anonymous visitor can read. Every step is a `ddev`
 command run in SITE_DIR: no password is asked for or used. Loopback only: the URL must be a ddev.site name.
@@ -25,7 +26,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import fed_sample  # noqa: E402
 
 PLAN = "fed-sample"
-FOLDER = "fed-sample"  # under the site's public files
+FOLDER = "fed-sample"  # under the site's public files: the files a visitor may download
+WORK = "oac-sample"    # in the site's directory, beside docroot: the catalogue, the dictionaries, the script
 QUEUES = ("localize_import", "datastore_import", "post_import")
 DICTIONARY_TYPE = "application/vnd.tableschema+json"
 
@@ -43,7 +45,12 @@ if ($task === 'dictionaries') {
       $service->put('data-dictionary', $id, $item);
     }
     catch (\Exception $e) {
-      $service->post('data-dictionary', $item);
+      // Not there yet, or there and the same: put refuses an item it would not change.
+      try {
+        $service->post('data-dictionary', $item);
+      }
+      catch (\Exception $e) {
+      }
     }
     $service->publish('data-dictionary', $id);
     print "dictionary $id\n";
@@ -178,27 +185,31 @@ def main(argv) -> int:
     public = site / "docroot" / "sites" / "default" / "files"
     if not public.is_dir():
         raise SystemExit(f"{public} is not there: is {site} an installed ddev Drupal site with docroot/?")
-    out = public / FOLDER
-    inside = f"/var/www/html/docroot/sites/default/files/{FOLDER}"
-    if out.exists():
+    out, work = public / FOLDER, site / WORK
+    inside = f"/var/www/html/{WORK}"
+    if out.exists() or work.exists():
         if not options.replace:
-            raise SystemExit(f"{out} is there: an earlier load. Give --replace to revert it and load again.")
+            raise SystemExit(f"{work} or {out} is there: an earlier load. Give --replace to revert it and load again.")
         ddev(site, "drush", "dkan:harvest:revert", PLAN, check=False)
         ddev(site, "drush", "dkan:harvest:deregister", PLAN, "-y", check=False)
         ddev(site, "drush", "php:script", f"{inside}/load.php", "--", "drop-dictionaries", check=False)
-        shutil.rmtree(out)  # this script's own folder, by its fixed name
+        for folder in (out, work):  # this script's own folders, by their fixed names
+            shutil.rmtree(folder, ignore_errors=True)
 
     catalogue, files, dictionaries, manifest = fed_sample.build(f"{url}/sites/default/files/{FOLDER}", cases=not options.clean)
     for_dkan(catalogue, url)
     (out / "files").mkdir(parents=True)
-    (out / "dictionaries").mkdir()
-    (out / "data.json").write_text(json.dumps(catalogue, indent=2) + "\n", encoding="utf-8")
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    (out / "load.php").write_text(PHP, encoding="utf-8")
+    (work / "dictionaries").mkdir(parents=True)
+    (work / "data.json").write_text(json.dumps(catalogue, indent=2) + "\n", encoding="utf-8")
+    (work / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (work / "load.php").write_text(PHP, encoding="utf-8")
+    private = [identifier for identifier, entry in manifest.items() if "non-public" in entry["cases"]]
+    withheld = {manifest[identifier]["csv"] for identifier in private}  # a non-public dataset's file is not put where a visitor can read it
     for name, body in files.items():
-        (out / "files" / name).write_bytes(body)
+        if name not in withheld:
+            (out / "files" / name).write_bytes(body)
     for name, dictionary in dictionaries.items():
-        (out / "dictionaries" / name).write_text(json.dumps(dictionary) + "\n", encoding="utf-8")
+        (work / "dictionaries" / name).write_text(json.dumps(dictionary) + "\n", encoding="utf-8")
 
     ddev(site, "drush", "config:set", "dkan_metastore.settings", "data_dictionary_mode", "reference", "-y")
     print(ddev(site, "drush", "php:script", f"{inside}/load.php", "--", "dictionaries").count("dictionary "), "dictionaries")
@@ -207,7 +218,6 @@ def main(argv) -> int:
     for _ in range(4):  # a queue's work can add to the next one's, and to its own
         for queue in QUEUES:
             ddev(site, "drush", "queue:run", queue, check=False)
-    private = [identifier for identifier, entry in manifest.items() if "non-public" in entry["cases"]]
     print(ddev(site, "drush", "php:script", f"{inside}/load.php", "--", "archive", *private).strip())
     for name, text in MODULE.items():
         path = site / "docroot" / "modules" / "custom" / "oac_test" / name

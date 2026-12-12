@@ -25,7 +25,7 @@ ddev drush en -y dkan dkan_common dkan_datastore dkan_metastore dkan_harvest dka
 python3 tools/dkan_fed_sample.py ../oac-dkan https://oac-dkan.ddev.site            # --replace to load again
 ```
 
-It writes the files under the site's public files, makes the 18 data dictionaries, harvests the catalogue, runs the import queues, archives the non-public dataset, and installs `oac_test`: a module of two pages (a home page an anonymous visitor can read, and `/dataset/ID` rendered on the server; the site has no front end). No password is used: every step is a `ddev drush` command.
+It writes the public datasets' files under the site's public files and the catalogue in `oac-sample/` beside `docroot` (not served; the non-public dataset's file is written nowhere a visitor can read), makes the 18 data dictionaries, harvests the catalogue, runs the import queues, archives the non-public dataset, and installs `oac_test`: a module of two pages (a home page an anonymous visitor can read, and `/dataset/ID` rendered on the server; the site has no front end). No password is used: every step is a `ddev drush` command.
 
 DKAN's dataset schema takes a publisher's `subOrganizationOf` as a name, where DCAT-US 1.1 takes an organisation. Neither form is valid to both, so the loader leaves the parent out.
 

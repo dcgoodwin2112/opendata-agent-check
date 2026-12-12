@@ -32,7 +32,7 @@ def main(argv) -> int:
     runs = {}
     for given in argv:
         path = pathlib.Path(given)
-        runs[path.name] = json.loads((path / "results.json").read_text(encoding="utf-8"))
+        runs[given] = json.loads((path / "results.json").read_text(encoding="utf-8"))
     reached, never_passed, never_failed = table(runs)
     print("| Check | " + " | ".join(ORDER) + " |")
     print("|---|" + "---|" * len(ORDER))

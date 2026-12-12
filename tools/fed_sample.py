@@ -37,6 +37,7 @@ REGIONS = ["Northeast", "Southeast", "Midwest", "Plains", "Mountain", "Pacific"]
 YEARS = (2023, 2024, 2025)
 LICENCE = "https://creativecommons.org/publicdomain/zero/1.0/"
 BIG_ROWS = 40000  # above the most rows either platform returns to one request (CKAN: 32,000)
+PLAIN_ROWS = 4000  # the same table where it is not there as a case
 
 
 def day(rng, year, last_month=12):
@@ -128,10 +129,10 @@ def offices(rng, year):
                   field("longitude", "number", "Longitude", "Decimal degrees, WGS 84. Invented.")]
 
 
-def readings(rng, year):
+def readings(rng, year, count=BIG_ROWS):
     start = datetime.datetime(year, 1, 1)
     rows = [{"reading_id": n, "station": f"ST-{rng.randrange(1, 61):03d}", "observed_at": (start + datetime.timedelta(minutes=13 * n)).isoformat(),
-             "value": round(rng.gauss(50, 12), 2), "flag": rng.choices(["", "E", "M"], [18, 1, 1])[0]} for n in range(1, BIG_ROWS + 1)]
+             "value": round(rng.gauss(50, 12), 2), "flag": rng.choices(["", "E", "M"], [18, 1, 1])[0]} for n in range(1, count + 1)]
     return rows, [field("reading_id", "integer", "Reading number", "Counts from 1 within the year."),
                   field("station", "string", "Station", "One of 60 monitoring stations."),
                   field("observed_at", "datetime", "Observed at", "Local time of the reading."),
@@ -198,8 +199,8 @@ def build(base_url="https://portal.example/sample", cases=True):
                 continue  # one big table is enough
             name = f"{slug}-{year}"
             rng = random.Random(f"{SEED} {name}")
-            rows, fields = maker(rng, year)
             cases = CASES.get(name, []) if cases_wanted else []
+            rows, fields = maker(rng, year) if maker is not readings or "big-table" in cases else readings(rng, year, PLAIN_ROWS)
             files[f"{name}.csv"] = csv_bytes(fields, rows)
             office, bureau_code, program_code = BUREAUS[bureau]
             distribution = [{"@type": "dcat:Distribution", "title": f"{title}, fiscal year {year} (CSV)", "format": "CSV",

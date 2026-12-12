@@ -196,6 +196,7 @@ class Clean(unittest.TestCase):
             self.assertEqual((dataset["accessLevel"], "license" in dataset, len(dataset["distribution"]), "describedBy" in dataset["distribution"][0]),
                              ("public", True, 1, True), dataset["identifier"])
             self.assertGreater(dataset["modified"], "2023")
+        self.assertEqual(max(entry["rows"] for entry in manifest.values()), 4000)  # the big table is a case too
 
 
 class Coverage(unittest.TestCase):
@@ -206,3 +207,13 @@ class Coverage(unittest.TestCase):
         reached, never_passed, never_failed = coverage.table({"one": one, "two": two})
         self.assertEqual(reached["a"], {"pass": ["one"], "fail": ["two"]})
         self.assertEqual((never_passed, never_failed), (["b", "c"], ["c"]))
+
+    def test_two_runs_of_one_directory_name_are_two_runs(self):
+        coverage = tool("coverage_table")
+        with tempfile.TemporaryDirectory() as parent:
+            for site, status in (("dkan", "pass"), ("ckan", "fail")):
+                (Path(parent) / site / "results").mkdir(parents=True)
+                (Path(parent) / site / "results" / "results.json").write_text(json.dumps({"findings": [{"id": "a", "status": status}]}))
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                coverage.main([f"{parent}/dkan/results", f"{parent}/ckan/results"])
+        self.assertIn("2 runs, 1 checks.\nNever passed: none\nNever failed: none", said.getvalue())
