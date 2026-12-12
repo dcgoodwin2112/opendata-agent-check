@@ -156,6 +156,13 @@ class States(unittest.TestCase):
 
 
 class ForCkan(unittest.TestCase):
+    def test_a_site_that_loads_uploads_itself_is_refused(self):
+        seed = tool("ckan_sample")
+        seed.no_pusher(lambda action: {"extensions": ["datastore", "envvars"]})
+        with self.assertRaises(SystemExit) as refused:
+            seed.no_pusher(lambda action: {"extensions": ["datastore", "datapusher"]})
+        self.assertIn("datapusher", str(refused.exception))
+
     def test_a_dataset_becomes_a_package_with_its_federal_fields_kept(self):
         loader, sample = tool("ckan_fed_sample"), load()
         catalogue, _, dictionaries, manifest = sample.build("https://localhost:8443/sample")

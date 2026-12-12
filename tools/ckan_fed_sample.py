@@ -55,6 +55,7 @@ def main(argv) -> int:
     if len(argv) < 3:
         raise SystemExit(__doc__)
     call = ckan_sample.client(open(argv[0]).read().strip(), argv[1])
+    ckan_sample.no_pusher(call)
     out = pathlib.Path(argv[2])
     out.mkdir(parents=True)  # never into a directory that is there
     catalogue, files, dictionaries, manifest = fed_sample.build(f"{SITE}/sample", cases="--clean" not in argv)

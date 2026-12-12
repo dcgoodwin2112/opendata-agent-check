@@ -60,7 +60,7 @@ docker compose -p oac-ckan up -d --build
 
 The same catalogue the local DKAN is loaded with ([local-dkan.md](local-dkan.md)): an invented department, 20 datasets, one for each edge case (`tools/fed_sample.py`). For it, three changes to the clone before `up --build`, so that nothing has to be repeated after a restart:
 
-- `.env`: add `CKAN__DATASTORE__SQLSEARCH__ENABLED=true` (the SQL check).
+- `.env`: add `CKAN__DATASTORE__SQLSEARCH__ENABLED=true` (the SQL check), and take `datapusher` out of `CKAN__PLUGINS`: it loads each uploaded file into the datastore itself, after the loader has, and every row is then there twice. The loaders stop where it is on.
 - `nginx/Dockerfile`: add `-addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'` to the `openssl req` of the entry point, and `/usr/share/nginx/sample` to the `mkdir`. The certificate is then usable as made: copy it out after each start (`docker cp oac-ckan-nginx-1:/etc/nginx/certs/ckan-local.crt .`) and give it as `--ca-file`. Step 1 above is not needed.
 - `nginx/setup/default.conf`: before `location /`, a location that serves a file from that directory in place of CKAN's answer, for three addresses:
 

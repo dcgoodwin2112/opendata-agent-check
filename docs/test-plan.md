@@ -4,7 +4,7 @@ What to run against the two local test sites ([local-dkan.md](local-dkan.md), [l
 
 Run one site at a time (Solr is killed where both share 8 GB). `check ...` below stands for the full command of each site's page, with `--sample 19 --max-requests 300 --interval 0.2 --validate`.
 
-**Status:** `run` = made on 12 December 2026 with the result shown; `to run` = not yet made, the expectation is from the design.
+Every row was run on 12 December 2026 (tool 0.9.0) and gave the result shown. Where the first pass differed from what this page expected, the cause is under "What the first pass found".
 
 ## Seeded cases
 
@@ -22,65 +22,64 @@ Run one site at a time (Solr is killed where both share 8 GB). `check ...` below
 
 ## 1. `check`, by state
 
-| # | Site | State | Expect | Status |
-|---|---|---|---|---|
-| 1.1 | DKAN | as loaded: `robots=stock llms=off api-link=off json-ld=off dcat=1.1` | 16 pass, 10 fail: the seeded cases, `access.api-link`, `access.llms-txt`, `pages.json-ld`, and the two no state passes (`access.markdown`, `api.error-names-columns`) | run |
-| 1.2 | DKAN | `robots=closed-api` | stops at the API: `access.robots-api` fail, 19 not-tested, run not complete | run |
-| 1.3 | DKAN | `robots=crawl-delay` | as 1.1; requests to the site at least 2 s apart in `requests.jsonl` | to run |
-| 1.4 | DKAN | `llms=on api-link=on json-ld=on` | `access.llms-txt`, `access.api-link`, `pages.json-ld` pass; nothing else changes from 1.1 | run (with 3.1) |
-| 1.5 | DKAN | `dcat=3.0` | counts as 1.1; `catalogue.dcat-us` names 3.0; 19 of 19 valid against the 3.0 schema | run |
-| 1.6 | DKAN | `--clean`, all switches on, `--mcp` | 42 pass, 3 fail (the three no state passes) | run |
-| 1.7 | CKAN | `robots=open data-json=FILE llms=off` | 15 pass, 10 fail, 1 not-applicable: the seeded cases, `access.api-link`, `access.llms-txt`, `api.description`, `pages.json-ld`, and the two no state passes | run |
-| 1.8 | CKAN | `robots=stock` | stops at the API, paced at 10 s: `access.robots-api` fail, 19 not-tested | run |
-| 1.9 | CKAN | `data-json=off` | `catalogue.dcat-us` fail; the catalogue checks read the native API and find the same seeded cases | to run |
-| 1.10 | CKAN | `--clean` | 20 pass, 5 fail, 1 not-applicable | run |
-| 1.11 | CKAN | `robots=stock`, `--test-disallowed-api` | layer 4 is tested; `access.robots-api` still fails and counts the requests made despite the file; the report says so under "Limits of this run" | to run |
+| # | Site | State | Result |
+|---|---|---|---|
+| 1.1 | DKAN | as loaded: `robots=stock llms=off api-link=off json-ld=off dcat=1.1` | 16 pass, 10 fail: the seeded cases, `access.api-link`, `access.llms-txt`, `pages.json-ld`, and the two no state passes (`access.markdown`, `api.error-names-columns`) |
+| 1.2 | DKAN | `robots=closed-api` | stops at the API: `access.robots-api` fail, 19 not-tested, run not complete |
+| 1.3 | DKAN | `robots=crawl-delay` | complete (run with `--sample 2`); every request to the site at least 2 s after the last (`requests.jsonl`); the run says it was paced at 2 s, not 0.2 s |
+| 1.4 | DKAN | `llms=on api-link=on json-ld=on` | `access.llms-txt`, `access.api-link`, `pages.json-ld` pass; nothing else changes from 1.1 |
+| 1.5 | DKAN | `dcat=3.0` | counts as 1.1; `catalogue.dcat-us` names 3.0; 19 of 19 valid against the 3.0 schema |
+| 1.6 | DKAN | `--clean`, all switches on, `--mcp` | 42 pass, 3 fail (the three no state passes) |
+| 1.7 | CKAN | `robots=open data-json=FILE llms=off` | 15 pass, 10 fail, 1 not-applicable: the seeded cases, `access.api-link`, `access.llms-txt`, `api.description`, `pages.json-ld`, and the two no state passes |
+| 1.8 | CKAN | `robots=stock` | stops at the API, paced at 10 s: `access.robots-api` fail, 19 not-tested |
+| 1.9 | CKAN | `data-json=off` | `catalogue.dcat-us` and `catalogue.dcat-us-fields` not-applicable (on CKAN the export comes from an extension); the catalogue checks read the native API and find the same seeded cases: 13 pass, 10 fail, 3 not-applicable |
+| 1.10 | CKAN | `--clean` | 20 pass, 5 fail, 1 not-applicable |
+| 1.11 | CKAN | `robots=stock`, `--test-disallowed-api` | layer 4 is tested, paced at 10 s; `access.robots-api` still fails and counts the 12 requests made despite the file; the report says so under "Limits of this run" |
 
 ## 2. MCP
 
-| # | Site | Transport | Expect | Status |
-|---|---|---|---|---|
-| 2.1 | DKAN | `--mcp .../mcp`, anonymous role | 37 pass, 8 fail; profile matches; `mcp.robots` and the consistency checks judged; `mcp.error-names-columns` fail | run |
-| 2.2 | DKAN | `--mcp-command ddev ... mcp_reader` | 33 pass, 11 fail, `mcp.robots` not-applicable | run |
-| 2.3 | DKAN | 2.1 with `--mcp-generation handshake`, then `stateless` | one walks as 2.1; the other ends at the first request and says which generation the server speaks | to run |
-| 2.4 | CKAN | `--mcp-command node ...` with `CKAN_PRIVATE_HOSTS` | 31 pass, 11 fail, 3 not-applicable | run |
-| 2.5 | CKAN | 2.4 on `robots=stock` | tools listed and judged; every step that hands the portal's origin over is `not-tested (robots-disallowed)` | to run |
-| 2.6 | CKAN | 2.4 without `--mcp-env CKAN_PRIVATE_HOSTS` | the server refuses the loopback portal; the walk reports the refusal, the run still completes layers 1 to 4 | to run |
-| 2.7 | either | no `--profile` | handshake and tool list only; no tool is called | to run |
+| # | Site | Transport | Result |
+|---|---|---|---|
+| 2.1 | DKAN | `--mcp .../mcp`, anonymous role | 37 pass, 8 fail; profile matches; `mcp.robots` and the consistency checks judged; `mcp.error-names-columns` fail |
+| 2.2 | DKAN | `--mcp-command ddev ... mcp_reader` | 33 pass, 11 fail, `mcp.robots` not-applicable |
+| 2.3 | DKAN | 2.1 with `--mcp-generation handshake`, then `stateless` | both walk as 2.1: the server speaks the `initialize` handshake (2025-11-25) and the stateless revision (2026-07-28) |
+| 2.4 | CKAN | `--mcp-command node ...` with `CKAN_PRIVATE_HOSTS` | 31 pass, 11 fail, 3 not-applicable |
+| 2.5 | CKAN | 2.4 on `robots=stock` | tools listed and judged, profile matches; `mcp.search` is `not-tested (robots-disallowed)` and the steps that need a sampled item `not-tested (no-sample)` |
+| 2.6 | CKAN | 2.4 without `--mcp-env CKAN_PRIVATE_HOSTS` | the server refuses the loopback portal: `mcp.search`, `mcp.dataset`, `mcp.schema`, `mcp.rows` and `mcp.paging` fail, the checks that rest on them are `not-tested (error)`; layers 1 to 4 are judged as without the server |
+| 2.7 | either | no `--profile` | handshake and tool list judged; the 12 checks that call a tool are not-applicable |
 
 ## 3. `suggest` and `compare`
 
-| # | Site | Steps | Expect | Status |
-|---|---|---|---|---|
-| 3.1 | DKAN | `robots=closed-api` → `check` → `suggest` → apply both drafts, `api-link=on json-ld=on` → `check` | drafts hold an `Allow` for the API and an llms.txt naming the API description; after: 19 pass, 7 fail (the seeded cases remain) | run |
-| 3.2 | CKAN | `robots=stock llms=off` → `check --sample 5` → `suggest` → apply both → `check --sample 5` | after: 19 pass, 6 fail | run |
-| 3.3 | both | `compare before after` | names each check that moved to pass and no other; says the first run was not complete | to run on CKAN |
-| 3.4 | DKAN | `compare` of 1.1 and 1.6 with `--same-sample` on the second | same datasets in both; only the seeded checks move | to run |
-| 3.5 | DKAN | `compare` of 1.1 and 1.5 | reports the catalogue version change and no check that moved | to run |
-| 3.6 | either | `suggest` into a directory that exists; `--same-sample` of a run that sampled nothing | both refused before any request | run |
+| # | Site | Steps | Result |
+|---|---|---|---|
+| 3.1 | DKAN | `robots=closed-api` → `check` → `suggest` → apply both drafts, `api-link=on json-ld=on` → `check` | drafts hold an `Allow` for the API and an llms.txt naming the API description; after: 19 pass, 7 fail (the seeded cases remain) |
+| 3.2 | CKAN | `robots=stock llms=off` → `check --sample 5` → `suggest` → apply both → `check --sample 5` | after: 19 pass, 6 fail |
+| 3.3 | both | `compare before after` | says the first run is incomplete, and lists every check that moved under "Not comparable", none under "changed": a run stopped at the API detected no platform, which `compare` reads as another platform (see below) |
+| 3.4 | DKAN | `compare` of 1.1 and 1.4, the second made with `--same-sample` | same portal, platform and sample; 3 changed (`access.api-link`, `access.llms-txt`, `pages.json-ld`), 23 the same |
+| 3.5 | DKAN | `compare` of 1.1 and 1.5 | 26 the same, none changed. `compare` does not say that the catalogue's declared version changed (see below) |
+| 3.6 | either | `suggest` into a directory that exists; `--same-sample` of a run that sampled nothing | both refused before any request |
 
 ## 4. `questions` and `tasks`
 
 No model is called: `tasks` runs with a scripted model ([tasks.md](tasks.md)). A real-model run on these sites spends money and is not part of this plan.
 
-| # | Site | Steps | Expect | Status |
-|---|---|---|---|---|
-| 4.1 | DKAN | `questions --per-template 5` | every answer checks against the CSV files in the site's sample folder: row counts equal the manifest's `rows`; no question about the non-public dataset | to run |
-| 4.2 | CKAN | the same | the same answers for the same tables as 4.1, where both sampled them | to run |
-| 4.3 | DKAN | `tasks` with a script answering each question from 4.1 correctly, four conditions | every trial right; the report says no provider was asked | to run |
-| 4.4 | DKAN | 4.3 on `robots=closed-api` | fetches of the API are refused to the model; the report counts them | to run |
-| 4.5 | DKAN | 4.3 with the MCP condition over `/mcp` | scripted tool calls reach the server; only profiled tools are offered | to run |
+| # | Site | Steps | Result |
+|---|---|---|---|
+| 4.1 | DKAN | `questions --per-template 5` | 18 questions (one table too large to read whole); none about the non-public dataset. The file holds no answers: 4.3 checks them |
+| 4.2 | CKAN | the same | 18 questions; with a script as in 4.3 (no MCP), 18 of 18 right in three conditions |
+| 4.3 | DKAN | `tasks` with a script whose answers are computed from the sample's CSV files, apart from the tool; four conditions, the MCP one over `/mcp` | 18 of 18 right in each condition; the report says no provider was asked |
+| 4.4 | DKAN | 4.3 on `robots=closed-api` | refused before any question: the portal's `robots.txt` keeps this client from its API |
 
 ## 5. Refusals and limits
 
-| # | Run | Expect | Status |
-|---|---|---|---|
-| 5.1 | `check` of either site without `--allow-private` | refused before any request: a private address | to run |
-| 5.2 | `check` without `--ca-file` | TLS failure reported as such; no finding judged from it | to run |
-| 5.3 | `--max-requests 20` on 1.1 | budget spent: the rest `not-tested (budget)`, run not complete | to run |
-| 5.4 | `--validate` with the system interpreter (no `jsonschema`) | refused before any request, with the install line | to run |
-| 5.5 | any run of 1 to 4 | `grep -r` over the output directory for `public-complaints-2024`, the CKAN token and `mcp_reader` finds nothing | to run |
-| 5.6 | `--out` naming a directory that holds results | refused before any request | to run |
+| # | Run | Result |
+|---|---|---|
+| 5.1 | `check` of either site without `--allow-private` | no request is made: `access.home` fails (the address is not public), 25 not-tested |
+| 5.2 | `check` of CKAN without `--ca-file` (the DKAN site's authority is in the system's store) | `robots.txt` could not be read (certificate not verified), treated as disallow-all: 1 fail, 25 not-tested |
+| 5.3 | `--max-requests 20` on 1.1 | budget spent: 11 checks `not-tested (budget)`, run incomplete; a check with items it could judge without a request still judges them |
+| 5.4 | `--validate` with the system interpreter (no `jsonschema`) | refused before any request, with the install line |
+| 5.5 | any run of 1 to 4 | `grep -r` over the output directories for `public-complaints-2024`, the CKAN token and `mcp_reader` finds nothing (the `--clean` sample's dataset of that name is public) |
+| 5.6 | `--out` naming a directory that holds results | refused before any request |
 
 ## Recording a pass
 
@@ -91,6 +90,16 @@ python3 tools/coverage_table.py RUN_DIR ...
 ```
 
 Expected today: three checks never pass (`access.markdown`, `api.error-names-columns`, `mcp.error-names-columns`: neither platform nor either server does what they ask). A result that differs from this page is a bug in the tool, the loader or this page: open an issue with the run's `results.json`, and add a row to [evidence.md](evidence.md) for what the pass showed.
+
+## What the first pass found
+
+- **The DKAN state script could leave the old `robots.txt` in place for a run started at once** (ddev's file sync is not immediate). It now waits for the sync.
+- **The DKAN site's kept copy of the stock `robots.txt` had an earlier state's lines in it,** so `robots=closed-api` closed nothing. The script now reads Drupal's own copy.
+- **CKAN's `datapusher` loaded each uploaded file into the datastore a second time:** eight tables held every row twice, and two generated questions had the doubled count as their answer. The loaders now stop where that plugin is on ([local-ckan.md](local-ckan.md)).
+- **`compare` of a run stopped at the API and the run after the fix lists every change as not comparable** (3.3). Open: whether a run that detected no platform should compare with one that did, on the same origin and target page.
+- **`compare` does not report a change of the catalogue's declared DCAT-US version** (3.5). Open.
+
+None of the five is a wrong finding by `check` on a correctly loaded site.
 
 ## Not covered
 

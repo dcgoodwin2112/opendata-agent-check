@@ -4,7 +4,7 @@ change that is known.
 
     python3 tools/dkan_state.py SITE_DIR NAME=VALUE [NAME=VALUE ...]
 
-    robots=stock        the robots.txt the site was installed with
+    robots=stock        the robots.txt Drupal ships
     robots=closed-api   stock, and `Disallow: /api/` for every agent (the rule a stock CKAN ships)
     robots=crawl-delay  stock, and `Crawl-delay: 2`
     robots=FILE         stock, and the lines of FILE that are not comments, in the group for every agent
@@ -16,7 +16,8 @@ change that is known.
                            makes of it (the module must be installed; 1.1 is then at /v1-1-data.json)
 
 Only files and state of the test site are touched: docroot/robots.txt, docroot/llms.txt, two values the
-`oac_test` module reads, and the bridge module's routing setting. The stock robots.txt is kept in SITE_DIR the first time this runs.
+`oac_test` module reads, and the bridge module's routing setting. The stock robots.txt is Drupal's own
+(docroot/core/assets/scaffold/files/robots.txt).
 """
 
 import pathlib
@@ -34,6 +35,7 @@ LLMS = """# Department of Examples open data (sample)
 - [Catalogue](/data.json): every dataset, as DCAT-US 1.1
 """
 LINK = '<p><a rel="service-desc" href="/api/1">API description</a></p>'
+STOCK = "core/assets/scaffold/files/robots.txt"
 DCAT = {"1.1": "dkan:dcatus3:disable", "3.0": "dkan:dcatus3:enable"}  # the bridge module's own commands
 
 
@@ -55,12 +57,12 @@ def main(argv) -> int:
         print(__doc__)
         return 2
     site = pathlib.Path(argv[0]).resolve()
-    docroot, kept = site / "docroot", site / "oac-robots.stock.txt"  # beside the sample's folder, which a reload replaces
+    docroot = site / "docroot"
     if not (site / "oac-sample").is_dir():
         raise SystemExit(f"{site / 'oac-sample'} is not there: load the sample first (tools/dkan_fed_sample.py)")
-    if not kept.exists():
-        kept.write_text((docroot / "robots.txt").read_text(encoding="utf-8"), encoding="utf-8")
-    stock = kept.read_text(encoding="utf-8")
+    # Drupal's own copy, which Composer installs robots.txt from: never the file being served, which an earlier
+    # state may have changed.
+    stock = (docroot / STOCK).read_text(encoding="utf-8")
 
     def drush(*arguments):
         done = subprocess.run(["ddev", "drush", *arguments], cwd=site, capture_output=True, text=True)
@@ -97,6 +99,9 @@ def main(argv) -> int:
         else:
             raise SystemExit(f"not a state: {name}={value}")
         print(f"{name}={value}")
+    # Where ddev syncs files with mutagen, a file written here reaches the container a moment later: wait for it,
+    # or a run started at once reads the old one. Without mutagen the command does nothing.
+    subprocess.run(["ddev", "mutagen", "sync"], cwd=site, capture_output=True, text=True)
     return 0
 
 

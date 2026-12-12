@@ -602,3 +602,12 @@ Settled by the owner on 2026-12-12: no public portal for now; two local test sit
 - **`docs/test-plan.md` lists the runs to make against the two local sites, by command, site and state, with what each should find.** Reason: the owner asked for thorough local testing and a test plan once the sites were set up. Each row is marked `run` (made on 12 December, result shown) or `to run` (expectation from the design, not yet observed).
 - `tasks` rows use a scripted model. A real-model run on the sites spends money and stays parked.
 - Reverse it by removing the page and its link in `docs/local-dkan.md`.
+
+## 2026-12-12: First pass over the test plan
+
+Every row of `docs/test-plan.md` was run on both local sites; the page now shows results, not expectations.
+
+- **`tools/dkan_state.py` waits for ddev's file sync (`ddev mutagen sync`) and takes the stock `robots.txt` from Drupal's own copy** (`core/assets/scaffold/files/robots.txt`), not from a copy of the served file. Reason: a run started at once read the old file; the kept copy had an earlier state's lines in it, so `closed-api` closed nothing.
+- **The CKAN loaders refuse where `datapusher` or `xloader` is on** (`ckan_sample.no_pusher`). Reason: the plugin loaded each uploaded file again and eight tables held every row twice. The fix on the site is to take it out of `CKAN__PLUGINS`. The CKAN runs recorded earlier today were made on the doubled tables; their check counts are the same on the corrected ones.
+- **Left open, for the owner:** `compare` reads a run that detected no platform as a run of another platform, so the documented `check`, `suggest`, apply, `check`, `compare` loop from a closed API lists every change as not comparable; and `compare` does not report a change of the catalogue's declared version. Either is a change to what `compare` says two runs are.
+- Test: `tests/test_fed_sample.py::ForCkan::test_a_site_that_loads_uploads_itself_is_refused`.
