@@ -56,6 +56,40 @@ docker compose -p oac-ckan up -d --build
      --mcp-env CKAN_PRIVATE_HOSTS --mcp-env NODE_EXTRA_CA_CERTS --profile ckan-mcp-server --out results
    ```
 
+## The sample federal catalogue
+
+The same catalogue the local DKAN is loaded with ([local-dkan.md](local-dkan.md)): an invented department, 20 datasets, one for each edge case (`tools/fed_sample.py`). For it, three changes to the clone before `up --build`, so that nothing has to be repeated after a restart:
+
+- `.env`: add `CKAN__DATASTORE__SQLSEARCH__ENABLED=true` (the SQL check).
+- `nginx/Dockerfile`: add `-addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'` to the `openssl req` of the entry point, and `/usr/share/nginx/sample` to the `mkdir`. The certificate is then usable as made: copy it out after each start (`docker cp oac-ckan-nginx-1:/etc/nginx/certs/ckan-local.crt .`) and give it as `--ca-file`. Step 1 above is not needed.
+- `nginx/setup/default.conf`: before `location /`, a location that serves a file from that directory in place of CKAN's answer, for three addresses:
+
+  ```nginx
+  location ~ ^/(data\.json|llms\.txt|robots\.txt)$ { root /usr/share/nginx/sample; try_files $uri @ckan; }
+  location @ckan { proxy_pass http://ckan:5000; proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header Host $host; }
+  ```
+
+```bash
+python3 tools/ckan_fed_sample.py ckan-token ckan-local.crt sample-out            # --replace to load again
+python3 tools/ckan_state.py robots=open data-json=sample-out/data.json
+opendata-agent-check check https://localhost:8443/ --allow-private --ca-file ckan-local.crt \
+  --interval 0.2 --sample 19 --max-requests 300 --validate --out results
+```
+
+The loader makes the organisation `doe`, uploads each CSV file, puts its rows in the datastore with the dictionary as the fields' labels and notes, and keeps the non-public dataset private. It writes `data.json`: the public datasets as DCAT-US 1.1, each file's address the portal's own. Stock CKAN has no such export; the proxy serves the file.
+
+`tools/ckan_state.py` changes one thing at a time (its help lists every state): `robots=stock` is CKAN's own file, which stops a run at the API and paces it at 10 s; `robots=open` removes those two lines; `robots=FILE` and `llms=FILE` apply the drafts `suggest` writes:
+
+```bash
+python3 tools/ckan_state.py robots=stock llms=off
+opendata-agent-check check ... --sample 5 --out before
+opendata-agent-check suggest before --platform ckan --base-path / --out drafts
+python3 tools/ckan_state.py robots=drafts/robots-draft.txt llms=drafts/llms-draft.txt
+opendata-agent-check check ... --sample 5 --out after
+```
+
+Solr needs about 1 GB: where Docker has 8 GB and other projects are running, it is killed during the load and the loader's calls time out.
+
 Stop it with `docker compose -p oac-ckan stop` (the data is kept). Remove it with `docker compose -p oac-ckan down -v`.
 
 Checked on 6 December 2026 against CKAN 2.11.7 (what the compose files built that day; they are not pinned here).

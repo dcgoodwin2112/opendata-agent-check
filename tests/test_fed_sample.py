@@ -153,3 +153,35 @@ class States(unittest.TestCase):
             draft = Path(parent) / "robots-draft.txt"
             draft.write_text("# DRAFT\n#\n\nAllow: /api/1$\n# Disallow: /api/1/x/*/\nAllow: /api/1/x/\n", encoding="utf-8")
             self.assertEqual(state.rules(draft), ["Allow: /api/1$", "Allow: /api/1/x/"])
+
+
+class ForCkan(unittest.TestCase):
+    def test_a_dataset_becomes_a_package_with_its_federal_fields_kept(self):
+        loader, sample = tool("ckan_fed_sample"), load()
+        catalogue, _, dictionaries, manifest = sample.build("https://localhost:8443/sample")
+        by_id = {dataset["identifier"]: dataset for dataset in catalogue["dataset"]}
+        made = loader.package(by_id["doe-grant-awards-2024"], manifest["doe-grant-awards-2024"])
+        self.assertEqual((made["name"], made["owner_org"], made["license_id"], made["private"]), ("doe-grant-awards-2024", "doe", "cc-zero", False))
+        self.assertEqual({extra["key"]: extra["value"] for extra in made["extras"]}["bureauCode"], "999:20")
+        self.assertEqual(made["maintainer_email"], "data-oig@agency.example")
+        self.assertEqual(loader.package(by_id["doe-grant-awards-2023"], manifest["doe-grant-awards-2023"])["license_id"], "")
+        self.assertTrue(loader.package(by_id["doe-public-complaints-2024"], manifest["doe-public-complaints-2024"])["private"])
+        for name in made["name"], *(tag["name"] for tag in made["tags"]):
+            self.assertRegex(name, r"\A[A-Za-z0-9 _.-]{2,100}\Z")  # what CKAN takes for a name or a tag
+
+    def test_a_table_s_fields_are_typed_and_described_from_its_dictionary(self):
+        loader, sample = tool("ckan_fed_sample"), load()
+        _, files, dictionaries, _ = sample.build()
+        spec = loader.fields(dictionaries["public-complaints-2025.json"], None)
+        self.assertEqual([(field["id"], field["type"]) for field in spec][-2:], [("status", "text"), ("days_to_close", "int")])
+        self.assertTrue(all(field["info"]["label"] and field["info"]["notes"] for field in spec))
+        self.assertEqual(loader.fields(None, [("a", "text")]), [{"id": "a", "type": "text"}])
+        rows = loader.rows_of(files["public-complaints-2025.csv"], {field["id"]: field["type"] for field in spec})
+        self.assertIn(None, {row["days_to_close"] for row in rows})  # an empty number is no value, not ""
+        self.assertNotIn("", {row["days_to_close"] for row in rows})
+        self.assertEqual({kind for dictionary in dictionaries.values() for kind in (field["type"] for field in dictionary["fields"])} - set(loader.TYPES), set())
+
+    def test_the_open_state_removes_what_closes_the_api_and_nothing_else(self):
+        state = tool("ckan_state")
+        stock = "User-agent: *\nDisallow: /dataset/rate/\nDisallow: /api/\nCrawl-Delay: 10\n"
+        self.assertEqual(state.opened(stock), "User-agent: *\nDisallow: /dataset/rate/\n")
