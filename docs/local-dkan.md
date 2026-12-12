@@ -53,6 +53,16 @@ opendata-agent-check compare before after
 
 `robots=closed-api` adds the `Disallow: /api/` a stock CKAN ships, so the first run stops at the API and `suggest` has lines to draft. The script's own help lists every state.
 
+## DCAT-US 3.0
+
+`drupal/dkan_dcatus3_bridge` (^1.0) makes a DCAT-US 3.0 catalogue of the site's 1.1 metadata, without changing what is stored. Add it with Composer and enable it; then `dcat=3.0` serves it at `/data.json` (1.1 moves to `/v1-1-data.json`) and `dcat=1.1` puts DKAN's own back:
+
+```bash
+python3 tools/dkan_state.py ../oac-dkan dcat=3.0
+```
+
+On 12 December 2026, with release 1.0.5 and the sample as loaded: the catalogue declares `https://resources.data.gov/dcat-us/3.0.0`, and all 19 datasets are valid against the 3.0 schema (`--validate`). The other catalogue checks read the 3.0 form and find what they find in 1.1.
+
 ## What the states cover
 
 `--clean` on either loader loads the sample without its edge cases, for the run in which the checks they fail pass. `tools/coverage_table.py RUN_DIR ...` reads a set of runs and lists the checks that never passed or never failed in any of them.
@@ -61,6 +71,11 @@ Ten runs of the two sites on 12 December 2026 (as loaded, API closed, after `sug
 
 ## MCP server
 
-The module's endpoint is `/mcp`; a visitor needs the permission `access mcp server`. Over stdio, `drush mcp:server ACCOUNT` runs the server as that account. Give either to an account that holds no write permission of the module's.
+The module's endpoint is `/mcp`; a visitor needs the permission `access mcp server`. Over stdio, `drush mcp:server ACCOUNT` runs the server as that account. Give either to an account that holds no write permission of the module's: here the anonymous role for the endpoint, and an account `mcp_reader` whose one role holds that permission alone. Run from the site's directory, so that `ddev` finds it:
+
+```bash
+opendata-agent-check check https://oac-dkan.ddev.site/ ... --mcp https://oac-dkan.ddev.site/mcp --profile dkan_mcp_server
+opendata-agent-check check https://oac-dkan.ddev.site/ ... --mcp-command ddev --mcp-arg drush --mcp-arg mcp:server --mcp-arg mcp_reader --profile dkan_mcp_server
+```
 
 Remove the site with `ddev delete -O oac-dkan`.
