@@ -65,6 +65,8 @@ On 12 December 2026, with release 1.0.5 and the sample as loaded: the catalogue 
 
 ## What the states cover
 
+What to run in which state, and what each run should find: [test-plan.md](test-plan.md).
+
 `--clean` on either loader loads the sample without its edge cases, for the run in which the checks they fail pass. `tools/coverage_table.py RUN_DIR ...` reads a set of runs and lists the checks that never passed or never failed in any of them.
 
 Ten runs of the two sites on 12 December 2026 (as loaded, API closed, after `suggest`'s drafts, with MCP, clean): every check passed in one of them but three, which no state of either platform passes: `access.markdown`, `api.error-names-columns`, `mcp.error-names-columns`. Thirty-two checks failed in none: a working install does not fail them. Their failing cases are the loopback fixtures' (`tests/`), not these sites'.
