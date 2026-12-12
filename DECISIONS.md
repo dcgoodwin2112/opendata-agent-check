@@ -580,5 +580,6 @@ Settled by the owner on 2026-12-12: runs on public portals are not named; `docs/
 
 - **Each layer's table in `report.md` is preceded by the address of that layer's section of `docs/checks.md`, where a check of the layer did not pass.** Reason: both README trials asked what to fix first; a ranking is a score, and the page already says why each check is there and how strong the evidence is. A bare address, as the one under Findings: no link is written into a report. Per layer and not per check: the page's rows have no anchors. `results.json` is unchanged. Reverse it by removing `results.WHY`.
 - **The hint for the `validate` extra names a checkout** (`pip install '.[validate]'`), in `--help` and the error. The package is not on PyPI; `docs/reference.md` already said so.
-- Tests: `tests/test_results.py::test_a_layer_where_a_check_did_not_pass_gives_the_address_of_its_reasons` and `::test_each_layer_s_address_is_a_heading_of_the_page`; 5 mutations added.
+- Tests: `tests/test_results.py::test_a_layer_where_a_check_did_not_pass_gives_the_address_of_its_reasons` and `::test_each_layer_s_address_is_a_heading_of_the_page`, `tests/test_cli.py::test_help_names_the_install_that_works_for_the_validate_extra`; 6 mutations added.
+- **Diff review: 2 received, 2 reproduced by reading the files, 2 fixed:** the reference still said the tool prints an install line that does not work; nothing held the hint in `--help`.
 

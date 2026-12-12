@@ -21406,5 +21406,14 @@
     "tests": [
       "tests.test_results"
     ]
+  },
+  {
+    "id": "help-validate-install-from-a-checkout",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "Needs the validate extra: from a checkout, pip install '.[validate]'\")",
+    "new": "Needs the validate extra: pip install 'opendata-agent-check[validate]'\")",
+    "tests": [
+      "tests.test_cli"
+    ]
   }
 ]
