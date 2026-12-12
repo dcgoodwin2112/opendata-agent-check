@@ -528,3 +528,16 @@ Settled by the owner on 2026-12-11 (`PLAN.md`, revision 10), after a look at six
 - **Plan review: 6 received, 6 taken** (a redirect from a waived request is judged as ever; what the MCP walk may still do is said, not promised away; the count is the run's, not the finding's; the summary does not say every disallowed request was made; the authentication exception is stated; the test of a model's request uses the same URL and purpose as the tool's own).
 - **Diff review (security): 2 received, 2 reproduced by reading the code, 2 fixed.** A DKAN data dictionary link is the publisher's text; under the dictionary prefix it could name another route (an item's revisions), which went out under the waiver with the purpose `dictionary`. Only the route the API gives a dictionary keeps that purpose now; any other link under the prefix is `dictionary-path`, still a request to the portal's API for `access.robots-api`, and not waived. And a request whose connection failed was counted as made: the count and the mark are now of requests that reached a server.
 - Tests: `tests/test_disallowed_api.py`, `tests/test_cli.py::test_the_api_of_a_portal_whose_robots_disallows_it_is_tested_when_asked`; 23 mutations added, 5 repointed. No mutation removes the test that the rules were read and said no (`allowed is False`): an origin whose `robots.txt` was not read is stopped before that line is reached, so the mutation changes nothing a test can see. The guard stays, as a second line; `test_a_robots_file_that_was_not_read_waives_nothing` holds the behaviour.
+
+## 2026-12-11: `suggest`
+
+Settled by the owner on 2026-12-11 (`PLAN.md`, revision 11): both drafts, for version 0.9.0.
+
+- **`suggest RUN` drafts `robots-draft.txt` and `llms-draft.txt` from a check run's `results.json`.** Reason: a report that fails `access.llms-txt` or `access.robots-api` did not say what to write, and on a stock CKAN the run ends at the `robots.txt` rule.
+- **The `robots.txt` lines are only for the case the run can place:** this tool disallowed, under the `*` group. Not where only named agents were disallowed, and no group per agent: the run holds neither the file nor which group decided. Reverse it by recording the deciding group for each agent token in the evidence of `access.robots-api` (a schema note, not a version: evidence is open).
+- **One route per line, bounded** (`PATH$`, `PATH?`, or `PATH/`), fixed text in `suggest.ROUTES`, held to the adapters by a test over a run of each fixture. `package_search` and DKAN's search are included though `check` does not request CKAN's: the task test names them to a model.
+- **`requests.jsonl` is not read.** It would need its own bounds and a proof that it is the run's; nothing in the drafts needs it.
+- **Nothing of the results file is copied as text.** Origin, date, version, base path, crawl delay and an advertised description URL are parsed and written anew, or left out. The catalogue's address and an MCP endpoint are `TODO` lines: the run does not record where the catalogue was found, and the run's MCP address may be private.
+- **A run that did not detect the platform takes `--platform` and `--base-path` together,** and the drafts say so. Refused where the run recorded its own.
+- **Plan review: 10 received, 10 taken** (`phases/suggest.md`).
+- Tests: `tests/test_suggest.py`; 31 mutations added.

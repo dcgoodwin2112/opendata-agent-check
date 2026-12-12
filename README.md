@@ -119,6 +119,14 @@ For two task runs, `compare` sets the conditions side by side with their spread 
 
 Two task runs (below) are set side by side only for the same portal, model, prompt version, judge and trial limits, and only over the question-and-attempt pairs both completed.
 
+## Draft a `robots.txt` change and an `llms.txt`
+
+```bash
+opendata-agent-check suggest results-march --out drafts
+```
+
+From a check run, for the portal's operator to edit: `llms-draft.txt`, a skeleton with what the run measured filled in, and, where `robots.txt` stopped the tool at the API, `robots-draft.txt`, candidate `Allow` lines for the API's read routes. No request is made. They are drafts, not advice on whom to admit: [docs/reference.md](docs/reference.md#suggest).
+
 ## Ask a model questions about the portal (layer 6)
 
 ```bash
