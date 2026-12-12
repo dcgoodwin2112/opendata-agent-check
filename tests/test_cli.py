@@ -54,6 +54,11 @@ class Cli(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("--profile NAME_OR_FILE", stdout)
 
+    def test_help_names_the_install_that_works_for_the_validate_extra(self):
+        code, stdout, _ = run(["check", "--help"])
+        self.assertEqual(code, 0)
+        self.assertIn("from a checkout, pip install '.[validate]'", " ".join(stdout.split()))
+
     def portal(self, routes):
         routes.setdefault("/robots.txt", ROBOTS_NONE)
         portal = Portal(tls=False, routes=routes)

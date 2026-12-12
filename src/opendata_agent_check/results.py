@@ -16,6 +16,8 @@ MAX_ITEMS = 60  # rows kept under one finding
 CHECKS_PAGE = "https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md"
 MAX_ERRORS = 50  # schema errors gathered before validation stops looking
 LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API", 5: "MCP server"}
+# Each layer's section of CHECKS_PAGE, by the fragment its heading gets. tests/test_results.py holds these to the page.
+WHY = {1: "layer-1-access", 2: "layer-2-catalogue", 3: "layer-3-dataset-pages", 4: "layer-4-data-api", 5: "layer-5-mcp-server"}
 
 # How a fetch outcome that produced no usable response maps to a finding.
 OUTCOME_TO_FINDING = {
@@ -451,7 +453,10 @@ class Results:
                 return ""
             return f" of dataset {_cell(self._clean(self._dataset_of[key], 140))}"
         for layer in sorted({finding["layer"] for finding in document["findings"]}):
-            lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]
+            lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", ""]
+            if layer in WHY and any(finding["layer"] == layer and finding["status"] != "pass" for finding in document["findings"]):
+                lines += [f"Why these checks are there: {CHECKS_PAGE}#{WHY[layer]}", ""]  # where one did not pass; a bare URL, as above
+            lines += ["| Check | Status | Summary |", "|---|---|---|"]
             for number, finding in enumerate(document["findings"]):
                 if finding["layer"] != layer:
                     continue

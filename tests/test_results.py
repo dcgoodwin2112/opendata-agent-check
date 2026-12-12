@@ -1,11 +1,12 @@
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from opendata_agent_check import USER_AGENT, __version__
 from opendata_agent_check.fetcher import FetchResult
-from opendata_agent_check.results import OUTCOME_TO_FINDING, Results, load_schema, tally, validate
+from opendata_agent_check.results import LAYERS, OUTCOME_TO_FINDING, WHY, Results, load_schema, tally, validate
 
 from opendata_agent_check.fetcher import Limits
 
@@ -187,6 +188,29 @@ class Documents(unittest.TestCase):
         report = results.report(results.document())
         self.assertIn("| `r-69` of dataset `token=REDACTED` | fail | `d` |", report)
         self.assertNotIn(SECRET, report)
+
+    def test_a_layer_where_a_check_did_not_pass_gives_the_address_of_its_reasons(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        for name, layer, status in (("a.one", 1, "pass"), ("c.one", 2, "pass"), ("c.two", 2, "fail"), ("d.one", 4, "not-tested"),
+                                    ("e.one", 7, "fail")):
+            results.add_finding(name, layer, status, "s")
+        report = results.report(results.document())
+        page = "https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md"
+        self.assertIn("### 1. Access\n\n| Check | Status | Summary |", report)  # every check passed: nothing to look up
+        self.assertIn(f"### 2. Catalogue\n\nWhy these checks are there: {page}#layer-2-catalogue\n\n| Check | Status | Summary |", report)
+        self.assertIn(f"### 4. Data API\n\nWhy these checks are there: {page}#layer-4-data-api\n\n| Check |", report)
+        self.assertIn("### 7. Other\n\n| Check |", report)
+        self.assertEqual(report.count("Why these checks are there"), 2)
+        self.assertNotIn("](", report)  # a bare address, not a link
+
+    def test_each_layer_s_address_is_a_heading_of_the_page(self):
+        # The fragment GitHub gives a heading: lower case, punctuation dropped, spaces to hyphens.
+        text = (Path(__file__).parent.parent / "docs" / "checks.md").read_text(encoding="utf-8")
+        headings = {re.sub(r"[^a-z0-9 -]", "", line[3:].lower()).replace(" ", "-") for line in text.splitlines() if line.startswith("## ")}
+        self.assertEqual(sorted(WHY), sorted(LAYERS))
+        for layer, fragment in WHY.items():
+            self.assertIn(fragment, headings)
+            self.assertTrue(fragment.startswith(f"layer-{layer}-"))
 
     def test_the_report_counts_each_status_and_says_whether_the_run_was_complete(self):
         results = Results(self.fetcher, target="https://portal.test/")

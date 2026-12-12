@@ -107,7 +107,7 @@ class Declared(Fields):
             portal = self.portal("dkan")
             code, out, err = cli(["check", f"https://portal.test/", "--validate", "--out", "/nonexistent/oac"])
         self.assertEqual(code, 2)
-        self.assertIn("--validate needs the validate extra: pip install 'opendata-agent-check[validate]'", err)
+        self.assertIn("--validate needs the validate extra: from a checkout, pip install '.[validate]'", err)
         self.assertEqual(portal.paths(), [])
 
     def test_the_shipped_schemas_are_the_ones_named(self):

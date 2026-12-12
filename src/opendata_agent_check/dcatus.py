@@ -57,7 +57,7 @@ def library():
         import referencing
         import referencing.jsonschema
     except ImportError as error:
-        raise Unavailable("--validate needs the validate extra: pip install 'opendata-agent-check[validate]'") from error
+        raise Unavailable("--validate needs the validate extra: from a checkout, pip install '.[validate]'") from error
     return jsonschema, referencing
 
 

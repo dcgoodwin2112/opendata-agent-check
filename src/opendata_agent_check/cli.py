@@ -59,7 +59,7 @@ def build_parser():
                        help="look at the datasets an earlier run sampled (its results.json)")
     check.add_argument("--validate", action="store_true",
                        help="validate the datasets of /data.json against the schema of the DCAT-US version it declares "
-                            "(1.1 or 3.0). Needs the validate extra: pip install 'opendata-agent-check[validate]'")
+                            "(1.1 or 3.0). Needs the validate extra: from a checkout, pip install '.[validate]'")
     check.add_argument("--mcp", default=None, metavar="ENDPOINT",
                        help="an MCP server's Streamable HTTP endpoint: its tools are listed, none is called")
     check.add_argument("--mcp-hide-path", action="store_true",
