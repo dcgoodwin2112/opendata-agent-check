@@ -3,16 +3,14 @@
 Nothing is requested. A results file is someone's file: no text of it is copied into a draft. Every character
 written is this tool's own, or a value of the run that was parsed here and written anew."""
 
-import math
-import os
 import re
-import secrets
 from datetime import datetime
 
 from . import __version__
+from .checks.access import AT_PORTAL
 from .compare import CompareError, load
 from .netpolicy import UrlError, parse_url
-from .results import SCHEMA_VERSION
+from .results import SCHEMA_VERSION, publish as write  # every file or none, and never over one that is there
 
 ROBOTS_DRAFT, LLMS_DRAFT = "robots-draft.txt", "llms-draft.txt"
 PLATFORMS = {"ckan": "CKAN", "dkan": "DKAN"}
@@ -65,14 +63,18 @@ def base_path(text):
     None for anything else."""
     if text in ("", "/"):
         return ""
-    return text if isinstance(text, str) and _BASE.match(text) else None
+    if not isinstance(text, str) or not _BASE.match(text) or any(segment in (".", "..") for segment in text.split("/")):
+        return None  # a dot segment is a different path to a client that resolves it
+    return text
 
 
 def robots_lines(platform, base) -> list:
-    """One route, bounded: the path alone and the path with a query, or the path with an identifier after it."""
+    """One route, bounded: the path alone and the path with a query; or the path with an identifier after it, and
+    a Disallow for what lies beneath an identifier (an item's revisions, say), which no pattern can leave out otherwise."""
     lines = []
     for path, takes_identifier, _, _ in ROUTES[platform]:
-        lines += [f"Allow: {base}{path}/"] if takes_identifier else [f"Allow: {base}{path}$", f"Allow: {base}{path}?"]
+        lines += ([f"Allow: {base}{path}/", f"Disallow: {base}{path}/*/"] if takes_identifier else
+                  [f"Allow: {base}{path}$", f"Allow: {base}{path}?"])
     return lines
 
 
@@ -129,9 +131,13 @@ def drafts(document, platform=None, base=None) -> tuple:
     evidence = api.get("evidence") or {}
     if api.get("status") != "fail":
         notes.append(f"No {ROBOTS_DRAFT}: the run did not find robots.txt disallowing an API request.")
-    elif not _count(evidence.get("disallowed_to_this_client")):
-        notes.append(f"No {ROBOTS_DRAFT}: robots.txt disallowed API requests to agents acting for a user, not to this tool. "
-                     "The run does not record which group of the file stopped them, so no line is drafted; see docs/reference.md.")
+    elif AT_PORTAL not in evidence:
+        notes.append(f"No {ROBOTS_DRAFT}: the run does not record whether the portal's own robots.txt was what stopped this tool "
+                     "(it was made with an earlier version). Run check again with this version.")
+    elif not _count(evidence.get("disallowed_to_this_client")) or not _count(evidence[AT_PORTAL]):
+        notes.append(f"No {ROBOTS_DRAFT}: the portal's robots.txt did not stop this tool at the API. It disallowed API requests "
+                     "to agents acting for a user, or another host's file stopped this tool there. The run does not record "
+                     "which group of a file did, so no line is drafted; see docs/reference.md.")
     elif state.get("robots_group") != "star":
         notes.append(f"No {ROBOTS_DRAFT}: the rules that stopped this tool are not those of the group for agents the file "
                      "does not name (User-agent: *), so lines for that group would not be the fix.")
@@ -152,6 +158,7 @@ def drafts(document, platform=None, base=None) -> tuple:
             "# Run the check again afterwards to see what an agent now finds.",
             "#",
             f"# They cover the read routes of the API this tool uses ({by}).",
+            "# Where an identifier follows a route, a Disallow keeps what lies beneath an item (its revisions, say) out.",
             "# Not covered: where a redirect leads, another host, a data dictionary a publisher linked at some other",
             "# route, downloads and dataset pages. robots.txt is a request to automated clients, not access control.",
             "",
@@ -192,7 +199,7 @@ def drafts(document, platform=None, base=None) -> tuple:
         if ours:
             lines.append(f"- [API description]({origin}{parse_url(link)[1]}): machine-readable, published by the portal")
         delay = state.get("crawl_delay_seconds")
-        if type(delay) in (int, float) and math.isfinite(delay) and 0 < delay <= 3600:
+        if type(delay) in (int, float) and 0 < delay <= 3600:  # compared as it is: a huge integer is no float
             lines += ["", f"Please wait {delay:g} seconds between requests, as robots.txt asks."]
         lines += ["", "## Catalogue", ""]
         lines.append("- TODO: the address of the DCAT-US catalogue (the run read one; it does not record where it was found)"
@@ -204,32 +211,3 @@ def drafts(document, platform=None, base=None) -> tuple:
                   "- TODO: whom to contact about the data or the API", ""]
         files[LLMS_DRAFT] = "\n".join(lines)
     return files, notes
-
-
-def write(directory, files) -> None:
-    """Every file or none, and never over one that is there."""
-    os.makedirs(directory, exist_ok=True)
-    existing = [name for name in files if os.path.lexists(os.path.join(directory, name))]
-    if existing:
-        raise FileExistsError(f"the output directory already holds {existing[0]}")
-    staged, linked = [], []
-    try:
-        for name, text in files.items():
-            temporary = os.path.join(directory, f".writing-{secrets.token_hex(8)}")
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
-            staged.append(temporary)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                handle.write(text)
-        for temporary, name in zip(staged, files):
-            os.link(temporary, os.path.join(directory, name))  # a link never replaces a file put there meanwhile
-            linked.append(name)
-    except OSError:
-        for name in linked:
-            os.unlink(os.path.join(directory, name))
-        raise
-    finally:
-        for temporary in staged:
-            try:
-                os.unlink(temporary)
-            except OSError:
-                pass

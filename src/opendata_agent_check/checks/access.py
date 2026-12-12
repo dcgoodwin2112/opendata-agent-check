@@ -228,6 +228,7 @@ def robots_agents(run) -> None:
 
 
 # Request purposes that are calls to the portal's data API.
+AT_PORTAL = "disallowed_to_this_client_at_portal"  # evidence of access.robots-api: of those, on the portal's own origin
 MADE_DESPITE_ROBOTS = "made_despite_robots"  # evidence of access.robots-api: requests sent under --test-disallowed-api
 API_PURPOSES = frozenset({"detect-dkan", "detect-ckan", "enumerate", "metadata", "datastore-query", "sql", "row-limit", "dictionary",
                           "dictionary-path"})
@@ -307,7 +308,8 @@ def robots_api(run) -> None:
     unmade = [entry["outcome"] for entry in fetcher.log.entries
               if entry["purpose"] in purposes and entry["outcome"] in ("off-origin", "blocked-url", "too-many-redirects")]
     evidence = {"api_requests_judged": len(decisions), "disallowed_to_this_client": len(stopped),
-                "not_judged": len(unread) + len(unmade), "tokens_checked": len(AI_TOKENS)}
+                "not_judged": len(unread) + len(unmade), "tokens_checked": len(AI_TOKENS),
+                AT_PORTAL: sum(1 for (origin, _), (_, allowed) in decisions.items() if not allowed and str(origin) == str(fetcher.origin))}
     # Requests robots.txt disallows that were made all the same (--test-disallowed-api): counted as sent, whichever
     # of them this finding goes on to judge (a probe for the other platform is not one), and said whatever it finds.
     made = fetcher.robots_waived_sent

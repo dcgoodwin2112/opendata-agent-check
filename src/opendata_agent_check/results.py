@@ -117,6 +117,62 @@ def tally(document) -> str:
     return f"{len(findings)} check{'' if len(findings) == 1 else 's'}, by the status of each: {counts}. {whole}"
 
 
+def publish(directory, contents) -> None:
+    """Write files ({name: text}) into a directory: every one or none, and never over or through what is there."""
+    os.makedirs(directory, exist_ok=True)
+    existing = [name for name in contents if os.path.lexists(os.path.join(directory, name))]
+    if existing:
+        raise FileExistsError(f"the output directory already holds {existing[0]}")
+    # All three or none. Each is written whole in a directory of this call's own, then given its real name
+    # by a link, which never replaces a file and never follows one someone else left there. The output
+    # directory is held open: publishing and taking back are of that directory, whatever its path names later.
+    pinned = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)) if _AT else None
+    at = {"dir_fd": pinned} if _AT else {}
+    inside = (lambda name: name) if _AT else (lambda name: os.path.join(directory, name))
+    workspace = ".writing-" + secrets.token_hex(8)
+    stage, made, tried = None, False, []
+    # The staging directory is held open too, and not through a link: what is written, linked from and
+    # removed there is in the directory this call made, whatever its name is made to point at later.
+    staged = lambda name: name if _AT else os.path.join(directory, workspace, name)
+    try:
+        os.mkdir(inside(workspace), 0o700, **at)
+        made = True
+        if _AT:
+            stage = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=pinned)
+        within = {"dir_fd": stage} if _AT else {}
+        for name in contents:
+            handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, **within)
+            with open(handle, "w", encoding="utf-8") as stream:
+                stream.write(contents[name])
+        for name in contents:
+            tried.append(name)  # before the link: an interrupt after it still finds the file to take back
+            os.link(staged(name), inside(name), **({"src_dir_fd": stage, "dst_dir_fd": pinned} if _AT else {}))
+    except BaseException:
+        for name in tried:
+            # Taken back only if it is this call's: the same file as the one staged, not one that was there.
+            try:
+                if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),
+                                    os.stat(staged(name), follow_symlinks=False, **within)):
+                    os.unlink(inside(name), **at)
+            except OSError:
+                pass
+        raise
+    finally:
+        if made and (stage is not None or not _AT):  # only what this call made, reached as it was made
+            for name in contents:
+                try:
+                    os.unlink(staged(name), **({"dir_fd": stage} if _AT else {}))
+                except OSError:
+                    pass
+            try:
+                os.rmdir(inside(workspace), **at)  # a link put in its place is not a directory, and stays
+            except OSError:
+                pass
+        for descriptor in (stage, pinned):
+            if descriptor is not None:
+                os.close(descriptor)
+
+
 class Results:
     def __init__(self, fetcher, *, target, vantage="unspecified"):
         self._fetcher = fetcher
@@ -410,56 +466,5 @@ class Results:
             "requests.jsonl": self._fetcher.log.dumps(),
             "report.md": self.report(document),
         }
-        os.makedirs(directory, exist_ok=True)
-        existing = [name for name in OUTPUT_FILES if os.path.lexists(os.path.join(directory, name))]
-        if existing:
-            raise FileExistsError(f"the output directory already holds {existing[0]}")
-        # All three or none. Each is written whole in a directory of this call's own, then given its real name
-        # by a link, which never replaces a file and never follows one someone else left there. The output
-        # directory is held open: publishing and taking back are of that directory, whatever its path names later.
-        pinned = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)) if _AT else None
-        at = {"dir_fd": pinned} if _AT else {}
-        inside = (lambda name: name) if _AT else (lambda name: os.path.join(directory, name))
-        workspace = ".writing-" + secrets.token_hex(8)
-        stage, made, tried = None, False, []
-        # The staging directory is held open too, and not through a link: what is written, linked from and
-        # removed there is in the directory this call made, whatever its name is made to point at later.
-        staged = lambda name: name if _AT else os.path.join(directory, workspace, name)
-        try:
-            os.mkdir(inside(workspace), 0o700, **at)
-            made = True
-            if _AT:
-                stage = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=pinned)
-            within = {"dir_fd": stage} if _AT else {}
-            for name in OUTPUT_FILES:
-                handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, **within)
-                with open(handle, "w", encoding="utf-8") as stream:
-                    stream.write(contents[name])
-            for name in OUTPUT_FILES:
-                tried.append(name)  # before the link: an interrupt after it still finds the file to take back
-                os.link(staged(name), inside(name), **({"src_dir_fd": stage, "dst_dir_fd": pinned} if _AT else {}))
-        except BaseException:
-            for name in tried:
-                # Taken back only if it is this call's: the same file as the one staged, not one that was there.
-                try:
-                    if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),
-                                        os.stat(staged(name), follow_symlinks=False, **within)):
-                        os.unlink(inside(name), **at)
-                except OSError:
-                    pass
-            raise
-        finally:
-            if made and (stage is not None or not _AT):  # only what this call made, reached as it was made
-                for name in OUTPUT_FILES:
-                    try:
-                        os.unlink(staged(name), **({"dir_fd": stage} if _AT else {}))
-                    except OSError:
-                        pass
-                try:
-                    os.rmdir(inside(workspace), **at)  # a link put in its place is not a directory, and stays
-                except OSError:
-                    pass
-            for descriptor in (stage, pinned):
-                if descriptor is not None:
-                    os.close(descriptor)
+        publish(directory, contents)
         return document

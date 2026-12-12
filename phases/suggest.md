@@ -26,9 +26,9 @@ Each opens with lines saying it is a draft, from which run and date, and not a r
 
 ## `robots-draft.txt`
 
-- Written only when `access.robots-api` failed, requests were disallowed to this client, and the group that applied to it was `*`. The lines belong inside that group.
+- Written only when `access.robots-api` failed, requests on the portal's own origin were disallowed to this client (a count the check records from this version on), and the group that applied to it was `*`. The lines belong inside that group.
 - Not written, with a note saying why, when: only agents acting for a user were disallowed (the run does not record which group stopped them); the file has a group naming this tool; the platform or base path is not known.
-- Lines are fixed text per platform, kept beside the adapters' routes and held to them by a test: every API request a fixture run makes is covered by a line. One route, bounded: `PATH$` and `PATH?` for an action or endpoint, `PATH/` for a route that takes an identifier. A sibling route with a longer name is not admitted.
+- Lines are fixed text per platform, kept beside the adapters' routes and held to them by a test: every API request a fixture run makes is covered by a line. One route, bounded: `PATH$` and `PATH?` for an action or endpoint; `Allow: PATH/` with `Disallow: PATH/*/` for a route that takes an identifier. A sibling route with a longer name is not admitted.
 - Covered: the chosen platform's read routes. Not covered, and said in the draft: the other platform's probe (this tool's own), where a redirect leads, another origin, a data dictionary a publisher linked elsewhere, downloads and dataset pages.
 - The draft says the lines are candidates to check against the whole file: a longer `Disallow` there still wins, and a group that names an agent replaces `*` for that agent.
 - Base path: the run's, when the platform was detected and the path is plain (`/segment` of letters, digits, `.`, `_`, `~`, `-`). Masked, or holding a character that means something in a robots rule (`*`, `$`, `%`): no lines. Platform not detected: `--platform` and `--base-path` (`/` for the root) are both required, and the draft says they are the operator's word. They are refused where the run recorded its own.
@@ -42,7 +42,7 @@ Each opens with lines saying it is a draft, from which run and date, and not a r
 
 ## Output
 
-`--out` (default `oac-suggest`). Both files or none; an existing file is not replaced. Notes on what was not drafted go to the terminal.
+`--out` (default `oac-suggest`). Both files or none; an existing file is not replaced (the writer of `results.json`, shared). Notes on what was not drafted go to the terminal.
 
 ## Scope
 
@@ -58,3 +58,4 @@ Each opens with lines saying it is a draft, from which run and date, and not a r
 | Stage | Tests | Mutations | Review |
 |---|---|---|---|
 | Plan | | | 10 received, 10 taken: no group edit for agents the run cannot place; lines are candidates, bounded per route; coverage defined and its limits said; base path validated for a robots rule, required from the operator when not recorded; every interpolated value parsed and written anew; `requests.jsonl` not read; catalogue and MCP addresses left `TODO`; accepted inputs stated |
+| Implementation | `tests/test_suggest.py` (12), `tests/test_robots_grading.py` | 34 added, 9 moved with the writer; `--changed main` 272 of 272 killed | security: 5 received, 5 reproduced, 5 fixed |

@@ -904,8 +904,8 @@
   {
     "id": "res-files-follow-links",
     "file": "src/opendata_agent_check/results.py",
-    "old": "        if existing:\n            raise FileExistsError",
-    "new": "        if False:\n            raise FileExistsError",
+    "old": "    if existing:\n        raise FileExistsError",
+    "new": "    if False:\n        raise FileExistsError",
     "tests": [
       "tests.test_results",
       "tests.test_cli",
@@ -15414,8 +15414,8 @@
   {
     "id": "r9-write-rollback",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                        os.unlink(inside(name), **at)\n                except OSError:\n                    pass\n            raise",
-    "new": "                        pass\n                except OSError:\n                    pass\n            raise",
+    "old": "                    os.unlink(inside(name), **at)\n            except OSError:\n                pass\n        raise",
+    "new": "                    pass\n            except OSError:\n                pass\n        raise",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15425,8 +15425,8 @@
   {
     "id": "r9-write-parts",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                        os.unlink(staged(name), **({\"dir_fd\": stage} if _AT else {}))\n                    except OSError:",
-    "new": "                        pass\n                    except OSError:",
+    "old": "                    os.unlink(staged(name), **({\"dir_fd\": stage} if _AT else {}))\n                except OSError:",
+    "new": "                    pass\n                except OSError:",
     "tests": [
       "tests.test_task_record",
       "tests.test_cli",
@@ -15710,7 +15710,7 @@
   {
     "id": "r9-write-own-only",
     "file": "src/opendata_agent_check/results.py",
-    "old": "if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),\n                                        os.stat(staged(name), follow_symlinks=False, **within)):",
+    "old": "if os.path.samestat(os.stat(inside(name), follow_symlinks=False, **at),\n                                    os.stat(staged(name), follow_symlinks=False, **within)):",
     "new": "if True:",
     "tests": [
       "tests.test_task_record"
@@ -15719,8 +15719,8 @@
   {
     "id": "r9-write-tried-first",
     "file": "src/opendata_agent_check/results.py",
-    "old": "                tried.append(name)  # before the link: an interrupt after it still finds the file to take back\n                os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))",
-    "new": "                os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))\n                tried.append(name)",
+    "old": "            tried.append(name)  # before the link: an interrupt after it still finds the file to take back\n            os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))",
+    "new": "            os.link(staged(name), inside(name), **({\"src_dir_fd\": stage, \"dst_dir_fd\": pinned} if _AT else {}))\n            tried.append(name)",
     "tests": [
       "tests.test_task_record"
     ]
@@ -15755,8 +15755,8 @@
   {
     "id": "r9-stage-held",
     "file": "src/opendata_agent_check/results.py",
-    "old": "within = {\"dir_fd\": stage} if _AT else {}\n            for name in OUTPUT_FILES:\n                handle = os.open(staged(name),",
-    "new": "within = {}\n            for name in OUTPUT_FILES:\n                handle = os.open(os.path.join(directory, workspace, name),",
+    "old": "within = {\"dir_fd\": stage} if _AT else {}\n        for name in contents:\n            handle = os.open(staged(name),",
+    "new": "within = {}\n        for name in contents:\n            handle = os.open(os.path.join(directory, workspace, name),",
     "tests": [
       "tests.test_task_record"
     ]
@@ -20930,37 +20930,10 @@
     ]
   },
   {
-    "id": "suggest-route-bounded-end",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "f\"Allow: {base}{path}$\", f\"Allow: {base}{path}?\"]",
-    "new": "f\"Allow: {base}{path}\"]",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
-    "id": "suggest-identifier-route-is-a-segment",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "[f\"Allow: {base}{path}/\"] if takes_identifier",
-    "new": "[f\"Allow: {base}{path}\"] if takes_identifier",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
     "id": "suggest-base-plain-only",
     "file": "src/opendata_agent_check/suggest.py",
     "old": "_BASE = re.compile(r\"(/[A-Za-z0-9._~-]{1,60}){1,8}\\Z\")",
     "new": "_BASE = re.compile(r\"(/[A-Za-z0-9._~*$%-]{1,60}){1,8}\\Z\")",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
-    "id": "suggest-base-whole",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "return text if isinstance(text, str) and _BASE.match(text) else None",
-    "new": "return text if isinstance(text, str) and _BASE.match(text.split(\"\\n\")[0]) else None",
     "tests": [
       "tests.test_suggest"
     ]
@@ -21056,15 +21029,6 @@
     ]
   },
   {
-    "id": "suggest-robots-only-this-client",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "elif not _count(evidence.get(\"disallowed_to_this_client\")):",
-    "new": "elif False:",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
     "id": "suggest-robots-only-star",
     "file": "src/opendata_agent_check/suggest.py",
     "old": "elif state.get(\"robots_group\") != \"star\":",
@@ -21128,24 +21092,6 @@
     ]
   },
   {
-    "id": "suggest-delay-a-number",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "if type(delay) in (int, float) and math.isfinite(delay) and 0 < delay <= 3600:",
-    "new": "if delay:",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
-    "id": "suggest-delay-bounded",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "math.isfinite(delay) and 0 < delay <= 3600:",
-    "new": "math.isfinite(delay) and 0 < delay:",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
     "id": "suggest-count-positive-int",
     "file": "src/opendata_agent_check/suggest.py",
     "old": "return value if type(value) is int and value > 0 else 0",
@@ -21159,24 +21105,6 @@
     "file": "src/opendata_agent_check/suggest.py",
     "old": "if document.get(\"mcp\"):",
     "new": "if False:",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
-    "id": "suggest-existing-not-replaced",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "    if existing:\n        raise FileExistsError(f\"the output directory already holds {existing[0]}\")\n    staged",
-    "new": "    staged",
-    "tests": [
-      "tests.test_suggest"
-    ]
-  },
-  {
-    "id": "suggest-first-draft-taken-back",
-    "file": "src/opendata_agent_check/suggest.py",
-    "old": "        for name in linked:\n            os.unlink(os.path.join(directory, name))\n        raise",
-    "new": "        raise",
     "tests": [
       "tests.test_suggest"
     ]
@@ -21206,6 +21134,105 @@
     "new": "if not str(parse_url(origin)[0]):",
     "tests": [
       "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-route-bounded-end",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "[f\"Allow: {base}{path}$\", f\"Allow: {base}{path}?\"])",
+    "new": "[f\"Allow: {base}{path}\"])",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-beneath-an-identifier-kept-out",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "[f\"Allow: {base}{path}/\", f\"Disallow: {base}{path}/*/\"]",
+    "new": "[f\"Allow: {base}{path}/\"]",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-identifier-route-is-a-segment",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "[f\"Allow: {base}{path}/\", f\"Disallow",
+    "new": "[f\"Allow: {base}{path}\", f\"Disallow",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-base-no-dot-segment",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": " or any(segment in (\".\", \"..\") for segment in text.split(\"/\")):",
+    "new": ":",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-robots-only-this-client",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "elif not _count(evidence.get(\"disallowed_to_this_client\")) or not",
+    "new": "elif not",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-robots-only-at-portal",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "or not _count(evidence[AT_PORTAL]):",
+    "new": "or False:",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-robots-needs-the-portal-count",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "    elif AT_PORTAL not in evidence:",
+    "new": "    elif False:",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-delay-a-number",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "if type(delay) in (int, float) and 0 < delay <= 3600:",
+    "new": "if delay:",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-delay-bounded",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "and 0 < delay <= 3600:",
+    "new": "and 0 < delay:",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "suggest-delay-compared-as-it-is",
+    "file": "src/opendata_agent_check/suggest.py",
+    "old": "if type(delay) in (int, float) and 0 < delay <= 3600:",
+    "new": "if type(delay) in (int, float) and 0 < float(delay) <= 3600:",
+    "tests": [
+      "tests.test_suggest"
+    ]
+  },
+  {
+    "id": "robots-api-count-at-portal",
+    "file": "src/opendata_agent_check/checks/access.py",
+    "old": "if not allowed and str(origin) == str(fetcher.origin))}",
+    "new": "if not allowed)}",
+    "tests": [
+      "tests.test_robots_grading"
     ]
   }
 ]

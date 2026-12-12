@@ -40,19 +40,23 @@ class Routes(Case):
             # One route each, bounded: not a route with a longer name, not the rest of the API, not what else the file disallows.
             for path in ("/api/3/action/package_show_private?id=x", "/api/3/action/package_showx", "/api/3/action/package_create",
                          "/api/3/action/", "/api/1/searching", "/api/1/metastore/schemas/dataset", "/api/1/datastore/import/x",
-                         "/api/1x", "/api/2/x", "/dataset/rate/1", "/revision/2"):
+                         "/api/1x", "/api/2/x", "/dataset/rate/1", "/revision/2",
+                         "/api/1/metastore/schemas/data-dictionary/items/demo/revisions", "/api/1/metastore/schemas/dataset/items/a/docs",
+                         "/api/1/datastore/query/a/0"):
                 self.assertFalse(after.allowed(path), (platform, path))
 
     def test_the_lines_carry_a_plain_base_path_and_no_other(self):
         lines = suggest.robots_lines("ckan", "/data")
         self.assertEqual(lines[:2], ["Allow: /data/api/3/action/status_show$", "Allow: /data/api/3/action/status_show?"])
-        self.assertEqual(suggest.robots_lines("dkan", "")[4], "Allow: /api/1/metastore/schemas/dataset/items/")
+        self.assertEqual(suggest.robots_lines("dkan", "")[4:6], ["Allow: /api/1/metastore/schemas/dataset/items/",
+                                                                 "Disallow: /api/1/metastore/schemas/dataset/items/*/"])
         rules = with_lines(lines, b"User-agent: *\nDisallow: /data/api/\nDisallow: /api/\nDisallow: /data2/\n")
         self.assertEqual([rules.allowed(path) for path in ("/data/api/3/action/package_show?id=a", "/api/3/action/package_show?id=a",
                                                              "/data2/api/3/action/package_show?id=a")], [True, False, False])
         for text, said in (("", ""), ("/", ""), ("/data", "/data"), ("/a/b-c_d.e~f", "/a/b-c_d.e~f"), ("/team*", None), ("/a$", None),
                            ("/a%2Fb", None), ("REDACTED", None), ("/a/", None), ("data", None), ("/a?b", None), ("/a b", None),
-                           ("/a\nAllow: /", None), (None, None), ("/" + "a" * 61, None)):
+                           ("/a\nAllow: /", None), (None, None), ("/" + "a" * 61, None),
+                           ("/data/..", None), ("/./data", None), ("/..", None), ("/a/.b/..c", "/a/.b/..c")):
             self.assertEqual(suggest.base_path(text), said, text)
 
     def test_a_longer_disallow_in_the_file_still_wins_as_the_draft_says(self):
@@ -116,8 +120,7 @@ class Drafts(Case):
         named = b"User-agent: opendata-agent-check\nAllow: /\n\n" + STOCK
         files, notes = suggest.drafts(self.run_on(self.portal("ckan", robots=named), waived=())[0])
         self.assertEqual(list(files), [suggest.LLMS_DRAFT])
-        self.assertTrue(notes[0].startswith(f"No {suggest.ROBOTS_DRAFT}: robots.txt disallowed API requests to agents acting for a user, "
-                                            "not to this tool."), notes)
+        self.assertTrue(notes[0].startswith(f"No {suggest.ROBOTS_DRAFT}: the portal's robots.txt did not stop this tool at the API."), notes)
         own = b"User-agent: opendata-agent-check\nDisallow: /api/\n\nUser-agent: *\nAllow: /\n"
         document = self.run_on(self.portal("ckan", robots=own))[0]
         self.assertEqual(document["origins"]["https://portal.test"]["robots_group"], "specific")
@@ -189,15 +192,23 @@ class Drafts(Case):
             document[section][key] = value
             with self.assertRaises(suggest.SuggestError, msg=value):
                 suggest.drafts(document)
-        for delay, said in ((float("inf"), False), (-1, False), (0, False), (True, False), (99999, False), (10, True)):
+        for delay, said in ((float("inf"), False), (float("nan"), False), (-1, False), (0, False), (True, False), (99999, False),
+                            (10 ** 400, False), (3600, True), (10, True)):
             document = copy.deepcopy(clean)
             document["origins"]["https://portal.test"]["crawl_delay_seconds"] = delay
             self.assertEqual("Please wait" in suggest.drafts(document)[0][suggest.LLMS_DRAFT], said, delay)
-        # A count that is not one is no denial.
-        for count in (True, "3", -1, None, 2.0):
-            document = copy.deepcopy(clean)
-            next(f for f in document["findings"] if f["id"] == "access.robots-api")["evidence"]["disallowed_to_this_client"] = count
-            self.assertEqual(list(suggest.drafts(document)[0]), [suggest.LLMS_DRAFT], count)
+        # A count that is not one is no denial: of all the run's, and of those at the portal itself.
+        for key in ("disallowed_to_this_client", "disallowed_to_this_client_at_portal"):
+            for count in (True, "3", -1, None, 2.0, 0):
+                document = copy.deepcopy(clean)
+                next(f for f in document["findings"] if f["id"] == "access.robots-api")["evidence"][key] = count
+                self.assertEqual(list(suggest.drafts(document)[0]), [suggest.LLMS_DRAFT], (key, count))
+        # A run from before the second count was kept says nothing of where it was stopped.
+        document = copy.deepcopy(clean)
+        del next(f for f in document["findings"] if f["id"] == "access.robots-api")["evidence"]["disallowed_to_this_client_at_portal"]
+        files, notes = suggest.drafts(document)
+        self.assertEqual((list(files), notes[0].endswith("(it was made with an earlier version). Run check again with this version.")),
+                         ([suggest.LLMS_DRAFT], True))
         # A platform the file names that this tool does not know is no platform.
         document = copy.deepcopy(clean)
         document["platform"]["name"] = f"ckan\n{MARK}"
@@ -272,22 +283,6 @@ class Command(Case):
         with self.assertRaises(FileExistsError):
             suggest.write(str(out), files)
         self.assertEqual((sorted(os.listdir(out)), elsewhere.read_text()), ([suggest.LLMS_DRAFT], "kept"))
-        # A file that appears between the look and the link: the first draft is taken back.
-        (out / suggest.LLMS_DRAFT).unlink()
-        real_link = os.link
-
-        def link(source, name, **kwargs):
-            if name.endswith(suggest.LLMS_DRAFT):
-                Path(name).write_text("theirs")
-            return real_link(source, name, **kwargs)
-
-        os.link = link
-        try:
-            with self.assertRaises(OSError):
-                suggest.write(str(out), files)
-        finally:
-            os.link = real_link
-        self.assertEqual((os.listdir(out), (out / suggest.LLMS_DRAFT).read_text()), ([suggest.LLMS_DRAFT], "theirs"))
         fresh = self.dir / "fresh"
         suggest.write(str(fresh), files)
         self.assertEqual({name: (fresh / name).read_text() for name in sorted(os.listdir(fresh))},
