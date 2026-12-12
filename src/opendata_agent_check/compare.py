@@ -266,7 +266,17 @@ def _undetected(a, b):
     names = [(run.get("platform") or {}).get("name") for run in (a, b)]
     if (names[0] is None) == (names[1] is None) or a["run"]["origin"] != b["run"]["origin"] or not _same_page(a, b):
         return None
+    if any(MARK in run["run"]["target"] for run in (a, b)):  # a target not written whole: two pages can read alike
+        return None
     return "first" if names[0] is None else "second"
+
+
+def _kept_out_by_robots(run) -> bool:
+    """Whether a run that detected no platform says robots.txt is why. Only then does its `access.robots-api` judge
+    what the other run's does: stopped by a budget or a refusal, it judged the probes of every platform, and the
+    run that found the platform judged that platform's requests alone."""
+    found = next((f for f in run["findings"] if f["id"] == "api.platform"), None)
+    return found is not None and found["status"] == "not-tested" and found.get("reason") == "robots-disallowed"
 
 
 _VERSIONS = ("1.1", "3.0")  # the DCAT-US versions this tool names; any other word in a file is not printed
@@ -426,6 +436,7 @@ def compare(a: dict, b: dict, also=()) -> dict:
     findings_of = lambda run: "0.3" if run["schema_version"] in ("0.4", "0.5") else run["schema_version"]
     same_ground = findings_of(a) == findings_of(b) and (_portal(a) == _portal(b) or _undetected(a, b) is not None)
     mcp_differs = _mcp_difference(a, b)
+    stopped = _undetected(a, b)
     first = {finding["id"]: finding for finding in a["findings"]}
     second = {finding["id"]: finding for finding in b["findings"]}
     changed, coverage, unchanged = [], [], 0
@@ -468,6 +479,8 @@ def compare(a: dict, b: dict, also=()) -> dict:
             coverage.append(dict(entry, why="an MCP tool list was not read to its end"))
         elif untested:
             coverage.append(dict(entry, why="one run could not test this"))
+        elif finding_id == "access.robots-api" and stopped and not _kept_out_by_robots(a if stopped == "first" else b):
+            coverage.append(dict(entry, why="the run that detected no platform judged other API requests"))
         elif finding_id in _OF_TARGET and not _same_page(a, b):
             coverage.append(dict(entry, why="the runs requested different target pages"))
         elif (finding_id in _SAMPLED or finding_id in _MCP_WALK) and not same_sample:
@@ -539,8 +552,10 @@ def render(result: dict, clean=str) -> list:
 
     if result.get("declared"):
         # Said apart from the findings: a check can have the same result under either version's schema.
-        lines.append(f"The catalogue's declared DCAT-US version changed: {result['declared'][0]} -> {result['declared'][1]}. "
-                     "catalogue.dcat-us-fields was judged by another version's rules in each run.")
+        before, after = result["declared"]
+        lines.append(f"The catalogues declare different DCAT-US versions: {before} in the first run, {after} in the second."
+                     + (" catalogue.dcat-us-fields was judged by each version's own rules."
+                        if before in _VERSIONS and after in _VERSIONS else ""))
     block("Findings that changed", result["changed"], False)
     block("Not comparable (the runs differ in what they covered, or are of different portals)", result["coverage"], True)
     lines.append(f"Findings with the same result in both runs: {result['unchanged']}")

@@ -133,6 +133,23 @@ class Compare(unittest.TestCase):
         self.assertEqual(coverage["api.platform"], "one run could not test this")
         self.assertNotIn("the runs are not of the same portal, platform or results version", coverage.values())
         self.assertIn("the second run detected no platform", compare.compare(after, before)["notes"])
+        platform = next(f for f in before["findings"] if f["id"] == "api.platform")
+        self.assertEqual((platform["status"], platform["reason"]), ("not-tested", "robots-disallowed"))
+        # Stopped by something else (a budget), the run judged every platform's probes: its robots finding is of
+        # other requests than the later run's.
+        spent = copy.deepcopy(before)
+        next(f for f in spent["findings"] if f["id"] == "api.platform")["reason"] = "budget"
+        result = compare.compare(spent, after)
+        self.assertNotIn("access.robots-api", self.ids(result["changed"]))
+        self.assertEqual({e["id"]: e["why"] for e in result["coverage"]}["access.robots-api"],
+                         "the run that detected no platform judged other API requests")
+        self.assertIn("access.llms-txt", self.ids(result["changed"]))
+        # A target that was not written whole names no one page.
+        masked = copy.deepcopy(before), copy.deepcopy(after)
+        for run in masked:
+            run["run"]["target"] = BASE + "/tenant/token=REDACTED"
+        result = compare.compare(*masked)
+        self.assertEqual((result["changed"], "the first run detected no platform" in result["notes"]), ([], False))
         # Another origin, or another page of this one, is not known to be the same portal.
         for change in ({"origin": "https://other.test"}, {"target": BASE + "/about"}):
             elsewhere = copy.deepcopy(before)
@@ -152,10 +169,14 @@ class Compare(unittest.TestCase):
         fields(after)["dcat_us_version"] = "3.0"
         result = compare.compare(before, after)
         self.assertEqual((result["declared"], result["changed"], result["unchanged"]), (["1.1", "3.0"], [], 26))
-        self.assertEqual(len([line for line in compare.render(result)
-                              if line.startswith("The catalogue's declared DCAT-US version changed: 1.1 -> 3.0.")]), 1)
+        said = "The catalogues declare different DCAT-US versions: 1.1 in the first run, 3.0 in the second."
+        self.assertIn(said + " catalogue.dcat-us-fields was judged by each version's own rules.", compare.render(result))
         fields(after)["dcat_us_version"] = "9.9 [a file's own word]"
-        self.assertEqual(compare.compare(before, after)["declared"], ["1.1", "none this tool knows"])
+        result = compare.compare(before, after)
+        self.assertEqual(result["declared"], ["1.1", "none this tool knows"])
+        # With no version this tool knows, the fields were read by 1.1's list: no claim that the rules differed.
+        self.assertIn("The catalogues declare different DCAT-US versions: 1.1 in the first run, none this tool knows in the second.",
+                      compare.render(result))
         fields(before)["dcat_us_version"] = None  # neither names a version this tool knows: nothing to say
         self.assertIsNone(compare.compare(before, after)["declared"])
         fields(before)["dcat_us_version"] = "1.1"

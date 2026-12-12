@@ -113,7 +113,7 @@ Each argument is a `results.json` or the directory holding it. The output separa
 - **findings that changed**: same portal, platform and sample, and both runs could test the check;
 - **not comparable**: another sample, an incomplete or refused run, another target page, another platform or results version, or resources that have no identifier to match by.
 
-A run that stopped before it detected a platform (a `robots.txt` that closes the API, for example) compares with a later run of the same page: the checks it made are compared, and each one it could not make is listed as not comparable. Where the catalogue's declared DCAT-US version differs between the runs, one line says so.
+A run that stopped before it detected a platform (a `robots.txt` that closes the API, for example) compares with a later run of the same page: the checks both made are compared, and a check only the later run could make is listed as not comparable. Where the two catalogues declare different DCAT-US versions, one line says so.
 
 To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json` or its directory.
 

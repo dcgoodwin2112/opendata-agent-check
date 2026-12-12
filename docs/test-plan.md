@@ -56,7 +56,7 @@ Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `
 | 3.2 | CKAN | `robots=stock llms=off` → `check --sample 5` → `suggest` → apply both → `check --sample 5` | after: 19 pass, 6 fail |
 | 3.3 | both | `compare before after` | notes that the first run detected no platform and is incomplete; changed: `access.robots-api`, `access.llms-txt` (and on DKAN `access.api-link`), fail to pass; the 19 checks the first run could not make are listed as not comparable |
 | 3.4 | DKAN | `compare` of 1.1 and 1.4, the second made with `--same-sample` | same portal, platform and sample; 3 changed (`access.api-link`, `access.llms-txt`, `pages.json-ld`), 23 the same |
-| 3.5 | DKAN | `compare` of 1.1 and 1.5 | 26 the same, none changed; one line says the declared DCAT-US version changed, 1.1 to 3.0 |
+| 3.5 | DKAN | `compare` of 1.1 and 1.5 | 26 the same, none changed; one line says the catalogues declare different DCAT-US versions, 1.1 and 3.0 |
 | 3.6 | either | `suggest` into a directory that exists; `--same-sample` of a run that sampled nothing | both refused before any request |
 
 ## 4. `questions` and `tasks`
