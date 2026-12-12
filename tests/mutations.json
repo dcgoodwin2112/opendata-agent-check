@@ -20930,10 +20930,19 @@
     ]
   },
   {
+    "id": "terminal-by-layer",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "in sorted(document[\"findings\"], key=lambda finding: finding[\"layer\"]):",
+    "new": "in document[\"findings\"]:",
+    "tests": [
+      "tests.test_cli"
+    ]
+  },
+  {
     "id": "item-dataset-key-is-not-of-itself",
     "file": "src/opendata_agent_check/results.py",
-    "old": "if key in parent and key not in datasets else",
-    "new": "if key in parent else",
+    "old": "if key not in self._dataset_of or key in self._dataset_keys:",
+    "new": "if key not in self._dataset_of:",
     "tests": [
       "tests.test_results"
     ]
@@ -20941,8 +20950,8 @@
   {
     "id": "item-first-dataset-that-lists-it",
     "file": "src/opendata_agent_check/results.py",
-    "old": "parent.setdefault(distribution, entry[\"key\"])",
-    "new": "parent[distribution] = entry[\"key\"]",
+    "old": "self._dataset_of.setdefault(str(key), str(d[\"key\"]))",
+    "new": "self._dataset_of[str(key)] = str(d[\"key\"])",
     "tests": [
       "tests.test_results"
     ]
@@ -20950,19 +20959,46 @@
   {
     "id": "item-names-its-dataset",
     "file": "src/opendata_agent_check/results.py",
-    "old": "{_cell(item['key'])}{of(item['key'])} |",
+    "old": "{_cell(item['key'])}{of(number, row)} |",
     "new": "{_cell(item['key'])} |",
     "tests": [
       "tests.test_results"
     ]
   },
   {
-    "id": "terminal-by-layer",
-    "file": "src/opendata_agent_check/cli.py",
-    "old": "in sorted(document[\"findings\"], key=lambda finding: finding[\"layer\"]):",
-    "new": "in document[\"findings\"]:",
+    "id": "item-dataset-only-over-distributions",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if finding_id in OVER_DISTRIBUTIONS:",
+    "new": "if True:",
     "tests": [
-      "tests.test_cli"
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "item-dataset-redacted",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "_cell(self._clean(self._dataset_of[key], 140))",
+    "new": "_cell(self._dataset_of[key])",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "item-dataset-by-unredacted-key",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "self._row_keys[len(self._findings)] = [str(item[\"key\"]) for item in items[:MAX_ITEMS]]",
+    "new": "self._row_keys[len(self._findings)] = [self._clean(str(item[\"key\"]), 140) for item in items[:MAX_ITEMS]]",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "item-dataset-follows-kept-rows",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "key = keys[row] if row < len(keys) else None",
+    "new": "key = keys[row - 1] if row < len(keys) else None",
+    "tests": [
+      "tests.test_results"
     ]
   }
 ]
