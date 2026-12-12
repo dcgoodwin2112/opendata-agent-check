@@ -152,6 +152,19 @@ class Documents(unittest.TestCase):
         self.assertIn("| `b\\|<img src=x>` | not-tested (budget) | `[click](http://evil.test) 'x'` |", report)
         self.assertNotIn("| `a` |", report)
 
+    def test_a_distribution_row_names_the_sampled_dataset_it_is_of(self):
+        results = Results(self.fetcher, target="https://portal.test/")
+        entry = {"found": True, "missing_distributions": [], "distributions_recorded": True, "unmatched_distributions": 0}
+        results.set_sample(seed="s", reused=False, enumerated=2, truncated=False, datasets=[
+            {"key": "ds-1", "distributions": ["r-1", "r|2", "ds-2"], **entry}, {"key": "ds-2", "distributions": ["r-1"], **entry}])
+        fail = lambda key: {"key": key, "status": "fail", "reason": None, "detail": "d"}
+        results.add_finding("api.datastore", 4, "fail", "s", items=[fail("r-1"), fail("r|2"), fail("ds-2"), fail("other")])
+        report = results.report(results.document())
+        # The first dataset that lists it; a key that is itself a sampled dataset, or in no dataset, stands alone.
+        for row in ("| `r-1` of dataset `ds-1` | fail | `d` |", "| `r\\|2` of dataset `ds-1` | fail | `d` |",
+                    "| `ds-2` | fail | `d` |", "| `other` | fail | `d` |"):
+            self.assertIn(row, report)
+
     def test_the_report_counts_each_status_and_says_whether_the_run_was_complete(self):
         results = Results(self.fetcher, target="https://portal.test/")
         for name, status in (("a.one", "pass"), ("a.two", "fail"), ("a.three", "pass"), ("a.four", "not-applicable")):

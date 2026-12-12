@@ -20928,5 +20928,41 @@
     "tests": [
       "tests.test_disallowed_api"
     ]
+  },
+  {
+    "id": "item-dataset-key-is-not-of-itself",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "if key in parent and key not in datasets else",
+    "new": "if key in parent else",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "item-first-dataset-that-lists-it",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "parent.setdefault(distribution, entry[\"key\"])",
+    "new": "parent[distribution] = entry[\"key\"]",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "item-names-its-dataset",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "{_cell(item['key'])}{of(item['key'])} |",
+    "new": "{_cell(item['key'])} |",
+    "tests": [
+      "tests.test_results"
+    ]
+  },
+  {
+    "id": "terminal-by-layer",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "in sorted(document[\"findings\"], key=lambda finding: finding[\"layer\"]):",
+    "new": "in document[\"findings\"]:",
+    "tests": [
+      "tests.test_cli"
+    ]
   }
 ]

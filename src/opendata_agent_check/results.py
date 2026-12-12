@@ -369,6 +369,13 @@ class Results:
                   # A bare URL, not a Markdown link: no link is written into a report, so none there can be a portal's.
                   f"Why each check is there, how strong the evidence for it is, and which agents the robots checks name: {CHECKS_PAGE}"]
         details = []
+        # A distribution's row says which sampled dataset it is of: its identifier alone does not lead back to one.
+        datasets = {entry["key"] for entry in (sample or {}).get("datasets", ())}
+        parent = {}
+        for entry in (sample or {}).get("datasets", ()):
+            for distribution in entry.get("distributions", ()):
+                parent.setdefault(distribution, entry["key"])
+        of = lambda key: f" of dataset {_cell(parent[key])}" if key in parent and key not in datasets else ""
         for layer in sorted({finding["layer"] for finding in document["findings"]}):
             lines += ["", f"### {layer}. {LAYERS.get(layer, 'Other')}", "", "| Check | Status | Summary |", "|---|---|---|"]
             for finding in document["findings"]:
@@ -381,7 +388,7 @@ class Results:
                     details += ["", f"{_cell(finding['id'])}:", "", "| Item | Status | Detail |", "|---|---|---|"]
                     for item in shown:
                         status = item["status"] + (f" ({item['reason']})" if item["reason"] else "")
-                        details.append(f"| {_cell(item['key'])} | {status} | {_cell(item['detail'])} |")
+                        details.append(f"| {_cell(item['key'])}{of(item['key'])} | {status} | {_cell(item['detail'])} |")
                     if finding["items_omitted"] and len(shown) == len(finding["items"]):
                         # Rows that did not pass are kept first: where a kept row passed, every row left out passed too.
                         details.append(f"| | | {finding['items_omitted']} more item(s) are not listed; any of them may not have passed |")
