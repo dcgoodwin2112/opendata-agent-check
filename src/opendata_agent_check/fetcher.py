@@ -463,7 +463,8 @@ class _PinnedConnection(http.client.HTTPConnection):
 
     def __init__(self, host, port, *, addresses, dial, timeout, time_left, read_limit, context=None):
         super().__init__(host, port, timeout=timeout)
-        self.response_class = lambda sock, **kwargs: _Response(sock, owner=self, limit=read_limit, **kwargs)
+        self.response_class = lambda sock, **kwargs: self._made(_Response(sock, owner=self, limit=read_limit, **kwargs))
+        self._response = None
         self.header_failure = None  # (status, "parse" or "io") when headers could not be read
         self._addresses = list(addresses)
         self._dial = dial
@@ -505,6 +506,21 @@ class _PinnedConnection(http.client.HTTPConnection):
             self.sock = self._live_sock = sock
             return
         raise error if error is not None else OSError("no address to connect to")
+
+    def _made(self, response):
+        self._response = response
+        return response
+
+    def finish(self) -> None:
+        """Close the connection and the response read from it. http.client keeps no hold on a response that ends
+        with its connection, and closing the connection leaves that response's reader, and the socket under it,
+        open until the response is read to its end or collected."""
+        response, self._response = self._response, None
+        try:
+            if response is not None:
+                response.close()
+        finally:
+            self.close()
 
     def abort(self):
         """Called by the watchdog at the deadline: wake any blocked socket call."""
@@ -1359,7 +1375,7 @@ class Fetcher:
                 self._latch_on_body(st, hop.status, hop.headers, b"".join(hop.parts)[:CHALLENGE_SCAN], True, redirects=unfollowed)
         finally:
             watchdog.cancel()
-            conn.close()
+            conn.finish()
         return hop
 
     # -- model ------------------------------------------------------------
@@ -1535,7 +1551,7 @@ class Fetcher:
                 self._model_backoff(None)  # no status to say when: the next request waits
         finally:
             watchdog.cancel()
-            conn.close()
+            conn.finish()
         return hop
 
     # -- MCP --------------------------------------------------------------
@@ -1886,7 +1902,7 @@ class Fetcher:
                 hop.outcome, hop.detail = "refused", "headers-unreadable"
         finally:
             watchdog.cancel()
-            conn.close()
+            conn.finish()
         return hop
 
     def _mcp_stream(self, raw, conn, hop, st, sink, deadline, message_allowed) -> None:

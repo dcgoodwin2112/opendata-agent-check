@@ -8,7 +8,7 @@ from unittest import mock
 from opendata_agent_check import USER_AGENT
 from opendata_agent_check.fetcher import MAX_AUTH_ANSWERS, Fetcher, Limits, www_authenticate_only
 
-from .support import PUBLIC_IP, ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher, page, redirect, tls_files
+from .support import PUBLIC_IP, ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher, closes_what_it_opens, page, redirect, responses_made, tls_files
 
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
@@ -17,6 +17,7 @@ class Case(unittest.TestCase):
     def portal(self, routes=None, tls=True):
         routes = dict(routes or {})
         routes.setdefault("/robots.txt", ROBOTS_NONE)
+        closes_what_it_opens(self)  # whatever the test asks: no response or socket is left for the collector
         portal = Portal(tls=tls, routes=routes)
         self.addCleanup(portal.close)
         return portal
@@ -124,6 +125,18 @@ class Basics(Case):
         result = fetcher.fetch("https://portal.test/bomb", purpose="x", max_bytes=10000)
         self.assertEqual((len(result.response.body), result.response.truncated), (10000, True))
         self.assertEqual(fetcher.fetch("https://portal.test/small", purpose="x").response.body, b"plain text")
+
+    def test_a_response_is_closed_with_its_connection_whatever_was_read_of_it(self):
+        # http.client keeps no hold on a response that ends with its connection: closing the connection alone left
+        # the reader, and the socket under it, open until the response was collected (a ResourceWarning on some versions).
+        portal = self.portal({"/big": page(b"x" * 300_000), "/small": page(b"plain"), "/gone": (404, {}, b"no"),
+                              "/moved": redirect("https://other.test/")})
+        fetcher = make_fetcher(portal)
+        made = responses_made(self)
+        for path, options in (("/small", {}), ("/big", {"max_bytes": 10}), ("/big", {"method": "HEAD"}), ("/gone", {}), ("/moved", {})):
+            fetcher.fetch("https://portal.test" + path, purpose="x", **options)
+        self.assertGreaterEqual(len(made), 6)  # robots.txt among them
+        self.assertEqual([response.isclosed() for response in made], [True] * len(made))
 
     def test_decoding_never_holds_more_than_the_cap(self):
         import io
