@@ -583,3 +583,16 @@ Settled by the owner on 2026-12-12: runs on public portals are not named; `docs/
 - Tests: `tests/test_results.py::test_a_layer_where_a_check_did_not_pass_gives_the_address_of_its_reasons` and `::test_each_layer_s_address_is_a_heading_of_the_page`, `tests/test_cli.py::test_help_names_the_install_that_works_for_the_validate_extra`; 6 mutations added.
 - **Diff review: 2 received, 2 reproduced by reading the files, 2 fixed:** the reference still said the tool prints an install line that does not work; nothing held the hint in `--help`.
 
+## 2026-12-12: Local test sites in place of a public case study
+
+Settled by the owner on 2026-12-12: no public portal for now; two local test sites, DKAN and CKAN, with invented federal data and a working MCP server each. The DKAN site is a new one, apart from the owner's development site.
+
+- **One sample for both platforms** (`tools/fed_sample.py`): an invented department, 20 datasets as DCAT-US 1.1, one dataset for each of nine edge cases, named in a manifest; `--clean` leaves the cases out. Bureau and program codes use 999, which no agency has.
+- **A loader and a state switcher for each platform** (`tools/dkan_fed_sample.py`, `tools/dkan_state.py`, `tools/ckan_fed_sample.py`, `tools/ckan_state.py`). A state changes one thing (`robots.txt`, `llms.txt`, the home page's API link, JSON-LD, `/data.json`), so two runs differ by a known change. They touch a `ddev.site` name or `localhost:8443` only.
+- **The DKAN site gets a test module of two pages** (`oac_test`, written by the loader): a fresh install has no home page an anonymous visitor can read and no dataset pages, and the tool is refused at its first request.
+- **The DKAN loader leaves `publisher.subOrganizationOf` out.** DKAN's dataset schema takes a name there; DCAT-US 1.1 takes an organisation; neither form is valid to both.
+- **`dkan_mcp_server` is taken from its `1.0.x` branch:** release 1.0.0-alpha7 asks for an `mcp/sdk` that Composer blocks for a security advisory. Reverse it when a newer release is out.
+- **CKAN's `/data.json` is a file the proxy serves,** written by the loader. Not an extension: none was verified to write DCAT-US 1.1 for CKAN 2.11.
+- **`PLAN.md` Phase 4's public case study is not done and is not replaced in the plan:** the `check`, `suggest`, apply, `check` loop on these sites is recorded in `docs/local-dkan.md` and `docs/evidence.md`. Changing the plan's wording is the owner's.
+- What the sites cannot show is in `docs/local-dkan.md` ("What the states cover"). Tests: `tests/test_fed_sample.py`.
+

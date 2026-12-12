@@ -53,6 +53,12 @@ opendata-agent-check compare before after
 
 `robots=closed-api` adds the `Disallow: /api/` a stock CKAN ships, so the first run stops at the API and `suggest` has lines to draft. The script's own help lists every state.
 
+## What the states cover
+
+`--clean` on either loader loads the sample without its edge cases, for the run in which the checks they fail pass. `tools/coverage_table.py RUN_DIR ...` reads a set of runs and lists the checks that never passed or never failed in any of them.
+
+Ten runs of the two sites on 12 December 2026 (as loaded, API closed, after `suggest`'s drafts, with MCP, clean): every check passed in one of them but three, which no state of either platform passes: `access.markdown`, `api.error-names-columns`, `mcp.error-names-columns`. Thirty-two checks failed in none: a working install does not fail them. Their failing cases are the loopback fixtures' (`tests/`), not these sites'.
+
 ## MCP server
 
 The module's endpoint is `/mcp`; a visitor needs the permission `access mcp server`. Over stdio, `drush mcp:server ACCOUNT` runs the server as that account. Give either to an account that holds no write permission of the module's.
