@@ -362,6 +362,5 @@ def render(run) -> str:
 def write(path, page) -> None:
     """The page in a new file its owner alone can read: never over or through what is there."""
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-        os.fchmod(descriptor, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:  # a umask takes bits away and adds none
         stream.write(page)

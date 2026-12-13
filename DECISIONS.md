@@ -622,3 +622,19 @@ Settled by the owner on 2026-12-12: fix both gaps the first pass over the test p
 - Task runs are untouched: `_settings_apart` still wants the same detected platform.
 - Tests: `tests/test_compare.py::test_a_run_stopped_before_the_platform_compares_with_the_run_after_the_fix`, `::test_a_change_of_the_declared_dcat_us_version_is_said`; 15 mutations added.
 - Reverse it by removing `_undetected` and `_declared` from `compare.py`.
+
+## 2026-12-12: A trace of a task run, and a page of it
+
+Settled by the owner on 2026-12-12: an opt-in transcript, not a timeline of what is already written. `PLAN.md` revision 12; `phases/trace-view.md`.
+
+- **`tasks --trace` writes `trace.jsonl`; `trace RUN_DIR` writes `trace.html`.** Off by default: a task run otherwise writes no text a model or a portal produced, and that stays so.
+- **Recorded for a call the client ran only.** A refused call leaves the client's fixed words and no name or arguments, as the solver withholds them from the model.
+- **No question id in the trace or the page:** a hand-written question's id is made from its answer. Trials are joined to `results.json` by their place, questions are numbered.
+- **Cleaning is `Redactor.secrets` then `Redactor.text`, on each value before it is serialised;** arguments key by key. URLs keep the query policy of `requests.jsonl` (paging and shape values stay): not a second policy. The plan review asked for every query value to go; not taken, since `requests.jsonl` already holds those URLs.
+- **The trace is published in the same set as the other files** (all or none), composed in memory under one byte budget (16 MiB) that the reader shares. A recorder error drops the trace, never the run.
+- **Both files are mode 0600.** `publish` takes the names to write so.
+- **The page:** no script, a `Content-Security-Policy` of `default-src 'none'` with inline style only, every value from a file through one escaping function after hidden characters are removed, words printed only from this tool's lists, no address from a file made into a link, an unsent request shown without its URL.
+- **The three files must be of one run:** digests in the trace's header, and order, trial and request checks. Two runs alike to the byte are one run to this check.
+- Left: a judge's exchange is not recorded; `TRIAL_ENTRIES` (60) cannot be reached with today's trial limits (12 replies, 8 calls) and is there for a change of them.
+- Tests: `tests/test_task_trace.py`, `tests/test_tracepage.py`; 64 mutations added, 9 repaired for moved lines.
+- Reverse it by removing `tasks/trace.py`, `tracepage.py`, the `--trace` option and the `trace` command; `solve` and `TaskRun` take `trace=None`.

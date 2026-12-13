@@ -158,8 +158,6 @@ def publish(directory, contents, private=()) -> None:
         within = {"dir_fd": stage} if _AT else {}
         for name in contents:
             handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600 if name in private else 0o644, **within)
-            if name in private:
-                os.fchmod(handle, 0o600)  # whatever the umask would have left
             with open(handle, "w", encoding="utf-8") as stream:
                 stream.write(contents[name])
         for name in contents:

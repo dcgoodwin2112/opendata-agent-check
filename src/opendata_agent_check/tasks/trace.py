@@ -165,8 +165,6 @@ class Trace:
     def dumps(self, header) -> str:
         """The file, or None where the trace failed. `header` is the caller's: versions and the digests of the
         files written beside it."""
-        if self.failed:
-            return None
         return self._dumps(header)
 
     @_guarded

@@ -87,6 +87,23 @@ Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 to
 - A request made during a trial carries `condition` and `trial` (the trial's place in `tasks.trials`, from 1) in `requests.jsonl`. Both are written by this tool.
 - `requests.jsonl` holds every URL a model asked the portal for, query values removed. A model writes those paths: words of a question, or of its guess at an answer, can be in one. The expected answer cannot: no model is given it.
 
+## A trace: what was said (`--trace`)
+
+By default a task run writes no text a model, a portal or a server produced. `tasks ... --trace` also writes `trace.jsonl`: for each trial, what the model was shown, each reply, each tool call the client ran with its arguments, what came back, and the answer read. Then:
+
+```bash
+opendata-agent-check trace tasks        # writes tasks/trace.html; --out FILE for another place
+```
+
+One HTML file with no script and no outside resource: each question, its trials, and each trial's steps in order, with the request lines of `requests.jsonl` beside the call that made them. It makes no request and adds no finding: it is for reading why a trial went as it did.
+
+- **A trace holds portal data and model text.** Each text is cleaned before it is written (this run's secrets, URL credentials and query values as in `requests.jsonl`, authorization lines, long tokens, hidden and reordering characters) and capped (4,000 characters; a call's arguments 1,000; an answer 300); a cut is marked. That removes credential shapes and nothing else: a trace of a non-public portal is as private as its data. Both files are written readable by their owner only.
+- **An answer beside the outcome `correct` is the answer.** Do not share a trace of hand-written questions whose answers must stay private. The trace holds no expected answer, fingerprint or question id (a hand-written question's id is made from its answer): questions are numbered.
+- **Not recorded:** the name and arguments of a call the client did not run (they are the model's text, and the client does not send them back to the model either: the trace gives the client's reason); a judge's exchange; the key, any header, the provider's raw reply. The fixed text every trial opens with is printed from the tool, not from the file.
+- The file is at most 16 MiB: past that it ends with an entry saying it was cut, and the page says so. An error in the recorder costs the trace and nothing else: the report says no trace was kept.
+- `trace` refuses files that are not of one run: the trace's header holds the SHA-256 of the `results.json` and `requests.jsonl` written with it, and each trial must be the one `results.json` holds in that place. Without `requests.jsonl` the page lists no requests. An existing page is not written over.
+- A scripted run's trace shows the script's replies.
+
 ## What a model can and cannot do
 
 Enforcement is the client's, not the model's.

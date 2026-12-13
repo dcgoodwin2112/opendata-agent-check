@@ -114,6 +114,10 @@ class Recorded(unittest.TestCase):
                         answer(f"{SECRET} {SESSION}")], redactor=redactor, question=question)
         for hidden in (SECRET, json.dumps(SECRET)[1:-1], SESSION, "abcdef123456", "u:pw@", "zzzzzz"):
             self.assertNotIn(hidden, self.text, hidden)
+        # Arguments are a JSON text inside the file's JSON: read back as the reader will, the secret is in no key and no value.
+        arguments = next(row for row in self.rows if row["kind"] == "call")["arguments"]
+        decoded = json.loads(arguments)
+        self.assertEqual((decoded["text"], decoded["nested"], sorted(decoded)), (f"a {MARK} b {MARK}", [{"k": MARK}], sorted([MARK, "nested", "text"])))
         self.assertGreaterEqual(self.text.count(MARK), 8)
 
     def test_caps_and_the_mark_of_a_cut(self):
@@ -141,16 +145,27 @@ class Recorded(unittest.TestCase):
     def test_an_error_in_the_recorder_costs_the_trace_and_nothing_else(self):
         class Broken(Redactor):
             def text(self, value, limit=300):
-                raise RuntimeError("recorder")
+                if "BOOM" in value:  # at the second entry: what was held by then is let go
+                    raise RuntimeError("recorder")
+                return super().text(value, limit)
 
-        plain = solve(Recording([calls(("echo", {"text": "a"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
+        plain = solve(Recording([calls(("echo", {"text": "BOOM"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
                       Limits(), Redactor())
         trace = Trace(Broken())
         trace.asked(1, 1, "fetch", 1, COUNT.asked())
-        traced = solve(Recording([calls(("echo", {"text": "a"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
+        self.assertEqual((trace.failed, len(trace.entries)), (False, 1))
+        traced = solve(Recording([calls(("echo", {"text": "BOOM"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
                        Limits(), Redactor(), trace=trace)
         trace.end(traced)
         self.assertEqual((traced, trace.failed, trace.entries, trace.dumps({})), (plain, True, [], None))
+
+    def test_one_trials_answer_is_not_the_next_ones(self):
+        trace = Trace(Redactor())
+        for number, replies in enumerate(([answer("7")], [Reply(text="I do not know.", usage=(1, 1), stop="end")]), 1):
+            trace.asked(number, number, "alone", 1, COUNT.asked())
+            trace.end(solve(Recording(replies), COUNT, SEVEN, "alone", Tools(), Budget(10 ** 9), Limits(), Redactor(), trace=trace))
+        first, second = [row for row in trace.entries if row["kind"] == "end"]
+        self.assertEqual((first["answer"], "answer" in second, second["outcome"]), ("7", False, "no-answer"))
 
     def test_arguments_that_are_not_plain_json_are_still_written(self):
         self.run_trial([calls(("echo", {"text": "a", "n": float("nan"), "deep": [[[[[[[[[["x"]]]]]]]]]]})), answer("7")])

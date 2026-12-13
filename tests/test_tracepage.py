@@ -110,7 +110,7 @@ class Page(Written):
         rows = [hostile(row) for row in self.lines()]
         log = [json.loads(line) for line in (self.out / "requests.jsonl").read_text().splitlines()]
         for entry in log:
-            entry.update(url=HOSTILE, method=HOSTILE, outcome=HOSTILE, purpose=HOSTILE)
+            entry.update(url=HOSTILE, method=HOSTILE, outcome=HOSTILE, purpose=HOSTILE, status=None)  # with no status, the outcome is printed
         self.rewrite(log, "requests.jsonl")
         rows[0]["requests_sha256"] = hashlib.sha256((self.out / "requests.jsonl").read_bytes()).hexdigest()
         self.rewrite(rows)
