@@ -380,6 +380,15 @@ class StageReview(Base):
         self.assertIn("the call was not permitted (portal-not-requested)", self.findings["mcp.search"]["summary"])
         self.assertNotIn(self.WHY, self.results.report(self.results.document()))
 
+    def test_a_capability_says_whether_its_call_hands_over_the_portals_origin(self):
+        from opendata_agent_check.fetcher import Fetcher
+        said = {}
+        for name in ("ckan-mcp-server", "dkan_mcp_server"):
+            channel = Fetcher("https://portal.test/", mcp_endpoint="https://mcp.test/mcp", mcp_profile=Profile.load(shipped(name))).mcp_channel()
+            said[name] = {capability: channel.capability(capability)["origin"] for capability in ("search", "get_dataset", "query_rows", "no_such")}
+        self.assertEqual(said, {"ckan-mcp-server": {"search": True, "get_dataset": True, "query_rows": True, "no_such": False},
+                                "dkan_mcp_server": dict.fromkeys(("search", "get_dataset", "query_rows", "no_such"), False)})
+
     def test_a_portal_that_refused_this_client_is_not_handed_to_the_server(self):
         portal = Portal(routes={"/": (403, {"Content-Type": "text/plain"}, b"no"), "/robots.txt": (404, {}, b"")})
         self.addCleanup(portal.close)

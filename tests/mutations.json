@@ -18218,7 +18218,7 @@
   {
     "id": "bp-origin-bound-anyway",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if self.base_path:\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
+    "old": "        if self.origin_never_sent():\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
     "new": "        if False:\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
     "tests": [
       "tests.test_base_path"
@@ -22665,6 +22665,124 @@
     "file": "src/opendata_agent_check/checks/mcpwalk.py",
     "old": "_WHY = {\"portal-under-path\":",
     "new": "_WHY = {\"portal-not-requested\":",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "tmp-never-sent-false",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return bool(self.base_path)",
+    "new": "        return False",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "tmp-never-sent-true",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        return bool(self.base_path)",
+    "new": "        return True",
+    "tests": [
+      "tests.test_base_path"
+    ]
+  },
+  {
+    "id": "tmp-runner-skips",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if self._tools[\"mcp\"].never_callable():",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "tmp-runner-always",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if self._tools[\"mcp\"].never_callable():",
+    "new": "            if True:",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "tmp-runner-word",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "return \"portal-under-path\"  # known now",
+    "new": "return \"no-capability\"  # known now",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "tmp-runner-order",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "            if not self._tools[\"mcp\"].definitions():\n                return \"no-capability\"  # by the table that would be shown, whatever was approved\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "tmp-tools-any-path",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "return bool(self._defined) and self._fetcher.origin_never_sent() and all(",
+    "new": "return bool(self._defined) and all(",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "tmp-tools-empty",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "return bool(self._defined) and self._fetcher.origin_never_sent() and all(",
+    "new": "return self._fetcher.origin_never_sent() and all(",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "tmp-tools-any",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "return bool(self._defined) and self._fetcher.origin_never_sent() and all(",
+    "new": "return bool(self._defined) and self._fetcher.origin_never_sent() and any(",
+    "tests": [
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "tmp-tools-ignores-origin",
+    "file": "src/opendata_agent_check/tasks/mcptool.py",
+    "old": "self._channel.capability(name)[\"origin\"] for name in self._defined)",
+    "new": "True for name in self._defined)",
+    "tests": [
+      "tests.test_task_mcp",
+      "tests.test_task_runner"
+    ]
+  },
+  {
+    "id": "tmp-grant-origin-never",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"origin\": any(source == (\"origin\",) for source in spec.capabilities[capability].values()),",
+    "new": "\"origin\": False,",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "tmp-grant-origin-always",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"origin\": any(source == (\"origin\",) for source in spec.capabilities[capability].values()),",
+    "new": "\"origin\": True,",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "tmp-grant-origin-unknown",
+    "file": "src/opendata_agent_check/mcpbroker.py",
+    "old": "\"rule\": None, \"comparable\": False, \"origin\": False}",
+    "new": "\"rule\": None, \"comparable\": False, \"origin\": True}",
     "tests": [
       "tests.test_mcp_profiles"
     ]

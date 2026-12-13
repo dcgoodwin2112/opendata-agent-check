@@ -504,13 +504,15 @@ class Grant:
         """What the pairing came to for a capability, and the shape of call its
         bindings can express: `state` (approved, or why not), the run inputs the
         bindings take, whether the profile states the call has the shape of the
-        plain API query, and its result rule."""
+        plain API query, whether it hands over the portal's origin, and its result rule."""
         tool = self.profile.provides.get(capability) if isinstance(capability, str) else None
         if tool is None:
-            return {"state": "no-capability", "takes": frozenset(), "rule": None, "comparable": False}
+            return {"state": "no-capability", "takes": frozenset(), "rule": None, "comparable": False, "origin": False}
         spec = self.profile.tools[tool]
         state = self._lapsed or ("no-listing" if self._decisions is None else self._decisions[tool])
         return {"state": state, "rule": spec.results[capability], "comparable": capability in spec.comparable,
+                # Whether a call for it hands the server the portal's origin: such a call is not always permitted.
+                "origin": any(source == ("origin",) for source in spec.capabilities[capability].values()),
                 "takes": frozenset(source[1] for source in spec.capabilities[capability].values() if source[0] == "from")}
 
     def authorise(self, capability, inputs) -> dict:

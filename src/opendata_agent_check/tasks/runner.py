@@ -214,6 +214,8 @@ class TaskRun:
                 return "mcp-refused"
             if not self._tools["mcp"].definitions():
                 return "no-capability"  # by the table that would be shown, whatever was approved
+            if self._tools["mcp"].never_callable():
+                return "portal-under-path"  # known now: no trial is spent to have every call refused
             if self.fetcher.mcp_room() is not None:
                 return "mcp-budget"  # opening the session took what there was: no call could be made
         return None

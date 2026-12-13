@@ -96,6 +96,7 @@ The CKAN site served at `https://localhost:8443/portal/`, the host's root answer
 | 6.6 | `questions --per-template 5`, then `tasks --trace` with a script as in 4.3 (its `fetch` addresses under `/portal/`) | 18 questions; 18 of 18 right in three conditions; the guidance names `/portal/api/3/action` |
 | 6.7 | target `/portal/dataset/` (a page beneath), or the root of the host | no platform detected: give the installation's own path ([reference.md](reference.md)) |
 | 6.8 | 2.4 (`ckan-mcp-server` over stdio) | tools listed and judged, profile matches; no tool is called: 10 checks not-tested. The seven of the walk say that the target URL has a path and a profile hands a server the origin alone (the wording since 13 December; run before it, the reason was the word `portal-not-requested`); the three consistency checks, that the server gave nothing to compare |
+| 6.9 | 6.6 with `ckan-mcp-server` as in 2.4, four conditions | `mcp: unavailable (portal-under-path)`: no trial and no tool call for it; the other three conditions 18 of 18 right; the run is incomplete and the report says which condition could not run |
 
 ## Recording a pass
 
