@@ -18218,8 +18218,8 @@
   {
     "id": "bp-origin-bound-anyway",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if self.base_path:\n            return \"portal-not-requested\"",
-    "new": "        if False:\n            return \"portal-not-requested\"",
+    "old": "        if self.base_path:\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
+    "new": "        if False:\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
     "tests": [
       "tests.test_base_path"
     ]
@@ -18227,8 +18227,8 @@
   {
     "id": "bp-origin-bound-only",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            return \"portal-not-requested\"\n        return self._portal_requested()",
-    "new": "            return \"portal-not-requested\"\n        return None",
+    "old": "            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why\n        return self._portal_requested()",
+    "new": "            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why\n        return None",
     "tests": [
       "tests.test_base_path"
     ]
@@ -22629,6 +22629,44 @@
     "new": "",
     "tests": [
       "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "prw-word",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "return \"portal-under-path\"  #",
+    "new": "return \"portal-not-requested\"  #",
+    "tests": [
+      "tests.test_base_path",
+      "tests.test_mcp_profiles",
+      "tests.test_task_mcp"
+    ]
+  },
+  {
+    "id": "prw-sentence-unused",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "outcome.detail = _WHY.get(client.denied, f\"the call was not permitted ({client.denied})\")",
+    "new": "outcome.detail = f\"the call was not permitted ({client.denied})\"",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "prw-sentence-always",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "outcome.detail = _WHY.get(client.denied, f\"the call was not permitted ({client.denied})\")",
+    "new": "outcome.detail = _WHY[\"portal-under-path\"]",
+    "tests": [
+      "tests.test_mcp_profiles"
+    ]
+  },
+  {
+    "id": "prw-sentence-key",
+    "file": "src/opendata_agent_check/checks/mcpwalk.py",
+    "old": "_WHY = {\"portal-under-path\":",
+    "new": "_WHY = {\"portal-not-requested\":",
+    "tests": [
+      "tests.test_mcp_profiles"
     ]
   }
 ]

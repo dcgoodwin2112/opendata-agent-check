@@ -335,13 +335,13 @@ class Identity(Case):
     def test_a_tool_that_takes_the_portals_address_is_not_called_for_a_portal_under_a_path(self):
         portal = self.portal()
         self.assertEqual((make_fetcher(portal, url=BASE + "/data/")._origin_bound(), make_fetcher(portal)._origin_bound()),
-                         ("portal-not-requested", None))
+                         ("portal-under-path", None))
         # ... nor for one found at the root when the target had a path.
         document, fetcher = self.run_on(self.portal("ckan", routes={"/home/": page()}), target="/home/", sample_size=1)
-        self.assertEqual((fetcher.base_path, document["platform"]["base_path"], fetcher._origin_bound()), ("/home", "", "portal-not-requested"))
+        self.assertEqual((fetcher.base_path, document["platform"]["base_path"], fetcher._origin_bound()), ("/home", "", "portal-under-path"))
         # It is the grant that is asked, over either transport, and what stops the portal still stops it at the root.
         from .test_mcp_broker import document as profile, load
-        for target, word in (("/data/", "portal-not-requested"), ("/", None)):
+        for target, word in (("/data/", "portal-under-path"), ("/", None)):
             over_http = make_fetcher(portal, url=BASE + target, mcp_endpoint=BASE + "/mcp", mcp_profile=load(profile()))
             self.assertEqual(over_http._mcp_grant._portal_requested(), word)
             import sys

@@ -129,14 +129,14 @@ DKAN_ROWS = {
 
 
 class Base(unittest.TestCase):
-    def check(self, name, tools, routes, sample=SAMPLE):
+    def check(self, name, tools, routes, sample=SAMPLE, target="/"):
         self.fake = McpFake(tools=tools)
         self.portal = Portal(routes=routes)
         self.addCleanup(self.portal.close)
         self.portal.routes["/mcp"] = self.fake.route
-        self.fetcher = make_fetcher(self.portal, mcp_endpoint=BASE + "/mcp", mcp_profile=Profile.load(shipped(name)))
-        self.results = Results(self.fetcher, target=BASE + "/")
-        Run(self.fetcher, self.results, BASE + "/", Options(sample_size=2, saved_sample=sample)).run()
+        self.fetcher = make_fetcher(self.portal, url=BASE + target, mcp_endpoint=BASE + "/mcp", mcp_profile=Profile.load(shipped(name)))
+        self.results = Results(self.fetcher, target=BASE + target)
+        Run(self.fetcher, self.results, BASE + target, Options(sample_size=2, saved_sample=sample)).run()
         self.document = json.loads(json.dumps(self.results.document()))
         self.assertEqual(validate(self.document, load_schema()), [])
         self.findings = {f["id"]: f for f in self.document["findings"]}
@@ -340,6 +340,45 @@ class StageReview(Base):
         channel = dkan.mcp_channel()
         channel.listed([{"name": tool["name"], "inputSchema": tool["inputSchema"]} for tool in listing("dkan_mcp_server")])
         self.assertEqual(channel.authorise("search", {"keyword": "data"})["name"], "search_datasets")
+
+    WHY = "the call was not made: the target URL has a path, and a profile hands a server the portal's origin alone"
+
+    def test_under_a_path_no_tool_is_called_and_each_row_says_why(self):
+        from .support import page
+        # The portal under the path, and one found at the root of the host when the target had a path.
+        for target, routes in (("/data/", fixtures.under("/data", fixtures.ckan_routes, BASE)),
+                               ("/home/", dict(fixtures.ckan_routes(BASE), **{"/home/": page()}))):
+            with self.subTest(target):
+                tools = ckan_tools()
+                tools[0].pop("seen")
+                statuses = self.check("ckan-mcp-server", tools, routes, sample=None, target=target)
+                self.assertEqual(self.fake.calls(), [])
+                self.assertEqual((statuses["mcp.tools"], statuses["mcp.profile"]), (("pass", None), ("pass", None)))
+                for finding in ("mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.paging", "mcp.errors", "mcp.error-names-columns"):
+                    self.assertEqual(statuses[finding], ("not-tested", "error"), finding)
+                    # Every row: refused by the grant, with the sentence, or a resource the portal's API refused this client.
+                    rows = {(item["status"], item["reason"], item["detail"] if item["reason"] == "error" else None)
+                            for item in self.findings[finding]["items"]}
+                    self.assertLessEqual(rows, {("not-tested", "error", self.WHY), ("not-tested", "refused-earlier", None),
+                                                *([("not-applicable", None, None)] if finding == "mcp.errors" else [])}, finding)  # the probe of a tool the profile lacks
+                    self.assertIn(("not-tested", "error", self.WHY), rows, finding)
+                    self.assertIn(self.WHY, self.findings[finding]["summary"])
+                self.assertEqual(statuses["mcp.sample"], ("not-applicable", None))  # no tool for it: said as before
+                report = self.results.report(self.results.document())
+                self.assertIn(self.WHY, report)
+                self.assertNotIn("portal-not-requested", report)
+                self.doCleanups()
+
+    def test_a_portal_stopped_at_the_root_is_said_in_the_word_as_before(self):
+        from unittest import mock
+        from opendata_agent_check.fetcher import Fetcher
+        tools = ckan_tools()
+        tools[0].pop("seen")
+        with mock.patch.object(Fetcher, "_portal_requested", lambda self, api=True: "portal-not-requested"):
+            statuses = self.check("ckan-mcp-server", tools, fixtures.ckan_routes(BASE))
+        self.assertEqual((self.fake.calls(), statuses["mcp.search"]), ([], ("not-tested", "error")))
+        self.assertIn("the call was not permitted (portal-not-requested)", self.findings["mcp.search"]["summary"])
+        self.assertNotIn(self.WHY, self.results.report(self.results.document()))
 
     def test_a_portal_that_refused_this_client_is_not_handed_to_the_server(self):
         portal = Portal(routes={"/": (403, {"Content-Type": "text/plain"}, b"no"), "/robots.txt": (404, {}, b"")})
