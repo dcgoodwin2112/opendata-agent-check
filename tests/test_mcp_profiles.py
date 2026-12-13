@@ -356,7 +356,12 @@ class StageReview(Base):
                 self.assertEqual((statuses["mcp.tools"], statuses["mcp.profile"]), (("pass", None), ("pass", None)))
                 for finding in ("mcp.search", "mcp.dataset", "mcp.schema", "mcp.rows", "mcp.paging", "mcp.errors", "mcp.error-names-columns"):
                     self.assertEqual(statuses[finding], ("not-tested", "error"), finding)
-                    self.assertEqual({item["detail"] for item in self.findings[finding]["items"] if item["reason"] == "error"}, {self.WHY}, finding)
+                    # Every row: refused by the grant, with the sentence, or a resource the portal's API refused this client.
+                    rows = {(item["status"], item["reason"], item["detail"] if item["reason"] == "error" else None)
+                            for item in self.findings[finding]["items"]}
+                    self.assertLessEqual(rows, {("not-tested", "error", self.WHY), ("not-tested", "refused-earlier", None),
+                                                *([("not-applicable", None, None)] if finding == "mcp.errors" else [])}, finding)  # the probe of a tool the profile lacks
+                    self.assertIn(("not-tested", "error", self.WHY), rows, finding)
                     self.assertIn(self.WHY, self.findings[finding]["summary"])
                 self.assertEqual(statuses["mcp.sample"], ("not-applicable", None))  # no tool for it: said as before
                 report = self.results.report(self.results.document())

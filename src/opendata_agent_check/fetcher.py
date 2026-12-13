@@ -767,7 +767,7 @@ class Fetcher:
         rules than the requests this run made. So no such call is made where the target had a path, wherever
         the platform was then found."""
         if self.base_path:
-            return "portal-under-path"  # its own word: nothing stopped the portal, and the report says what did
+            return "portal-under-path"  # its own word, before any other: the report then says the path is why
         return self._portal_requested()
 
     def portal_stop(self, api=True):

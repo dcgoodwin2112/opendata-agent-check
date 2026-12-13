@@ -30,3 +30,28 @@ Asked for by the owner on 13 December 2026, after the CKAN-under-a-path pass (`d
 ## Plan review (codex `review_plan`)
 
 4 received, 4 reproduced by reading the code at the line, 4 taken: the sentence names the target's path (it also holds for a platform found at the root); the walk test uses the shipped CKAN profile and asserts the sentence only on refused rows; the task test asserts the client's word and that the portal's own stop is None; the summary is named beside the row as a changed text, and the old wording is asserted at the root.
+
+## Stage log
+
+| Stage | Tests | Mutations | Reviews |
+|---|---|---|---|
+| word and sentence | `tests/test_base_path.py` (`Identity`), `tests/test_mcp_profiles.py` (two tests), `tests/test_task_mcp.py` (one) | 4 added (`prw-*`), 2 re-synced | codex `review_diff`, security profile: 0 received |
+
+## Phase end
+
+| Role | Received | Reproduced | Fixed | Left |
+|---|---|---|---|---|
+| plan-vs-diff (codex) | 2 | 2 | 2 | 0 |
+| cold-read (Opus 5.5, `git archive` copy) | 5 | 5 | 2 | 3 |
+| final-adversarial (Opus 5.5) | 3 | 3 | 3 | 0 |
+| second-audit (Fable 5.2) | 0 | 0 | 0 | 0 |
+
+Fixed: the walk test now checks every row of each finding; test plan row 6.8 says which seven findings carry the sentence; `docs/profiles.md`, `docs/reference.md` (`--profile`) and `docs/tasks.md` name the path case, and that it is the reason given before any other; a comment in `_origin_bound` that said nothing had stopped the portal.
+
+Left, each older than this change and outside its scope (wording):
+
+- **`tasks` offers the `mcp` condition for a target with a path,** where every tool of the profile takes the portal's address: each such trial asks the model and its calls are refused (`refused`, `portal`). Read at `tasks/runner.py` (`_unavailable`) and `tasks/mcptool.py`. With a real model this spends tokens for nothing. Put to the owner as a follow-up.
+- **The reason stays `error`,** which the reason table defines as a failed request or something not read. A reason of its own is a change of the results schema.
+- **`compare` of two task runs** does not note that one target had a path where both found the platform at the root.
+
+Also noted: a finding's summary repeats its first untested row, so where that row is a resource the portal's API refused this client, the summary says that and the sentence is in the rows only.

@@ -18218,8 +18218,8 @@
   {
     "id": "bp-origin-bound-anyway",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if self.base_path:\n            return \"portal-under-path\"  # its own word: nothing stopped the portal, and the report says what did",
-    "new": "        if False:\n            return \"portal-under-path\"  # its own word: nothing stopped the portal, and the report says what did",
+    "old": "        if self.base_path:\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
+    "new": "        if False:\n            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why",
     "tests": [
       "tests.test_base_path"
     ]
@@ -18227,8 +18227,8 @@
   {
     "id": "bp-origin-bound-only",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            return \"portal-under-path\"  # its own word: nothing stopped the portal, and the report says what did\n        return self._portal_requested()",
-    "new": "            return \"portal-under-path\"  # its own word: nothing stopped the portal, and the report says what did\n        return None",
+    "old": "            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why\n        return self._portal_requested()",
+    "new": "            return \"portal-under-path\"  # its own word, before any other: the report then says the path is why\n        return None",
     "tests": [
       "tests.test_base_path"
     ]

@@ -65,7 +65,7 @@ One source per argument:
 | `{"const": value}` | a string, boolean, integer or null, fixed; no `://` |
 | `{"bind": "portal-origin"}` | the portal's origin |
 
-Every required property needs a source. A property that names a destination (`url`, `uri`, `endpoint`, `host`, `server`, `origin`, `domain`, `site`, `portal`, `base` in its name, or a `format` of `uri`, `url`, `hostname`, `uri-reference` or `iri`) must be bound to the portal origin; on that binding alone `format: uri` or `url` is accepted. The origin is sent only while this tool would itself request the portal.
+Every required property needs a source. A property that names a destination (`url`, `uri`, `endpoint`, `host`, `server`, `origin`, `domain`, `site`, `portal`, `base` in its name, or a `format` of `uri`, `url`, `hostname`, `uri-reference` or `iri`) must be bound to the portal origin; on that binding alone `format: uri` or `url` is accepted. The origin is sent only while this tool would itself request the portal, and never where the target URL has a path ([reference.md](reference.md), "A portal under a path").
 
 Nothing a server answers, and no free text from the portal, is ever an argument.
 
