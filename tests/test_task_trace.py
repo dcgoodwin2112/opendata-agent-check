@@ -141,8 +141,49 @@ class Recorded(unittest.TestCase):
                                         "other": " https://portal.test/a?api_key=ab'cdef-private&page=2"})), answer("7")])
         arguments = json.loads(next(row for row in self.rows if row["kind"] == "call")["arguments"])
         self.assertEqual((arguments["url"], arguments["other"]),
-                         (f"/api/1/search?fulltext={MARK}&limit=1", f"https://portal.test/a?api_key={MARK}&page=2"))
+                         (f"/api/1/search?fulltext={MARK}&limit=1", f" https://portal.test/a?api_key={MARK}&page=2"))
         self.assertNotIn("private", self.text)
+        # And wherever else one stands: in what the model wrote, in what came back, in a field of the question.
+        question = q.make("row-count", {"dataset": "d-1", "resource": "r-1", "dataset_title": "See /a/b?name=o'neil-private-1 there",
+                                        "resource_title": "Stations"})
+        self.run_trial([calls(("echo", {"text": "x"}), text="I will read https://portal.test/q?who=d'arcy-private-2&limit=5 next"),
+                        answer("7")], question=question, tools=Table(texts={}))
+        self.run_trial([calls(("look", {}), text="I will read https://portal.test/q?who=d'arcy-private-2&limit=5 next"), answer("7")],
+                       question=question, tools=Table(texts={"look": "next: /api/x?cursor=a'b-private-3&page=2 (1/2? no)"}))
+        self.assertNotIn("private", self.text)
+        for kept in ("limit=5", "page=2", "(1/2? no)", f"name={MARK}"):
+            self.assertIn(kept, self.text)
+
+    def test_cleaning_only_its_owner_can_do_is_done_before_and_after(self):
+        redactor = Redactor()
+        self.trace = Trace(redactor)
+        seen = []
+
+        def owner(text):
+            seen.append(text)
+            return text.replace(SESSION, MARK)
+
+        self.trace.also(owner)
+        self.trace.asked(1, 1, "alone", 1, q.make("row-count", {"dataset": "d", "resource": "r", "dataset_title": f"a {SESSION} b sess\u200b-41 c",
+                                                               "resource_title": "t"}).asked())
+        text = self.trace.dumps({"tool_version": "t"})
+        self.assertNotIn(SESSION, text)
+        # Its owner is given the text with nothing hidden left in it, so an id with a zero width character inside is seen whole.
+        self.assertTrue(seen and all("\u200b" not in given for given in seen))
+        self.assertEqual(text.count(MARK), 2)
+
+    def test_an_error_reading_the_request_log_costs_the_trace_alone(self):
+        class Gone:
+            @property
+            def entries(self):
+                raise RuntimeError("log")
+
+        plain = solve(Recording([calls(("echo", {"text": "a"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
+                      Limits(), Redactor())
+        trace = Trace(Redactor(), Gone())
+        traced = solve(Recording([calls(("echo", {"text": "a"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
+                       Limits(), Redactor(), trace=trace)
+        self.assertEqual((traced, trace.failed, trace.dumps({})), (plain, True, None))
 
     def test_a_result_is_shown_once_the_request_that_carried_it_was_written(self):
         # The provider failed after the request was written: the model's side was sent the result.
@@ -152,6 +193,33 @@ class Recorded(unittest.TestCase):
         # Not written at all (attempts 0): it was not.
         self.run_trial([calls(("echo", {"text": "a"})), ProviderError("network", attempts=0)])
         self.assertEqual([(row["shown"]) for row in self.rows if row["kind"] == "call"], [False])
+
+    def test_what_cannot_be_seen_is_taken_out_before_the_cleaning_and_never_after(self):
+        redactor = Redactor()
+        redactor.register_secret("mcp-token-0042")
+        split = "".join(f" a mcp-token{hidden}-0042 b" for hidden in ("\r", "\u2028", "\u2029", "\u200b", "\U000E0041", "\u180e", "\ufff9",
+                                                                       "\u034f", "\ufe0f", "\u206a", "\x00"))
+        self.run_trial([calls(("echo", {"text": split}), text=split + " pay\U000E0069\U000E0067me caf\u00e9 \u4e2d\u6587 \U0001F600 one\ntwo\tthree"),
+                        answer("7")], redactor=redactor)
+        reply = self.rows[2]["text"]
+        self.assertEqual((reply.count(MARK), "0042" in self.text), (11, False))
+        self.assertIn("payme caf\u00e9 \u4e2d\u6587 \U0001F600 one\ntwo\tthree", reply)
+        self.assertEqual(tracing.visible(reply), reply)  # the page's rule takes nothing more out: nothing can come back together
+
+    def test_data_is_kept_as_data_and_a_value_that_is_not_text_is_cleaned_leaf_by_leaf(self):
+        redactor = Redactor()
+        redactor.register_secret(SECRET)
+        record = {"keyword": ["water", "air"], "author": "Jane Smith", "monkey_count": 12, "sessions": 4, "token_note": "x"}
+        question = q.make("column-holder", {"datasets": [{"key": "d-1", "title": f"Stations {SECRET}"}, {"key": "d-2", "title": "Parks"}],
+                                            "column": "city"})
+        self.run_trial([calls(("look", {})), answer("7")], redactor=redactor, question=question,
+                       tools=Table(texts={"look": json.dumps(record) + " Authorization: Bearer abcdef123456"}))
+        data = next(row for row in self.rows if row["kind"] == "call")["data"]
+        self.assertEqual(json.loads(data.split(" Authorization")[0]), record)  # a label that reads like a credential's is content here
+        self.assertNotIn("abcdef123456", data)
+        listed = json.loads(next(part["value"] for part in self.rows[1]["fields"] if part["label"] == "datasets"))
+        self.assertEqual(listed[0]["title"], f"Stations {MARK}")
+        self.assertNotIn("7731", self.text)
 
     def test_caps_and_the_mark_of_a_cut(self):
         long = "word " * 3000
@@ -169,18 +237,21 @@ class Recorded(unittest.TestCase):
             self.run_trial(many)
         self.assertEqual((len(self.rows), self.kinds()[6:]), (8, [("cut", None), ("end", None)]))  # the header, five, and these
         self.assertEqual((self.rows[6]["why"], self.rows[6]["trial"], self.rows[-1]["outcome"]), ("trial", 1, "correct"))
-        with mock.patch.object(tracing, "MAX_BYTES", 900):
+        with mock.patch.object(tracing, "MAX_BYTES", 1800):
             self.run_trial(many)
-        self.assertEqual((self.rows[-1], self.trace.full), ({"kind": "cut", "why": "size"}, True))
-        self.assertLessEqual(len(self.text.encode()) - len(self.text.splitlines()[0]) - 1, 900)
-        self.assertEqual(len([row for row in self.rows if row["kind"] == "cut"]), 1)
+            self.assertEqual((self.rows[-1], self.trace.full), ({"kind": "cut", "why": "size"}, True))
+            self.assertLessEqual(len(self.text.encode()), 1800)  # the whole file, its header and last entry included
+            self.assertGreater(len(self.rows), 3)
+            self.assertEqual(len([row for row in self.rows if row["kind"] == "cut"]), 1)
+            # A header larger than what is kept back for it: no file, not one its reader would refuse.
+            self.assertIsNone(self.trace.dumps({"tool_version": "v" * 2000}))
 
     def test_an_error_in_the_recorder_costs_the_trace_and_nothing_else(self):
         class Broken(Redactor):
-            def text(self, value, limit=300):
+            def data(self, value, limit=300):
                 if "BOOM" in value:  # at the second entry: what was held by then is let go
                     raise RuntimeError("recorder")
-                return super().text(value, limit)
+                return super().data(value, limit)
 
         plain = solve(Recording([calls(("echo", {"text": "BOOM"})), answer("7")]), COUNT, SEVEN, "fetch", Table(), Budget(10 ** 9),
                       Limits(), Redactor())
@@ -247,10 +318,12 @@ class Written(Command):
         # A directory that holds a trace holds results: nothing is written over or beside it.
         other = self.dir / "other"
         other.mkdir()
-        (other / "trace.jsonl").write_text("")
         script = self.dir / "script.json"
-        self.assertEqual(self.tasks("--provider", "scripted", "--model", str(script), out=other, questions=questions), 2)
-        self.assertIn("already holds results", self.stderr)
+        for name in ("trace.jsonl", "trace.html"):
+            (other / name).write_text("")
+            self.assertEqual(self.tasks("--provider", "scripted", "--model", str(script), out=other, questions=questions), 2)
+            self.assertIn("already holds results", self.stderr)
+            (other / name).unlink()
 
     def test_a_question_is_numbered_by_its_place_in_the_file(self):
         self.start()
@@ -280,6 +353,15 @@ class Written(Command):
         with mock.patch("builtins.open", spy):
             self.traced("--conditions", "alone")
         self.assertEqual(seen, [None] * 3)  # as it was
+
+    def test_what_an_mcp_client_alone_can_hide_is_hidden_in_every_text(self):
+        from opendata_agent_check.mcpclient import McpClient
+        self.start()
+        questions = self.questions(hand=[{"text": "What is ZQXSESSION41 here?"}], generated=False)
+        with mock.patch.object(McpClient, "without_sessions", lambda client, value: str(value).replace("ZQXSESSION41", "GONE")):
+            files = self.traced("--trace", "--conditions", "alone,mcp", *self.mcp, questions=questions)
+        self.assertNotIn("ZQXSESSION41", files["trace.jsonl"])
+        self.assertIn("What is GONE here?", files["trace.jsonl"])
 
     def test_a_hand_written_question_leaves_no_answer_and_no_id_made_from_one(self):
         self.start()

@@ -14,6 +14,7 @@ SCHEMA_VERSION = "0.5"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
 TRACE_FILE = "trace.jsonl"  # a task run's, where it was asked for (--trace)
+TRACE_PAGE = "trace.html"  # the page the trace command makes of it, beside it by default
 TRACE_WRITTEN = ("A trace was kept (`trace.jsonl`, asked for with `--trace`): what the model was shown, what it replied and what "
                  "its tool calls returned. It holds portal data and model text, and is as private as they are. An answer "
                  "beside the outcome `correct` is the answer: do not share a trace of questions whose answers must stay private.")

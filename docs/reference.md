@@ -121,6 +121,10 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 - **Nothing from the run is copied as text.** The origin, date, version, path and crawl delay are parsed and written anew or left out; no dataset title, summary or MCP address is written. The file is still a draft to read before it is published.
 - Reads results of schema 0.5 from a `check` run; a run that is not complete is accepted.
 
+## Trace
+
+`opendata-agent-check trace RUN_DIR [--out FILE]` makes one HTML page (`RUN_DIR/trace.html` by default) of a task run made with `tasks --trace`. It makes no request, reads `trace.jsonl`, `results.json` and, where it is there, `requests.jsonl`, and refuses files that are not of one run. What a trace holds and what the page shows: [tasks.md](tasks.md), "A trace".
+
 ## What the tool will and will not do
 
 - **One client.** Every request carries `opendata-agent-check/<version> (+repository URL)`. It never sends a browser's or another agent's name. Results describe this client, not agents in general.

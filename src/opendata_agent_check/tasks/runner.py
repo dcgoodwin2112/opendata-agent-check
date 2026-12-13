@@ -186,6 +186,9 @@ class TaskRun:
             if self._client.ready:
                 self.listed = self._client.list_tools()
             self._tools["mcp"] = McpTools(self._client, channel, fetcher, redactor, self.refused)
+            if self.trace is not None:
+                # The ids this server gave are known to its client alone: a server, or a portal, can repeat one.
+                self.trace.also(self._client.without_sessions)
 
     def _unavailable(self, condition):
         """Why a condition cannot run, from the shared state as it is once all setup is done; or None."""

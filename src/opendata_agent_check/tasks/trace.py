@@ -8,6 +8,8 @@ did not run, a judge's exchange, a key, a header.
 """
 
 import json
+import re
+import unicodedata
 
 from . import shown
 
@@ -18,7 +20,22 @@ TEXT, ARGUMENTS, SHORT, NAME = 4000, 1000, 300, 100
 CAPS = {"text": TEXT, "arguments": ARGUMENTS, "short": SHORT, "name": NAME}
 KINDS = ("asked", "reply", "call", "end", "cut")
 STATES = ("ran", "refused", "stopped")
-_RESERVED = 200  # bytes kept back for the entry that says the file was cut, and a trial's end
+_RESERVED = 1024  # bytes kept back for the header and the entry that says the file was cut
+# An address with a query, wherever it stands in a text: read as a URL (as the request log reads one), since as
+# free text a quote in a query value ends the value for the redactor and not for a server.
+_ADDRESS = re.compile(r"(?:https?://|(?<![\w/.:])/)[^\s?#<>\"]*\?[^\s<>\"]*")
+
+
+_KEPT = "\n\t"
+_ALSO_HIDDEN = frozenset("\u034f\u2028\u2029") | {chr(code) for code in (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))}
+
+
+def visible(text: str) -> str:
+    """A text without what cannot be seen or reorders what can: every control but a line feed and a tab, every
+    format character (zero width, bidirectional, tags), line and paragraph separators, variation selectors.
+    One set for the recorder and for the page: a character taken out later than the cleaning could put back
+    together a value the cleaning did not see whole."""
+    return "".join(c for c in text if c in _KEPT or not (unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Cn") or c in _ALSO_HIDDEN))
 
 
 class Trace:
@@ -28,16 +45,27 @@ class Trace:
     def __init__(self, redactor, log=None):
         self._redactor, self._log = redactor, log
         self.entries, self.failed, self.full = [], False, False
+        self._also = []  # further cleaning only its owner can do: an MCP client's, of the session ids it was given
         self._bytes, self._trial, self._in_trial, self._trial_cut = 0, None, 0, False
+
+    def also(self, clean) -> None:
+        """Have every text cleaned by one more function, once nothing hidden is left in it and before the run's
+        redactor can change any part of what the function looks for."""
+        self._also.append(clean)
 
     def _clean(self, value, cap) -> tuple:
         """(text, whether it was cut). Cleaned whole, then cut: a secret is never cut in two and left."""
         if not isinstance(value, str):
-            value = json.dumps(value, ensure_ascii=False, sort_keys=True)
-        # `text` takes this run's registered secrets first, then credential shapes and hidden characters. `secrets`
-        # after it: what only its owner can hide (an MCP session id, a short piece of an endpoint), looked for once
-        # no hidden character can stand inside one.
-        clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))
+            # Cleaned leaf by leaf, then serialised: a secret that holds a quote is not hidden by its own escape.
+            text = json.dumps(self._walk(value, cap=cap), ensure_ascii=False, sort_keys=True)
+            return (text[:cap], True) if len(text) > cap else (text, False)
+        value = visible(value)
+        for clean in self._also:
+            value = clean(value)
+        value = _ADDRESS.sub(lambda match: self._redactor.url(match.group(0)), value)
+        # `data` takes this run's registered secrets, then credential shapes (not labelled values: this is data);
+        # `secrets`, what the fetcher alone can hide (a short piece of an MCP endpoint's address).
+        clean = visible(self._redactor.secrets(self._redactor.data(value, limit=10 ** 9)))
         return (clean[:cap], True) if len(clean) > cap else (clean, False)
 
     def _member(self, entry, name, value, cap) -> None:
@@ -45,24 +73,20 @@ class Trace:
         if cut:
             entry["cut"] = True
 
-    def _walk(self, value, depth=0):
-        """A call's arguments with every key and every string cleaned where it lies, before serialising: a secret
-        that holds a quote is not hidden by its own escape."""
+    def _walk(self, value, depth=0, cap=ARGUMENTS):
+        """A value that is not a string (a call's arguments, a question's list) with every key and every string
+        cleaned where it lies, before serialising."""
         if depth > 8:
             return "…"
         if isinstance(value, dict):
-            return {self._clean(key, NAME)[0]: self._walk(item, depth + 1) for key, item in list(value.items())[:50]}
+            return {self._clean(str(key), NAME)[0]: self._walk(item, depth + 1, cap) for key, item in list(value.items())[:50]}
         if isinstance(value, (list, tuple)):
-            return [self._walk(item, depth + 1) for item in list(value)[:50]]
+            return [self._walk(item, depth + 1, cap) for item in list(value)[:50]]
         if isinstance(value, str):
-            if "?" in value and value.lstrip().startswith(("/", "http://", "https://")):
-                # An address the model asked for is read as a URL, as the request log reads it: as free text, a
-                # quote in a query value would end the value for the redactor and not for a server.
-                value = self._redactor.url(value.strip())
-            return self._clean(value, ARGUMENTS)[0]
+            return self._clean(value, cap)[0]
         if value is None or isinstance(value, (bool, int)) or (isinstance(value, float) and value == value and abs(value) != float("inf")):
             return value
-        return self._clean(str(value), ARGUMENTS)[0]
+        return self._clean(str(value), cap)[0]
 
     def _add(self, entry, last=False) -> None:
         if self.failed or self.full:
@@ -115,12 +139,13 @@ class Trace:
         self._member(entry, "text", reply.text or "", TEXT)
         self._add(entry)
 
+    @_guarded
     def mark(self) -> int:
-        """Where the request log stands: taken before a call is run."""
-        return len(self._log.entries) if self._log is not None else 0
+        """Where the request log stands: taken before a call is run. None where there is no log, or no trace."""
+        return len(self._log.entries) if self._log is not None else None
 
     def _seqs(self, since) -> list:
-        return [entry["seq"] for entry in self._log.entries[since:]][:100] if self._log is not None else []
+        return [entry["seq"] for entry in self._log.entries[since:]][:100] if self._log is not None and since is not None else []
 
     @_guarded
     def ran(self, turn, number, call, result, since):
@@ -129,7 +154,7 @@ class Trace:
         entry = {"kind": "call", "trial": self._trial, "turn": turn, "call": number, "state": "ran",
                  "error": bool(result.error), "shown": False, "requests": self._seqs(since)}
         self._member(entry, "name", call.name, NAME)
-        self._member(entry, "arguments", self._walk(call.arguments), ARGUMENTS)
+        self._member(entry, "arguments", call.arguments, ARGUMENTS)
         self._member(entry, "note", result.note or "", SHORT)
         if result.data is not None:
             self._member(entry, "data", result.data, TEXT)
@@ -176,5 +201,9 @@ class Trace:
 
     @_guarded
     def _dumps(self, header) -> str:
-        first = dict(header, kind="header", format=FORMAT, prompt_version=shown.PROMPT_VERSION, caps=dict(CAPS, bytes=MAX_BYTES, trial_entries=TRIAL_ENTRIES))
-        return "".join(json.dumps(entry, sort_keys=True, allow_nan=False) + "\n" for entry in [first, *self.entries])
+        first = dict(header, kind="header", format=FORMAT, prompt_version=shown.PROMPT_VERSION,
+                     caps=dict(CAPS, bytes=MAX_BYTES, trial_entries=TRIAL_ENTRIES))
+        text = "".join(json.dumps(entry, sort_keys=True, allow_nan=False) + "\n" for entry in [first, *self.entries])
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise ValueError("a trace larger than its reader takes")  # the header outgrew what is kept back for it
+        return text

@@ -142,7 +142,7 @@ def build_parser():
     tasks.add_argument("--trace", action="store_true",
                        help="also write trace.jsonl: what the model was shown, what it replied and what its tool calls "
                             "returned, redacted and capped. It holds portal data and model text; without this option "
-                            "none of that is written anywhere")
+                            "none of that is written (requests.jsonl holds the addresses a model asked for)")
     tasks.add_argument("--out", default="oac-tasks", help="directory for results.json, requests.jsonl and report.md")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
@@ -279,6 +279,9 @@ def main(argv=None) -> int:
             return 2
         except OSError:
             say("opendata-agent-check: the page could not be written", sys.stderr)
+            return 2
+        except Exception:  # files someone handed over: whatever else they hold, no traceback and no page
+            say("opendata-agent-check: the run's files are not ones a page can be made of", sys.stderr)
             return 2
         say(f"Wrote {out}. It holds portal data and model text: share it as you would the data.")
         return 0

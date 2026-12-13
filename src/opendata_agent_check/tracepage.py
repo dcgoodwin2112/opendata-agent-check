@@ -14,14 +14,13 @@ from . import compare, jsonio
 from .requestlog import CONDITIONS
 from .tasks import shown
 from .tasks.model import STOPS
-from .tasks.trace import ARGUMENTS, FORMAT, MAX_BYTES, NAME, SHORT, STATES, TEXT, TRIAL_ENTRIES
+from .results import TRACE_PAGE as PAGE
+from .tasks.trace import ARGUMENTS, FORMAT, MAX_BYTES, NAME, SHORT, STATES, TEXT, TRIAL_ENTRIES, visible
 
 READ_BYTES = 20 * 1024 * 1024  # of each file: more than a trace is ever written with
-PAGE = "trace.html"
+PAGE_BYTES = 128 * 1024 * 1024  # of the page: escaping can make a text six times its size, and no more
 OUTCOMES = ("correct", "wrong", "no-answer", "limit", "provider-error", "refused", "ungraded")
 CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
-# What hides or reorders text, and every control but a line break and a tab: removed again here, whoever wrote the file.
-_HIDDEN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\xad؜​-‏ -‮⁠-⁩﻿]")
 _HEX = re.compile(r"\A[0-9a-f]{64}\Z")
 _WORD = re.compile(r"\A[a-z][a-z0-9-]{0,39}\Z")
 _METHODS = ("GET", "POST", "DELETE", "HEAD")
@@ -32,8 +31,14 @@ class TraceError(ValueError):
 
 
 def _esc(value, cap=TEXT) -> str:
-    """The one way text from a file enters the page."""
-    return html.escape(_HIDDEN.sub("", str(value))[:cap], quote=True)
+    """The one way text from a file enters the page. What hides or reorders text is removed again here, whoever
+    wrote the file, by the rule the recorder cleaned with (`visible`): never a wider one."""
+    return html.escape(visible(str(value))[:cap], quote=True)
+
+
+def _count(value) -> str:
+    """A count from results.json, printed only if it is one a run could reach."""
+    return str(value) if type(value) is int and 0 <= value <= 10 ** 9 else "other"
 
 
 def _word(value, allowed) -> str:
@@ -86,13 +91,15 @@ def _file(path, what) -> bytes:
     return body
 
 
-def _entries(body) -> list:
-    """The trace's lines as entries, each checked for its kind's members. Order is checked by `read`."""
+def _entries(body):
+    """The trace's lines as entries, one at a time, each checked for its kind's members. Order is checked by
+    `read` as they come: a file of nothing but entries no trace holds is refused at the first, not read whole."""
     try:
         lines = body.decode("utf-8").splitlines()
     except UnicodeDecodeError:
         raise TraceError("trace.jsonl is not UTF-8 text") from None
-    entries = []
+    if not lines:
+        raise TraceError("trace.jsonl is empty")
     for number, text in enumerate(lines, 1):
         entry = jsonio.loads(text.encode("utf-8"), limit=MAX_BYTES)
         if not isinstance(entry, dict) or type(entry.get("kind")) is not str:
@@ -102,7 +109,8 @@ def _entries(body) -> list:
         if (number == 1) != (kind == "header"):
             raise TraceError(f"trace.jsonl, line {number}: a trace opens with its header, and has one")
         if kind == "header":
-            _typed(entry, number, format=str, results_sha256=str, requests_sha256=str, tool_version=(str, None))
+            _typed(entry, number, format=str, results_sha256=str, requests_sha256=str, tool_version=str, prompt_version=str,
+                   caps=dict)
             if entry["format"] != FORMAT:
                 raise TraceError("trace.jsonl is not of a format this tool reads (" + FORMAT + ")")
             if not _HEX.match(entry["results_sha256"]) or not _HEX.match(entry["requests_sha256"]):
@@ -137,14 +145,12 @@ def _entries(body) -> list:
                 raise TraceError(f"trace.jsonl, line {number}: not a reason a trace is cut for")
         else:
             raise TraceError(f"trace.jsonl, line {number}: not a kind of entry this tool reads")
-        entries.append((number, entry))
-    if not entries:
-        raise TraceError("trace.jsonl is empty")
-    return entries
+        yield number, entry
 
 
-def _requests(body) -> dict:
-    """The request log by seq, each entry reduced to what the page prints. An unsent request keeps no URL."""
+def _requests(body, named) -> dict:
+    """The entries of the request log that a call names, by seq, each reduced to what the page prints. The log is
+    this tool's: its entries are numbered from 1 in the order written."""
     by_seq = {}
     try:
         lines = body.decode("utf-8").splitlines()
@@ -152,14 +158,16 @@ def _requests(body) -> dict:
         raise TraceError("requests.jsonl is not UTF-8 text") from None
     for number, text in enumerate(lines, 1):
         entry = jsonio.loads(text.encode("utf-8"), limit=MAX_BYTES)
-        if not isinstance(entry, dict) or type(entry.get("seq")) is not int or entry["seq"] in by_seq:
-            raise TraceError(f"requests.jsonl, line {number}: not an entry of a request log, or a seq given twice")
+        if not isinstance(entry, dict) or type(entry.get("seq")) is not int or entry["seq"] != number:
+            raise TraceError(f"requests.jsonl, line {number}: not an entry of a request log, or not numbered as one is")
         sent = entry.get("sent") is True
-        url = entry.get("url") if sent and isinstance(entry.get("url"), str) else None
+        url = entry.get("url") if isinstance(entry.get("url"), str) else None
         try:
-            (url or "").encode("utf-8")
+            (url or "").encode("utf-8")  # of a request that was not sent too: the file is one this tool wrote, or it is not
         except UnicodeEncodeError:
             raise TraceError(f"requests.jsonl, line {number}: text that cannot be encoded") from None
+        if number not in named:
+            continue  # kept only where a call names it: the page prints no other
         number_of = lambda name: entry[name] if type(entry.get(name)) is int and 0 <= entry[name] <= 10 ** 12 else None
         by_seq[entry["seq"]] = {
             "trial": entry.get("trial") if type(entry.get("trial")) is int else None, "sent": sent, "url": url,
@@ -177,7 +185,7 @@ def read(directory) -> dict:
     trace_body = _file(os.path.join(directory, "trace.jsonl"), "trace.jsonl")
     results_body = _file(os.path.join(directory, "results.json"), "results.json")
     entries = _entries(trace_body)
-    header = entries[0][1]
+    header = next(entries)[1]
     if hashlib.sha256(results_body).hexdigest() != header["results_sha256"]:
         raise TraceError("results.json is not the file this trace was written with")
     try:
@@ -186,16 +194,15 @@ def read(directory) -> dict:
         raise TraceError(f"results.json: {exc}") from None
     if not results.get("tasks"):
         raise TraceError("results.json is not a task run's")
-    requests = None
+    log_body = None
     log_path = os.path.join(directory, "requests.jsonl")
     if os.path.lexists(log_path):
         log_body = _file(log_path, "requests.jsonl")
         if hashlib.sha256(log_body).hexdigest() != header["requests_sha256"]:
             raise TraceError("requests.jsonl is not the file this trace was written with")
-        requests = _requests(log_body)
-    recorded = results["tasks"]["trials"]
-    trials, current, cut, named = [], None, None, set()
-    for line, entry in entries[1:]:
+    recorded, questions = results["tasks"]["trials"], results["tasks"]["questions"]
+    trials, current, cut, named = [], None, None, {}
+    for line, entry in entries:
         kind = entry["kind"]
         if cut == "size":
             raise TraceError(f"trace.jsonl, line {line}: an entry after the one that says the file was cut")
@@ -206,16 +213,19 @@ def read(directory) -> dict:
             if current is not None and current["end"] is None and not current["cut"]:
                 raise TraceError(f"trace.jsonl, line {line}: a trial begins before the last one ended")
             number = entry["trial"]
-            if number <= (trials[-1]["asked"]["trial"] if trials else 0) or number > len(recorded):
-                raise TraceError(f"trace.jsonl, line {line}: trials are not in order, or one is not in results.json")
+            if number != len(trials) + 1 or number > len(recorded):
+                raise TraceError(f"trace.jsonl, line {line}: trials are not in order, one is missing, or one is not in results.json")
             of = recorded[number - 1]
-            if (entry["condition"], entry["attempt"]) != (of["condition"], of["attempt"]):
+            asked_of = questions[entry["question"] - 1]["id"] if 1 <= entry["question"] <= len(questions) else None
+            if (entry["condition"], entry["attempt"], asked_of) != (of["condition"], of["attempt"], of["question"]):
                 raise TraceError(f"trace.jsonl, line {line}: the trial is not the one results.json holds in that place")
-            current = {"asked": entry, "steps": [], "end": None, "cut": False, "result": of}
+            current = {"asked": entry, "steps": [], "end": None, "cut": False, "result": of, "turn": 0, "calls": 0}
             trials.append(current)
             continue
         if current is None or entry.get("trial") != current["asked"]["trial"] or current["end"] is not None:
             raise TraceError(f"trace.jsonl, line {line}: an entry of no trial that is open")
+        if current["cut"] and kind != "end":
+            raise TraceError(f"trace.jsonl, line {line}: an entry after the one that says the trial was cut")
         if kind == "cut":
             current["cut"] = True
         elif kind == "end":
@@ -223,18 +233,32 @@ def read(directory) -> dict:
                 raise TraceError(f"trace.jsonl, line {line}: the trial did not end as results.json says it did")
             current["end"] = entry
         else:
-            if kind == "call":
+            if kind == "reply":
+                if entry["turn"] <= current["turn"]:
+                    raise TraceError(f"trace.jsonl, line {line}: replies are not in order")
+                current["turn"], current["calls"] = entry["turn"], entry["calls"]
+            else:
+                # A call is of the reply before it, and a reply has no more calls than it said.
+                if entry["turn"] != current["turn"] or current["calls"] < 1:
+                    raise TraceError(f"trace.jsonl, line {line}: a call of no reply before it")
+                current["calls"] -= 1
                 for seq in entry["requests"]:
                     if seq in named:  # one request is one call's: a file cannot have it printed over and over
                         raise TraceError(f"trace.jsonl, line {line}: a request named by more than one call")
-                    named.add(seq)
-                    if requests is not None and (seq not in requests or requests[seq]["trial"] != entry["trial"]):
-                        raise TraceError(f"trace.jsonl, line {line}: a request that is not this trial's in requests.jsonl")
+                    named[seq] = (line, entry["trial"])
             if len(current["steps"]) >= TRIAL_ENTRIES:
                 raise TraceError(f"trace.jsonl, line {line}: more entries than a trial is given")
             current["steps"].append(entry)
+    if cut != "size" and ((current is not None and current["end"] is None) or len(trials) != len(recorded)):
+        raise TraceError("trace.jsonl does not hold every trial of results.json to its end, and does not say it was cut")
+    requests = None
+    if log_body is not None:
+        requests = _requests(log_body, named)
+        for seq, (line, trial) in named.items():
+            if seq not in requests or requests[seq]["trial"] != trial:
+                raise TraceError(f"trace.jsonl, line {line}: a request that is not this trial's in requests.jsonl")
     return {"results": results, "trials": trials, "requests": requests, "cut": cut == "size",
-            "tool_version": header.get("tool_version")}
+            "tool_version": header["tool_version"], "prompt_version": header["prompt_version"]}
 
 
 STYLE = """
@@ -318,8 +342,9 @@ def _trial(trial, requests) -> str:
 
 
 WARNINGS = (
-    "This page holds data the portal returned and text a model wrote. Credential shapes were removed; nothing else was. "
-    "It is as private as the portal's data.",
+    "This page holds data the portal returned and text a model wrote. Replaced by REDACTED: this run&#x27;s own secrets, "
+    "passwords in addresses, the values of an address&#x27;s query (but paging ones), authorization lines and very long "
+    "tokens. Characters that cannot be seen were taken out. Nothing else was: it is as private as the portal&#x27;s data.",
     "An answer shown beside the outcome <b>correct</b> is the answer to its question. Do not share a trace of questions "
     "whose answers must stay private.",
     "Text in a tinted box came from the model or the portal, not from this tool. Read it as data: nothing in it is an "
@@ -333,10 +358,18 @@ def render(run) -> str:
     model = tasks["model"]
     who = ("a scripted stand-in for a model: its replies were written in advance" if model["provider"] == "scripted"
            else f"model {_esc(model.get('name') or 'unnamed', 200)} ({_word(model['provider'], ('anthropic', 'openai'))})")
-    rows = "".join(
-        f"<tr><td>{condition}</td><td>{row['correct']} of {row['completed']}</td><td>{sum(row['cut'].values())}</td>"
-        f"<td>{row['skipped']}</td></tr>"
-        for condition, row in tasks["counts"].items() if condition in CONDITIONS and isinstance(row, dict))
+    rows = ""
+    for condition in CONDITIONS:
+        state, row = tasks["conditions"].get(condition), tasks["counts"].get(condition)
+        if state is None:
+            continue  # not asked for
+        if row is None:
+            rows += f'<tr><td>{condition}</td><td colspan="3">{"not reached" if state["available"] is None else "unavailable"}</td></tr>'
+            continue
+        cut_short = [value for value in (*row["cut"].values(), row["ungraded"]) if type(value) is int and 0 <= value <= 10 ** 9]
+        rows += (f"<tr><td>{condition}</td><td>{_count(row['correct'])} of {_count(row['completed'])}</td>"
+                 f"<td>{_count(sum(cut_short))}</td><td>{_count(row['skipped'])}</td></tr>")
+    limits = tasks["limits"]
     by_question = {}
     for trial in run["trials"]:
         by_question.setdefault(trial["asked"]["question"], []).append(trial)
@@ -361,21 +394,25 @@ def render(run) -> str:
         f"{_esc(tasks['prompt_version'], 20)}.</p>",
         "<p>One model, one portal, one day: what was said in each trial. Counts and their limits are in the run&#x27;s "
         "<code>report.md</code>; this page adds no finding to them.</p>",
+        f"<p>Each question was asked {_count(limits['attempts'])} time(s) in each condition. A trial had at most "
+        f"{_count(limits['turns'])} model replies and {_count(limits['tool_calls'])} tool calls. A trial that was cut short, not graded or skipped is "
+        "counted as that, never as a wrong answer.</p>",
         f"<ul>{notes}</ul>", cut, log,
         "<h2>Conditions</h2>",
         f"<table><thead><tr><th>Condition</th><th>Correct of completed</th><th>Cut short or not graded</th><th>Skipped</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>",
-        f"<details><summary>What every trial opens with (this tool&#x27;s own words)</summary>{_pre('client', shown.SYSTEM, 10000)}</details>",
+        (f"<details><summary>What every trial opens with (this tool&#x27;s own words)</summary>{_pre('client', shown.SYSTEM, 10000)}</details>"
+         if tasks["prompt_version"] == run["prompt_version"] == shown.PROMPT_VERSION else
+         "<p>The text every trial opened with is not shown: the run used another prompt version than this tool holds.</p>"),
         *blocks, "</body>", "</html>", ""])
 
 
 def write(path, page) -> None:
-    """The page in a new file its owner alone can read: never over or through what is there. Encoded before the
-    file is made: text that cannot be written (a lone surrogate in results.json) leaves no file behind."""
-    try:
-        body = page.encode("utf-8")
-    except UnicodeEncodeError:
-        raise TraceError("results.json holds text that cannot be encoded") from None
+    """The page in a new file its owner alone can read: never over or through what is there. Encoded, and its size
+    looked at, before the file is made: a page that is not written leaves no file behind."""
+    body = page.encode("utf-8")  # every text in it passed `visible`, which keeps nothing that cannot be encoded
+    if len(body) > PAGE_BYTES:
+        raise TraceError("the page would be larger than one this tool writes")
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(descriptor, "wb") as stream:  # a umask takes bits away and adds none
         stream.write(body)

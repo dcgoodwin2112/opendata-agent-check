@@ -13,7 +13,7 @@ from ..fetcher import PACING_FLOOR, Fetcher, Limits, McpLimits, ModelLimits
 from ..mcpbroker import FORMAT as PROFILE_FORMAT
 from ..netpolicy import UrlError
 from ..redact import MARK
-from ..results import OUTPUT_FILES, TRACE_FAILED, TRACE_FILE, TRACE_WRITTEN, Results
+from ..results import OUTPUT_FILES, TRACE_FAILED, TRACE_FILE, TRACE_PAGE, TRACE_WRITTEN, Results
 from ..run import Options, Run
 from ..sample import MAX_SAMPLE
 from . import providers, questions as q, record
@@ -189,7 +189,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             raise UrlError("--mcp-command: the program's environment would hold the model key; it is not started")
         if key is not None and any(key in part for part in command.argv):
             raise UrlError("--mcp-command: the program's arguments would hold the model key; it is not started")
-    if any(os.path.lexists(os.path.join(args.out, name)) for name in (*OUTPUT_FILES, TRACE_FILE)):
+    if any(os.path.lexists(os.path.join(args.out, name)) for name in (*OUTPUT_FILES, TRACE_FILE, TRACE_PAGE)):
         raise UrlError("the output directory already holds results; choose another --out or remove them")
     # The model path's cap is the bound that is printed: every turn of every trial with its retries, and a
     # judge's request for each trial where one is named. Not a smaller number that would end a run the bound allows.

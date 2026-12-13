@@ -286,6 +286,16 @@ class Redactor:
 
     def text(self, value, limit: int = 300) -> str:
         """Redact free text from a portal, a server or an exception, and bound its length."""
+        return self._text(value, limit, True)
+
+    def data(self, value, limit: int = 300) -> str:
+        """As `text`, for data that is kept to be read as data (a task run's trace): everything `text` removes but
+        labelled values. A record's `"keyword": [...]` or `author: ...` is content there, and the rule that
+        reads a label as a credential's name would take the value. This run's own secrets, URL credentials and
+        query values, authorization lines, scheme tokens, long tokens and hidden characters still go."""
+        return self._text(value, limit, False)
+
+    def _text(self, value, limit, labelled) -> str:
         # Bound the work first; everything past `limit` is dropped below anyway.
         # Characters that hide or reorder text go first: "pass<zero width>word" must read as "password".
         text = _CONTROL.sub("", self._known(_encodable(clip_at_token(str(value), MAX_INPUT))))
@@ -296,7 +306,7 @@ class Redactor:
         # An unbroken run this long is no evidence anyone reads, and the bounded
         # patterns below cannot see a credential that spans it.
         text = _LONG_TOKEN.sub(MARK, text)
-        text = _pairs_and_userinfo(text)
+        text = _pairs_and_userinfo(text) if labelled else _LOOSE_USERINFO.sub("", text)
         text = _CONTROL.sub("", text)
         if len(text) > limit:
             text = text[: max(limit - 1, 0)] + "…"

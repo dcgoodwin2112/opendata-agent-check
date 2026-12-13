@@ -15978,15 +15978,6 @@
     ]
   },
   {
-    "id": "c9-existing-out",
-    "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if any(os.path.lexists(os.path.join(args.out, name)) for name in (*OUTPUT_FILES, TRACE_FILE)):",
-    "new": "    if False:",
-    "tests": [
-      "tests.test_task_command"
-    ]
-  },
-  {
     "id": "c9-file-origin",
     "file": "src/opendata_agent_check/tasks/commands.py",
     "old": "if portal.get(\"origin\") != str(fetcher.origin) or (args.platform != \"auto\" and portal.get(\"platform\") != args.platform):",
@@ -21561,15 +21552,6 @@
     ]
   },
   {
-    "id": "tr-walk-keys",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "return {self._clean(key, NAME)[0]: self._walk(item, depth + 1)",
-    "new": "return {key: self._walk(item, depth + 1)",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
     "id": "tr-walk-depth",
     "file": "src/opendata_agent_check/tasks/trace.py",
     "old": "        if depth > 8:",
@@ -21655,15 +21637,6 @@
     "file": "src/opendata_agent_check/tasks/trace.py",
     "old": "\"error\": bool(result.error), \"shown\": False,",
     "new": "\"error\": bool(result.error), \"shown\": True,",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
-    "id": "tr-seqs-since",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "[entry[\"seq\"] for entry in self._log.entries[since:]]",
-    "new": "[entry[\"seq\"] for entry in self._log.entries]",
     "tests": [
       "tests.test_task_trace"
     ]
@@ -21759,33 +21732,6 @@
     ]
   },
   {
-    "id": "tp-no-escape",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "return html.escape(_HIDDEN.sub(\"\", str(value))[:cap], quote=True)",
-    "new": "return _HIDDEN.sub(\"\", str(value))[:cap]",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-no-quote",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "return html.escape(_HIDDEN.sub(\"\", str(value))[:cap], quote=True)",
-    "new": "return html.escape(_HIDDEN.sub(\"\", str(value))[:cap], quote=False)",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-hidden-kept",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "return html.escape(_HIDDEN.sub(\"\", str(value))[:cap], quote=True)",
-    "new": "return html.escape(str(value)[:cap], quote=True)",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
     "id": "tp-results-digest",
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "    if hashlib.sha256(results_body).hexdigest() != header[\"results_sha256\"]:",
@@ -21817,15 +21763,6 @@
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "\"method\": _word(entry.get(\"method\"), _METHODS),",
     "new": "\"method\": entry.get(\"method\"),",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-seq-twice",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "type(entry.get(\"seq\")) is not int or entry[\"seq\"] in by_seq:",
-    "new": "type(entry.get(\"seq\")) is not int:",
     "tests": [
       "tests.test_tracepage"
     ]
@@ -21885,15 +21822,6 @@
     ]
   },
   {
-    "id": "tp-hex",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "if not _HEX.match(entry[\"results_sha256\"]) or not _HEX.match(entry[\"requests_sha256\"]):",
-    "new": "if False:",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
     "id": "tp-unrun-holds-name",
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "            elif any(name in entry for name in (\"name\", \"arguments\", \"data\")):",
@@ -21934,33 +21862,6 @@
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "        if cut == \"size\":\n            raise",
     "new": "        if False:\n            raise",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-order",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "if number <= (trials[-1][\"asked\"][\"trial\"] if trials else 0) or number > len(recorded):",
-    "new": "if number > len(recorded):",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-in-results",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "if number <= (trials[-1][\"asked\"][\"trial\"] if trials else 0) or number > len(recorded):",
-    "new": "if number <= (trials[-1][\"asked\"][\"trial\"] if trials else 0):",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-trial-matches",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "            if (entry[\"condition\"], entry[\"attempt\"]) != (of[\"condition\"], of[\"attempt\"]):",
-    "new": "            if False:",
     "tests": [
       "tests.test_tracepage"
     ]
@@ -22047,33 +21948,6 @@
     ]
   },
   {
-    "id": "tr-walk-strings",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "                value = self._redactor.url(value.strip())\n            return self._clean(value, ARGUMENTS)[0]\n        if value is None",
-    "new": "                value = self._redactor.url(value.strip())\n            return value\n        if value is None",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
-    "id": "tr-url-as-text",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "                value = self._redactor.url(value.strip())\n",
-    "new": "                pass\n",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
-    "id": "tr-url-leading-space",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "if \"?\" in value and value.lstrip().startswith((\"/\", \"http://\", \"https://\")):",
-    "new": "if \"?\" in value and value.startswith((\"/\", \"http://\", \"https://\")):",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
     "id": "tr-so-shown-on-error",
     "file": "src/opendata_agent_check/tasks/solver.py",
     "old": "            if trace is not None and trial.requests > written:\n                trace.shown(pending)  # the request that carried them was written, whatever came of it\n",
@@ -22137,15 +22011,6 @@
     ]
   },
   {
-    "id": "tp-request-of-trial",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "if requests is not None and (seq not in requests or requests[seq][\"trial\"] != entry[\"trial\"]):",
-    "new": "if requests is not None and (seq not in requests):",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
     "id": "tp-unsent-line",
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "    if not entry[\"sent\"]:\n        return f\"<li>Not sent: {entry['outcome']}</li>\"\n    if not address:",
@@ -22173,39 +22038,462 @@
     ]
   },
   {
-    "id": "tp-page-unencodable",
+    "id": "tr-address-as-text",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "        value = _ADDRESS.sub(lambda match: self._redactor.url(match.group(0)), value)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-also-before",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "        for clean in self._also:\n            value = clean(value)\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-rn-also",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                self.trace.also(self._client.without_sessions)",
+    "new": "                pass",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-seqs-since",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "[entry[\"seq\"] for entry in self._log.entries[since:]][:100] if self._log is not None and since is not None else []",
+    "new": "[entry[\"seq\"] for entry in self._log.entries][:100] if self._log is not None and since is not None else []",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-dumps-over",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "        if len(text.encode(\"utf-8\")) > MAX_BYTES:",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-reserved",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "        if self._bytes + size > MAX_BYTES - _RESERVED:",
+    "new": "        if self._bytes + size > MAX_BYTES:",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tp-hex",
     "file": "src/opendata_agent_check/tracepage.py",
-    "old": "    except UnicodeEncodeError:\n        raise TraceError(\"results.json holds text that cannot be encoded\") from None\n    descriptor",
-    "new": "    except ZeroDivisionError:\n        raise TraceError(\"results.json holds text that cannot be encoded\") from None\n    descriptor",
+    "old": "if not _HEX.match(entry[\"results_sha256\"]) or not _HEX.match(entry[\"requests_sha256\"]):",
+    "new": "if False:",
     "tests": [
       "tests.test_tracepage"
     ]
   },
   {
+    "id": "tp-header-members",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "tool_version=str, prompt_version=str,\n                   caps=dict)",
+    "new": "tool_version=(str, None), prompt_version=(str, None),\n                   caps=(dict, None))",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-unsent-url-encoding",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "        url = entry.get(\"url\") if isinstance(entry.get(\"url\"), str) else None\n        try:",
+    "new": "        url = entry.get(\"url\") if sent and isinstance(entry.get(\"url\"), str) else None\n        try:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-after-trial-cut",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "        if current[\"cut\"] and kind != \"end\":",
+    "new": "        if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-reply-order",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "                if entry[\"turn\"] <= current[\"turn\"]:",
+    "new": "                if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-call-turn",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if entry[\"turn\"] != current[\"turn\"] or current[\"calls\"] < 1:",
+    "new": "if current[\"calls\"] < 1:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-call-count",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if entry[\"turn\"] != current[\"turn\"] or current[\"calls\"] < 1:",
+    "new": "if entry[\"turn\"] != current[\"turn\"]:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-unavailable-row",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "        if row is None:\n            rows +=",
+    "new": "        if False:\n            rows +=",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "c9-existing-out",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if any(os.path.lexists(os.path.join(args.out, name)) for name in (*OUTPUT_FILES, TRACE_FILE, TRACE_PAGE)):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "tr-out-holds-page",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "for name in (*OUTPUT_FILES, TRACE_FILE, TRACE_PAGE)):",
+    "new": "for name in (*OUTPUT_FILES, TRACE_FILE)):",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-out-holds-trace",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "for name in (*OUTPUT_FILES, TRACE_FILE, TRACE_PAGE)):",
+    "new": "for name in (*OUTPUT_FILES, TRACE_PAGE)):",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-walk-keys",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "return {self._clean(str(key), NAME)[0]: self._walk(item, depth + 1, cap)",
+    "new": "return {str(key): self._walk(item, depth + 1, cap)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-walk-strings",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "        if isinstance(value, str):\n            return self._clean(value, cap)[0]\n        if value is None",
+    "new": "        if isinstance(value, str):\n            return value\n        if value is None",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-leafwise",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "text = json.dumps(self._walk(value, cap=cap), ensure_ascii=False, sort_keys=True)",
+    "new": "text = json.dumps(value, ensure_ascii=False, sort_keys=True)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
     "id": "tr-no-secrets",
     "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))",
-    "new": "clean = self._redactor.text(value, limit=10 ** 9)",
+    "old": "clean = visible(self._redactor.secrets(self._redactor.data(value, limit=10 ** 9)))",
+    "new": "clean = visible(self._redactor.data(value, limit=10 ** 9))",
     "tests": [
       "tests.test_task_trace"
     ]
   },
   {
-    "id": "tr-no-text",
+    "id": "tr-no-data",
     "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))",
-    "new": "clean = self._redactor.secrets(value)",
+    "old": "clean = visible(self._redactor.secrets(self._redactor.data(value, limit=10 ** 9)))",
+    "new": "clean = visible(self._redactor.secrets(value))",
     "tests": [
       "tests.test_task_trace"
     ]
   },
   {
-    "id": "tr-secrets-first",
+    "id": "tr-labelled",
     "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))",
-    "new": "clean = self._redactor.text(self._redactor.secrets(value), limit=10 ** 9)",
+    "old": "clean = visible(self._redactor.secrets(self._redactor.data(value, limit=10 ** 9)))",
+    "new": "clean = visible(self._redactor.secrets(self._redactor.text(value, limit=10 ** 9)))",
     "tests": [
       "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-visible-first",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "        value = visible(value)\n        for clean in self._also:",
+    "new": "        for clean in self._also:",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-visible-cr",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "_KEPT = \"\\n\\t\"",
+    "new": "_KEPT = \"\\n\\t\\r\"",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-visible-separators",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "_ALSO_HIDDEN = frozenset(\"\\u034f\\u2028\\u2029\") | ",
+    "new": "_ALSO_HIDDEN = frozenset() | ",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-visible-selectors",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": " | {chr(code) for code in (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))}",
+    "new": " | set()",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-visible-format",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "unicodedata.category(c) in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Cn\")",
+    "new": "unicodedata.category(c) in (\"Cc\", \"Cs\", \"Co\", \"Cn\")",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-visible-control",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "unicodedata.category(c) in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Cn\")",
+    "new": "unicodedata.category(c) in (\"Cf\", \"Cs\", \"Co\", \"Cn\")",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tp-visible-surrogate",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "unicodedata.category(c) in (\"Cc\", \"Cf\", \"Cs\", \"Co\", \"Cn\")",
+    "new": "unicodedata.category(c) in (\"Cc\", \"Cf\", \"Co\", \"Cn\")",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "rd-data-labelled",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "        return self._text(value, limit, False)",
+    "new": "        return self._text(value, limit, True)",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "rd-data-userinfo",
+    "file": "src/opendata_agent_check/redact.py",
+    "old": "text = _pairs_and_userinfo(text) if labelled else _LOOSE_USERINFO.sub(\"\", text)",
+    "new": "text = _pairs_and_userinfo(text) if labelled else text",
+    "tests": [
+      "tests.test_redact"
+    ]
+  },
+  {
+    "id": "tp-no-escape",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "return html.escape(visible(str(value))[:cap], quote=True)",
+    "new": "return visible(str(value))[:cap]",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-no-quote",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "return html.escape(visible(str(value))[:cap], quote=True)",
+    "new": "return html.escape(visible(str(value))[:cap], quote=False)",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-hidden-kept",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "return html.escape(visible(str(value))[:cap], quote=True)",
+    "new": "return html.escape(str(value)[:cap], quote=True)",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-count-clamp",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "return str(value) if type(value) is int and 0 <= value <= 10 ** 9 else \"other\"",
+    "new": "return str(value)",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-cut-clamp",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if type(value) is int and 0 <= value <= 10 ** 9]\n        rows",
+    "new": "]\n        rows",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-seq-numbered",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "type(entry.get(\"seq\")) is not int or entry[\"seq\"] != number:",
+    "new": "type(entry.get(\"seq\")) is not int:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-requests-all-held",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "        if number not in named:\n            continue  # kept only where a call names it: the page prints no other\n",
+    "new": "",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-order",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if number != len(trials) + 1 or number > len(recorded):",
+    "new": "if number < len(trials) + 1 or number > len(recorded):",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-in-results",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if number != len(trials) + 1 or number > len(recorded):",
+    "new": "if number != len(trials) + 1:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-trial-matches",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if (entry[\"condition\"], entry[\"attempt\"], asked_of) != (of[\"condition\"], of[\"attempt\"], of[\"question\"]):",
+    "new": "if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-question-matches",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if (entry[\"condition\"], entry[\"attempt\"], asked_of) != (of[\"condition\"], of[\"attempt\"], of[\"question\"]):",
+    "new": "if (entry[\"condition\"], entry[\"attempt\"]) != (of[\"condition\"], of[\"attempt\"]):",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-request-of-trial",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "            if seq not in requests or requests[seq][\"trial\"] != trial:",
+    "new": "            if seq not in requests:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-unfinished",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "    if cut != \"size\" and ((current is not None and current[\"end\"] is None) or len(trials) != len(recorded)):",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-every-trial",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "(current is not None and current[\"end\"] is None) or len(trials) != len(recorded)):",
+    "new": "(current is not None and current[\"end\"] is None)):",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-last-ended",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "(current is not None and current[\"end\"] is None) or len(trials) != len(recorded)):",
+    "new": "len(trials) != len(recorded)):",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-ungraded-counted",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "for value in (*row[\"cut\"].values(), row[\"ungraded\"])",
+    "new": "for value in (*row[\"cut\"].values(),)",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-prompt-version",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "         if tasks[\"prompt_version\"] == run[\"prompt_version\"] == shown.PROMPT_VERSION else",
+    "new": "         if True else",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-page-bytes",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "    if len(body) > PAGE_BYTES:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-any-error",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "        except Exception:  # files someone handed over: whatever else they hold, no traceback and no page",
+    "new": "        except ZeroDivisionError:  # files someone handed over: whatever else they hold, no traceback and no page",
+    "tests": [
+      "tests.test_tracepage"
     ]
   }
 ]

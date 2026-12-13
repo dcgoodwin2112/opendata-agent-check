@@ -17,7 +17,7 @@ from .test_task_trace import Written
 HOSTILE = '</pre><script>alert(1)</script><img src=x onerror="go()"> & ‮evil⁦ javascript:alert(2) \'q\' HOSTILE-MARK'
 TAGS = {"html", "head", "meta", "title", "style", "body", "h1", "h2", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr",
         "th", "td", "details", "summary", "section", "pre", "code", "div", "span", "dl", "dt", "dd", "b", "br"}
-ATTRIBUTES = {"lang", "charset", "http-equiv", "content", "name", "class"}
+ATTRIBUTES = {"lang", "charset", "http-equiv", "content", "name", "class", "colspan"}
 CLASSES = {"model", "portal", "client", "who", "soft", "steps", "outcome"}
 
 
@@ -51,6 +51,7 @@ class Page(Written):
     test_a_trace_that_failed_is_said_and_the_rest_is_written = None
     test_a_question_is_numbered_by_its_place_in_the_file = None
     test_the_set_is_written_byte_for_byte_when_it_holds_digests = None
+    test_what_an_mcp_client_alone_can_hide_is_hidden_in_every_text = None
 
     def made(self, *extra):
         self.start()
@@ -175,15 +176,75 @@ class Page(Written):
         with mock.patch.object(tracepage, "TRIAL_ENTRIES", 2):
             self.refused("more entries than a trial is given")
 
-    def test_text_in_the_results_that_cannot_be_written_leaves_no_page(self):
+    def test_the_results_own_text_is_escaped_and_every_condition_has_its_row(self):
         self.made()
         results = json.loads((self.out / "results.json").read_text())
-        results["run"]["target"] = "http://127.0.0.1/\ud800"
+        results["run"]["target"] = "http://127.0.0.1/" + HOSTILE
+        results["run"]["started"] = HOSTILE
+        results["tasks"]["model"].update(provider="openai", name=HOSTILE)
+        results["tasks"]["prompt_version"] = HOSTILE
+        results["tasks"]["counts"]["fetch"]["ungraded"] = 5
+        results["tasks"]["counts"]["fetch"]["cut"] = {"limit.turns": 2}
+        results["tasks"]["conditions"]["mcp"] = {"available": False, "reason": "no-server", "closed": None}
+        (self.out / "results.json").write_text(json.dumps(results))
+        rows = self.lines()
+        rows[0]["results_sha256"] = hashlib.sha256((self.out / "results.json").read_bytes()).hexdigest()
+        rows[0]["tool_version"] = HOSTILE
+        self.rewrite(rows)
+        page = self.page()
+        seen = Seen()
+        seen.feed(page)
+        self.assertLessEqual(seen.tags, TAGS)
+        self.assertEqual((page.count("<script"), page.count("<img")), (0, 0))
+        self.assertEqual(" ".join(seen.text).count("HOSTILE-MARK"), 2)  # the target and the model's name; the short members are cut before it
+        self.assertIn('<tr><td>mcp</td><td colspan="3">unavailable</td></tr>', page)
+        self.assertRegex(page, r"<tr><td>fetch</td><td>\d+ of \d+</td><td>7</td><td>0</td></tr>")
+        self.assertIn("at most 12 model replies and 8 tool calls", page)
+
+    def edited_results(self, change):
+        results = json.loads((self.out / "results.json").read_text())
+        change(results)
         (self.out / "results.json").write_text(json.dumps(results))
         rows = self.lines()
         rows[0]["results_sha256"] = hashlib.sha256((self.out / "results.json").read_bytes()).hexdigest()
         self.rewrite(rows)
-        self.refused("cannot be encoded")
+
+    def test_results_that_hold_what_no_run_writes_make_a_page_or_a_plain_refusal(self):
+        self.made()
+        self.assertEqual(len({row["question"] for row in self.lines() if row["kind"] == "asked"}) > 1, True)
+
+        def change(results):
+            results["run"]["target"] = "http://127.0.0.1/\ud800/here"  # text that cannot be encoded: taken out, not written
+            results["tasks"]["counts"]["alone"].update(correct=-5, completed=10 ** 4000, skipped=10 ** 12,
+                                                       cut={"a": int("9" * 4300), "b": int("9" * 4300), "c": 2})
+            results["tasks"]["limits"]["turns"] = 10 ** 4000
+            results["tasks"]["prompt_version"] = "0-older"
+
+        self.edited_results(change)
+        page = self.page()
+        self.assertIn("<code>http://127.0.0.1//here</code>", page)
+        self.assertIn("<tr><td>alone</td><td>other of other</td><td>2</td><td>other</td></tr>", page)
+        self.assertIn("at most other model replies", page)
+        self.assertIn("The text every trial opened with is not shown", page)
+        self.assertNotIn("You are answering one question", page)
+        # Whatever else is wrong with what was handed over: one line, no traceback, no page.
+        (self.out / "trace.html").unlink()
+        with mock.patch.object(tracepage, "render", side_effect=RuntimeError("anything")):
+            code, out, err = cli(["trace", str(self.out)])
+        self.assertEqual((code, out, err.count("\n"), "Traceback" in err, (self.out / "trace.html").exists()), (2, "", 1, False, False))
+        with mock.patch.object(tracepage, "PAGE_BYTES", 2000):
+            self.refused("larger than one this tool writes")
+
+    def test_a_trial_the_results_do_not_hold_is_refused(self):
+        self.made()
+        self.edited_results(lambda results: results["tasks"]["trials"].pop())
+        self.refused("one is not in results.json")
+
+    def test_only_the_requests_a_call_names_are_held(self):
+        self.made()
+        named = {seq: None for row in self.lines() if row["kind"] == "call" for seq in row["requests"]}
+        body = (self.out / "requests.jsonl").read_bytes()
+        self.assertEqual((set(tracepage._requests(body, named)), 0 < len(named) < len(body.splitlines())), (set(named), True))
 
     def test_without_the_request_log_the_page_says_so(self):
         self.made()
@@ -225,7 +286,20 @@ class Page(Written):
             (rows[:3] + [{"kind": "cut", "why": "size"}] + rows[3:4], "after the one that says the file was cut"),
             (rows[1:], "opens with its header"),
             (rows + [rows[0]], "opens with its header"),
+            (rows[:call - 1] + [rows[call], rows[call - 1]] + rows[call + 1:], "a call of no reply before it"),
+            (rows[:call + 1] + [dict(rows[call], call=98, requests=[]), dict(rows[call], call=99, requests=[])] + rows[call + 1:],
+             "a call of no reply before it"),
+            (change(call, turn=7), "a call of no reply before it"),
+            (rows[:call + 1] + [rows[call - 1]] + rows[call + 1:], "replies are not in order"),
+            (rows[:-1], "does not hold every trial"),
+            (rows[:asked[-1]], "does not hold every trial"),
+            (rows[:1], "does not hold every trial"),
+            (rows[:asked[1]] + [dict(row, trial=row["trial"] + 1) if "trial" in row else row for row in rows[asked[1]:]], "one is missing"),
+            (change(asked[0], question=999), "not the one results.json holds"),
+            (change(asked[0], question=rows[asked[-1]]["question"]), "not the one results.json holds"),
+            (rows[:call] + [{"kind": "cut", "why": "trial", "trial": rows[call]["trial"]}] + rows[call:], "after the one that says the trial was cut"),
         ]
+        self.assertEqual((rows[call - 1]["kind"], rows[call - 1]["calls"], rows[-1]["kind"]), ("reply", 2, "end"))
         for changed, words in cases:
             self.rewrite(changed)
             self.refused(words)
@@ -246,6 +320,11 @@ class Page(Written):
             self.refused(words, f"line {reply + 1}")
         self.rewrite([dict(rows[0], format="another/1")] + rows[1:])
         self.refused("not of a format")
+        for member, value in (("caps", "none"), ("prompt_version", ["1"]), ("tool_version", None)):
+            self.rewrite([dict(rows[0], **{member: value})] + rows[1:])
+            self.refused(f"member {member}", "line 1")
+            self.rewrite([{name: held for name, held in rows[0].items() if name != member}] + rows[1:])
+            self.refused(f"no member {member}", "line 1")
         self.rewrite([dict(rows[0], results_sha256="zz")] + rows[1:])
         self.refused("not a SHA-256")
         (self.out / "trace.jsonl").write_bytes(b"")
@@ -261,8 +340,10 @@ class Page(Written):
         rows = self.lines()
         log = [json.loads(line) for line in (self.out / "requests.jsonl").read_text().splitlines()]
         sent = next(index for index, entry in enumerate(log) if entry["sent"])
-        for changed, words in (([*log, log[0]], "seq given twice"), ([*log, {"no": "seq"}], "not an entry"),
-                               ([*log[:sent], dict(log[sent], url="\ud800"), *log[sent + 1:]], "cannot be encoded")):
+        for changed, words in (([*log, log[0]], "not numbered as one is"), ([*log, {"no": "seq"}], "not an entry"),
+                               (log[1:], "not numbered as one is"),
+                               ([*log[:sent], dict(log[sent], url="\ud800"), *log[sent + 1:]], "cannot be encoded"),
+                               ([*log[:sent], dict(log[sent], url="\ud800", sent=False), *log[sent + 1:]], "cannot be encoded")):
             self.rewrite(changed, "requests.jsonl")
             rows[0]["requests_sha256"] = hashlib.sha256((self.out / "requests.jsonl").read_bytes()).hexdigest()
             self.rewrite(rows)
