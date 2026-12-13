@@ -4,7 +4,7 @@ What to run against the two local test sites ([local-dkan.md](local-dkan.md), [l
 
 Run one site at a time (Solr is killed where both share 8 GB). `check ...` below stands for the full command of each site's page, with `--sample 19 --max-requests 300 --interval 0.2 --validate`.
 
-Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `compare` fixes) and gave the result shown. Where the first pass differed from what this page expected, the cause is under "What the first pass found".
+Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `compare` fixes; 1.6, 2.1 and 2.2 again with `dkan_mcp_server` 1.0.0-alpha8) and gave the result shown. Where the first pass differed from what this page expected, the cause is under "What the first pass found".
 
 ## Seeded cases
 
@@ -29,7 +29,7 @@ Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `
 | 1.3 | DKAN | `robots=crawl-delay` | complete (run with `--sample 2`); every request to the site at least 2 s after the last (`requests.jsonl`); the run says it was paced at 2 s, not 0.2 s |
 | 1.4 | DKAN | `llms=on api-link=on json-ld=on` | `access.llms-txt`, `access.api-link`, `pages.json-ld` pass; nothing else changes from 1.1 |
 | 1.5 | DKAN | `dcat=3.0` | counts as 1.1; `catalogue.dcat-us` names 3.0; 19 of 19 valid against the 3.0 schema |
-| 1.6 | DKAN | `--clean`, all switches on, `--mcp` | 42 pass, 3 fail (the three no state passes) |
+| 1.6 | DKAN | `--clean`, all switches on, `--mcp` | 43 pass, 2 fail (the two no state passes) |
 | 1.7 | CKAN | `robots=open data-json=FILE llms=off` | 15 pass, 10 fail, 1 not-applicable: the seeded cases, `access.api-link`, `access.llms-txt`, `api.description`, `pages.json-ld`, and the two no state passes |
 | 1.8 | CKAN | `robots=stock` | stops at the API, paced at 10 s: `access.robots-api` fail, 19 not-tested |
 | 1.9 | CKAN | `data-json=off` | `catalogue.dcat-us` and `catalogue.dcat-us-fields` not-applicable (on CKAN the export comes from an extension); the catalogue checks read the native API and find the same seeded cases: 13 pass, 10 fail, 3 not-applicable |
@@ -40,8 +40,8 @@ Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `
 
 | # | Site | Transport | Result |
 |---|---|---|---|
-| 2.1 | DKAN | `--mcp .../mcp`, anonymous role | 37 pass, 8 fail; profile matches; `mcp.robots` and the consistency checks judged; `mcp.error-names-columns` fail |
-| 2.2 | DKAN | `--mcp-command ddev ... mcp_reader` | 33 pass, 11 fail, `mcp.robots` not-applicable |
+| 2.1 | DKAN | `--mcp .../mcp`, anonymous role, state as 1.4 | 38 pass, 7 fail; profile matches; every MCP check passes, `mcp.robots` and the consistency checks among them |
+| 2.2 | DKAN | `--mcp-command ddev ... mcp_reader` | 34 pass, 10 fail, `mcp.robots` not-applicable |
 | 2.3 | DKAN | 2.1 with `--mcp-generation handshake`, then `stateless` | both walk as 2.1: the server speaks the `initialize` handshake (2025-11-25) and the stateless revision (2026-07-28) |
 | 2.4 | CKAN | `--mcp-command node ...` with `CKAN_PRIVATE_HOSTS` | 31 pass, 11 fail, 3 not-applicable |
 | 2.5 | CKAN | 2.4 on `robots=stock` | tools listed and judged, profile matches; `mcp.search` is `not-tested (robots-disallowed)` and the steps that need a sampled item `not-tested (no-sample)` |
@@ -90,7 +90,7 @@ Keep each run's directory (git-ignored). After a pass over the plan:
 python3 tools/coverage_table.py RUN_DIR ...
 ```
 
-Expected today: three checks never pass (`access.markdown`, `api.error-names-columns`, `mcp.error-names-columns`: neither platform nor either server does what they ask). A result that differs from this page is a bug in the tool, the loader or this page: open an issue with the run's `results.json`, and add a row to [evidence.md](evidence.md) for what the pass showed.
+Expected today: two checks never pass (`access.markdown`, `api.error-names-columns`: neither platform does what they ask), and `mcp.error-names-columns` passes on DKAN only (`ckan-mcp-server` 0.4.147 does not list the columns). A result that differs from this page is a bug in the tool, the loader or this page: open an issue with the run's `results.json`, and add a row to [evidence.md](evidence.md) for what the pass showed.
 
 ## What the first pass found
 
