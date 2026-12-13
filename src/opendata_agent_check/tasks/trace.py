@@ -2,7 +2,7 @@
 
 Everything else a task run writes is counts and fixed words. This holds text: what a model was shown, what it
 replied, what its tool calls returned. Every text member is cleaned as a value before it is serialised
-(`Redactor.secrets`, then `Redactor.text`), capped, and counted against one byte budget. Never held: an expected
+(`Redactor.text`, then `Redactor.secrets`), capped, and counted against one byte budget. Never held: an expected
 answer or anything made from one (a hand-written question's id is), the name or arguments of a call the client
 did not run, a judge's exchange, a key, a header.
 """
@@ -34,7 +34,10 @@ class Trace:
         """(text, whether it was cut). Cleaned whole, then cut: a secret is never cut in two and left."""
         if not isinstance(value, str):
             value = json.dumps(value, ensure_ascii=False, sort_keys=True)
-        clean = self._redactor.text(self._redactor.secrets(value), limit=10 ** 9)
+        # `text` takes this run's registered secrets first, then credential shapes and hidden characters. `secrets`
+        # after it: what only its owner can hide (an MCP session id, a short piece of an endpoint), looked for once
+        # no hidden character can stand inside one.
+        clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))
         return (clean[:cap], True) if len(clean) > cap else (clean, False)
 
     def _member(self, entry, name, value, cap) -> None:
@@ -52,6 +55,10 @@ class Trace:
         if isinstance(value, (list, tuple)):
             return [self._walk(item, depth + 1) for item in list(value)[:50]]
         if isinstance(value, str):
+            if "?" in value and value.lstrip().startswith(("/", "http://", "https://")):
+                # An address the model asked for is read as a URL, as the request log reads it: as free text, a
+                # quote in a query value would end the value for the redactor and not for a server.
+                value = self._redactor.url(value.strip())
             return self._clean(value, ARGUMENTS)[0]
         if value is None or isinstance(value, (bool, int)) or (isinstance(value, float) and value == value and abs(value) != float("inf")):
             return value

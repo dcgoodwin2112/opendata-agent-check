@@ -21543,24 +21543,6 @@
     ]
   },
   {
-    "id": "tr-no-secrets",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "clean = self._redactor.text(self._redactor.secrets(value), limit=10 ** 9)",
-    "new": "clean = self._redactor.text(value, limit=10 ** 9)",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
-    "id": "tr-no-text",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "clean = self._redactor.text(self._redactor.secrets(value), limit=10 ** 9)",
-    "new": "clean = self._redactor.secrets(value)",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
     "id": "tr-no-cap",
     "file": "src/opendata_agent_check/tasks/trace.py",
     "old": "return (clean[:cap], True) if len(clean) > cap else (clean, False)",
@@ -21583,15 +21565,6 @@
     "file": "src/opendata_agent_check/tasks/trace.py",
     "old": "return {self._clean(key, NAME)[0]: self._walk(item, depth + 1)",
     "new": "return {key: self._walk(item, depth + 1)",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
-    "id": "tr-walk-strings",
-    "file": "src/opendata_agent_check/tasks/trace.py",
-    "old": "        if isinstance(value, str):\n            return self._clean(value, ARGUMENTS)[0]\n        if value is None",
-    "new": "        if isinstance(value, str):\n            return value\n        if value is None",
     "tests": [
       "tests.test_task_trace"
     ]
@@ -21732,15 +21705,6 @@
     ]
   },
   {
-    "id": "tr-so-shown-never",
-    "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "            trace.shown(pending)  # the request that carried them was answered\n",
-    "new": "",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
     "id": "tr-so-no-answer",
     "file": "src/opendata_agent_check/tasks/solver.py",
     "old": "    if trace is not None:\n        trace.answer(answer)\n",
@@ -21763,15 +21727,6 @@
     "file": "src/opendata_agent_check/tasks/runner.py",
     "old": "                self.trace.end(trial)  # after the reason was settled above: what results.json will say",
     "new": "                pass",
-    "tests": [
-      "tests.test_task_trace"
-    ]
-  },
-  {
-    "id": "tr-rn-question-id",
-    "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "self.trace.asked(len(result.trials) + 1, index + 1, condition, attempt, question.asked(), guidance)",
-    "new": "self.trace.asked(len(result.trials) + 1, question.id, condition, attempt, question.asked(), guidance)",
     "tests": [
       "tests.test_task_trace"
     ]
@@ -21844,15 +21799,6 @@
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "        if hashlib.sha256(log_body).hexdigest() != header[\"requests_sha256\"]:",
     "new": "        if False:",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
-    "id": "tp-unsent-line",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "    if not entry[\"sent\"]:\n        return f\"<li>Not sent: {entry['outcome']}</li>\"\n",
-    "new": "",
     "tests": [
       "tests.test_tracepage"
     ]
@@ -22047,15 +21993,6 @@
     ]
   },
   {
-    "id": "tp-request-of-trial",
-    "file": "src/opendata_agent_check/tracepage.py",
-    "old": "if seq not in requests or requests[seq][\"trial\"] != entry[\"trial\"]:",
-    "new": "if seq not in requests:",
-    "tests": [
-      "tests.test_tracepage"
-    ]
-  },
-  {
     "id": "tp-task-run",
     "file": "src/opendata_agent_check/tracepage.py",
     "old": "    if not results.get(\"tasks\"):",
@@ -22096,6 +22033,177 @@
     "file": "src/opendata_agent_check/results.py",
     "old": "0o600 if name in private else 0o644, **within)",
     "new": "0o644, **within)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-so-shown-never",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            trace.shown(pending)  # the request that carried them was written\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-walk-strings",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "                value = self._redactor.url(value.strip())\n            return self._clean(value, ARGUMENTS)[0]\n        if value is None",
+    "new": "                value = self._redactor.url(value.strip())\n            return value\n        if value is None",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-url-as-text",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "                value = self._redactor.url(value.strip())\n",
+    "new": "                pass\n",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-url-leading-space",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "if \"?\" in value and value.lstrip().startswith((\"/\", \"http://\", \"https://\")):",
+    "new": "if \"?\" in value and value.startswith((\"/\", \"http://\", \"https://\")):",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-so-shown-on-error",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if trace is not None and trial.requests > written:\n                trace.shown(pending)  # the request that carried them was written, whatever came of it\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-so-shown-unwritten",
+    "file": "src/opendata_agent_check/tasks/solver.py",
+    "old": "            if trace is not None and trial.requests > written:",
+    "new": "            if trace is not None:",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-rn-question-place",
+    "file": "src/opendata_agent_check/tasks/runner.py",
+    "old": "                self.trace.asked(len(result.trials) + 1, place, condition, attempt, question.asked(), guidance)",
+    "new": "                self.trace.asked(len(result.trials) + 1, index + 1, condition, attempt, question.asked(), guidance)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-res-exact",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "        publish(directory, contents, private, exact=TRACE_FILE in contents)",
+    "new": "        publish(directory, contents, private)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-res-exact-always",
+    "file": "src/opendata_agent_check/results.py",
+    "old": "newline=\"\" if exact else None) as stream:",
+    "new": "newline=\"\") as stream:",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tp-seq-reused",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "                    if seq in named:  # one request is one call's: a file cannot have it printed over and over",
+    "new": "                    if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-trial-bound",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "            if len(current[\"steps\"]) >= TRIAL_ENTRIES:",
+    "new": "            if False:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-request-of-trial",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "if requests is not None and (seq not in requests or requests[seq][\"trial\"] != entry[\"trial\"]):",
+    "new": "if requests is not None and (seq not in requests):",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-unsent-line",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "    if not entry[\"sent\"]:\n        return f\"<li>Not sent: {entry['outcome']}</li>\"\n    if not address:",
+    "new": "    if not address:",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-unrun-address",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "lines = \"\".join(_request(requests[seq], address=ran) for seq in step[\"requests\"])",
+    "new": "lines = \"\".join(_request(requests[seq]) for seq in step[\"requests\"])",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-unrun-requests",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "f'{_pre(\"client\", step[\"note\"], SHORT)}{made}</li>')",
+    "new": "f'{_pre(\"client\", step[\"note\"], SHORT)}</li>')",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tp-page-unencodable",
+    "file": "src/opendata_agent_check/tracepage.py",
+    "old": "    except UnicodeEncodeError:\n        raise TraceError(\"results.json holds text that cannot be encoded\") from None\n    descriptor",
+    "new": "    except ZeroDivisionError:\n        raise TraceError(\"results.json holds text that cannot be encoded\") from None\n    descriptor",
+    "tests": [
+      "tests.test_tracepage"
+    ]
+  },
+  {
+    "id": "tr-no-secrets",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))",
+    "new": "clean = self._redactor.text(value, limit=10 ** 9)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-no-text",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))",
+    "new": "clean = self._redactor.secrets(value)",
+    "tests": [
+      "tests.test_task_trace"
+    ]
+  },
+  {
+    "id": "tr-secrets-first",
+    "file": "src/opendata_agent_check/tasks/trace.py",
+    "old": "clean = self._redactor.secrets(self._redactor.text(value, limit=10 ** 9))",
+    "new": "clean = self._redactor.text(self._redactor.secrets(value), limit=10 ** 9)",
     "tests": [
       "tests.test_task_trace"
     ]

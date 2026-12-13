@@ -132,9 +132,11 @@ def tally(document) -> str:
     return f"{len(findings)} check{'' if len(findings) == 1 else 's'}, by the status of each: {counts}. {whole}"
 
 
-def publish(directory, contents, private=()) -> None:
+def publish(directory, contents, private=(), exact=False) -> None:
     """Write files ({name: text}) into a directory: every one or none, and never over or through what is there.
-    A name in `private` is made readable by its owner alone, from the moment it is staged."""
+    A name in `private` is made readable by its owner alone, from the moment it is staged. With `exact`, each
+    file's bytes are its text's UTF-8 and no line ending is translated: for a set one of which holds digests
+    of the others."""
     os.makedirs(directory, exist_ok=True)
     existing = [name for name in contents if os.path.lexists(os.path.join(directory, name))]
     if existing:
@@ -158,7 +160,7 @@ def publish(directory, contents, private=()) -> None:
         within = {"dir_fd": stage} if _AT else {}
         for name in contents:
             handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600 if name in private else 0o644, **within)
-            with open(handle, "w", encoding="utf-8") as stream:
+            with open(handle, "w", encoding="utf-8", newline="" if exact else None) as stream:
                 stream.write(contents[name])
         for name in contents:
             tried.append(name)  # before the link: an interrupt after it still finds the file to take back
@@ -518,5 +520,5 @@ class Results:
             else:
                 contents[TRACE_FILE], private, self.trace_note = text, (TRACE_FILE,), TRACE_WRITTEN
         contents["report.md"] = self.report(document)
-        publish(directory, contents, private)
+        publish(directory, contents, private, exact=TRACE_FILE in contents)
         return document

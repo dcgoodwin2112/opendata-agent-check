@@ -5,12 +5,13 @@ import json
 import os
 import stat
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from opendata_agent_check.redact import MARK, Redactor
 from opendata_agent_check.tasks import questions as q, trace as tracing
 from opendata_agent_check.tasks.budget import Budget
-from opendata_agent_check.tasks.model import Reply
+from opendata_agent_check.tasks.model import ProviderError, Reply
 from opendata_agent_check.tasks.solver import Limits, Result, Tools, solve
 from opendata_agent_check.tasks.trace import Trace
 
@@ -120,6 +121,38 @@ class Recorded(unittest.TestCase):
         self.assertEqual((decoded["text"], decoded["nested"], sorted(decoded)), (f"a {MARK} b {MARK}", [{"k": MARK}], sorted([MARK, "nested", "text"])))
         self.assertGreaterEqual(self.text.count(MARK), 8)
 
+    def test_a_value_put_back_together_by_cleaning_is_cleaned_again(self):
+        redactor = Redactor()
+        redactor.also(lambda text: text.replace(SESSION, MARK))
+        self.run_trial([calls(("echo", {"text": "the id is sess\u200b-41 here"})), answer("7")], redactor=redactor)
+        self.assertNotIn(SESSION, self.text)
+        self.assertNotIn(SESSION, json.loads(next(row for row in self.rows if row["kind"] == "call")["arguments"])["text"])
+
+    def test_a_secret_is_taken_whole_before_free_text_cleaning_can_break_it_up(self):
+        redactor = Redactor()
+        whole = "head-part-3310 token=abcdef tail-part-5521"  # cleaned as free text first, only its middle would go
+        redactor.register_secret(whole)
+        self.run_trial([calls(("echo", {"text": f"a {whole} b"})), answer("7")], redactor=redactor)
+        for piece in ("head-part-3310", "tail-part-5521"):
+            self.assertNotIn(piece, self.text)
+
+    def test_an_address_the_model_asked_for_is_cleaned_as_the_request_log_cleans_it(self):
+        self.run_trial([calls(("echo", {"url": "/api/1/search?fulltext=o'brien-private-words&limit=1", "text": "x",
+                                        "other": " https://portal.test/a?api_key=ab'cdef-private&page=2"})), answer("7")])
+        arguments = json.loads(next(row for row in self.rows if row["kind"] == "call")["arguments"])
+        self.assertEqual((arguments["url"], arguments["other"]),
+                         (f"/api/1/search?fulltext={MARK}&limit=1", f"https://portal.test/a?api_key={MARK}&page=2"))
+        self.assertNotIn("private", self.text)
+
+    def test_a_result_is_shown_once_the_request_that_carried_it_was_written(self):
+        # The provider failed after the request was written: the model's side was sent the result.
+        self.run_trial([calls(("echo", {"text": "a"})), ProviderError("timeout", attempts=1)])
+        self.assertEqual([(row["shown"]) for row in self.rows if row["kind"] == "call"], [True])
+        self.assertEqual(self.rows[-1]["outcome"], "provider-error")
+        # Not written at all (attempts 0): it was not.
+        self.run_trial([calls(("echo", {"text": "a"})), ProviderError("network", attempts=0)])
+        self.assertEqual([(row["shown"]) for row in self.rows if row["kind"] == "call"], [False])
+
     def test_caps_and_the_mark_of_a_cut(self):
         long = "word " * 3000
         self.run_trial([calls(("echo", {"text": long}), text=long), answer("9" * 400)])
@@ -218,6 +251,35 @@ class Written(Command):
         script = self.dir / "script.json"
         self.assertEqual(self.tasks("--provider", "scripted", "--model", str(script), out=other, questions=questions), 2)
         self.assertIn("already holds results", self.stderr)
+
+    def test_a_question_is_numbered_by_its_place_in_the_file(self):
+        self.start()
+        path = self.questions()
+        document = json.loads(Path(path).read_text())
+        document["questions"][0]["fingerprint"] = "0" * 64  # stale: not asked, and still the file's first
+        Path(path).write_text(json.dumps(document))
+        files = self.traced("--trace", "--conditions", "alone", questions=path)
+        self.assertEqual(self.document()["tasks"]["questions"][0]["status"], "stale")
+        asked = [json.loads(line) for line in files["trace.jsonl"].splitlines()][1:]
+        self.assertEqual(sorted({row["question"] for row in asked if row["kind"] == "asked"}), list(range(2, len(document["questions"]) + 1)))
+
+    def test_the_set_is_written_byte_for_byte_when_it_holds_digests(self):
+        self.start()
+        seen = []
+        real = open
+
+        def spy(file, mode="r", *args, **kwargs):
+            if isinstance(file, int) and "w" in mode:
+                seen.append(kwargs.get("newline", "unset"))
+            return real(file, mode, *args, **kwargs)
+
+        with mock.patch("builtins.open", spy):
+            self.traced("--trace", "--conditions", "alone")
+        self.assertEqual(seen, [""] * 4)  # no line ending translated: the digests are of the bytes on disk
+        self.out, seen[:] = self.dir / "plain", []
+        with mock.patch("builtins.open", spy):
+            self.traced("--conditions", "alone")
+        self.assertEqual(seen, [None] * 3)  # as it was
 
     def test_a_hand_written_question_leaves_no_answer_and_no_id_made_from_one(self):
         self.start()

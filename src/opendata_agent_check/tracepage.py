@@ -14,7 +14,7 @@ from . import compare, jsonio
 from .requestlog import CONDITIONS
 from .tasks import shown
 from .tasks.model import STOPS
-from .tasks.trace import ARGUMENTS, FORMAT, MAX_BYTES, NAME, SHORT, STATES, TEXT
+from .tasks.trace import ARGUMENTS, FORMAT, MAX_BYTES, NAME, SHORT, STATES, TEXT, TRIAL_ENTRIES
 
 READ_BYTES = 20 * 1024 * 1024  # of each file: more than a trace is ever written with
 PAGE = "trace.html"
@@ -194,7 +194,7 @@ def read(directory) -> dict:
             raise TraceError("requests.jsonl is not the file this trace was written with")
         requests = _requests(log_body)
     recorded = results["tasks"]["trials"]
-    trials, current, cut = [], None, None
+    trials, current, cut, named = [], None, None, set()
     for line, entry in entries[1:]:
         kind = entry["kind"]
         if cut == "size":
@@ -223,10 +223,15 @@ def read(directory) -> dict:
                 raise TraceError(f"trace.jsonl, line {line}: the trial did not end as results.json says it did")
             current["end"] = entry
         else:
-            if kind == "call" and requests is not None:
+            if kind == "call":
                 for seq in entry["requests"]:
-                    if seq not in requests or requests[seq]["trial"] != entry["trial"]:
+                    if seq in named:  # one request is one call's: a file cannot have it printed over and over
+                        raise TraceError(f"trace.jsonl, line {line}: a request named by more than one call")
+                    named.add(seq)
+                    if requests is not None and (seq not in requests or requests[seq]["trial"] != entry["trial"]):
                         raise TraceError(f"trace.jsonl, line {line}: a request that is not this trial's in requests.jsonl")
+            if len(current["steps"]) >= TRIAL_ENTRIES:
+                raise TraceError(f"trace.jsonl, line {line}: more entries than a trial is given")
             current["steps"].append(entry)
     return {"results": results, "trials": trials, "requests": requests, "cut": cut == "size",
             "tool_version": header.get("tool_version")}
@@ -255,9 +260,13 @@ def _pre(who, text, cap=TEXT, cut=False) -> str:
     return f'<pre class="{who}">{_esc(text, cap)}{"<br>[cut here]" if cut else ""}</pre>'
 
 
-def _request(entry) -> str:
+def _request(entry, address=True) -> str:
+    """One request line. Without `address` (a call the client did not run, or one that ended the trial), and for
+    a request that was not sent, the URL is left out: it is the model's text."""
     if not entry["sent"]:
         return f"<li>Not sent: {entry['outcome']}</li>"
+    if not address:
+        return f"<li>{entry['method']} &rarr; {entry['outcome'] if entry['status'] is None else entry['status']}</li>"
     size = "" if entry["bytes"] is None else f", {entry['bytes']} bytes"
     took = "" if entry["ms"] is None else f", {entry['ms']} ms"
     status = entry["outcome"] if entry["status"] is None else str(entry["status"])
@@ -270,12 +279,13 @@ def _step(step, requests) -> str:
         said = _pre("model", step["text"], cut=cut) if step["text"] else '<p class="soft">(no text)</p>'
         return (f'<li class="model"><div class="who">Model, reply {step["turn"]} '
                 f'(ended: {_word(step["stop"], STOPS)}; tool calls: {step["calls"]})</div>{said}</li>')
-    if step["state"] != "ran":
+    ran = step["state"] == "ran"
+    lines = "".join(_request(requests[seq], address=ran) for seq in step["requests"]) if requests is not None else ""
+    made = f'<div class="who">Requests</div><ul>{lines}</ul>' if lines else ""
+    if not ran:
         what = "ended the trial" if step["state"] == "stopped" else "not run"
         return (f'<li class="client"><div class="who">Call {step["call"]}: {what}</div>'
-                f'{_pre("client", step["note"], SHORT)}</li>')
-    lines = "".join(_request(requests[seq]) for seq in step["requests"]) if requests is not None else ""
-    made = f'<div class="who">Requests</div><ul>{lines}</ul>' if lines else ""
+                f'{_pre("client", step["note"], SHORT)}{made}</li>')
     back = _pre("portal", step["data"], cut=cut) if "data" in step else ""
     seen = "" if step["shown"] else '<p class="soft">The trial ended before the model was sent this result.</p>'
     return (f'<li class="portal"><div class="who">Call {step["call"]}: the model called <code>{_esc(step["name"], NAME)}</code>'
@@ -360,7 +370,12 @@ def render(run) -> str:
 
 
 def write(path, page) -> None:
-    """The page in a new file its owner alone can read: never over or through what is there."""
+    """The page in a new file its owner alone can read: never over or through what is there. Encoded before the
+    file is made: text that cannot be written (a lone surrogate in results.json) leaves no file behind."""
+    try:
+        body = page.encode("utf-8")
+    except UnicodeEncodeError:
+        raise TraceError("results.json holds text that cannot be encoded") from None
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:  # a umask takes bits away and adds none
-        stream.write(page)
+    with os.fdopen(descriptor, "wb") as stream:  # a umask takes bits away and adds none
+        stream.write(body)

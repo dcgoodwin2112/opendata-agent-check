@@ -49,6 +49,8 @@ class Page(Written):
     test_the_file_is_written_only_when_asked_for_and_for_its_owner_alone = None
     test_a_hand_written_question_leaves_no_answer_and_no_id_made_from_one = None
     test_a_trace_that_failed_is_said_and_the_rest_is_written = None
+    test_a_question_is_numbered_by_its_place_in_the_file = None
+    test_the_set_is_written_byte_for_byte_when_it_holds_digests = None
 
     def made(self, *extra):
         self.start()
@@ -144,6 +146,44 @@ class Page(Written):
         page = self.page()
         self.assertIn("Not sent: robots-disallowed", page)
         self.assertNotIn("UNSENT-ADDRESS", page)
+
+    def test_a_call_that_was_not_run_lists_its_requests_without_their_addresses(self):
+        self.made()
+        log = [json.loads(line) for line in (self.out / "requests.jsonl").read_text().splitlines()]
+        rows = self.lines()
+        refused = next(row for row in rows if row["kind"] == "call" and row["state"] == "refused")
+        last = max(entry["seq"] for entry in log)
+        base = dict(next(entry for entry in log if entry.get("trial") == refused["trial"]), url="http://127.0.0.1/MODEL-ADDRESS")
+        log += [dict(base, seq=last + 1, sent=False, outcome="robots-disallowed", status=None),
+                dict(base, seq=last + 2, sent=True, outcome="response", status=403)]
+        refused["requests"] = [last + 1, last + 2]
+        self.rewrite(log, "requests.jsonl")
+        rows[0]["requests_sha256"] = hashlib.sha256((self.out / "requests.jsonl").read_bytes()).hexdigest()
+        self.rewrite(rows)
+        page = self.page()
+        self.assertIn("<li>Not sent: robots-disallowed</li><li>GET &rarr; 403</li>", page)
+        self.assertNotIn("MODEL-ADDRESS", page)
+
+    def test_a_request_is_one_calls_and_a_trial_has_its_bound(self):
+        self.made()
+        rows = self.lines()
+        ran = [index for index, row in enumerate(rows) if row["kind"] == "call" and row["state"] == "ran" and row["requests"]]
+        again = dict(rows[ran[0]], call=99)
+        self.rewrite(rows[:ran[0] + 1] + [again] + rows[ran[0] + 1:])
+        self.refused("a request named by more than one call")
+        self.rewrite(rows)
+        with mock.patch.object(tracepage, "TRIAL_ENTRIES", 2):
+            self.refused("more entries than a trial is given")
+
+    def test_text_in_the_results_that_cannot_be_written_leaves_no_page(self):
+        self.made()
+        results = json.loads((self.out / "results.json").read_text())
+        results["run"]["target"] = "http://127.0.0.1/\ud800"
+        (self.out / "results.json").write_text(json.dumps(results))
+        rows = self.lines()
+        rows[0]["results_sha256"] = hashlib.sha256((self.out / "results.json").read_bytes()).hexdigest()
+        self.rewrite(rows)
+        self.refused("cannot be encoded")
 
     def test_without_the_request_log_the_page_says_so(self):
         self.made()

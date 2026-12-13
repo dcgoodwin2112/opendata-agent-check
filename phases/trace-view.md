@@ -25,7 +25,7 @@ Without `--trace` nothing changes: no file, no new member anywhere.
 
 Rules for every text member:
 
-- Cleaned as a value, before it is serialised or escaped: `Redactor.secrets` (this run's registered secrets and the cleaning the MCP client added: session ids, short endpoint values), then `Redactor.text` (URL userinfo and query values, authorization lines, long tokens, control and bidirectional characters, text that cannot be encoded). Arguments are cleaned key by key and value by value, then serialised. URLs keep what `requests.jsonl` keeps of a query (paging and shape parameters): the same policy, not a second one.
+- Cleaned as a value, before it is serialised or escaped: `Redactor.text` (this run's registered secrets, URL userinfo and query values, authorization lines, long tokens, control and bidirectional characters, text that cannot be encoded), then `Redactor.secrets` (the cleaning the MCP client added: session ids, short endpoint values), after it so that no hidden character stands inside one. Arguments are cleaned key by key and value by value, then serialised. URLs keep what `requests.jsonl` keeps of a query (paging and shape parameters): the same policy, not a second one.
 - Then a cap: 4,000 characters for a sentence, field, reply or returned data, 1,000 for a call's arguments, 300 for an answer or a note, 100 for a name or label. A cut is marked by a member `cut: true`.
 - One budget in serialised UTF-8 bytes, 16 MiB, shared with the reader (which reads up to 20 MiB): the entry that would pass it is not written, one last entry `{"kind": "cut", "why": "size"}` is, and nothing after. A trial is cut at 60 entries the same way (`"why": "trial"`) and its `end` is still written.
 - An error inside the recorder turns the trace off for the rest of the run: no `trace.jsonl` is written, the terminal and `report.md` say so, and the run and its other files are untouched. The trace is held in memory (bounded by the budget) and published with the other files, as one set: all or none.
@@ -86,3 +86,15 @@ codex `review_plan`, 12 December 2026: 9 received, 9 checked against the code at
 | Nothing binds the three files to one run | digests in the header; order, trial and `seq` checks |
 | Ran, prepared and shown are different; the runner renames a reason after `solve` | `shown` on a call; `end` written by the runner |
 | A lone surrogate passes JSON and `html.escape` | refused with its line number |
+
+## Stage log
+
+| Stage | Tests | Mutations | Review |
+|---|---|---|---|
+| 1 Recorder, 2 Command wiring | `tests/test_task_trace.py` (19) | `tr-*` | security review of the whole diff, below |
+| 3 Renderer | `tests/test_tracepage.py` (14) | `tp-*` | |
+| 4 Docs | `docs/tasks.md`, `docs/reference.md`, `README.md`, `PLAN.md` revision 12, `docs/test-plan.md` 4.5 | | |
+
+codex `review_diff`, security profile, 12 December 2026: 8 received, 8 reproduced, 8 fixed (`DECISIONS.md`).
+
+On the local DKAN test site, 12 December 2026: a scripted run of 18 questions in four conditions with `--trace`, then `trace`: 72 trials on the page, both files mode 0600, the non-public dataset in neither.

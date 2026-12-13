@@ -129,9 +129,12 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
         if trial.turns >= limits.turns:
             return end("limit", "turns")
         gate = _Gate(budget, _size(history, definitions) // 3 + limits.max_tokens, trial)
+        written = trial.requests
         try:
             reply = model.complete(shown.SYSTEM, history, definitions, limits.max_tokens, gate=gate, until=budget.until)
         except ProviderError as error:
+            if trace is not None and trial.requests > written:
+                trace.shown(pending)  # the request that carried them was written, whatever came of it
             trial.terminal = error.terminal
             if error.category != "budget":
                 return end("provider-error", error.category)
@@ -142,7 +145,7 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             return end("limit", budget.why if error.reason == "gate" else "time" if error.reason == "time" else "model-requests")
         trial.turns += 1
         if trace is not None:
-            trace.shown(pending)  # the request that carried them was answered
+            trace.shown(pending)  # the request that carried them was written
             trace.reply(trial.turns, reply)
         pending = []
         if reply.stop == "length":

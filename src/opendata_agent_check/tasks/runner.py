@@ -277,7 +277,9 @@ class TaskRun:
             self.fetcher.log.mark(condition, len(result.trials) + 1)
             guidance = self.guidance if condition == "fetch-guided" else None
             if self.trace is not None:
-                self.trace.asked(len(result.trials) + 1, index + 1, condition, attempt, question.asked(), guidance)
+                # The question's place in the file, not among those admitted: a stale one before it still counts.
+                place = next(number for number, of in enumerate(self.questions, 1) if of is question)
+                self.trace.asked(len(result.trials) + 1, place, condition, attempt, question.asked(), guidance)
             try:
                 trial = solve(self.model, question, key, condition, self._tools.get(condition) or Tools(), self.budget,
                               self.options.trial, self.fetcher.redactor, attempt=attempt,
