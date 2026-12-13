@@ -30,6 +30,8 @@ _DENIED = {"call-budget": ("not-tested", "budget", False),
            "portal-budget": ("not-tested", "budget", True),
            # robots.txt keeps this tool from the portal's API, so no server is asked to fetch it on its behalf.
            "portal-robots": ("not-tested", "robots-disallowed", True)}
+# A grant's word that is said in a sentence: the word alone would not tell a reader what to change.
+_WHY = {"portal-under-path": "the call was not made: the target URL has a path, and a profile hands a server the portal's origin alone"}
 # The client's state after a call that got no answer -> (status, reason).
 _FAILED = {"refused": ("refused", None), "auth-required": ("refused", "auth-required"), "budget": ("not-tested", "budget")}
 
@@ -220,7 +222,8 @@ def make_calls(run, client, channel, max_pages=None) -> Walked:
                 outcome.reading = read_result(result, shape["rule"], words=step.kind == "column" and "error_columns" not in (outcome.members or ()))
             elif client.denied is not None:
                 status, reason, goes_on = _DENIED.get(client.denied, ("not-tested", "error", True))
-                outcome.status, outcome.reason, outcome.detail = status, reason, f"the call was not permitted ({client.denied})"
+                outcome.status, outcome.reason = status, reason
+                outcome.detail = _WHY.get(client.denied, f"the call was not permitted ({client.denied})")
                 if not goes_on:
                     stopped = (status, reason, f"the walk had stopped ({client.denied})")
             elif client.call_error is not None:

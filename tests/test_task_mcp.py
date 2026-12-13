@@ -227,6 +227,14 @@ class PortalStops(Base):
             self.assertEqual(self.run_tool("search", keyword="air"), Result(stop=expected))
             self.assertEqual(len(self.wire()), before)
 
+    def test_a_target_with_a_path_stops_a_tool_that_takes_the_portals_address(self):
+        tools = ckan_tools()
+        tools[0].pop("seen")
+        self.start(doc=shipped("ckan-mcp-server"), tools=tools, url=BASE + "/data/")
+        self.assertIsNone(self.fetcher.portal_stop())  # nothing has stopped the portal: it is the grant that says no
+        self.assertEqual(self.run_tool("search", keyword="air"), Result(stop=("refused", "portal")))
+        self.assertEqual((self.client.denied, self.wire()), ("portal-under-path", []))
+
     def test_robots_never_read(self):
         for _ in self.stopped(("refused", "portal-robots"), read=False):
             pass
