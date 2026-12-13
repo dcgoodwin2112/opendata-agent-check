@@ -511,6 +511,12 @@ class _PinnedConnection(http.client.HTTPConnection):
         self._response = response
         return response
 
+    def wait(self, seconds) -> None:
+        """From here a single read may take this long. For a reply that is silent until it is whole (a model's):
+        connecting and writing keep the limit the connection was made with."""
+        if self._live_sock is not None:
+            self._live_sock.settimeout(seconds)
+
     def finish(self) -> None:
         """Close the connection and the response read from it. http.client keeps no hold on a response that ends
         with its connection, and closing the connection leaves that response's reader, and the socket under it,
@@ -1484,6 +1490,12 @@ class Fetcher:
                 conn.putheader(name, value)
             conn.endheaders(message_body=body)
             hop.sent = True  # whole: from here a provider may have run it
+            # A model that is not streaming says nothing until its reply is whole: the wait for it is the call's
+            # own time, not the limit of one socket operation.
+            left = deadline - self._monotonic()
+            if left <= 0 or conn.aborted:
+                raise _Deadline()
+            conn.wait(left)
             raw = conn.getresponse()
             hop.address, hop.status = conn.address, raw.status
             if any("ultipart" not in type(defect).__name__ and "Boundary" not in type(defect).__name__
@@ -1514,6 +1526,9 @@ class Fetcher:
                     hop.outcome, hop.detail = "error", "unexpected-encoding"
                 return hop
             cap = MODEL_ERROR_MAX if decided else self.model_limits.max_response_bytes
+            if decided:
+                # The status said it all: a body that stalls is not waited for at the cost of the retry.
+                conn.wait(max(min(self.limits.io_timeout, deadline - self._monotonic()), 0.001))
             raw.fp.reset(2 * cap + 64 * 1024)  # room for chunk framing, and no more
             parts, size = [], 0
             while size <= cap:
