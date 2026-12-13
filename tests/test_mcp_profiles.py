@@ -63,9 +63,8 @@ def dkan_tools(datasets=fixtures.DATASETS, **faults):
         asked = [name for name in (args.get("columns") or "").split(",") if name]
         unknown = [name for name in asked if name not in table["fields"]]
         if unknown:
-            # As observed on 2026-12-07: the error names the column and does not list the table's, though the
-            # tool's output schema has a member for them.
-            more = {"available_columns": table["fields"]} if faults.get("lists_columns") else {}
+            # Since release 1.0.0-alpha8 the error lists the table's columns; before it, it named the column only.
+            more = {"available_columns": table["fields"]} if not faults.get("no_columns") else {}
             return failed("unknown_column", "Unknown column.", column=unknown[0], **more)
         offset, limit = args.get("offset", 0), args.get("limit", 100)
         rows = [{name: row[name] for name in (asked or table["fields"])} for row in table["rows"][offset:offset + limit]]
@@ -117,14 +116,14 @@ DKAN_TABLE = {
     "mcp.input-schemas": ("pass", None), "mcp.annotations": ("pass", None), "mcp.write-tools": ("pass", None),
     "mcp.profile": ("pass", None), "mcp.search": ("pass", None), "mcp.dataset": ("pass", None), "mcp.schema": ("pass", None),
     "mcp.rows": ("pass", None), "mcp.sample": ("pass", None), "mcp.paging": ("pass", None), "mcp.errors": ("pass", None),
-    "mcp.error-names-columns": ("fail", None),  # the server's own: its error does not list the columns
+    "mcp.error-names-columns": ("pass", None),  # since release 1.0.0-alpha8 the error lists the columns
     "mcp.consistent-total": ("pass", None), "mcp.consistent-fields": ("pass", None), "mcp.consistent-rows": ("pass", None),
     "mcp.robots": ("pass", None),
 }
 DKAN_ROWS = {
     "mcp.search": {"search": ("pass", None)}, "mcp.dataset": {AIR["id"]: ("pass", None), BUDGET["id"]: ("pass", None)},
     "mcp.schema": BOTH, "mcp.rows": BOTH, "mcp.sample": BOTH, "mcp.paging": BOTH, "mcp.errors": PROBES,
-    "mcp.error-names-columns": {R1: ("fail", None)},
+    "mcp.error-names-columns": {R1: ("pass", None)},
     "mcp.consistent-total": BOTH, "mcp.consistent-fields": BOTH, "mcp.consistent-rows": BOTH,
 }
 
@@ -159,16 +158,17 @@ class Dkan(Base):
         self.assertEqual(self.document["platform"]["name"], "dkan")
         self.assertEqual(self.document["mcp"]["walk"], {"tickets": 16, "calls_sent": 16, "pages": 9, "answers_read": 16})
         profile = self.document["mcp"]["profile"]
-        self.assertEqual((profile["name"], profile["version"], profile["tools"]), ("dkan_mcp_server", "git-471f767", 5))
+        self.assertEqual((profile["name"], profile["version"], profile["tools"]), ("dkan_mcp_server", "1.0.0-alpha8", 5))
         evidence = self.findings["mcp.profile"]["evidence"]
         self.assertEqual((evidence["approved"], evidence["listed_not_approved"]), (5, 20))
         self.assertEqual(self.findings["mcp.consistent-rows"]["evidence"], {"api_queries": 2, "resources_compared": 2})
         # No tool outside the profile was called.
         self.assertEqual({name for name, _ in self.fake.calls()} - set(Profile.load(shipped("dkan_mcp_server")).tools), set())
 
-    def test_a_server_whose_error_lists_the_columns_passes_that_finding(self):
-        statuses = self.go(lists_columns=True)
-        self.assertEqual(statuses, dict(DKAN_TABLE, **{"mcp.error-names-columns": ("pass", None)}))
+    def test_a_server_whose_error_lists_no_columns_fails_that_finding(self):
+        # As the module answered before release 1.0.0-alpha8.
+        statuses = self.go(no_columns=True)
+        self.assertEqual(statuses, dict(DKAN_TABLE, **{"mcp.error-names-columns": ("fail", None)}))
 
     def test_another_version_of_one_tool_is_not_called(self):
         statuses = self.go(drift="query_datastore")

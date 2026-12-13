@@ -25,6 +25,7 @@ The tool has also been run on production portals, which this page does not name.
 | 8 December 2026 | `ondata/ckan-mcp-server` 0.4.147 on a local CKAN | stdio | 20 tools listed; a 13-call walk |
 | 10 December 2026 | Both again, over stdio, on the installs above | stdio | The same walks, complete |
 | 12 December 2026 | `dkan_mcp_server` (branch `1.0.x`) on the local DKAN with the sample federal catalogue; `ckan-mcp-server` 0.4.147 on the local CKAN with the same | Streamable HTTP and stdio; stdio | The walks complete; the shipped profiles match; `mcp.robots` and the three consistency checks judged over HTTP |
+| 12 December 2026 | `dkan_mcp_server` 1.0.0-alpha8 on the same DKAN | Streamable HTTP and stdio | The walk complete; the profile matches; `mcp.error-names-columns` passes (it failed on the branch before the release) |
 
 Both generations of the protocol have been spoken to a real server: the `initialize` handshake (2025-11-25) and the stateless 2026-07-28 revision.
 

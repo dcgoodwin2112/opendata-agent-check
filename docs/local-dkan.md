@@ -11,7 +11,7 @@ ddev config --project-name=oac-dkan --project-type=drupal11 --docroot=docroot --
 ddev start
 ```
 
-`composer.json`: `drupal/core-recommended` ^11.1, `drupal/core-composer-scaffold` (web root `docroot/`), `drupal/dkan` ^4.1.1, `drush/drush` ^13.7, `npm-asset/select2` (repository `https://asset-packagist.org`, with `oomphinc/composer-installers-extender`), and `drupal/dkan_mcp_server`. Its release 1.0.0-alpha7 asks for a version of `mcp/sdk` that Composer blocks for a security advisory; until a newer release, take the `1.0.x` branch (`"drupal/dkan_mcp_server": "1.0.x-dev"`, with a `vcs` repository at `https://git.drupalcode.org/project/dkan_mcp_server.git`).
+`composer.json`: `drupal/core-recommended` ^11.1, `drupal/core-composer-scaffold` (web root `docroot/`), `drupal/dkan` ^4.1.1, `drush/drush` ^13.7, `npm-asset/select2` (repository `https://asset-packagist.org`, with `oomphinc/composer-installers-extender`), and `drupal/dkan_mcp_server` 1.0.0-alpha8 or later (alpha7 asks for a version of `mcp/sdk` that Composer blocks for a security advisory, and its unknown-column error does not list the table's columns).
 
 ```bash
 ddev composer install
@@ -69,7 +69,7 @@ What to run in which state, and what each run should find: [test-plan.md](test-p
 
 `--clean` on either loader loads the sample without its edge cases, for the run in which the checks they fail pass. `tools/coverage_table.py RUN_DIR ...` reads a set of runs and lists the checks that never passed or never failed in any of them.
 
-Ten runs of the two sites on 12 December 2026 (as loaded, API closed, after `suggest`'s drafts, with MCP, clean): every check passed in one of them but three, which no state of either platform passes: `access.markdown`, `api.error-names-columns`, `mcp.error-names-columns`. Thirty-two checks failed in none: a working install does not fail them. Their failing cases are the loopback fixtures' (`tests/`), not these sites'.
+Ten runs of the two sites on 12 December 2026 (as loaded, API closed, after `suggest`'s drafts, with MCP, clean): every check passed in one of them but three: `access.markdown`, `api.error-names-columns`, `mcp.error-names-columns`. The third passes on DKAN since `dkan_mcp_server` 1.0.0-alpha8; no state of either platform passes the other two. Thirty-two checks failed in none: a working install does not fail them. Their failing cases are the loopback fixtures' (`tests/`), not these sites'.
 
 ## MCP server
 

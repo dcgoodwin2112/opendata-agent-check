@@ -1,8 +1,8 @@
 {
   "format": "opendata-agent-check/mcp-profile/1",
   "name": "dkan_mcp_server",
-  "version": "git-471f767",
-  "notes": "For the Drupal module dkan_mcp_server (drupal.org project), commit 471f767: tool definitions as listed by a local install on 2026-12-07. Approves five read tools. A server that lists another input schema for one of them is not called through it.",
+  "version": "1.0.0-alpha8",
+  "notes": "For the Drupal module dkan_mcp_server (drupal.org project), release 1.0.0-alpha8: tool definitions as listed by a local install on 2026-12-12 (the same as at commit 471f767). Approves five read tools. A server that lists another input schema for one of them is not called through it.",
   "tools": {
     "search_datasets": {
       "input_schema": {
