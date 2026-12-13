@@ -88,6 +88,24 @@ python3 tools/ckan_state.py robots=drafts/robots-draft.txt llms=drafts/llms-draf
 opendata-agent-check check ... --sample 5 --out after
 ```
 
+## Under a path
+
+To serve the portal at `https://localhost:8443/portal/` (test plan, section 6):
+
+- `.env`: add `CKAN__ROOT_PATH=/portal/{{LANG}}`, then `docker compose -p oac-ckan up -d ckan` and `docker exec oac-ckan-ckan-1 ckan search-index rebuild` (the index holds each file's address as it was).
+- The proxy: in place of `location /`, pass `/portal/` to CKAN without the prefix, and answer the rest of the host with something else. Copy the file in and reload (`docker cp FILE oac-ckan-nginx-1:/etc/nginx/conf.d/default.conf`, `docker exec oac-ckan-nginx-1 nginx -s reload`):
+
+  ```nginx
+  location ~ ^/(robots|llms)\.txt$ { root /usr/share/nginx/sample; }
+  location /portal/ { proxy_pass http://ckan:5000/; proxy_set_header X-Forwarded-For $remote_addr; proxy_set_header Host $host; }
+  location = / { return 200 "A host with a portal under /portal/\n"; }
+  location / { return 404; }
+  ```
+
+- `data.json`: the loader writes addresses at the root. Serve a copy with `https://localhost:8443/dataset/` changed to `https://localhost:8443/portal/dataset/`, at `/portal/data.json` or `/data.json`.
+
+`robots.txt` is the host's, at its root: CKAN's own is then at `/portal/robots.txt`, where no client reads it. `tools/ckan_state.py` and the loaders address the portal at the root: put the site back before using them.
+
 Solr needs about 1 GB: where Docker has 8 GB and other projects are running, it is killed during the load and the loader's calls time out.
 
 Stop it with `docker compose -p oac-ckan stop` (the data is kept). Remove it with `docker compose -p oac-ckan down -v`.

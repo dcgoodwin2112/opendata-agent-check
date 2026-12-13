@@ -82,6 +82,21 @@ No model is called: `tasks` runs with a scripted model ([tasks.md](tasks.md)). A
 | 5.5 | any run of 1 to 4 | `grep -r` over the output directories for `public-complaints-2024`, the CKAN token and `mcp_reader` finds nothing (the `--clean` sample's dataset of that name is public) |
 | 5.6 | `--out` naming a directory that holds results | refused before any request |
 
+## 6. CKAN under a path
+
+The CKAN site served at `https://localhost:8443/portal/`, the host's root answering as another site would ([local-ckan.md](local-ckan.md), "Under a path"). Run on 13 December 2026.
+
+| # | Run | Result |
+|---|---|---|
+| 6.1 | `check` of `/portal/`, state as 1.7 | as 1.7: 15 pass, 10 fail, 1 not-applicable. Every API, page, download and catalogue request is under `/portal/`; `robots.txt` and `llms.txt` are read at the root of the host |
+| 6.2 | `robots.txt` with `Disallow: /portal/api/` and `Crawl-Delay: 10` | stops at the API, paced at 10 s: `access.robots-api` fail, 19 not-tested |
+| 6.3 | `robots.txt` with CKAN's stock `Disallow: /api/` | not stopped: the rule names no address of this portal; `access.robots-api` pass |
+| 6.4 | 6.2 → `suggest --platform ckan --base-path /portal` → apply both → `check --sample 5` → `compare` | every drafted line holds `/portal/`; after: 19 pass, 6 fail; `compare` reports `access.robots-api` and `access.llms-txt`, fail to pass |
+| 6.5 | `/data.json` at the root of the host only | found there; the finding says `/portal/data.json` answered 404 |
+| 6.6 | `questions --per-template 5`, then `tasks --trace` with a script as in 4.3 (its `fetch` addresses under `/portal/`) | 18 questions; 18 of 18 right in three conditions; the guidance names `/portal/api/3/action` |
+| 6.7 | target `/portal/dataset/` (a page beneath), or the root of the host | no platform detected: give the installation's own path ([reference.md](reference.md)) |
+| 6.8 | 2.4 (`ckan-mcp-server` over stdio) | tools listed and judged, profile matches; no tool is called (`portal-not-requested`): 10 checks not-tested. As documented: a profile hands a server the portal's origin alone |
+
 ## Recording a pass
 
 Keep each run's directory (git-ignored). After a pass over the plan:
@@ -104,7 +119,7 @@ None of the five is a wrong finding by `check` on a correctly loaded site.
 
 ## Not covered
 
-- A portal under a path (`https://host/portal/`): neither site is set up that way.
+- DKAN under a path: only CKAN was set up that way (section 6).
 - A portal that refuses (401, 403, 429, a challenge page): the loopback fixtures in `tests/` cover these.
 - DKAN's publisher parent organisation, in 1.1 or 3.0: the loader leaves it out.
 - The OpenAI wire format, and any real model.
