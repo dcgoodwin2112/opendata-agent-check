@@ -70,7 +70,7 @@ Why each check is there, and how strong the evidence for it is: [checks.md](chec
 
 **The robots checks across versions.** Through 0.5.1 a disallow to any of 18 tokens failed both checks; from 0.6.0 they grade as above. A `compare` of a run from before with one after can report these findings as changed for a portal whose `robots.txt` is the same; and a change in what is counted, with the status the same, is not reported (`compare` reads statuses).
 
-**After 0.9.0.** `compare`: a run that detected no platform and a run of the same origin and target page that did are taken as runs of one portal (before, every change between them was listed as not comparable), with the note "the first run detected no platform". Its `access.robots-api` is compared only where `robots.txt` is what stopped it; a target that was not written whole is no known page. And a line says where the two catalogues declare different DCAT-US versions, since `catalogue.dcat-us-fields` can pass under either.
+**After 0.9.0.** `tasks --trace` and the `trace` command are new: an opt-in record of what was said in each trial (`trace.jsonl`), and one HTML page of it ([tasks.md](tasks.md), "A trace"). Without `--trace` a task run's files are what they were. `compare`: a run that detected no platform and a run of the same origin and target page that did are taken as runs of one portal (before, every change between them was listed as not comparable), with the note "the first run detected no platform". Its `access.robots-api` is compared only where `robots.txt` is what stopped it; a target that was not written whole is no known page. And a line says where the two catalogues declare different DCAT-US versions, since `catalogue.dcat-us-fields` can pass under either.
 
 **From 0.9.0.** `suggest` is new (see Suggest). `access.robots-api` gains `disallowed_to_this_client_at_portal` in its evidence: how many of the requests disallowed to this tool were at the portal's own origin. `suggest` drafts no `robots.txt` lines for a run made before it. Statuses and the results schema (0.5) are unchanged.
 
@@ -120,6 +120,10 @@ Exit status: 0 when the run finished and the files were written, whatever the fi
 - **A run that could not detect the platform** (both probes disallowed, as on a stock CKAN) needs `--platform` and `--base-path` (`/` for the root of the host) together; the drafts then say the platform is the operator's word. They are refused for a run that recorded its own. A run made with `--test-disallowed-api` detects the platform and needs neither.
 - **Nothing from the run is copied as text.** The origin, date, version, path and crawl delay are parsed and written anew or left out; no dataset title, summary or MCP address is written. The file is still a draft to read before it is published.
 - Reads results of schema 0.5 from a `check` run; a run that is not complete is accepted.
+
+## Trace
+
+`opendata-agent-check trace RUN_DIR [--out FILE]` makes one HTML page (`RUN_DIR/trace.html` by default) of a task run made with `tasks --trace`. It makes no request, reads `trace.jsonl`, `results.json` and, where it is there, `requests.jsonl`, and refuses files that are not of one run. What a trace holds and what the page shows: [tasks.md](tasks.md), "A trace".
 
 ## What the tool will and will not do
 

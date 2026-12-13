@@ -69,6 +69,7 @@ No model is called: `tasks` runs with a scripted model ([tasks.md](tasks.md)). A
 | 4.2 | CKAN | the same | 18 questions; with a script as in 4.3 (no MCP), 18 of 18 right in three conditions |
 | 4.3 | DKAN | `tasks` with a script whose answers are computed from the sample's CSV files, apart from the tool; four conditions, the MCP one over `/mcp` | 18 of 18 right in each condition; the report says no provider was asked |
 | 4.4 | DKAN | 4.3 on `robots=closed-api` | refused before any question: the portal's `robots.txt` keeps this client from its API |
+| 4.5 | DKAN | 4.3 with `--trace`, then `trace RUN_DIR` | `trace.jsonl` and `trace.html`, each readable by its owner only; the page shows all 72 trials with their calls, requests and answers; the non-public dataset is in neither |
 
 ## 5. Refusals and limits
 

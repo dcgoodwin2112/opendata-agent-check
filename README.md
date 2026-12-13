@@ -102,6 +102,15 @@ opendata-agent-check check https://data.example.gov/ --mcp-command node --mcp-ar
   --mcp-env NODE_EXTRA_CA_CERTS --profile ckan-mcp-server --out results
 ```
 
+## See what was said in a task run
+
+```bash
+opendata-agent-check tasks https://data.example.gov/ ... --trace --out tasks
+opendata-agent-check trace tasks
+```
+
+`--trace` keeps what the model was shown, what it replied and what its tool calls returned; `trace` makes one static HTML page of it. The files hold portal data and model text: [docs/tasks.md](docs/tasks.md), "A trace".
+
 ## Compare two runs
 
 ```bash

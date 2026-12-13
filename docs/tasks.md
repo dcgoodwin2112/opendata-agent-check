@@ -68,6 +68,7 @@ Options beyond `check`'s:
 | `--max-tokens N`, `--max-seconds S` | The run's allowance (default 2,000,000 tokens in and out together; 3,600 s). The last request can pass the token allowance |
 | `--max-requests N` | Portal request budget (default 240) |
 | `--mcp-max-calls N`, `--mcp-max-requests N` | The most MCP tool calls (default 120; up to 1,000), and the most requests written to the server, setup and teardown included (default 160; up to 1,200). Connections are capped at twice the request cap. A run of several attempts needs more than the defaults: see [validation.md](validation.md) |
+| `--trace` | Also write `trace.jsonl`: what was said in each trial ("A trace", below). Off by default |
 | `--price-in`, `--price-out` | Per million tokens. With both, an estimate of spend is printed. The tool ships no prices |
 
 Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request (a slow local model that takes longer fails each trial with `provider-error (timeout)`); at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
@@ -86,6 +87,24 @@ Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 to
 - For each condition `compare` also prints the count per attempt, how many questions were right more often, less often and as often, correct of all the trials both runs set out to make (completed or not: a run that lost trials and was right in the rest does not read as the better one), and for each run its trials cut short and skipped, by reason, and the work done (tokens, tool calls attempted, model requests) over all its trials. `--common-with RUN` (repeatable) keeps only the pairs that run completed too, so several comparisons count the same trials. How to use these for a before-and-after: [validation.md](validation.md).
 - A request made during a trial carries `condition` and `trial` (the trial's place in `tasks.trials`, from 1) in `requests.jsonl`. Both are written by this tool.
 - `requests.jsonl` holds every URL a model asked the portal for, query values removed. A model writes those paths: words of a question, or of its guess at an answer, can be in one. The expected answer cannot: no model is given it.
+
+## A trace: what was said (`--trace`)
+
+By default a task run writes no text a model, a portal or a server produced, but for the addresses a model asked for (in `requests.jsonl`, above). `tasks ... --trace` also writes `trace.jsonl`: for each trial, what the model was shown, each reply, each tool call the client ran with its arguments, what came back, and the answer read. Then:
+
+```bash
+opendata-agent-check trace tasks        # writes tasks/trace.html; --out FILE for another place
+```
+
+One HTML file with no script and no outside resource: each question, its trials, and each trial's steps in order, with the request lines of `requests.jsonl` beside the call that made them. It makes no request and adds no finding: it is for reading why a trial went as it did.
+
+- **A trace holds portal data and model text.** Each text is cleaned before it is written and capped (4,000 characters; a call's arguments 1,000; an answer 300); a cut is marked on the text that was cut. Replaced by `REDACTED`: this run's own secrets; an MCP server's session ids; in an address that starts with a scheme or a `/`, its credentials and the values of its query as in `requests.jsonl` (paging and shape values stay); a `name=value` whose name reads like a credential's (`;jsessionid=`, `#access_token=`); authorization lines; long tokens. An address written any other way (`host/path?q=...`, `path?q=...`) has its query value replaced up to the first quote only: a trace holds what a model wrote, search words among it. Taken out before the cleaning: characters that cannot be seen or that reorder text (controls, zero-width, bidirectional and tag characters, fillers, variation selectors), so that a value split by one is seen whole; unassigned and private-use characters are kept. The page takes none out: one it finds is shown as `\ufffd`. **Not** replaced: a value a record labels (`"keyword"`, `"author"`, `"password"`): in a record those are the data, and the model was shown them. So the page can differ from what the model read only where something was replaced or taken out. A trace of a non-public portal is as private as its data. Both files are written readable by their owner only.
+- **An answer beside the outcome `correct` is the answer.** Do not share a trace of hand-written questions whose answers must stay private. The trace holds no expected answer, fingerprint or question id (a hand-written question's id is made from its answer): questions are numbered.
+- A reply says how many tool calls it asked for; a call has an entry once the client reached it. Calls after one that ended the trial have none.
+- **Not recorded:** the name and arguments of a call the client did not run (they are the model's text, and the client does not send them back to the model either: the trace gives the client's reason); a judge's exchange; the key, any header, the provider's raw reply. The fixed text every trial opens with is printed from the tool, not from the file.
+- The file is at most 16 MiB: past that it ends with an entry saying it was cut, and the page says so. An error in the recorder costs the trace and nothing else: the report says no trace was kept.
+- `trace` refuses files that are not of one run, or not whole: the trace's header holds the SHA-256 of the `results.json` and `requests.jsonl` written with it, and every trial of `results.json` must be there, in order, as the trial and the question `results.json` holds in that place, to its end (unless the trace says it was cut). Without `requests.jsonl` the page lists no requests. An existing page is not written over, and `tasks` does not write into a directory that holds one. The text every trial opens with is printed only where the run's prompt version is this tool's.
+- A scripted run's trace shows the script's replies.
 
 ## What a model can and cannot do
 

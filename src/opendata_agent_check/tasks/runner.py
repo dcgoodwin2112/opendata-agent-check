@@ -74,8 +74,9 @@ MAX_TRIALS = 2000  # scheduled in one run: what a results file holds, and `compa
 
 
 class TaskRun:
-    def __init__(self, run, model, questions, options=None, judge=None, until=None, stopped=None):
+    def __init__(self, run, model, questions, options=None, judge=None, until=None, stopped=None, trace=None):
         questions, options = list(questions), options or Options()
+        self.trace = trace  # a `tasks.trace.Trace` where the run was asked to keep one (--trace)
         scheduled = len(questions) * len(options.conditions) * options.attempts
         if scheduled > MAX_TRIALS:
             raise ValueError(f"a task run schedules at most {MAX_TRIALS} trials")  # before anything is asked of anyone
@@ -185,6 +186,9 @@ class TaskRun:
             if self._client.ready:
                 self.listed = self._client.list_tools()
             self._tools["mcp"] = McpTools(self._client, channel, fetcher, redactor, self.refused)
+            if self.trace is not None:
+                # The ids this server gave are known to its client alone: a server, or a portal, can repeat one.
+                self.trace.also(self._client.without_sessions)
 
     def _unavailable(self, condition):
         """Why a condition cannot run, from the shared state as it is once all setup is done; or None."""
@@ -274,10 +278,15 @@ class TaskRun:
                 result.skipped.append(Skipped(question.id, condition, attempt, closed.get(condition) or result.ended))
                 continue
             self.fetcher.log.mark(condition, len(result.trials) + 1)
+            guidance = self.guidance if condition == "fetch-guided" else None
+            if self.trace is not None:
+                # The question's place in the file, not among those admitted: a stale one before it still counts.
+                place = next(number for number, of in enumerate(self.questions, 1) if of is question)
+                self.trace.asked(len(result.trials) + 1, place, condition, attempt, question.asked(), guidance)
             try:
                 trial = solve(self.model, question, key, condition, self._tools.get(condition) or Tools(), self.budget,
                               self.options.trial, self.fetcher.redactor, attempt=attempt,
-                              guidance=self.guidance if condition == "fetch-guided" else None, judge=self.judge)
+                              guidance=guidance, judge=self.judge, trace=self.trace)
             finally:
                 self.fetcher.log.mark()
             result.trials.append(trial)
@@ -300,6 +309,8 @@ class TaskRun:
                 result.ended = "model-closed"  # the path to the provider is closed for good
             elif outcome in ("limit", "refused") and reason in ("mcp-calls", "mcp-requests", "mcp"):
                 close(("mcp",), reason)
+            if self.trace is not None:
+                self.trace.end(trial)  # after the reason was settled above: what results.json will say
             # A trial that the portal stopped, or that met robots.txt at the API, changed the shared state: the
             # look before the next trial that would ask the portal closes what it must, with the same words.
         return result

@@ -65,6 +65,11 @@ def _load(path) -> dict:
         body = read_file(path)
     except OSError:
         raise CompareError("a results file could not be read") from None
+    return parse(body)
+
+
+def parse(body) -> dict:
+    """A results document from the bytes of its file: bounded, of a schema this tool reads, and valid to it."""
     document = jsonio.loads(body, limit=MAX_BYTES)
     version = document.get("schema_version") if isinstance(document, dict) else None
     if not isinstance(version, str) or version not in SUPPORTED_SCHEMAS:

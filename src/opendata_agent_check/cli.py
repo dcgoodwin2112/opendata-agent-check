@@ -9,7 +9,7 @@ import sys
 from . import __version__
 from . import compare as compare_runs
 from . import suggest as suggestions
-from . import dcatus, jsonio
+from . import dcatus, jsonio, tracepage
 from .checks.access import WAIVABLE
 from .fetcher import PACING_FLOOR, Fetcher, Limits
 from . import mcpstdio
@@ -26,7 +26,7 @@ from .tasks import questions as task_questions
 MAX_RESULTS_BYTES = 20 * 1024 * 1024
 
 USAGE_ERROR = ("opendata-agent-check: invalid arguments. Usage: opendata-agent-check check URL [options], "
-               "opendata-agent-check questions URL [options], opendata-agent-check tasks URL --questions FILE --provider P --model M [options], opendata-agent-check compare RUN_A RUN_B, or opendata-agent-check suggest RUN. Run opendata-agent-check check --help for the options.")
+               "opendata-agent-check questions URL [options], opendata-agent-check tasks URL --questions FILE --provider P --model M [options], opendata-agent-check compare RUN_A RUN_B, opendata-agent-check suggest RUN, or opendata-agent-check trace RUN_DIR. Run opendata-agent-check check --help for the options.")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -139,6 +139,10 @@ def build_parser():
     tasks.add_argument("--mcp-max-requests", type=int, default=task_commands.MCP_REQUESTS, metavar="N",
                        help="the most requests written to the MCP server, calls, setup and teardown together "
                             f"(default {task_commands.MCP_REQUESTS}; up to {task_commands.MAX_MCP_REQUESTS})")
+    tasks.add_argument("--trace", action="store_true",
+                       help="also write trace.jsonl: what the model was shown, what it replied and what its tool calls "
+                            "returned, redacted and capped. It holds portal data and model text; without this option "
+                            "none of that is written (requests.jsonl holds the addresses a model asked for)")
     tasks.add_argument("--out", default="oac-tasks", help="directory for results.json, requests.jsonl and report.md")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")
@@ -153,6 +157,9 @@ def build_parser():
                          help="the portal's platform, for a run that could not detect it (with --base-path)")
     suggest.add_argument("--base-path", metavar="PATH",
                          help="the path the platform is installed under, / for the root of the host (with --platform)")
+    trace = commands.add_parser("trace", help="make one HTML page of a task run's trace (tasks --trace)")
+    trace.add_argument("run", help="the directory of a task run made with --trace")
+    trace.add_argument("--out", metavar="FILE", help="the page to write (default: trace.html in the run's directory)")
     return parser
 
 
@@ -258,6 +265,25 @@ def main(argv=None) -> int:
             say(note)
         say(f"Wrote {' and '.join(files)} to {args.out}. They are drafts: read and edit them before anything is published."
             if files else "Nothing was drafted.")
+        return 0
+    if args.command == "trace":
+        out = args.out or os.path.join(args.run, tracepage.PAGE)
+        try:
+            page = tracepage.render(tracepage.read(args.run))
+            tracepage.write(out, page)
+        except tracepage.TraceError as exc:
+            say(f"opendata-agent-check: {exc}", sys.stderr)
+            return 2
+        except FileExistsError:
+            say("opendata-agent-check: the page's file is already there; choose another --out or remove it", sys.stderr)
+            return 2
+        except OSError:
+            say("opendata-agent-check: the page could not be written", sys.stderr)
+            return 2
+        except Exception:  # files someone handed over: whatever else they hold, no traceback and no page
+            say("opendata-agent-check: the run's files are not ones a page can be made of", sys.stderr)
+            return 2
+        say(f"Wrote {out}. It holds portal data and model text: share it as you would the data.")
         return 0
     if args.command not in ("check", "questions", "tasks"):
         print(USAGE_ERROR, file=sys.stderr)

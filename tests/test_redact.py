@@ -5,6 +5,23 @@ from opendata_agent_check.redact import MARK, Redactor, retry_after
 SECRET = "s3cr3t-Zx9Qv7Lp2"
 
 
+class Data(unittest.TestCase):
+    def test_data_keeps_labelled_values_and_loses_everything_else_text_does(self):
+        redactor = Redactor()
+        redactor.register_secret("registered-secret-991")
+        record = '{"keyword": ["water"], "author": "Jane Smith", "password": "content-here", "sessions": 4}'
+        self.assertEqual(redactor.data(record, limit=1000), record)
+        self.assertNotEqual(redactor.text(record, limit=1000), record)
+        given = ("a registered-secret-991 b Authorization: Bearer abcdef123456\nsee https://u:pw@h.test/x?api_key=zzzzzz&page=2 "
+                 "and //me:hunter2@host/y and zero\u200bwidth " + "x" * 2100)
+        for method in (redactor.data, redactor.text):
+            clean = method(given, limit=10 ** 6)
+            for hidden in ("registered-secret-991", "abcdef123456", "u:pw@", "zzzzzz", "hunter2", "\u200b", "x" * 2001):
+                self.assertNotIn(hidden, clean, (method.__name__, hidden))
+            self.assertIn("page=2", clean)
+        self.assertEqual(redactor.data("word " * 100, limit=20), redactor.text("word " * 100, limit=20))
+
+
 class LooseCredentials(unittest.TestCase):
     def test_userinfo_without_a_full_scheme_and_short_secret_names(self):
         from opendata_agent_check.redact import Redactor
