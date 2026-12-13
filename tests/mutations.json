@@ -12714,8 +12714,8 @@
   {
     "id": "so-tool-calls",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "            if trial.tool_calls >= limits.tool_calls:\n                return end(\"limit\", \"tool-calls\")\n",
-    "new": "",
+    "old": "            if trial.tool_calls >= limits.tool_calls or budget.expired():",
+    "new": "            if budget.expired():",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12723,8 +12723,8 @@
   {
     "id": "so-tool-calls-edge",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "            if trial.tool_calls >= limits.tool_calls:",
-    "new": "            if trial.tool_calls > limits.tool_calls:",
+    "old": "            if trial.tool_calls >= limits.tool_calls or budget.expired():",
+    "new": "            if trial.tool_calls > limits.tool_calls or budget.expired():",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12732,8 +12732,8 @@
   {
     "id": "so-time-between-calls",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "            if budget.expired():\n                return end(\"limit\", \"time\")\n",
-    "new": "",
+    "old": "            if trial.tool_calls >= limits.tool_calls or budget.expired():",
+    "new": "            if trial.tool_calls >= limits.tool_calls:",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -12768,8 +12768,8 @@
   {
     "id": "so-tool-stop",
     "file": "src/opendata_agent_check/tasks/solver.py",
-    "old": "                if given.stop is not None:\n                    return end(*given.stop)\n",
-    "new": "",
+    "old": "                    return end(*given.stop)\n            if given.refusal is not None:",
+    "new": "                    pass\n            if given.refusal is not None:",
     "tests": [
       "tests.test_task_solver"
     ]
@@ -14667,8 +14667,8 @@
   {
     "id": "rn-guidance-only-guided",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "guidance=self.guidance if condition == \"fetch-guided\" else None, judge=self.judge)",
-    "new": "guidance=self.guidance, judge=self.judge)",
+    "old": "            guidance = self.guidance if condition == \"fetch-guided\" else None\n",
+    "new": "            guidance = self.guidance\n",
     "tests": [
       "tests.test_task_runner"
     ]
@@ -15198,8 +15198,8 @@
   {
     "id": "rn-judge-passed",
     "file": "src/opendata_agent_check/tasks/runner.py",
-    "old": "guidance=self.guidance if condition == \"fetch-guided\" else None, judge=self.judge)",
-    "new": "guidance=self.guidance if condition == \"fetch-guided\" else None)",
+    "old": "guidance=guidance, judge=self.judge, trace=self.trace)",
+    "new": "guidance=guidance, trace=self.trace)",
     "tests": [
       "tests.test_task_judge"
     ]
@@ -15980,7 +15980,7 @@
   {
     "id": "c9-existing-out",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "    if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):",
+    "old": "    if any(os.path.lexists(os.path.join(args.out, name)) for name in (*OUTPUT_FILES, TRACE_FILE)):",
     "new": "    if False:",
     "tests": [
       "tests.test_task_command"
@@ -16242,8 +16242,8 @@
   {
     "id": "c9-time-one-end",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "judge=judge,\n                   until=until, stopped=stopped)",
-    "new": "judge=judge, stopped=stopped)",
+    "old": "judge=judge,\n                   until=until, stopped=stopped, trace=trace)",
+    "new": "judge=judge, stopped=stopped, trace=trace)",
     "tests": [
       "tests.test_task_command"
     ]
@@ -16404,8 +16404,8 @@
   {
     "id": "pe-stopped-given",
     "file": "src/opendata_agent_check/tasks/commands.py",
-    "old": "until=until, stopped=stopped)",
-    "new": "until=until)",
+    "old": "until=until, stopped=stopped, trace=trace)",
+    "new": "until=until, trace=trace)",
     "tests": [
       "tests.test_task_command"
     ]

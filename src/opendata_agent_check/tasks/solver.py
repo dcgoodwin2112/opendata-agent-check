@@ -108,7 +108,9 @@ def _size(history, definitions) -> int:
     return size
 
 
-def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1, guidance=None, judge=None) -> Trial:
+def solve(model, question, key, condition, tools, budget, limits, redactor, attempt=1, guidance=None, judge=None,
+          trace=None) -> Trial:
+    """`trace`, where one is kept (`tasks.trace.Trace`), is told what was said; it changes nothing here."""
     trial = Trial(question.id, condition, attempt)
 
     def end(outcome, reason=None):
@@ -120,7 +122,7 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
     history = [{"role": "user", "text": text}]
     definitions = tools.definitions()
     names = {definition["name"] for definition in definitions}
-    issued = 0
+    issued, pending = 0, []  # pending: the trace's entries for results the model has not yet been sent
     if shown_chars > limits.data_chars:
         return end("limit", "data")  # the question alone is more than a trial may show
     while True:
@@ -139,6 +141,10 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             # Why nothing was sent is carried, not guessed: the caller's own gate, the run's time, a cap of the path.
             return end("limit", budget.why if error.reason == "gate" else "time" if error.reason == "time" else "model-requests")
         trial.turns += 1
+        if trace is not None:
+            trace.shown(pending)  # the request that carried them was answered
+            trace.reply(trial.turns, reply)
+        pending = []
         if reply.stop == "length":
             return end("limit", "output-tokens")  # cut short: "ANSWER: 7" may have been on its way to "70"
         if not reply.calls:
@@ -147,12 +153,14 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             return end("limit", "turns")  # no turn is left to read what these calls would return
         calls, results, refused = [], [], []
         for call in reply.calls:
-            if trial.tool_calls >= limits.tool_calls:
-                return end("limit", "tool-calls")
-            if budget.expired():
-                return end("limit", "time")
+            if trial.tool_calls >= limits.tool_calls or budget.expired():
+                stop = ("limit", "tool-calls" if trial.tool_calls >= limits.tool_calls else "time")
+                if trace is not None:
+                    trace.not_run(trial.turns, issued + 1, "stopped", stop)
+                return end(*stop)
             trial.tool_calls += 1
             issued += 1
+            since = trace.mark() if trace is not None else None
             call_id = f"c{issued}"  # the client's own: two calls never share one, and none is a provider's text
             if call.name not in names:
                 given = Result(refusal=shown.NO_SUCH_TOOL)
@@ -161,12 +169,18 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
             else:
                 given = tools.run(call.name, call.arguments, budget.until)
                 if given.stop is not None:
+                    if trace is not None:
+                        trace.not_run(trial.turns, issued, "stopped", given.stop, since)
                     return end(*given.stop)
             if given.refusal is not None:
+                if trace is not None:
+                    trace.not_run(trial.turns, issued, "refused", given.refusal, since)
                 # A call the client would not run is not sent back at all: its name and arguments are the
                 # model's own text, and can hold portal text copied out of a data field. The client says so.
                 refused.append(given.refusal)
                 continue
+            if trace is not None:
+                pending.append(trace.ran(trial.turns, issued, call, given, since))
             message, count = shown.result(call.name, given.note, given.data, redactor)
             shown_chars += count
             if shown_chars > limits.data_chars:
@@ -185,6 +199,8 @@ def solve(model, question, key, condition, tools, budget, limits, redactor, atte
     if kind != "answer":
         trial.declined = kind == "declined"
         return end("no-answer")
+    if trace is not None:
+        trace.answer(answer)
     outcome = grader.grade(key, answer)  # the first use of the key
     if outcome != "ungraded":
         return end(outcome)

@@ -1,5 +1,6 @@
 """The results document, its schema check, and the three output files."""
 
+import hashlib
 import json
 import os
 import re
@@ -12,6 +13,11 @@ from . import USER_AGENT, __version__
 SCHEMA_VERSION = "0.5"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
 OUTPUT_FILES = ("results.json", "requests.jsonl", "report.md")
+TRACE_FILE = "trace.jsonl"  # a task run's, where it was asked for (--trace)
+TRACE_WRITTEN = ("A trace was kept (`trace.jsonl`, asked for with `--trace`): what the model was shown, what it replied and what "
+                 "its tool calls returned. It holds portal data and model text, and is as private as they are. An answer "
+                 "beside the outcome `correct` is the answer: do not share a trace of questions whose answers must stay private.")
+TRACE_FAILED = "A trace was asked for (`--trace`) and could not be kept: no `trace.jsonl` was written. Nothing else is affected."
 MAX_ITEMS = 60  # rows kept under one finding
 CHECKS_PAGE = "https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md"
 MAX_ERRORS = 50  # schema errors gathered before validation stops looking
@@ -126,8 +132,9 @@ def tally(document) -> str:
     return f"{len(findings)} check{'' if len(findings) == 1 else 's'}, by the status of each: {counts}. {whole}"
 
 
-def publish(directory, contents) -> None:
-    """Write files ({name: text}) into a directory: every one or none, and never over or through what is there."""
+def publish(directory, contents, private=()) -> None:
+    """Write files ({name: text}) into a directory: every one or none, and never over or through what is there.
+    A name in `private` is made readable by its owner alone, from the moment it is staged."""
     os.makedirs(directory, exist_ok=True)
     existing = [name for name in contents if os.path.lexists(os.path.join(directory, name))]
     if existing:
@@ -150,7 +157,9 @@ def publish(directory, contents) -> None:
             stage = os.open(workspace, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=pinned)
         within = {"dir_fd": stage} if _AT else {}
         for name in contents:
-            handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, **within)
+            handle = os.open(staged(name), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600 if name in private else 0o644, **within)
+            if name in private:
+                os.fchmod(handle, 0o600)  # whatever the umask would have left
             with open(handle, "w", encoding="utf-8") as stream:
                 stream.write(contents[name])
         for name in contents:
@@ -194,6 +203,7 @@ class Results:
         self._sample = None
         self._mcp = None
         self._tasks = None
+        self.trace_note = None  # one of two fixed sentences, where a task run was asked for a trace
         self._untested = set()  # findings with something refused or not tested, counted before rows are capped
         # For report.md only, as the checks gave them (redaction can make two keys read alike): the rows of the checks
         # made over distributions, and the sampled dataset each distribution is of.
@@ -342,7 +352,10 @@ class Results:
         if document["tasks"] is not None:
             from .tasks import record
 
-            return "\n".join(record.report(document, _cell))
+            lines = record.report(document, _cell)
+            if self.trace_note:
+                lines = [*lines, "## Trace", "", self.trace_note, ""]
+            return "\n".join(lines)
         run = document["run"]
         lines = [
             "# opendata-agent-check report",
@@ -484,8 +497,10 @@ class Results:
         lines += ["", "Every request, sent or blocked, is in `requests.jsonl`.", ""]
         return "\n".join(lines)
 
-    def write(self, directory) -> dict:
-        """Write results.json, requests.jsonl and report.md. Returns the document."""
+    def write(self, directory, trace=None) -> dict:
+        """Write results.json, requests.jsonl and report.md. Returns the document. With `trace` (a task run's
+        `Trace`), trace.jsonl too, in the same set and readable by its owner alone; where the trace failed, the
+        report says so and the other three are written as they would have been."""
         document = self.document()
         errors = validate(document, load_schema())
         if errors:
@@ -494,7 +509,16 @@ class Results:
         contents = {
             "results.json": json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n",
             "requests.jsonl": self._fetcher.log.dumps(),
-            "report.md": self.report(document),
         }
-        publish(directory, contents)
+        private = ()
+        if trace is not None:
+            digest = lambda name: hashlib.sha256(contents[name].encode("utf-8")).hexdigest()
+            text = trace.dumps({"tool_version": document["tool"]["version"], "results_sha256": digest("results.json"),
+                                "requests_sha256": digest("requests.jsonl")})
+            if text is None:
+                self.trace_note = TRACE_FAILED
+            else:
+                contents[TRACE_FILE], private, self.trace_note = text, (TRACE_FILE,), TRACE_WRITTEN
+        contents["report.md"] = self.report(document)
+        publish(directory, contents, private)
         return document

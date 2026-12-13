@@ -139,6 +139,10 @@ def build_parser():
     tasks.add_argument("--mcp-max-requests", type=int, default=task_commands.MCP_REQUESTS, metavar="N",
                        help="the most requests written to the MCP server, calls, setup and teardown together "
                             f"(default {task_commands.MCP_REQUESTS}; up to {task_commands.MAX_MCP_REQUESTS})")
+    tasks.add_argument("--trace", action="store_true",
+                       help="also write trace.jsonl: what the model was shown, what it replied and what its tool calls "
+                            "returned, redacted and capped. It holds portal data and model text; without this option "
+                            "none of that is written anywhere")
     tasks.add_argument("--out", default="oac-tasks", help="directory for results.json, requests.jsonl and report.md")
     compare = commands.add_parser("compare", help="compare two runs")
     compare.add_argument("run_a", help="the earlier run: its results.json, or the directory holding it")

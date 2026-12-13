@@ -13,11 +13,12 @@ from ..fetcher import PACING_FLOOR, Fetcher, Limits, McpLimits, ModelLimits
 from ..mcpbroker import FORMAT as PROFILE_FORMAT
 from ..netpolicy import UrlError
 from ..redact import MARK
-from ..results import OUTPUT_FILES, Results
+from ..results import OUTPUT_FILES, TRACE_FAILED, TRACE_FILE, TRACE_WRITTEN, Results
 from ..run import Options, Run
 from ..sample import MAX_SAMPLE
 from . import providers, questions as q, record
 from .runner import CONDITIONS, MAX_TRIALS, Options as TaskOptions, TaskRun
+from .trace import Trace
 from .solver import Limits as TrialLimits
 from .scripted import MAX_BYTES as SCRIPT_BYTES, ScriptError, Scripted
 
@@ -188,7 +189,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             raise UrlError("--mcp-command: the program's environment would hold the model key; it is not started")
         if key is not None and any(key in part for part in command.argv):
             raise UrlError("--mcp-command: the program's arguments would hold the model key; it is not started")
-    if any(os.path.lexists(os.path.join(args.out, name)) for name in OUTPUT_FILES):
+    if any(os.path.lexists(os.path.join(args.out, name)) for name in (*OUTPUT_FILES, TRACE_FILE)):
         raise UrlError("the output directory already holds results; choose another --out or remove them")
     # The model path's cap is the bound that is printed: every turn of every trial with its retries, and a
     # judge's request for each trial where one is named. Not a smaller number that would end a run the bound allows.
@@ -285,9 +286,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         # are another installation's.
         raise UrlError("--questions: the questions file was made for another portal or platform")
     # 6. The bounds, said before a model or a server is asked anything.
+    # Kept only when asked for: the one output of a task run that holds what was said.
+    trace = Trace(redactor, fetcher.log) if getattr(args, "trace", False) else None
     task = TaskRun(run, model, questions, TaskOptions(conditions=conditions, attempts=args.trials, guidance=args.guidance,
                                                       max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge,
-                   until=until, stopped=stopped)
+                   until=until, stopped=stopped, trace=trace)
     bounds = task.bounds()
     said = (f"Up to {bounds['trials']} trials ({bounds['questions']} questions, {bounds['conditions']} conditions, "
             f"{bounds['attempts']} attempt(s)); up to {bounds['model_requests']} "
@@ -329,7 +332,7 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             tools={"count": len(listed.tools) if listed is not None else 0, "complete": bool(listed and listed.complete),
                    "reason": (listed.reason or None) if listed is not None else "not-listed", "approx_tokens": None},
             profile=None if paired is None else dict(paired, format=PROFILE_FORMAT, tools=grant["tools"]))
-    written = results.write(args.out)["tasks"]
+    written = results.write(args.out, trace=trace)["tasks"]
     for condition, state in written["conditions"].items():
         row = written["counts"].get(condition)
         if row is None:
@@ -341,5 +344,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
             + (f"; closed ({state['closed']})" if state["closed"] else ""))
     if written["ended"]:
         say(f"The run ended early: {written['ended']}.")
-    say(f"Wrote results.json, requests.jsonl and report.md to {args.out}")
+    if trace is not None and results.trace_note == TRACE_FAILED:
+        say("The trace could not be kept: no trace.jsonl was written. The run's other files are not affected.")
+    kept = trace is not None and results.trace_note == TRACE_WRITTEN
+    say(f"Wrote results.json, requests.jsonl{', trace.jsonl' if kept else ''} and report.md to {args.out}")
+    if kept:
+        say("trace.jsonl holds portal data and model text, and with them the answers a model got right: "
+            "share it as you would the data. A page of it: opendata-agent-check trace " + str(args.out))
     return 0
