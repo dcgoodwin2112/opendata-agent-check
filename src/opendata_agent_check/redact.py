@@ -290,8 +290,8 @@ class Redactor:
 
     def data(self, value, limit: int = 300) -> str:
         """As `text`, for data that is kept to be read as data (a task run's trace): everything `text` removes but
-        labelled values. A record's `"keyword": [...]` or `author: ...` is content there, and the rule that
-        reads a label as a credential's name would take the value. This run's own secrets, URL credentials and
+        values labelled as a record labels them. A record's `"keyword": [...]` or `author: ...` is content there,
+        and the rule that reads a label as a credential's name would take the value; `name=value` is still taken. This run's own secrets, URL credentials and
         query values, authorization lines, scheme tokens, long tokens and hidden characters still go."""
         return self._text(value, limit, False)
 
@@ -306,7 +306,12 @@ class Redactor:
         # An unbroken run this long is no evidence anyone reads, and the bounded
         # patterns below cannot see a credential that spans it.
         text = _LONG_TOKEN.sub(MARK, text)
-        text = _pairs_and_userinfo(text) if labelled else _LOOSE_USERINFO.sub("", text)
+        if labelled:
+            text = _pairs_and_userinfo(text)
+        else:
+            # Of the labelled forms only `name=value`, as in a path or a fragment (`;jsessionid=`, `#access_token=`):
+            # not `"name": value`, which is how a record holds its data.
+            text = _LOOSE_USERINFO.sub("", _PATH_PAIR.sub(lambda m: f"{m.group(1)}={MARK}", text))
         text = _CONTROL.sub("", text)
         if len(text) > limit:
             text = text[: max(limit - 1, 0)] + "…"

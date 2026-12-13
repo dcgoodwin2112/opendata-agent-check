@@ -14,7 +14,8 @@ from .test_cli import run as cli
 from .test_task_command import SCRIPT
 from .test_task_trace import Written
 
-HOSTILE = '</pre><script>alert(1)</script><img src=x onerror="go()"> & ‮evil⁦ javascript:alert(2) \'q\' HOSTILE-MARK'
+html_of = lambda text: __import__("html").escape(text, quote=True)
+HOSTILE = '</pre><script>alert(1)</script><img src=x onerror="go()"> & \u202eevil\u2066 javascript:alert(2) \'q\' HOSTILE-MARK'
 TAGS = {"html", "head", "meta", "title", "style", "body", "h1", "h2", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr",
         "th", "td", "details", "summary", "section", "pre", "code", "div", "span", "dl", "dt", "dd", "b", "br"}
 ATTRIBUTES = {"lang", "charset", "http-equiv", "content", "name", "class", "colspan"}
@@ -38,7 +39,7 @@ def hostile(value):
     """Every string of an entry replaced, but for the members a trace's reader checks as words."""
     if isinstance(value, dict):
         return {key: (item if key in ("kind", "condition", "state", "format", "results_sha256", "requests_sha256", "why",
-                                      "outcome", "reason") else hostile(item)) for key, item in value.items()}
+                                      "outcome", "reason", "cut") else hostile(item)) for key, item in value.items()}
     if isinstance(value, list):
         return [hostile(item) for item in value]
     return HOSTILE if isinstance(value, str) else value
@@ -130,8 +131,9 @@ class Page(Written):
         text = " ".join(seen.text)
         self.assertGreater(text.count("HOSTILE-MARK"), 10)
         self.assertIn("<script>alert(1)</script>", text)  # there as text, as it was written
-        self.assertNotIn("‮", page)
-        self.assertNotIn("⁦", page)
+        self.assertNotIn("\u202e", page)
+        self.assertNotIn("\u2066", page)
+        self.assertIn("\ufffdevil\ufffd", page)  # marked where it stood, so that nothing on either side of it is joined
         self.assertEqual(page.count("</pre>"), page.count("<pre"))
 
     def test_an_unsent_request_is_shown_without_its_address(self):
@@ -222,7 +224,7 @@ class Page(Written):
 
         self.edited_results(change)
         page = self.page()
-        self.assertIn("<code>http://127.0.0.1//here</code>", page)
+        self.assertIn("<code>http://127.0.0.1/\ufffd/here</code>", page)
         self.assertIn("<tr><td>alone</td><td>other of other</td><td>2</td><td>other</td></tr>", page)
         self.assertIn("at most other model replies", page)
         self.assertIn("The text every trial opened with is not shown", page)
@@ -234,6 +236,24 @@ class Page(Written):
         self.assertEqual((code, out, err.count("\n"), "Traceback" in err, (self.out / "trace.html").exists()), (2, "", 1, False, False))
         with mock.patch.object(tracepage, "PAGE_BYTES", 2000):
             self.refused("larger than one this tool writes")
+
+    def test_a_cut_is_marked_on_the_member_that_was_cut(self):
+        self.made()
+        rows = self.lines()
+        call = next(row for row in rows if row["kind"] == "call" and row["state"] == "ran")
+        call["cut"] = ["arguments"]
+        end = next(row for row in rows if row["kind"] == "end" and "answer" in row)
+        end["cut"] = ["answer"]
+        first = next(row for row in rows if row["kind"] == "asked")["question"]
+        for row in rows:  # every trial of a question was asked the same, a cut included
+            if row["kind"] == "asked" and row["question"] == first:
+                row["fields"][0]["cut"] = ["value"]
+        self.rewrite(rows)
+        page = self.page()
+        self.assertIn(f'<pre class="model">{html_of(call["arguments"])}<br>[cut here]</pre>', page)
+        self.assertIn(f'<pre class="model">{html_of(end["answer"])}<br>[cut here]</pre>', page)
+        self.assertRegex(page, r"<dd>[^<]* \[cut here\]</dd>")
+        self.assertEqual(page.count("[cut here]"), 3)
 
     def test_a_trial_the_results_do_not_hold_is_refused(self):
         self.made()
@@ -285,6 +305,9 @@ class Page(Written):
             (change(call, requests=[99999]), "not this trial's in requests.jsonl"),
             (rows[:3] + [{"kind": "cut", "why": "size"}] + rows[3:4], "after the one that says the file was cut"),
             (rows[1:], "opens with its header"),
+            (change(asked[1], sentence="Another question?") if rows[asked[1]]["question"] == rows[asked[0]]["question"] else
+             change(asked[2], sentence="Another question?"), "not the one its earlier trials were asked"),
+            (rows[:end] + [{"kind": "cut", "why": "trial", "trial": rows[end]["trial"]}] + rows[end + 1:], "before the last one ended"),
             (rows + [rows[0]], "opens with its header"),
             (rows[:call - 1] + [rows[call], rows[call - 1]] + rows[call + 1:], "a call of no reply before it"),
             (rows[:call + 1] + [dict(rows[call], call=98, requests=[]), dict(rows[call], call=99, requests=[])] + rows[call + 1:],
@@ -314,12 +337,16 @@ class Page(Written):
                  ({key: value for key, value in rows[reply].items() if key != "text"}, "no member text"),
                  (dict(rows[refused], name="fetch"), "holds no name"), (dict(rows[refused], state="done"), "not a call"),
                  (dict(rows[refused], requests=["1"]), "not a call"), ({"kind": "cut", "why": "bored"}, "not a reason"),
-                 (dict(rows[reply], text="\ud800"), "cannot be encoded")]
+                 (dict(rows[reply], text="\ud800"), "cannot be encoded"), (dict(rows[reply], z=[[]] * 5), "a member no entry of its kind has"),
+                 (dict(rows[reply], cut=["turn", "nothing"]), "a cut of no member"), (dict(rows[reply], cut=["text"] * 20), "a cut of no member"),
+                 (dict(rows[reply], cut=[1]), "a cut of no member")]
         for entry, words in cases:
             self.rewrite(rows[:reply] + [entry] + rows[reply + 1:])
             self.refused(words, f"line {reply + 1}")
         self.rewrite([dict(rows[0], format="another/1")] + rows[1:])
         self.refused("not of a format")
+        self.rewrite([dict(rows[0], caps={"text": [[]] * 5})] + rows[1:])
+        self.refused("caps are a few numbers")
         for member, value in (("caps", "none"), ("prompt_version", ["1"]), ("tool_version", None)):
             self.rewrite([dict(rows[0], **{member: value})] + rows[1:])
             self.refused(f"member {member}", "line 1")

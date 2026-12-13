@@ -23,19 +23,34 @@ STATES = ("ran", "refused", "stopped")
 _RESERVED = 1024  # bytes kept back for the header and the entry that says the file was cut
 # An address with a query, wherever it stands in a text: read as a URL (as the request log reads one), since as
 # free text a quote in a query value ends the value for the redactor and not for a server.
-_ADDRESS = re.compile(r"(?:https?://|(?<![\w/.:])/)[^\s?#<>\"]*\?[^\s<>\"]*")
+# From a scheme or a leading slash to the next white space: a query's value ends where the address does.
+_ADDRESS = re.compile(r"(?i)(?:\b[a-z][a-z0-9+.\-]{1,20}://|(?<![\w/.:])/)[^\s?#]*\?\S*")
+_AFTER = ".,;:!?)]}\"'>"  # what ends a sentence, a bracket or a quotation is not part of the address before it
 
 
 _KEPT = "\n\t"
-_ALSO_HIDDEN = frozenset("\u034f\u2028\u2029") | {chr(code) for code in (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))}
+# Beyond controls (Cc), format characters (Cf) and lone surrogates (Cs): what else takes no room or cannot be told
+# from none. Line and paragraph separators, the grapheme joiner, variation selectors, fillers, blank braille, the
+# object replacement character, and the vowel and free variation marks that are ignorable by default.
+_ALSO_HIDDEN = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2028\u2029\u2800\u3164\uffa0\ufffc") | {
+    chr(code) for code in (*range(0x180B, 0x1810), *range(0xFE00, 0xFE10), *range(0x1D159, 0x1D15A), *range(0xE0100, 0xE01F0))}
+_HIDDEN_KINDS = ("Cc", "Cf", "Cs")  # the same in every version of Unicode this tool can run with: no unassigned, no private use
+
+
+def hidden(character) -> bool:
+    return character not in _KEPT and (unicodedata.category(character) in _HIDDEN_KINDS or character in _ALSO_HIDDEN)
 
 
 def visible(text: str) -> str:
-    """A text without what cannot be seen or reorders what can: every control but a line feed and a tab, every
-    format character (zero width, bidirectional, tags), line and paragraph separators, variation selectors.
-    One set for the recorder and for the page: a character taken out later than the cleaning could put back
-    together a value the cleaning did not see whole."""
-    return "".join(c for c in text if c in _KEPT or not (unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Cn") or c in _ALSO_HIDDEN))
+    """A text without what cannot be seen or reorders what can. For the recorder, before anything is cleaned: a
+    value split by such a character is then seen whole. Never used after cleaning, where taking a character out
+    could put a value back together: the page marks one it finds (`marked`), and takes none out."""
+    return "".join(c for c in text if not hidden(c))
+
+
+def marked(text: str) -> str:
+    """As `visible`, with a mark where each such character stood: nothing on either side of it is joined."""
+    return "".join("\ufffd" if hidden(c) else c for c in text)
 
 
 class Trace:
@@ -47,43 +62,62 @@ class Trace:
         self.entries, self.failed, self.full = [], False, False
         self._also = []  # further cleaning only its owner can do: an MCP client's, of the session ids it was given
         self._bytes, self._trial, self._in_trial, self._trial_cut = 0, None, 0, False
+        self._dropped = False  # while a value that is not text is cleaned: whether any of it was left out
 
     def also(self, clean) -> None:
         """Have every text cleaned by one more function, once nothing hidden is left in it and before the run's
-        redactor can change any part of what the function looks for."""
+        redactor can change any part of what the function looks for, and again after it."""
         self._also.append(clean)
 
     def _clean(self, value, cap) -> tuple:
         """(text, whether it was cut). Cleaned whole, then cut: a secret is never cut in two and left."""
         if not isinstance(value, str):
             # Cleaned leaf by leaf, then serialised: a secret that holds a quote is not hidden by its own escape.
-            text = json.dumps(self._walk(value, cap=cap), ensure_ascii=False, sort_keys=True)
-            return (text[:cap], True) if len(text) > cap else (text, False)
-        value = visible(value)
-        for clean in self._also:
-            value = clean(value)
-        value = _ADDRESS.sub(lambda match: self._redactor.url(match.group(0)), value)
-        # `data` takes this run's registered secrets, then credential shapes (not labelled values: this is data);
-        # `secrets`, what the fetcher alone can hide (a short piece of an MCP endpoint's address).
-        clean = visible(self._redactor.secrets(self._redactor.data(value, limit=10 ** 9)))
+            # Then once over the whole: a number is no leaf that is cleaned, and a secret can be one.
+            self._dropped = False
+            text = self._owner(self._redactor.secrets(json.dumps(self._walk(value, cap=cap), ensure_ascii=False, sort_keys=True)))
+            return (text[:cap], True) if len(text) > cap or self._dropped else (text, False)
+        value = self._owner(visible(value))
+        value = _ADDRESS.sub(self._address, value)
+        # `data` takes this run's registered secrets, then credential shapes (not what a record labels: this is
+        # data); `secrets`, what the fetcher alone can hide (a short piece of an MCP endpoint's address). Then the
+        # owners' cleaning again: taking a credential out of the middle of a text can bring two parts of an id together.
+        clean = self._owner(self._redactor.secrets(self._redactor.data(value, limit=10 ** 9)))
         return (clean[:cap], True) if len(clean) > cap else (clean, False)
+
+    def _owner(self, text) -> str:
+        for clean in self._also:
+            text = clean(text)
+        return text
+
+    def _address(self, match) -> str:
+        """An address in a text, read as a URL. What closes a sentence or a bracket after it is left where it was
+        (so `Do you mean /api/1/search?` is read as an address with no query, and comes back as written)."""
+        raw = match.group(0)
+        address = raw.rstrip(_AFTER)
+        return self._redactor.url(address) + raw[len(address):]
 
     def _member(self, entry, name, value, cap) -> None:
         entry[name], cut = self._clean(value, cap)
         if cut:
-            entry["cut"] = True
+            entry.setdefault("cut", []).append(name)  # which member: the page marks that one
 
     def _walk(self, value, depth=0, cap=ARGUMENTS):
         """A value that is not a string (a call's arguments, a question's list) with every key and every string
         cleaned where it lies, before serialising."""
         if depth > 8:
+            self._dropped = True
             return "…"
+        if isinstance(value, (dict, list, tuple)) and len(value) > 50:
+            self._dropped = True  # what is left out is said, as a cut is
         if isinstance(value, dict):
             return {self._clean(str(key), NAME)[0]: self._walk(item, depth + 1, cap) for key, item in list(value.items())[:50]}
         if isinstance(value, (list, tuple)):
             return [self._walk(item, depth + 1, cap) for item in list(value)[:50]]
         if isinstance(value, str):
-            return self._clean(value, cap)[0]
+            text, cut = self._clean(value, cap)
+            self._dropped = self._dropped or cut
+            return text
         if value is None or isinstance(value, (bool, int)) or (isinstance(value, float) and value == value and abs(value) != float("inf")):
             return value
         return self._clean(str(value), cap)[0]
@@ -190,7 +224,7 @@ class Trace:
         if answer is not None:
             entry["answer"] = answer[0]
             if answer[1]:
-                entry["cut"] = True
+                entry["cut"] = ["answer"]
         self._answer = None
         self._add(entry, last=True)
 

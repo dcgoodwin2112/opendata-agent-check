@@ -221,13 +221,58 @@ class Recorded(unittest.TestCase):
         self.assertEqual(listed[0]["title"], f"Stations {MARK}")
         self.assertNotIn("7731", self.text)
 
+    def test_a_number_can_be_a_secret_and_an_id_is_not_put_back_together_by_the_cleaning(self):
+        redactor = Redactor()
+        redactor.register_secret("123456789")
+        self.trace = Trace(redactor)
+        self.trace.also(lambda text: text.replace("QUJD/REVGR0g=", MARK))
+        self.assertEqual(self.trace._clean({"id": 123456789, "all": [123456789, 1.5]}, 1000)[0], '{"all": [%s, 1.5], "id": %s}' % (f"{MARK}", f"{MARK}"))
+        # Taking the credential out of the middle would leave the id whole: its owner looks again afterwards.
+        self.assertNotIn("QUJD/REVGR0g=", self.trace._clean("id QUJD/x:y@REVGR0g= end", 4000)[0])
+        self.assertNotIn("QUJD/REVGR0g=", self.trace._clean({"k": "id QUJD/REVGR0g= end"}, 4000)[0])
+        # And before: cleaned as data first, only the part after `=` of this id would go.
+        self.trace.also(lambda text: text.replace("QQ-sess=AbCdEf123", MARK).replace("987654321", MARK))
+        self.assertEqual(self.trace._clean("id QQ-sess=AbCdEf123 end", 4000)[0], f"id {MARK} end")
+        self.assertEqual(self.trace._clean({"n": 987654321}, 4000)[0], '{"n": %s}' % MARK)  # an id that is all digits, given as a number
+
+    def test_an_address_in_a_sentence_and_a_credential_in_a_path(self):
+        clean = lambda text: Trace(Redactor())._clean(text, 4000)[0]
+        for given, wanted in (
+                ("Do you mean /api/1/search? I think so.", "Do you mean /api/1/search? I think so."),
+                ("(see /a?limit=5).", "(see /a?limit=5)."),
+                ("[next](/api?page=2) and more", "[next](/api?page=2) and more"),
+                ("HTTPS://portal.test/a?api_key=ab'cdef-private&page=2", f"https://portal.test/a?api_key={MARK}&page=2"),
+                ("ftp://h.test/a?who=o'neil-private", f"ftp://h.test/a?who={MARK}"),
+                ('/api/1/search?fulltext=ab"cd-private-words&limit=1 next', f"/api/1/search?fulltext={MARK}&limit=1 next"),
+                ("/api/1/search?fulltext=a<b>-private-words", f"/api/1/search?fulltext={MARK}"),
+                ('"/x?q=se\'cret-private",', f'"/x?q={MARK}",'),
+                ("/datastore/dump/abc;jsessionid=5F4DCC3B5AA765D61D8327DEB882CF99 x", f"/datastore/dump/abc;jsessionid={MARK} x"),
+                ("/cb#access_token=eyJhbGciOiJIUzI1NiJ9.e30.abc", f"/cb#access_token={MARK}"),
+                ("/api/3/action/x/api_key=0123456789abcdef/y", f"/api/3/action/x/api_key={MARK}/y")):
+            self.assertEqual(clean(given), wanted, given)
+
+    def test_what_takes_no_room_is_taken_out_whatever_its_kind(self):
+        redactor = Redactor()
+        redactor.register_secret("mcp-token-0042")
+        trace = Trace(redactor)
+        for hidden in "\u17b4\u17b5\u180b\u180f\u3164\u115f\u1160\uffa0\u2800\U0001d159\ufffc":
+            self.assertEqual(trace._clean(f"a mcp-token{hidden}-0042 b", 100)[0], f"a {MARK} b", hex(ord(hidden)))
+        # Unassigned and private use characters are kept (what they are differs between versions of Unicode, and
+        # some data uses the second for rare characters of names): so a value split by one stays split, here and on the page.
+        self.assertEqual(trace._clean("a mcp-token\ue000-0042 \U000e0fff b", 100)[0], "a mcp-token\ue000-0042 \U000e0fff b")
+        self.assertEqual(tracing.marked("a\u200bb\rc\ue000d\ne"), "a\ufffdb\ufffdc\ue000d\ne")
+
     def test_caps_and_the_mark_of_a_cut(self):
         long = "word " * 3000
         self.run_trial([calls(("echo", {"text": long}), text=long), answer("9" * 400)])
         reply, call, _, end = self.rows[2:]
         self.assertEqual((len(reply["text"]), reply["cut"], len(call["data"]), len(call["arguments"]), call["cut"]),
-                         (tracing.TEXT, True, tracing.TEXT, tracing.ARGUMENTS, True))
-        self.assertEqual((len(end["answer"]), end["cut"]), (tracing.SHORT, True))
+                         (tracing.TEXT, ["text"], tracing.TEXT, tracing.ARGUMENTS, ["arguments", "data"]))
+        self.assertEqual((len(end["answer"]), end["cut"]), (tracing.SHORT, ["answer"]))
+        # What is left out of a value that is not text is said too: more items than are kept, or deeper than is read.
+        self.run_trial([calls(("echo", {"ids": list(range(60)), "text": "x"})), calls(("echo", {"deep": [[[[[[[[[["x"]]]]]]]]]], "text": "x"})),
+                        calls(("echo", {"ids": list(range(50)), "text": "x"})), answer("7")])
+        self.assertEqual([row.get("cut") for row in self.rows if row["kind"] == "call"], [["arguments"], ["arguments"], None])
         self.run_trial([answer("7")])
         self.assertFalse([row for row in self.rows if "cut" in row])
 

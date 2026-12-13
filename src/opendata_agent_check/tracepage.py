@@ -15,7 +15,7 @@ from .requestlog import CONDITIONS
 from .tasks import shown
 from .tasks.model import STOPS
 from .results import TRACE_PAGE as PAGE
-from .tasks.trace import ARGUMENTS, FORMAT, MAX_BYTES, NAME, SHORT, STATES, TEXT, TRIAL_ENTRIES, visible
+from .tasks.trace import ARGUMENTS, FORMAT, MAX_BYTES, NAME, SHORT, STATES, TEXT, TRIAL_ENTRIES, marked
 
 READ_BYTES = 20 * 1024 * 1024  # of each file: more than a trace is ever written with
 PAGE_BYTES = 128 * 1024 * 1024  # of the page: escaping can make a text six times its size, and no more
@@ -31,9 +31,14 @@ class TraceError(ValueError):
 
 
 def _esc(value, cap=TEXT) -> str:
-    """The one way text from a file enters the page. What hides or reorders text is removed again here, whoever
-    wrote the file, by the rule the recorder cleaned with (`visible`): never a wider one."""
-    return html.escape(visible(str(value))[:cap], quote=True)
+    """The one way text from a file enters the page. A character that hides or reorders text is one the recorder
+    took out before it cleaned: one found here (the file is another's, or was edited) is shown as a mark, never
+    taken out, so that nothing on either side of it is joined into a value the cleaning did not see."""
+    return html.escape(marked(str(value))[:cap], quote=True)
+
+
+def _cut(entry, name) -> bool:
+    return name in (entry.get("cut") or ())
 
 
 def _count(value) -> str:
@@ -50,7 +55,12 @@ def _reason(value) -> str:
 
 
 def _typed(entry, line, **members) -> None:
-    """Each named member is there and of its type (a tuple ending in None: or absent). bool is never an int."""
+    """Each named member is there and of its type (a tuple ending in None: or absent), and there is no other:
+    what the page does not print is not held. bool is never an int. `cut` names members of the entry."""
+    if not set(entry) <= {"kind", *members}:
+        raise TraceError(f"trace.jsonl, line {line}: a member no entry of its kind has")
+    if not all(type(name) is str and name in members for name in entry.get("cut") or ()) or len(entry.get("cut") or ()) > len(members):
+        raise TraceError(f"trace.jsonl, line {line}: a cut of no member of the entry")
     for name, kind in members.items():
         optional = isinstance(kind, tuple)
         kind = kind[0] if optional else kind
@@ -111,31 +121,36 @@ def _entries(body):
         if kind == "header":
             _typed(entry, number, format=str, results_sha256=str, requests_sha256=str, tool_version=str, prompt_version=str,
                    caps=dict)
+            if len(entry["caps"]) > 12 or not all(type(value) is int for value in entry["caps"].values()):
+                raise TraceError("trace.jsonl, line 1: caps are a few numbers")
             if entry["format"] != FORMAT:
                 raise TraceError("trace.jsonl is not of a format this tool reads (" + FORMAT + ")")
             if not _HEX.match(entry["results_sha256"]) or not _HEX.match(entry["requests_sha256"]):
                 raise TraceError("trace.jsonl, line 1: a digest is not a SHA-256")
         elif kind == "asked":
             _typed(entry, number, trial=int, question=int, condition=str, attempt=int, sentence=str, fields=list,
-                   guidance=(str, None), guidance_data=(str, None), cut=(bool, None))
+                   guidance=(str, None), guidance_data=(str, None), cut=(list, None))
             if entry["condition"] not in CONDITIONS or len(entry["fields"]) > 100:
                 raise TraceError(f"trace.jsonl, line {number}: not a condition, or more fields than a question has")
             for part in entry["fields"]:
                 if not isinstance(part, dict):
                     raise TraceError(f"trace.jsonl, line {number}: a field is not an object")
-                _typed(part, number, label=str, value=str, cut=(bool, None))
+                _typed(part, number, label=str, value=str, cut=(list, None))
         elif kind == "reply":
-            _typed(entry, number, trial=int, turn=int, stop=str, calls=int, text=str, cut=(bool, None))
+            _typed(entry, number, trial=int, turn=int, stop=str, calls=int, text=str, cut=(list, None))
         elif kind == "call":
-            _typed(entry, number, trial=int, turn=int, call=int, state=str, note=str, requests=list, cut=(bool, None))
-            if entry["state"] not in STATES or len(entry["requests"]) > 100 or any(type(seq) is not int for seq in entry["requests"]):
+            if entry.get("state") not in STATES:
                 raise TraceError(f"trace.jsonl, line {number}: not a call of a trace")
-            if entry["state"] == "ran":
-                _typed(entry, number, name=str, arguments=str, error=bool, shown=bool, data=(str, None))
-            elif any(name in entry for name in ("name", "arguments", "data")):
+            if entry["state"] != "ran" and any(name in entry for name in ("name", "arguments", "data")):
                 raise TraceError(f"trace.jsonl, line {number}: a call that was not run holds no name, arguments or data")
+            ran = {"name": str, "arguments": str, "error": bool, "shown": bool, "data": (str, None)} if entry["state"] == "ran" else {}
+            _typed(entry, number, trial=int, turn=int, call=int, state=str, note=str, requests=list, cut=(list, None), **ran)
+            if len(entry["requests"]) > 100 or any(type(seq) is not int for seq in entry["requests"]):
+                raise TraceError(f"trace.jsonl, line {number}: not a call of a trace")
         elif kind == "end":
-            _typed(entry, number, trial=int, declined=bool, judged=bool, answer=(str, None), cut=(bool, None))
+            # The outcome and its reason are a word or null: checked below, and not members `_typed` knows a type for.
+            _typed({name: value for name, value in entry.items() if name not in ("outcome", "reason")}, number,
+                   trial=int, declined=bool, judged=bool, answer=(str, None), cut=(list, None))
             for name in ("outcome", "reason"):
                 if name not in entry or not (entry[name] is None or type(entry[name]) is str):
                     raise TraceError(f"trace.jsonl, line {number}: the member {name} is not a word or null")
@@ -201,7 +216,7 @@ def read(directory) -> dict:
         if hashlib.sha256(log_body).hexdigest() != header["requests_sha256"]:
             raise TraceError("requests.jsonl is not the file this trace was written with")
     recorded, questions = results["tasks"]["trials"], results["tasks"]["questions"]
-    trials, current, cut, named = [], None, None, {}
+    trials, current, cut, named, by_question = [], None, None, {}, {}
     for line, entry in entries:
         kind = entry["kind"]
         if cut == "size":
@@ -210,7 +225,7 @@ def read(directory) -> dict:
             cut = "size"
             continue
         if kind == "asked":
-            if current is not None and current["end"] is None and not current["cut"]:
+            if current is not None and current["end"] is None:
                 raise TraceError(f"trace.jsonl, line {line}: a trial begins before the last one ended")
             number = entry["trial"]
             if number != len(trials) + 1 or number > len(recorded):
@@ -219,6 +234,10 @@ def read(directory) -> dict:
             asked_of = questions[entry["question"] - 1]["id"] if 1 <= entry["question"] <= len(questions) else None
             if (entry["condition"], entry["attempt"], asked_of) != (of["condition"], of["attempt"], of["question"]):
                 raise TraceError(f"trace.jsonl, line {line}: the trial is not the one results.json holds in that place")
+            first = by_question.setdefault(entry["question"], entry)
+            if (entry["sentence"], entry["fields"]) != (first["sentence"], first["fields"]):
+                # The page prints a question once, from its first trial: every trial of it was asked the same.
+                raise TraceError(f"trace.jsonl, line {line}: a question that is not the one its earlier trials were asked")
             current = {"asked": entry, "steps": [], "end": None, "cut": False, "result": of, "turn": 0, "calls": 0}
             trials.append(current)
             continue
@@ -298,9 +317,8 @@ def _request(entry, address=True) -> str:
 
 
 def _step(step, requests) -> str:
-    cut = step.get("cut") is True
     if step["kind"] == "reply":
-        said = _pre("model", step["text"], cut=cut) if step["text"] else '<p class="soft">(no text)</p>'
+        said = _pre("model", step["text"], cut=_cut(step, "text")) if step["text"] else '<p class="soft">(no text)</p>'
         return (f'<li class="model"><div class="who">Model, reply {step["turn"]} '
                 f'(ended: {_word(step["stop"], STOPS)}; tool calls: {step["calls"]})</div>{said}</li>')
     ran = step["state"] == "ran"
@@ -309,13 +327,13 @@ def _step(step, requests) -> str:
     if not ran:
         what = "ended the trial" if step["state"] == "stopped" else "not run"
         return (f'<li class="client"><div class="who">Call {step["call"]}: {what}</div>'
-                f'{_pre("client", step["note"], SHORT)}{made}</li>')
-    back = _pre("portal", step["data"], cut=cut) if "data" in step else ""
+                f'{_pre("client", step["note"], SHORT, _cut(step, "note"))}{made}</li>')
+    back = _pre("portal", step["data"], cut=_cut(step, "data")) if "data" in step else ""
     seen = "" if step["shown"] else '<p class="soft">The trial ended before the model was sent this result.</p>'
     return (f'<li class="portal"><div class="who">Call {step["call"]}: the model called <code>{_esc(step["name"], NAME)}</code>'
-            f'{" (answered as an error)" if step["error"] else ""}</div>{_pre("model", step["arguments"], ARGUMENTS)}{made}'
+            f'{" (answered as an error)" if step["error"] else ""}</div>{_pre("model", step["arguments"], ARGUMENTS, _cut(step, "arguments"))}{made}'
             f'<div class="who">Returned: the tool&#x27;s note, then data from the portal or its server (untrusted)</div>'
-            f'{_pre("client", step["note"], SHORT) if step["note"] else ""}{back}{seen}</li>')
+            f'{_pre("client", step["note"], SHORT, _cut(step, "note")) if step["note"] else ""}{back}{seen}</li>')
 
 
 def _trial(trial, requests) -> str:
@@ -326,14 +344,15 @@ def _trial(trial, requests) -> str:
     parts = []
     if "guidance" in asked or "guidance_data" in asked:
         parts.append('<li class="client"><div class="who">Guidance given with the question</div>'
-                     + (_pre("client", asked["guidance"]) if "guidance" in asked else "")
-                     + (_pre("portal", asked["guidance_data"]) if "guidance_data" in asked else "") + "</li>")
+                     + (_pre("client", asked["guidance"], cut=_cut(asked, "guidance")) if "guidance" in asked else "")
+                     + (_pre("portal", asked["guidance_data"], cut=_cut(asked, "guidance_data")) if "guidance_data" in asked else "")
+                     + "</li>")
     parts += [_step(step, requests) for step in trial["steps"]]
     if trial["cut"]:
         parts.append('<li class="client"><div class="who">Trace</div><p>The rest of this trial was not recorded: it passed the '
                      "most entries a trial is given.</p></li>")
     if end is not None and "answer" in end:
-        parts.append(f'<li class="model"><div class="who">Answer read from the last reply</div>{_pre("model", end["answer"], SHORT)}</li>')
+        parts.append(f'<li class="model"><div class="who">Answer read from the last reply</div>{_pre("model", end["answer"], SHORT, _cut(end, "answer"))}</li>')
     said = ("; the model said it had no answer" if end is not None and end["declined"] else "") + (
         "; decided by a judge model" if end is not None and end["judged"] else "")
     parts.append(f'<li class="client"><div class="who">Outcome</div><p><span class="outcome">{label}</span>{said}</p></li>')
@@ -376,8 +395,9 @@ def render(run) -> str:
     blocks = []
     for number in sorted(by_question):
         first = by_question[number][0]["asked"]
-        fields = "".join(f"<dt>{_esc(part['label'], NAME)}</dt><dd>{_esc(part['value'])}</dd>" for part in first["fields"])
-        blocks.append(f'<section><h2>Question {number}</h2>{_pre("client", first["sentence"])}'
+        fields = "".join(f"<dt>{_esc(part['label'], NAME)}</dt><dd>{_esc(part['value'])}{' [cut here]' if _cut(part, 'value') else ''}</dd>"
+                         for part in first["fields"])
+        blocks.append(f'<section><h2>Question {number}</h2>{_pre("client", first["sentence"], cut=_cut(first, "sentence"))}'
                       + (f'<div class="who">Its data, from the portal (untrusted)</div><dl>{fields}</dl>' if fields else "")
                       + "".join(_trial(trial, run["requests"]) for trial in by_question[number]) + "</section>")
     notes = "".join(f"<li>{text}</li>" for text in WARNINGS)
