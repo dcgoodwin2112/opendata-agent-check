@@ -399,6 +399,79 @@ class Bounds(Base):
         self.start(names={"second.test": two}, limits=ModelLimits(max_connects=2))
         self.assertEqual([self.channel.post(BODY).outcome for _ in range(3)], ["answered", "answered", "budget"])
 
+    def quick(self, *args, **kwargs):
+        """A channel whose single socket operations have 0.3 s, and whose request has 5 s."""
+        channel = self.start(*args, limits=ModelLimits(call_seconds=5.0), **kwargs)
+        self.fetcher.limits = Limits(hop_timeout=5.0, io_timeout=0.3)
+        return channel
+
+    def test_a_reply_is_waited_for_as_long_as_the_request_has(self):
+        # A model that is not streaming says nothing until its reply is whole: longer than one socket operation may take.
+        for tls in (True, False):
+            with self.subTest(tls=tls):
+                hop = self.quick([{"delay": 1.0}], tls=tls, **({} if tls else {"local": True, "host": "127.0.0.1", "allow_private": True})).post(BODY)
+                self.assertEqual((hop.outcome, hop.status, hop.sent), ("answered", 200, True))
+        # A body that pauses between its parts for longer than that is read whole.
+        hop = self.quick([{"body": b"x" * 4, "trickle": 0.5}]).post(BODY)
+        self.assertEqual((hop.outcome, hop.body), ("answered", b"x" * 4))
+
+    def test_an_error_status_is_not_kept_waiting_by_its_body(self):
+        channel = self.quick([{"status": 503, "body": b"x" * 8, "trickle": 1.0}, {}])  # a body that takes 8 s
+        started = time.monotonic()
+        first = channel.post(BODY)
+        self.assertEqual((first.outcome, first.status, first.detail), ("http-status", 503, "status-body-unread"))
+        self.assertLess(time.monotonic() - started, 2.0)  # one socket operation's time, not the request's
+
+    def test_headers_that_stall_after_the_status_line_are_not_waited_for(self):
+        import socket
+        import threading
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(4)
+        self.addCleanup(server.close)
+        held = []
+
+        def serve():
+            try:
+                conn, _ = server.accept()
+                held.append(conn)
+                conn.recv(65536)
+                conn.sendall(b"HTTP/1.1 401 Unauthorized\r\n")  # and no header after it
+            except OSError:
+                pass
+        threading.Thread(target=serve, daemon=True).start()
+        self.addCleanup(lambda: [conn.close() for conn in held])
+        channel = self.quick(tls=False, local=True, host="127.0.0.1", allow_private=True, routes={"127.0.0.1": server.getsockname()[1]})
+        started = time.monotonic()
+        hop = channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.status, hop.detail), ("auth", 401, "authentication"))
+        self.assertLess(time.monotonic() - started, 2.0)
+
+    def test_the_deadline_passing_as_the_request_is_written_is_a_deadline(self):
+        from unittest import mock
+        from opendata_agent_check import fetcher as module
+        channel = self.quick([{}])
+        real = module._PinnedConnection.endheaders
+
+        def written(conn, *args, **kwargs):
+            real(conn, *args, **kwargs)
+            self.fetcher._monotonic = lambda: time.monotonic() + 100
+        with mock.patch.object(module._PinnedConnection, "endheaders", written):
+            hop = channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.detail, hop.sent), ("deadline", "deadline", True))
+
+    def test_connecting_keeps_the_limit_of_one_socket_operation(self):
+        import socket
+        silent = socket.socket()
+        silent.bind(("127.0.0.1", 0))
+        silent.listen(4)  # accepts, and never says a word of TLS
+        self.addCleanup(silent.close)
+        channel = self.quick(routes={SECOND_IP: silent.getsockname()[1]})
+        started = time.monotonic()
+        hop = channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.detail, hop.sent), ("error", "connection", False))
+        self.assertLess(time.monotonic() - started, 2.0)
+
     def test_a_slow_answer_ends_at_the_deadline(self):
         self.start([{"delay": 2.0}], limits=ModelLimits(call_seconds=0.4))
         started = time.monotonic()

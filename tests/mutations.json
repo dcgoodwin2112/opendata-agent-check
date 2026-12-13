@@ -22786,5 +22786,86 @@
     "tests": [
       "tests.test_mcp_profiles"
     ]
+  },
+  {
+    "id": "mrw-no-wait",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            conn.wait(left, after_status=min(self.limits.io_timeout, left))\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-wait-io",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "conn.wait(left, after_status=min(self.limits.io_timeout, left))",
+    "new": "conn.wait(min(left, self.limits.io_timeout), after_status=min(self.limits.io_timeout, left))",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-headers-wait",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "conn.wait(left, after_status=min(self.limits.io_timeout, left))",
+    "new": "conn.wait(left)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-no-deadline-check",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            if left <= 0 or conn.aborted:\n                raise _Deadline()\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-error-body-waits",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "conn.wait(min(self.limits.io_timeout, left) if decided else left)",
+    "new": "conn.wait(left)",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-body-short",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "conn.wait(min(self.limits.io_timeout, left) if decided else left)",
+    "new": "conn.wait(min(self.limits.io_timeout, left))",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-wait-noop",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        self._after_status = after_status\n        if self._live_sock is not None:\n            self._live_sock.settimeout(seconds)",
+    "new": "        self._after_status = after_status",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-status-noop",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "            self._live_sock.settimeout(self._after_status)",
+    "new": "            pass",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mrw-connect-waits",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "dial=self._model_dial,\n            timeout=min(self.limits.io_timeout, remaining), time_left",
+    "new": "dial=self._model_dial,\n            timeout=remaining, time_left",
+    "tests": [
+      "tests.test_model_egress"
+    ]
   }
 ]

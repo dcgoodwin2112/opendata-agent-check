@@ -448,6 +448,7 @@ class _Response(http.client.HTTPResponse):
         # http.client calls this for every status line, interim ones included.
         result = super()._read_status()
         self._last_status = result[1]
+        self._owner.status_read()
         return result
 
     def _remember(self, kind):
@@ -469,6 +470,7 @@ class _PinnedConnection(http.client.HTTPConnection):
         self._addresses = list(addresses)
         self._dial = dial
         self._io_timeout = timeout
+        self._after_status = None
         self._time_left = time_left
         self._context = context
         self.address = None
@@ -510,6 +512,18 @@ class _PinnedConnection(http.client.HTTPConnection):
     def _made(self, response):
         self._response = response
         return response
+
+    def wait(self, seconds, after_status=None) -> None:
+        """From here a single read may take this long. For a reply that is silent until it is whole (a model's):
+        connecting and writing keep the limit the connection was made with. With `after_status`, that is the
+        limit again once a status line is read: the headers follow it at once or not at all."""
+        self._after_status = after_status
+        if self._live_sock is not None:
+            self._live_sock.settimeout(seconds)
+
+    def status_read(self) -> None:
+        if self._after_status is not None and self._live_sock is not None:
+            self._live_sock.settimeout(self._after_status)
 
     def finish(self) -> None:
         """Close the connection and the response read from it. http.client keeps no hold on a response that ends
@@ -1484,6 +1498,12 @@ class Fetcher:
                 conn.putheader(name, value)
             conn.endheaders(message_body=body)
             hop.sent = True  # whole: from here a provider may have run it
+            # A model that is not streaming says nothing until its reply is whole: the wait for it is the call's
+            # own time, not the limit of one socket operation.
+            left = deadline - self._monotonic()
+            if left <= 0 or conn.aborted:
+                raise _Deadline()
+            conn.wait(left, after_status=min(self.limits.io_timeout, left))
             raw = conn.getresponse()
             hop.address, hop.status = conn.address, raw.status
             if any("ultipart" not in type(defect).__name__ and "Boundary" not in type(defect).__name__
@@ -1514,6 +1534,12 @@ class Fetcher:
                     hop.outcome, hop.detail = "error", "unexpected-encoding"
                 return hop
             cap = MODEL_ERROR_MAX if decided else self.model_limits.max_response_bytes
+            left = deadline - self._monotonic()
+            if left <= 0:
+                raise _Deadline()
+            # A reply's body may pause as its start did. Where the status said it all, a body that stalls is not
+            # waited for at the cost of the retry.
+            conn.wait(min(self.limits.io_timeout, left) if decided else left)
             raw.fp.reset(2 * cap + 64 * 1024)  # room for chunk framing, and no more
             parts, size = [], 0
             while size <= cap:
