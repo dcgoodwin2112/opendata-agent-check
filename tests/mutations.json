@@ -21415,5 +21415,131 @@
     "tests": [
       "tests.test_cli"
     ]
+  },
+  {
+    "id": "cmp-undetected-never",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return \"first\" if names[0] is None else \"second\"\n",
+    "new": "    return None\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-any-origin",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(names[1] is None) or a[\"run\"][\"origin\"] != b[\"run\"][\"origin\"] or not _same_page(a, b):",
+    "new": "(names[1] is None) or not _same_page(a, b):",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-which",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "return \"first\" if names[0] is None else \"second\"",
+    "new": "return \"first\"",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-not-ground",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "(_portal(a) == _portal(b) or _undetected(a, b) is not None)",
+    "new": "(_portal(a) == _portal(b))",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-file-word",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "evidence[\"dcat_us_version\"] if evidence[\"dcat_us_version\"] in _VERSIONS else \"none this tool knows\"",
+    "new": "evidence[\"dcat_us_version\"]",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    return None if found[0] == found[1] else found\n",
+    "new": "    return found\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-unrecorded",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        if \"dcat_us_version\" not in evidence:\n            return None\n",
+    "new": "        if \"dcat_us_version\" not in evidence:\n            evidence = {\"dcat_us_version\": None}\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-any-page",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "b[\"run\"][\"origin\"] or not _same_page(a, b):\n        return None\n    if any(MARK",
+    "new": "b[\"run\"][\"origin\"]:\n        return None\n    if any(MARK",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-not-rendered",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if result.get(\"declared\"):\n",
+    "new": "    if False:\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-undetected-masked-target",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "    if any(MARK in run[\"run\"][\"target\"] for run in (a, b)):  # a target not written whole: two pages can read alike\n        return None\n",
+    "new": "",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-robots-api-any-stop",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "        elif finding_id == \"access.robots-api\" and stopped and not _kept_out_by_robots(a if stopped == \"first\" else b):",
+    "new": "        elif False:",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-robots-api-wrong-run",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "_kept_out_by_robots(a if stopped == \"first\" else b):",
+    "new": "_kept_out_by_robots(b if stopped == \"first\" else a):",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-robots-api-any-reason",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": " and found.get(\"reason\") == \"robots-disallowed\"\n",
+    "new": "\n",
+    "tests": [
+      "tests.test_compare"
+    ]
+  },
+  {
+    "id": "cmp-declared-rules-always",
+    "file": "src/opendata_agent_check/compare.py",
+    "old": "                        if before in _VERSIONS and after in _VERSIONS else \"\"))",
+    "new": "                        if True else \"\"))",
+    "tests": [
+      "tests.test_compare"
+    ]
   }
 ]
