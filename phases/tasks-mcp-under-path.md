@@ -38,3 +38,30 @@ Asked for by the owner on 13 December 2026. Found by the cold read of `phases/pa
 ## Plan review (codex `review_plan`)
 
 5 received, 5 reproduced by reading the code at the line. Taken: the `compare` edit is dropped (an unavailable condition's reason is not printed); tools are not left out of a mixed profile's table (it would change what a model is shown with no record of it), so the existing test of a refused call stays; the trial count and the zero-trial report are stated as unchanged; a case that keeps `no-capability` is added.
+
+## Stage log
+
+| Stage | Tests | Mutations | Reviews |
+|---|---|---|---|
+| the condition's availability | `tests/test_task_runner.py` (`Availability`), `tests/test_task_mcp.py`, `tests/test_mcp_profiles.py`, `tests/test_base_path.py`; `tests/test_task_command.py` (`UnderAPath`: the command, a target with a path, over Streamable HTTP) | 13 added (`tmp-*`), 1 re-synced; 771 of 771 affected killed | codex `review_diff`, security profile: 1 received (docs wording), 1 fixed |
+
+Run on the local CKAN under `/portal/` with `ckan-mcp-server` over stdio: `mcp: unavailable (portal-under-path)`, 0 tool calls, the other three conditions 18 of 18 (test plan row 6.9).
+
+## Phase end
+
+| Role | Received | Reproduced | Fixed | Left |
+|---|---|---|---|---|
+| plan-vs-diff (codex) | 3 | 3 | 2 | 1 |
+| cold-read (Opus 5.5, `git archive` copy) | 4 | 4 | 1 | 3 |
+| final-adversarial (Opus 5.5) | 2 | 2 | 2 | 0 |
+| second-audit (Fable 5.2) | 0 | 0 | 0 | 0 |
+
+Fixed: the docs say the rule is about the tools a model would be shown, not those approved; a test of the command itself with a real target under a path (the runner tests patch `origin_never_sent`); `docs/tasks.md` lists the reasons a condition is unavailable for, says that an earlier reason (robots.txt closing the API) is given first, and that it is a fetch of an API path that closes `mcp`.
+
+Left:
+
+- The `McpTools` test makes its mixed and empty tables by hand, not from a profile (plan-vs-diff). The predicate's branches are covered; no shipped profile is mixed.
+- Older than this change, each read at the line:
+  - **A session opened for a condition that then proves unavailable stays open until the run ends,** and where the run ends by time it is not ended at all (the teardown is refused past the run's end). True of `no-capability` and `mcp-budget` before this change.
+  - **Time running out during setup is reported as `mcp-refused`:** no session was tried.
+  - **A server whose tool list could not be read whole is reported as `no-capability`,** where the cause is the listing.

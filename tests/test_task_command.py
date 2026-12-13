@@ -33,6 +33,38 @@ SCRIPT = {"format": "opendata-agent-check/model-script/1", "default": [{"answer"
 HAND = {"template": "hand", "text": "What is the code?", "kind": "string", "answer": "blue"}
 
 
+class UnderAPath(unittest.TestCase):
+    """`tasks` for a target with a path and a server whose every tool takes the portal's address (the shipped CKAN profile)."""
+
+    def test_mcp_is_unavailable_and_no_model_is_asked_for_it(self):
+        case = Command("setUp")
+        case.setUp()
+        self.addCleanup(case.doCleanups)
+        portal = Portal(tls=False, routes={})
+        self.addCleanup(portal.close)
+        base = f"http://127.0.0.1:{portal.port}"
+        portal.routes.update(fixtures.under("/data", fixtures.ckan_routes, base, datasets=TASK_DATASETS))
+        fake = McpFake(tools=ckan_tools(datasets=TASK_DATASETS), session=True)
+        portal.routes["/mcp"] = fake.route
+        where = str(case.dir / "q")
+        self.assertEqual(run(["questions", base + "/data/", "--allow-private", "--interval", "0", "--out", where])[::2], (0, ""))
+        with mock.patch.dict(os.environ, {"OAC_TASK_KEY": KEY}):
+            code, stdout, stderr = run(["tasks", base + "/data/", "--allow-private", "--interval", "0", "--out", str(case.out),
+                                        "--questions", str(Path(where, "questions.json")), "--provider", "scripted", "--model", case.script(),
+                                        "--mcp", base + "/mcp", "--profile", "ckan-mcp-server"])
+        self.assertEqual(stderr, "")
+        self.assertIn("mcp: unavailable (portal-under-path)", stdout)
+        document = case.document()  # valid against the schema
+        tasks = document["tasks"]
+        self.assertEqual(tasks["conditions"]["mcp"], {"available": False, "reason": "portal-under-path", "closed": None})
+        self.assertEqual(([t for t in tasks["trials"] if t["condition"] == "mcp"], [s for s in tasks["skipped"] if s["condition"] == "mcp"]), ([], []))
+        self.assertEqual({t["condition"] for t in tasks["trials"]}, {"alone", "fetch", "fetch-guided"})
+        # The session opened to read the server's list was closed, and no tool was called.
+        self.assertEqual(([m.get("method") for m in fake.received if m.get("method") == "tools/call"], len(fake.deleted)), ([], 1))
+        self.assertEqual((document["run"]["complete"], document["mcp"]["teardown"]), (False, "ended"))
+        self.assertIn("| mcp | unavailable (portal-under-path) |", (case.out / "report.md").read_text())
+
+
 class Command(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
