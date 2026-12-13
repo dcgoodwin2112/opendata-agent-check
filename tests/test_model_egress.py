@@ -422,6 +422,31 @@ class Bounds(Base):
         self.assertEqual((first.outcome, first.status, first.detail), ("http-status", 503, "status-body-unread"))
         self.assertLess(time.monotonic() - started, 2.0)  # one socket operation's time, not the request's
 
+    def test_headers_that_stall_after_the_status_line_are_not_waited_for(self):
+        import socket
+        import threading
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(4)
+        self.addCleanup(server.close)
+        held = []
+
+        def serve():
+            try:
+                conn, _ = server.accept()
+                held.append(conn)
+                conn.recv(65536)
+                conn.sendall(b"HTTP/1.1 401 Unauthorized\r\n")  # and no header after it
+            except OSError:
+                pass
+        threading.Thread(target=serve, daemon=True).start()
+        self.addCleanup(lambda: [conn.close() for conn in held])
+        channel = self.quick(tls=False, local=True, host="127.0.0.1", allow_private=True, routes={"127.0.0.1": server.getsockname()[1]})
+        started = time.monotonic()
+        hop = channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.status, hop.detail), ("auth", 401, "authentication"))
+        self.assertLess(time.monotonic() - started, 2.0)
+
     def test_the_deadline_passing_as_the_request_is_written_is_a_deadline(self):
         from unittest import mock
         from opendata_agent_check import fetcher as module

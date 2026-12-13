@@ -5,7 +5,7 @@ Found on 13 December 2026 by the first `tasks` run with a real model (a local on
 ## What changes
 
 1. `Fetcher._model_send`: once the request is written whole (`hop.sent`), the socket's limit for a single read becomes the time left of the call (`deadline`), not `io_timeout`. If no time is left by then, or the watchdog has fired, it is a `deadline` and nothing is set. Connecting, the TLS handshake and writing the request keep `io_timeout`.
-2. Where the status has settled the outcome (an error status), the body is read under `io_timeout` again: the adapter uses the status alone, and a body that stalls must not cost the retry.
+2. Once a status line is read, its headers are read under `io_timeout` again; a reply's body then has the call's time left, as its start did. Where the status has settled the outcome (an error status), the body is read under `io_timeout`: the adapter uses the status alone, and a body that stalls must not cost the retry.
 3. `_PinnedConnection.wait(seconds)`: sets that limit on the live socket.
 4. Nothing else: the call's deadline (`call_seconds`, the run's end, an outer limit) and the watchdog that closes the socket at it are as they are; a reply that does not come by then is `deadline` (`provider-error (timeout)`), as today. A response's size cap is as it is.
 
@@ -23,7 +23,9 @@ Found on 13 December 2026 by the first `tasks` run with a real model (a local on
 - the clock passing the deadline as the request is written gives `deadline`, not an exception;
 - a server that accepts the connection and never speaks TLS fails as `connection` within 2 s, not at the request's 5 s.
 
-The existing tests of the deadline stay as they are. Six mutations (`mrw-*`).
+- a 401 status line with no header after it is `auth` within 2 s (the headers are read under the short limit once a status line is in).
+
+The existing tests of the deadline stay as they are. Nine mutations (`mrw-*`).
 
 ## Risks
 
@@ -37,3 +39,29 @@ The existing tests of the deadline stay as they are. Six mutations (`mrw-*`).
 ## Seen with a real model
 
 `qwen3.8-27b` in LM Studio, four questions, four conditions, the local CKAN. Before: 14 requests answered, 13 `request-unanswered` at 10 s. After: 42 answered, 2 `deadline` at 60 s.
+
+## Stage log
+
+| Stage | Tests | Mutations | Reviews |
+|---|---|---|---|
+| the wait for a reply | `tests/test_model_egress.py`: five tests | 9 added (`mrw-*`), 9 killed | codex `review_diff`, security profile: 1 received, 1 reproduced by test, 1 fixed (headers that stall after an error status line were waited for 60 s) |
+
+## Phase end
+
+| Role | Received | Reproduced | Fixed | Left |
+|---|---|---|---|---|
+| plan-vs-diff (codex) | 1 | 1 | 1 | 0 |
+| cold-read (Opus 5.5, `git archive` copy) | 5 | 4 | 1 | 3 |
+| final-adversarial (Opus 5.5) | 2 | 2 | 1 | 1 |
+| second-audit (Fable 5.2) | 0 | 0 | 0 | 0 |
+
+Fixed: no floor of 1 ms that could pass a limit (no time left is a deadline); `docs/tasks.md` says the 60 s include a wait a provider asked for; `docs/reference.md` says `tasks` POSTs to the model provider with its key.
+
+Dropped: an exception escaping where the deadline cuts a TLS handshake (cold read): not reproduced in 300 runs by the reviewer.
+
+Left, each older than this change and in the same function:
+
+- **A wait a provider asked for (`Retry-After`), or the backoff, is taken out of the next request's 60 s.** After `Retry-After: 40` the request that follows has 20 s; it is written, may be run and billed, and is cut as a timeout. Read at `Fetcher._model_post` (the deadline is set before the wait). Put to the owner as a follow-up before a hosted run of any size.
+- **The `retry-wait` refusal cannot fire with the shipped limits** (`Retry-After` is capped at the request's 60 s): a wait of the full 60 s is slept and the request then times out unsent.
+- The tests of those two record sleeps without sleeping, so neither shows.
+- An error status whose body trickles faster than the short limit is read until the call's deadline (final-adversarial); as before this change.
