@@ -235,6 +235,24 @@ class PortalStops(Base):
         self.assertEqual(self.run_tool("search", keyword="air"), Result(stop=("refused", "portal")))
         self.assertEqual((self.client.denied, self.wire()), ("portal-under-path", []))
 
+    def test_whether_every_tool_shown_takes_an_address_that_is_never_handed_over(self):
+        import types
+
+        def ckan(**kwargs):
+            tools = ckan_tools()
+            tools[0].pop("seen")
+            return self.start(doc=shipped("ckan-mcp-server"), tools=tools, **kwargs)
+        self.assertEqual((ckan(url=BASE + "/data/").never_callable(), bool(self.tools.definitions())), (True, True))
+        # One tool that does not take it is enough ...
+        real = self.channel.capability
+        self.tools._channel = types.SimpleNamespace(capability=lambda name: dict(real(name), origin=name != "search"))
+        self.assertFalse(self.tools.never_callable())
+        # ... and a table with nothing in it is not this case.
+        self.tools._channel, self.tools._defined = self.channel, {}
+        self.assertFalse(self.tools.never_callable())
+        self.assertFalse(ckan().never_callable())  # at the root
+        self.assertFalse(self.start(doc=shipped("dkan_mcp_server"), tools=dkan_tools(), platform="dkan", url=BASE + "/data/").never_callable())
+
     def test_robots_never_read(self):
         for _ in self.stopped(("refused", "portal-robots"), read=False):
             pass

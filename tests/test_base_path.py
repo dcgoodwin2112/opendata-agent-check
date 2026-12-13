@@ -349,6 +349,7 @@ class Identity(Case):
             over_stdio = make_fetcher(portal, url=BASE + target, mcp_profile=load(profile()),
                                       mcp_command=mcpstdio.command(sys.executable, ["serve"], environ={}))
             self.assertEqual(over_stdio._mcp_grant._portal_requested(), word)
+        self.assertEqual((make_fetcher(portal, url=BASE + "/data/").origin_never_sent(), make_fetcher(portal).origin_never_sent()), (True, False))
         at_root = make_fetcher(portal)
         at_root.portal_api_disallowed = True
         self.assertEqual(at_root._origin_bound(), "portal-robots")

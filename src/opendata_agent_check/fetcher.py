@@ -766,9 +766,14 @@ class Fetcher:
         would ask the root of the host, which may be another installation and is judged by other robots.txt
         rules than the requests this run made. So no such call is made where the target had a path, wherever
         the platform was then found."""
-        if self.base_path:
+        if self.origin_never_sent():
             return "portal-under-path"  # its own word, before any other: the report then says the path is why
         return self._portal_requested()
+
+    def origin_never_sent(self) -> bool:
+        """Whether no call of this run hands a server the portal's origin: the target URL had a path
+        (`_origin_bound`). Known before any request, and it does not change."""
+        return bool(self.base_path)
 
     def portal_stop(self, api=True):
         """As `_portal_requested`, for a call a model asked for: and a robots.txt that was never read for the

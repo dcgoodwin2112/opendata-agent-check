@@ -212,6 +212,31 @@ class Availability(Base):
         self.assertEqual((self.by_condition(), self.fetches()), ({"alone": 2}, []))
         self.assertEqual([s for s in result.skipped], [])  # an unavailable condition has no trial, run or skipped
 
+    def test_a_target_with_a_path_and_tools_that_all_take_the_portals_address(self):
+        from unittest import mock
+        from opendata_agent_check.fetcher import Fetcher
+        with mock.patch.object(Fetcher, "origin_never_sent", lambda self: True):
+            # Every tool of the CKAN profile takes the origin: no trial is spent to have each call refused.
+            result = self.start("ckan", session=True).go()
+            self.assertEqual(result.conditions["mcp"], {"available": False, "reason": "portal-under-path", "closed": None})
+            self.assertEqual((self.by_condition().get("mcp"), self.model.requests.count("mcp"), self.wire()), (None, 0, []))
+            self.assertEqual(([s for s in result.skipped if s.condition == "mcp"], len(self.fake.deleted)), ([], 1))
+            self.assertEqual({c for c in self.by_condition()}, {"alone", "fetch", "fetch-guided"})  # the others ran
+            # No tool of the DKAN profile takes it: the condition runs.
+            result = self.start("dkan").go()
+            self.assertEqual((result.conditions["mcp"]["available"], bool(self.by_condition()["mcp"]), bool(self.wire())), (True, True, True))
+            # A table with nothing in it is said as that, as at the root.
+            fixed = walk_profile()
+            for name, tool in fixed["tools"].items():
+                capability = next(iter(tool["capabilities"]))
+                tool["capabilities"][capability]["arguments"] = {key: {"const": "x"} for key in tool["input_schema"]["required"]}
+            from .test_mcp_walk import walk_tools
+            result = self.start(doc=fixed, tools=walk_tools()).go()
+            self.assertEqual(result.conditions["mcp"]["reason"], "no-capability")
+        # At the root the CKAN profile's tools are offered and called.
+        result = self.start("ckan").go()
+        self.assertEqual((result.conditions["mcp"]["available"], bool(self.wire())), (True, True))
+
     def test_reasons_found_by_asking_cost_exactly_the_asking(self):
         result = self.start("ckan").go(guidance="portal")
         self.assertEqual((result.conditions["fetch-guided"]["reason"], result.guidance), ("no-guidance", None))

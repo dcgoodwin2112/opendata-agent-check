@@ -52,7 +52,9 @@ opendata-agent-check tasks https://data.example.gov/ --questions questions/quest
 | `fetch-guided` | the same, and a note on the platform's API (`--guidance adapter`) or the portal's own description of it (`--guidance portal`) |
 | `mcp` | the tools a paired profile approves on an MCP server (`--mcp` or `--mcp-command`, with `--profile`) |
 
-A condition that cannot run is reported `unavailable` with the reason, and is counted nowhere as a failure. Trials are interleaved across conditions, so a run that is cut short has asked each open condition about the same number of questions.
+A condition that cannot run is reported `unavailable` with the reason, and is counted nowhere as a failure. `mcp` is `unavailable (portal-under-path)` where the target URL has a path and every tool a model would be shown takes the portal's address (the shipped CKAN profile): none of them would be called ([reference.md](reference.md), "A portal under a path"), so no model is asked. A reason that already kept the condition from running is given first: on a portal whose `robots.txt` closes its API, the reason is `robots-disallowed`.
+
+The reasons a condition is unavailable for: `no-mcp` (no server was named), `no-profile`, `no-platform`, `no-guidance` (`fetch-guided`: nothing to give), `robots-disallowed`, `portal-refused`, `portal-budget`, `mcp-refused` (no session could be opened), `mcp-budget`, `time`, `no-capability` (the profile approves nothing a model could be shown), `portal-under-path`. Trials are interleaved across conditions, so a run that is cut short has asked each open condition about the same number of questions.
 
 Options beyond `check`'s:
 
@@ -79,7 +81,7 @@ Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 to
 
 `report.md` gives, for each condition, **correct of completed**, with wrong, no answer, judged, not graded, cut short and skipped beside it, and then each two conditions side by side over the question-and-attempt pairs both completed. There is no percentage and no score.
 
-- A trial cut short (a limit, a refusal by the portal or the server, a provider error; and, for `mcp` where the target URL has a path, a tool that takes the portal's address, which is not called: recorded as `refused`, `portal`), not graded (a `text` answer with no judge, or whose judge gave no verdict; the reason is on the trial in `results.json`) or skipped is counted as that, never as a wrong answer. A reply the provider itself stopped or filtered is the model's: it counts as no answer.
+- A trial cut short (a limit, a refusal by the portal or the server, a provider error; and, for `mcp` where the target URL has a path and a model is shown tools of both kinds, a call to one that takes the portal's address: recorded as `refused`, `portal`), not graded (a `text` answer with no judge, or whose judge gave no verdict; the reason is on the trial in `results.json`) or skipped is counted as that, never as a wrong answer. A reply the provider itself stopped or filtered is the model's: it counts as no answer.
 - `run.complete` is true only when every question of the file was asked, every condition asked for could run, every scheduled trial ran and no origin stopped. Where it is false the report says which.
 - `results.json` (schema 0.5, member `tasks`) holds counts, fixed words, identifiers and versions. It holds no question text, no answer, no prompt, and nothing a model, a portal or a server wrote.
 - A question's fingerprint lets a reader test a guess at its answer, and gives a small one away. Answers made from a public portal are public anyway; do not share results from hand-written questions whose answers must stay private.
@@ -113,7 +115,7 @@ Enforcement is the client's, not the model's.
 - **The portal's text is data.** Titles, column names, cells, pages and tool results reach a model inside labelled fields, as one quoted string each. Tool descriptions and other words an MCP server says of itself are never shown.
 - **`fetch` is GET, to the portal's origin only.** Not to an origin allowed for the checks, not to a private address, not through a redirect (the target is returned as data). `robots.txt`, the request budget, pacing and refusals apply as they do to a check.
 - **MCP calls are the profile's.** A model names a capability and its arguments; the client builds the call. Unapproved tools, other arguments, and identifiers that are not keys are refused before anything is sent.
-- **A refusal ends requests to that origin** for every condition that uses it. `alone` goes on. Two things to know: a model's fetch of a path `robots.txt` disallows closes `mcp` for the rest of the run, whatever the profile, because what this client may not fetch it does not have fetched for it; and when reading the answers before the first trial already leaves the portal refused or its budget spent, the run ends there and `alone` is not run by itself.
+- **A refusal ends requests to that origin** for every condition that uses it. `alone` goes on. Two things to know: a model's fetch of an API path `robots.txt` disallows closes `mcp` for the rest of the run, whatever the profile, because what this client may not fetch it does not have fetched for it; and when reading the answers before the first trial already leaves the portal refused or its budget spent, the run ends there and `alone` is not run by itself.
 - **The key goes to the model's address and nowhere else.** It is never an argument, never written, and a program started as an MCP server is not started if its environment or arguments would hold it.
 - **An expected answer is the grader's.** No solver is sent anything that depends on one; only a judge sees one, with the candidate answer, and must reply with one word.
 

@@ -93,6 +93,12 @@ class McpTools(Tools):
         (the server says its list changed), and what was shown is then no longer what is offered."""
         return any(self._channel.capability(name)["state"] == "approved" for name in self._defined)
 
+    def never_callable(self) -> bool:
+        """Whether every tool shown here takes the portal's address in a run that never hands it over (a target
+        with a path): a model would be asked, and each of its calls refused."""
+        return bool(self._defined) and self._fetcher.origin_never_sent() and all(
+            self._channel.capability(name)["origin"] for name in self._defined)
+
     def definitions(self) -> list:
         return [{"name": name, "description": TOOLS[name][0], "schema": {
             "type": "object", "properties": properties, "required": list(TOOLS[name][2]), "additionalProperties": False}}
