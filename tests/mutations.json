@@ -11589,7 +11589,7 @@
   {
     "id": "me-deadline-before-send",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if now >= deadline:\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
+    "old": "        if until is not None and now >= until:\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
     "new": "        if m.used >= limits.max_requests:",
     "tests": [
       "tests.test_model_egress"
@@ -11616,8 +11616,8 @@
   {
     "id": "me-wait-made",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            self._sleep(m.not_before - now)\n        try:\n            addresses = self._vetted_addresses(m.origin",
-    "new": "            pass\n        try:\n            addresses = self._vetted_addresses(m.origin",
+    "old": "            self._sleep(m.not_before - now)\n        # The request's own time starts",
+    "new": "            pass\n        # The request's own time starts",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -14790,7 +14790,7 @@
   {
     "id": "me-wait-fits",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if m.not_before is not None and m.not_before >= deadline:\n            # Nor is a wait",
+    "old": "        if m.not_before is not None and m.not_before - now > limits.call_seconds:\n            # Nor is a wait",
     "new": "        if False:\n            # Nor is a wait",
     "tests": [
       "tests.test_model_egress"
@@ -22947,6 +22947,33 @@
     "new": "for template in q.TEMPLATES) + \".\")",
     "tests": [
       "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "mwo-clock-not-read-again",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        now = self._monotonic()\n        if until is not None and now >= until:\n            return blocked(\"deadline\", \"run-deadline\")",
+    "new": "        if until is not None and now >= until:\n            return blocked(\"deadline\", \"run-deadline\")",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-woke-late-goes-on",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if until is not None and now >= until:\n            return blocked(\"deadline\", \"run-deadline\")  # the wait outlasted the run: nothing is resolved or sent\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-wait-equal-refused",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "m.not_before - now > limits.call_seconds:",
+    "new": "m.not_before - now >= limits.call_seconds:",
+    "tests": [
+      "tests.test_model_egress"
     ]
   }
 ]

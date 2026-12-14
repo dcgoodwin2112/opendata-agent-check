@@ -326,6 +326,42 @@ class Timing(Base):
         self.channel.post(BODY), self.channel.post(BODY)
         self.assertEqual(self.wiring.sleeps, [])
 
+    def test_a_wait_is_not_taken_out_of_the_request_that_follows_it(self):
+        # The wait is really made here: a request that needs 1 s has its own 2.5 s after waiting 2 s.
+        self.start([status(429, ("Retry-After", "2")), {"delay": 1.0}], limits=ModelLimits(call_seconds=2.5))
+        self.fetcher._sleep = time.sleep
+        self.assertEqual(self.channel.post(BODY).status, 429)
+        hop = self.channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.status, hop.sent), ("answered", 200, True))
+
+    def test_the_runs_end_still_cuts_a_request_that_waited(self):
+        # The run ends between where the request's time ended before (its wait counted) and where it ends now.
+        self.start([status(429, ("Retry-After", "1")), {"delay": 2.5}], limits=ModelLimits(call_seconds=2.0))
+        self.fetcher._sleep = time.sleep
+        started = time.monotonic()
+        self.channel.post(BODY)
+        hop = self.channel.post(BODY, until=started + 2.5)
+        self.assertEqual((hop.outcome, hop.detail, hop.sent), ("deadline", "run-deadline", True))
+        self.assertLess(time.monotonic() - started, 3.2)
+
+    def test_a_wait_as_long_as_a_request_may_take_is_made(self):
+        clock = [1000.0]
+        self.start([status(429, ("Retry-After", "5")), {}], monotonic=lambda: clock[0], limits=ModelLimits(call_seconds=5))
+        self.channel.post(BODY)
+        hop = self.channel.post(BODY)
+        self.assertEqual((hop.outcome, self.waits()), ("answered", [5]))
+
+    def test_waking_after_the_run_has_ended_sends_nothing(self):
+        clock = [1000.0]
+        self.start([status(429, ("Retry-After", "2")), {}], monotonic=lambda: clock[0], limits=ModelLimits(call_seconds=5))
+        self.channel.post(BODY)
+        self.fetcher._sleep = lambda seconds: clock.__setitem__(0, clock[0] + seconds + 10)  # a sleep that overran
+        resolved = []
+        real = self.fetcher._vetted_addresses
+        self.fetcher._vetted_addresses = lambda *args, **kwargs: resolved.append(1) or real(*args, **kwargs)
+        hop = self.channel.post(BODY, until=clock[0] + 3)
+        self.assertEqual((hop.outcome, hop.detail, hop.sent, resolved, len(self.fake.requests)), ("deadline", "run-deadline", False, [], 1))
+
     def test_a_wait_that_does_not_fit_the_deadline_sends_nothing(self):
         self.start([status(429, ("Retry-After", "5"))], limits=ModelLimits(call_seconds=2))
         self.channel.post(BODY)
