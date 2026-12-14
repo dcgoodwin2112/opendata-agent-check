@@ -23002,5 +23002,95 @@
     "tests": [
       "tests.test_task_judge"
     ]
+  },
+  {
+    "id": "rto-low",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "REPLY_TOKENS = (256, 16384)",
+    "new": "REPLY_TOKENS = (257, 16384)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-low-open",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "REPLY_TOKENS = (256, 16384)",
+    "new": "REPLY_TOKENS = (255, 16384)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-high",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "REPLY_TOKENS = (256, 16384)",
+    "new": "REPLY_TOKENS = (256, 16383)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-high-open",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "REPLY_TOKENS = (256, 16384)",
+    "new": "REPLY_TOKENS = (256, 16385)",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-range-unchecked",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if not REPLY_TOKENS[0] <= args.reply_tokens <= REPLY_TOKENS[1]:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-floor-unchecked",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if args.max_tokens < args.reply_tokens + ROOM:",
+    "new": "    if False:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-floor-strict",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "    if args.max_tokens < args.reply_tokens + ROOM:",
+    "new": "    if args.max_tokens <= args.reply_tokens + ROOM:",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-not-passed",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "trial=TrialLimits(max_tokens=args.reply_tokens)), judge=judge,",
+    "new": "trial=TrialLimits()), judge=judge,",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-bounds-line",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "at most {args.reply_tokens} a reply; ",
+    "new": "",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-default",
+    "file": "src/opendata_agent_check/cli.py",
+    "old": "\"--reply-tokens\", type=int, default=4096,",
+    "new": "\"--reply-tokens\", type=int, default=8192,",
+    "tests": [
+      "tests.test_task_command"
+    ]
   }
 ]

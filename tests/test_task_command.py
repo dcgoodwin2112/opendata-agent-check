@@ -161,6 +161,9 @@ class Arguments(Command):
             (model + ["--trials", "0"], "--trials must be between 1 and 10"),
             (model + ["--trials", "11"], "--trials must be between 1 and 10"),
             (model + ["--max-tokens", "9999"], "--max-tokens must be between 10000 and"),
+            (model + ["--reply-tokens", "255"], "--reply-tokens must be between 256 and 16384"),
+            (model + ["--reply-tokens", "16385"], "--reply-tokens must be between 256 and 16384"),
+            (model + ["--reply-tokens", "8000", "--max-tokens", "13903"], "--max-tokens must be at least 13904 with --reply-tokens 8000"),
             (["--provider", "scripted", "--model", self.script(dict(SCRIPT, trials={"q0000000000000000": {"alone": [{"answer": "1"}]}}))],
              "--model: the script has steps for a question the questions file does not hold"),
             (["--provider", "scripted", "--model", self.script(dict(SCRIPT, trials={first_id: {"fecth": [{"answer": "1"}]}}))],
@@ -483,6 +486,29 @@ class Runs(Command):
         self.assertIn("mcp: unavailable (no-mcp)", self.stdout)
         self.assertIn("**The run is incomplete:** not every condition asked for could run (mcp).",
                       (self.dir / "third" / "report.md").read_text())
+
+    def test_reply_tokens_is_the_most_one_reply_may_be(self):
+        self.start()
+        questions = self.questions()
+        # Without the option; at each end of what it takes; the last with the least allowance that is let through.
+        for given, expected, allowance in ((None, 4096, None), ("256", 256, None), ("16384", 16384, "22288")):
+            with self.subTest(given):
+                model = self.provider([anthropic_reply("ANSWER: 7")])
+                extra = ([] if given is None else ["--reply-tokens", given]) + ([] if allowance is None else ["--max-tokens", allowance])
+                out = self.dir / f"reply-{expected}"
+                code = self.tasks(*model, "--conditions", "alone", *extra, questions=questions, out=out)
+                self.assertEqual((code, self.stderr), (0, ""))
+                self.assertEqual({json.loads(body)["max_tokens"] for _, _, body in self.model.requests}, {expected})
+                tasks = json.loads((out / "results.json").read_text())["tasks"]
+                self.assertEqual((tasks["model"]["max_tokens"], tasks["used"]["model_requests_written"] > 0), (expected, True))
+                self.assertIn(f" tokens allowed (the last request may pass it), at most {expected} a reply; ", self.stdout)
+                self.assertIn(f"at most {expected} tokens a reply", (out / "report.md").read_text())
+        # A long reply the provider ended at the limit is the trial's limit, not a reply that could not be read.
+        model = self.provider([anthropic_reply("x" * 60000, stop="max_tokens", usage=(11, 16384))])
+        out = self.dir / "long"
+        self.assertEqual(self.tasks(*model, "--conditions", "alone", "--reply-tokens", "16384", questions=questions, out=out), 0)
+        trials = json.loads((out / "results.json").read_text())["tasks"]["trials"]
+        self.assertEqual({(trial["outcome"], trial["reason"]) for trial in trials}, {("limit", "output-tokens")})
 
     def test_the_bounds_are_said_before_anyone_is_asked(self):
         self.start()

@@ -70,12 +70,13 @@ Options beyond `check`'s:
 | `--conditions a,b` | Default: `alone`, `fetch` and `fetch-guided`, and `mcp` when a server is named |
 | `--trials N` | Attempts at each question in each condition (1 to 10; default 1) |
 | `--max-tokens N`, `--max-seconds S` | The run's allowance (default 2,000,000 tokens in and out together; 3,600 s). The last request can pass the token allowance |
+| `--reply-tokens N` | The most one reply of the model may be (default 4,096; 256 to 16,384). A reply that meets it ends its trial as `limit (output-tokens)`. Each request reserves it against the run's allowance, so `--max-tokens` must be at least 5,904 more (what a request is shown can need more than that). A longer reply takes longer: one not made within a request's 60 seconds is a `provider-error (timeout)`. Sent as `max_tokens`: a provider or endpoint that does not take the value, or the name, answers `provider-error (bad-request)` at every trial. Runs with different values are not compared as one model |
 | `--max-requests N` | Portal request budget (default 240) |
 | `--mcp-max-calls N`, `--mcp-max-requests N` | The most MCP tool calls (default 120; up to 1,000), and the most requests written to the server, setup and teardown included (default 160; up to 1,200). Connections are capped at twice the request cap. A run of several attempts needs more than the defaults: see [validation.md](validation.md) |
 | `--trace` | Also write `trace.jsonl`: what was said in each trial ("A trace", below). Off by default |
 | `--price-in`, `--price-out` | Per million tokens. With both, an estimate of spend is printed. The tool ships no prices |
 
-Limits that are not options: 12 model replies and 8 tool calls a trial; 4,096 tokens a reply; 60 seconds for one model request, after any wait before it (one a provider asked for, at most 60 seconds, or this client's own after a failure, at most 30; a provider that asks for a longer wait, or gives a date, ends the run as `model-closed`) (a slow local model that takes longer fails each trial with `provider-error (timeout)`); at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
+Limits that are not options: 12 model replies and 8 tool calls a trial; 60 seconds for one model request, after any wait before it (one a provider asked for, at most 60 seconds, or this client's own after a failure, at most 30; a provider that asks for a longer wait, or gives a date, ends the run as `model-closed`) (a slow local model that takes longer fails each trial with `provider-error (timeout)`); at most 2,000 trials scheduled; model requests capped at the bound printed before the run.
 
 `--max-seconds` is the end for every request. A program started with `--mcp-command` that does not stop when asked is given up to 4 more seconds before it is killed.
 

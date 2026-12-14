@@ -31,6 +31,8 @@ PROVIDERS = ("anthropic", "openai", "scripted")
 PLATFORMS = ("dkan", "ckan")
 MAX_ATTEMPTS = 10
 MIN_TOKENS = 10_000  # under it not one request fits: a reply alone may be 4,096
+REPLY_TOKENS = (256, 16384)  # of --reply-tokens. A reply's text is read up to 100,000 characters (model.MAX_TEXT)
+ROOM = MIN_TOKENS - TrialLimits().max_tokens  # of a run's allowance beside one reply: the least a request's input is counted as
 
 
 def _portal(args, redactor, files):
@@ -142,6 +144,11 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
         raise UrlError(f"--trials must be between 1 and {MAX_ATTEMPTS}")
     if not MIN_TOKENS <= args.max_tokens <= 1_000_000_000:
         raise UrlError(f"--max-tokens must be between {MIN_TOKENS} and 1000000000")
+    if not REPLY_TOKENS[0] <= args.reply_tokens <= REPLY_TOKENS[1]:
+        raise UrlError(f"--reply-tokens must be between {REPLY_TOKENS[0]} and {REPLY_TOKENS[1]}")
+    if args.max_tokens < args.reply_tokens + ROOM:
+        # The least that leaves room for one request; what a request is shown can need more.
+        raise UrlError(f"--max-tokens must be at least {args.reply_tokens + ROOM} with --reply-tokens {args.reply_tokens}")
     if not math.isfinite(args.max_seconds) or not 1 <= args.max_seconds <= 86400:
         raise UrlError("--max-seconds must be between 1 and 86400")
     prices = (args.price_in, args.price_out)
@@ -289,13 +296,14 @@ def tasks(args, say, redactor, load_profile, environ=None) -> int:
     # Kept only when asked for: the one output of a task run that holds what was said.
     trace = Trace(redactor, fetcher.log) if getattr(args, "trace", False) else None
     task = TaskRun(run, model, questions, TaskOptions(conditions=conditions, attempts=args.trials, guidance=args.guidance,
-                                                      max_tokens=args.max_tokens, max_seconds=args.max_seconds), judge=judge,
+                                                      max_tokens=args.max_tokens, max_seconds=args.max_seconds,
+                                                      trial=TrialLimits(max_tokens=args.reply_tokens)), judge=judge,
                    until=until, stopped=stopped, trace=trace)
     bounds = task.bounds()
     said = (f"Up to {bounds['trials']} trials ({bounds['questions']} questions, {bounds['conditions']} conditions, "
             f"{bounds['attempts']} attempt(s)); up to {bounds['model_requests']} "
             f"{'scripted completions' if scripted else 'model requests'}; {bounds['tokens_allowance']} tokens allowed "
-            f"(the last request may pass it); {bounds['seconds']:g} s; {bounds['portal_requests']} portal requests left; "
+            f"(the last request may pass it), at most {args.reply_tokens} a reply; {bounds['seconds']:g} s; {bounds['portal_requests']} portal requests left; "
             f"up to {bounds['mcp_calls']} MCP tool calls in "
             f"{bounds['mcp_requests']} MCP requests (and at most twice that many connections and four times that many messages from the server).")
     if prices[0] is not None:

@@ -117,6 +117,8 @@ def build_parser():
     tasks.add_argument("--guidance", choices=("adapter", "portal"), default="adapter",
                        help="what fetch-guided is given: this tool's note on the platform's API, or the portal's own description of it")
     tasks.add_argument("--max-tokens", type=int, default=2_000_000, help="the run's token allowance, in and out together")
+    tasks.add_argument("--reply-tokens", type=int, default=4096, metavar="N",
+                       help="the most tokens one reply of the model may be (default 4096; 256 to 16384)")
     tasks.add_argument("--max-seconds", type=float, default=3600.0, help="the run's time")
     tasks.add_argument("--max-requests", type=int, default=task_commands.TASKS_BUDGET,
                        help=f"portal request budget (default {task_commands.TASKS_BUDGET})")
