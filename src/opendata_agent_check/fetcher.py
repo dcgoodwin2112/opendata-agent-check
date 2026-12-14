@@ -169,7 +169,7 @@ class ModelTarget:
 class ModelLimits:
     max_requests: int = 400  # every post that reaches the budget, sent or not
     max_connects: int = 800  # dial attempts
-    call_seconds: float = 60.0  # one post, once any wait before it is over: resolution, connecting, writing, reading
+    call_seconds: float = 60.0  # one post, once any wait before it (a provider's, or this client's backoff) is over: resolving to reading
     max_response_bytes: int = 4 * 1024 * 1024
 
 
@@ -1412,7 +1412,7 @@ class Fetcher:
         if m.closed is not None:
             return blocked("closed", m.closed)
         now = self._monotonic()
-        if until is not None and now >= until:
+        if limits.call_seconds <= 0 or (until is not None and now >= until):
             return blocked("budget", "deadline-before-send")
         if m.used >= limits.max_requests:
             return blocked("budget", "request-budget")
@@ -1583,8 +1583,10 @@ class Fetcher:
                 refused = failed in AUTH_STATUSES
                 hop.status, hop.outcome = failed, "auth" if refused else "redirect-refused"
                 hop.detail = m.closed = "authentication" if refused else "redirected"
-            elif hop.status is None or conn.header_failure:
-                self._model_backoff(None)  # no status to say when: the next request waits
+            elif hop.outcome != "deadline" and (hop.status is None or conn.header_failure):
+                # No status to say when: the next request waits. Not after a request this client cut at its own
+                # deadline: its time was the wait.
+                self._model_backoff(None)
         finally:
             watchdog.cancel()
             conn.finish()

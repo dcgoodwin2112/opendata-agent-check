@@ -11589,7 +11589,7 @@
   {
     "id": "me-deadline-before-send",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if until is not None and now >= until:\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
+    "old": "        if limits.call_seconds <= 0 or (until is not None and now >= until):\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
     "new": "        if m.used >= limits.max_requests:",
     "tests": [
       "tests.test_model_egress"
@@ -22974,6 +22974,33 @@
     "new": "m.not_before - now >= limits.call_seconds:",
     "tests": [
       "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-no-time-charged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if limits.call_seconds <= 0 or (until is not None and now >= until):",
+    "new": "if (until is not None and now >= until):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-backoff-after-own-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "elif hop.outcome != \"deadline\" and (hop.status is None or conn.header_failure):",
+    "new": "elif (hop.status is None or conn.header_failure):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "judge-until",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "gate=gate(estimate), until=budget.until)",
+    "new": "gate=gate(estimate), until=None)",
+    "tests": [
+      "tests.test_task_judge"
     ]
   }
 ]

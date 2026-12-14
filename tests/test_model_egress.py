@@ -344,6 +344,19 @@ class Timing(Base):
         self.assertEqual((hop.outcome, hop.detail, hop.sent), ("deadline", "run-deadline", True))
         self.assertLess(time.monotonic() - started, 3.2)
 
+    def test_a_request_with_no_time_of_its_own_is_not_charged(self):
+        resolved = []
+        channel = self.start(names={"second.test": lambda count: resolved.append(1) or [SECOND_IP]}, limits=ModelLimits(call_seconds=0))
+        hop = channel.post(BODY)
+        self.assertEqual((hop.outcome, hop.detail, hop.sent), ("budget", "deadline-before-send", False))
+        self.assertEqual((self.fetcher.model_summary()["requests"], resolved), (0, []))
+
+    def test_a_request_cut_at_its_own_deadline_sets_no_wait_for_the_next(self):
+        self.start([{"delay": 1.5}, {}], limits=ModelLimits(call_seconds=0.4))
+        self.assertEqual(self.channel.post(BODY).outcome, "deadline")
+        self.fetcher.model_limits = ModelLimits(call_seconds=5)
+        self.assertEqual((self.channel.post(BODY).outcome, self.wiring.sleeps), ("answered", []))
+
     def test_a_wait_as_long_as_a_request_may_take_is_made(self):
         clock = [1000.0]
         self.start([status(429, ("Retry-After", "5")), {}], monotonic=lambda: clock[0], limits=ModelLimits(call_seconds=5))
@@ -378,7 +391,7 @@ class Timing(Base):
             hop = self.channel.post(BODY, until=time.monotonic() + 5)
             self.assertEqual((hop.outcome, hop.detail, hop.sent), ("budget", "run-deadline", False))
         self.assertEqual((self.fetcher.model_summary()["requests"], len(self.fake.requests)), (used, 1))
-        # Within the run, a wait longer than one request may make is the provider's pace: charged, and said as such.
+        # Within the run, a wait longer than one request may take is the provider's pace: said as such, and not charged.
         self.start([status(429, ("Retry-After", "30"))], limits=ModelLimits(call_seconds=10))
         self.channel.post(BODY)
         hop = self.channel.post(BODY, until=time.monotonic() + 500)

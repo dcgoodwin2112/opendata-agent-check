@@ -38,3 +38,26 @@ Mutations: three added (`mwo-*`), three re-synced (`me-deadline-before-send`, `m
 ## Plan review (codex `review_plan`)
 
 4 received, 4 reproduced (the reviewer's probes on an injected clock; by test here), 4 taken: the clock is read again on waking and the run's end checked before resolving; the cut-off test puts the run's end between the old and the new deadline, and a fixed-clock test covers a wait equal to a request's time; the three older mutations are re-synced; the docs and the comment name both kinds of wait.
+
+## Stage log
+
+| Stage | Tests | Mutations | Reviews |
+|---|---|---|---|
+| the request's time after its wait | `tests/test_model_egress.py`: six tests; `tests/test_task_judge.py`: one assertion | 6 added (`mwo-*`, `judge-until`), 3 re-synced | codex `review_diff`, security profile: 1 received, 1 reproduced by test, 1 fixed (a request with no time of its own was charged and its name resolved) |
+
+## Phase end
+
+| Role | Received | Reproduced | Fixed | Left |
+|---|---|---|---|---|
+| plan-vs-diff (codex) | 1 | 1 | 1 | 0 |
+| cold-read (Opus 5.5, `git archive` copy) | 6 | 6 | 3 | 3 |
+| final-adversarial (Opus 5.5) | 0 | 0 | 0 | 0 |
+| second-audit (Fable 5.2) | 0 | 0 | 0 | 0 |
+
+Fixed from the cold read: a request this client cut at its own deadline no longer sets a backoff for the next (each timeout of a slow local model had the next trial wait 1, 2, 4 ... 30 s); a test and a mutation that a judge's request is bounded by the run's end; `docs/tasks.md` says a provider that asks for a longer wait ends the run.
+
+Left:
+
+- **A wait that ends just before the run's end is slept, and the request is then written and cut by the run's end.** Any request started near the end of a run is cut the same way; a margin for connecting would only move the line.
+- **Words in `requests.jsonl`:** an unsent request refused for the run's end is `budget` / `run-deadline` before it is charged, and `deadline` / `run-deadline` after (waking late, or resolving). As before this change; `tasks` reads both as the run's time.
+- **`retry-wait` cannot occur with the shipped limits** (a provider's wait is capped at a request's 60 s); it stays for limits set lower.
