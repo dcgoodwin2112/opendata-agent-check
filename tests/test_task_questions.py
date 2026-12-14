@@ -438,12 +438,20 @@ class Guessable(unittest.TestCase):
         self.assertIsNone(self.keyed(rows))
         rows[1]["year"] = "2021"  # the control: a column that varies is asked for
         self.assertEqual(self.keyed(rows)["column"], "year")
+        # Spellings the grader reads as one answer are one value.
+        self.assertIsNone(self.keyed([{"id": "A1", "region": "North"}, {"id": "A2", "region": "NORTH"}, {"id": "A3", "region": " north "}]))
 
     def test_a_value_written_in_a_title_is_not_asked_for(self):
         # Whichever row is taken, its value is in a title, in another case: the dataset's, or the table's alone.
         in_titles = [{"id": "A1", "word": "SPENDING"}, {"id": "A2", "word": "FISCAL"}, {"id": "A3", "word": "2023"}]
         self.assertIsNone(self.keyed(in_titles))
         self.assertIsNone(self.keyed([{"id": "A1", "word": "CSV"}, {"id": "A2", "word": "(csv)"}]))
+        # As a word or a number of its own: 12 is not written in "2012", and 1250 is written in "$1,250".
+        counts = [{"id": "A1", "n": "12"}, {"id": "A2", "n": "20"}]
+        self.assertEqual(self.keyed(counts, dataset_title="Survey results for 2012 and 2020")["column"], "n")
+        amounts = [{"id": "A1", "usd": "1250"}, {"id": "A2", "usd": "2500"}]
+        self.assertIsNone(self.keyed(amounts, dataset_title="Awards of $1,250 and $2,500"))
+        self.assertEqual(self.keyed(amounts, dataset_title="Awards of $11,250 and $2,5000")["column"], "usd")
         # The control: the same rows under titles that do not hold the values.
         self.assertEqual(self.keyed(in_titles, dataset_title="Awards", resource_title="Awards")["column"], "word")
 

@@ -2,7 +2,7 @@
 
 Asks one model a file of questions about one portal, under up to four conditions, and counts what it got right. A run costs model tokens; nothing is asked of a model until the bounds are printed.
 
-What a result is evidence of: this model, on this portal, with these questions, on this day. It is not a score of the portal and not a statement about agents in general. The layer is tested with a scripted model and a local fake of both providers; one real-model run has been made (9 December 2026, the Anthropic provider, a fixture portal), and none through the OpenAI wire format.
+What a result is evidence of: this model, on this portal, with these questions, on this day. It is not a score of the portal and not a statement about agents in general. The layer is tested with a scripted model and a local fake of both providers; real-model runs have been made with the Anthropic provider (9 December 2026, a fixture portal) and through the OpenAI wire format (13 December 2026, four local models, a local CKAN).
 
 ## 1. Write questions
 
