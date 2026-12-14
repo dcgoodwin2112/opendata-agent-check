@@ -44,7 +44,7 @@ def column_holders(source, sampled, redactor, seed="s", per_template=1):
     listed = sorted(({"key": entry.dataset.ref.key, "title": q.slot(entry.dataset.title, redactor, empty=True)}
                      for entry in datasets), key=lambda entry: entry["key"])
     held, _, reason = source.holdings([entry["key"] for entry in listed])
-    if reason is not None or len(listed) < 2:
+    if reason is not None or len(listed) < 2 or any(entry["title"] is None for entry in listed):
         return []
     made = {question.id: question for question in (
         q.make("column-holder", {"datasets": listed, "column": column}) for column, holders in held.items() if len(holders) == 1)}

@@ -61,7 +61,7 @@ Every row was run on 12 December 2026 (tool 0.9.0; 3.3 and 3.5 again after the `
 
 ## 4. `questions` and `tasks`
 
-The rows below were run when `questions` still wrote five `column-holder` questions. Since 13 December 2026 it writes none: the same command gives 13 questions for these sites (4 `row-count`, 5 `distinct-values`, 4 `keyed-value`), and each count of 18 below is then 13.
+The rows below were run when `questions` still wrote five `column-holder` questions. Since 13 December 2026 it writes none: the same command gives 13 questions for these sites (4 `row-count`, 5 `distinct-values`, 4 `keyed-value`), and on a run made today each count of 18 below, and in rows 6.6 and 6.9, is 13 (72 trials in 4.5 are 52).
 
 No model is called: `tasks` runs with a scripted model ([tasks.md](tasks.md)). A real-model run on these sites spends money and is not part of this plan.
 
