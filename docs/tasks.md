@@ -2,7 +2,7 @@
 
 Asks one model a file of questions about one portal, under up to four conditions, and counts what it got right. A run costs model tokens; nothing is asked of a model until the bounds are printed.
 
-What a result is evidence of: this model, on this portal, with these questions, on this day. It is not a score of the portal and not a statement about agents in general. The layer is tested with a scripted model and a local fake of both providers; one real-model run has been made (9 December 2026, the Anthropic provider, a fixture portal), and none through the OpenAI wire format.
+What a result is evidence of: this model, on this portal, with these questions, on this day. It is not a score of the portal and not a statement about agents in general. The layer is tested with a scripted model and a local fake of both providers; real-model runs have been made with the Anthropic provider (9 December 2026, a fixture portal) and through the OpenAI wire format (13 December 2026, four local models, a local CKAN).
 
 ## 1. Write questions
 
@@ -16,7 +16,7 @@ Reads a sample of tables whole through the portal's API and writes `questions.js
 |---|---|
 | `row-count` | how many rows a table has |
 | `distinct-values` | how many different values a column holds |
-| `keyed-value` | the value of one column in the row a key names |
+| `keyed-value` | the value of one column in the row a key names (not a column with one value in every row, nor a value written in the dataset's or table's title) |
 | `column-holder` | which one of several listed datasets has a table with a named column |
 
 The file holds no answer: each question carries a fingerprint of its answer, and the answer is worked out again from the portal when the questions are asked. A question whose answer has changed since is `stale` and is not asked.

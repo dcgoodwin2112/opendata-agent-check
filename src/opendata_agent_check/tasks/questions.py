@@ -345,9 +345,14 @@ def establish(question, source):
     return Key(*cell)
 
 
+_THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+
+
 def _keyed(base, whole, columns, seed, redactor):
     """One keyed-value candidate for a table: a key column (one whose values are
-    all different, where there is one), a row and another column."""
+    all different, where there is one), a row and another column. Not a column whose answer can be had without
+    the row: one with the same value in every row, or whose value for this row is written in a title the
+    question shows."""
     usable = [c for c in columns if all(canonical(row.get(c)) is not None for row in whole.rows)]
     if len(columns) < 2 or not usable:
         return None
@@ -357,10 +362,15 @@ def _keyed(base, whole, columns, seed, redactor):
     key_value = canonical(row[key_column])[1]
     if slot(key_value, redactor) is None or not plain_pair(key_column, key_value, redactor):
         return None
+    # As an answer is graded: case and spacing apart, and a number without the commas of its thousands.
+    titles = _THOUSANDS.sub("", normal(f"{base['dataset_title']} \n {base['resource_title']}"))
     for column in sorted((c for c in columns if c != key_column), key=lambda c: _rank(seed, base["resource"] + ":" + c)):
         cell = canonical(row.get(column))
-        if cell is not None:
-            return {**base, "key_column": key_column, "key_value": key_value, "column": column, "kind": cell[0]}
+        if cell is None or re.search(rf"(?<!\w){re.escape(normal(cell[1]))}(?!\w)", titles):
+            continue  # written in a title, as a word or number of its own
+        if len({normal(value[1]) for value in (canonical(other.get(column)) for other in whole.rows) if value is not None}) < 2:
+            continue  # one answer whatever the row
+        return {**base, "key_column": key_column, "key_value": key_value, "column": column, "kind": cell[0]}
     return None
 
 

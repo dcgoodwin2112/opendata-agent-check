@@ -22867,5 +22867,68 @@
     "tests": [
       "tests.test_model_egress"
     ]
+  },
+  {
+    "id": "kvg-title-ignored",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if cell is None or re.search(rf\"(?<!\\w){re.escape(normal(cell[1]))}(?!\\w)\", titles):",
+    "new": "        if cell is None:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-title-case",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "re.escape(normal(cell[1]))",
+    "new": "re.escape(cell[1])",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-title-inside-word",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "rf\"(?<!\\w){re.escape(normal(cell[1]))}(?!\\w)\"",
+    "new": "rf\"{re.escape(normal(cell[1]))}\"",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-title-thousands",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "titles = _THOUSANDS.sub(\"\", normal(",
+    "new": "titles = (normal(",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-constant-asked",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "            continue  # one answer whatever the row",
+    "new": "            pass",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-constant-spelling",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "if len({normal(value[1]) for value in",
+    "new": "if len({value[1] for value in",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-resource-title-ignored",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "normal(f\"{base['dataset_title']} \\n {base['resource_title']}\")",
+    "new": "normal(f\"{base['dataset_title']}\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
   }
 ]
