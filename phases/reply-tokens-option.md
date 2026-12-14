@@ -4,7 +4,7 @@ Asked for by the owner on 14 December 2026. In the first hosted run (`claude-son
 
 ## What changes
 
-1. `tasks --reply-tokens N`: default 4096; from 256 to 16384. Out of range is a usage error before any request. More is seldom made within one request's 60 seconds. A reply the provider ended at the limit is read as that however long its text (the reader keeps its first 100,000 characters, `tasks.model.MAX_TEXT`); any other reply over that length is still not read.
+1. `tasks --reply-tokens N`: default 4096; from 256 to 16384. Out of range is a usage error before any request. More is seldom made within one request's 60 seconds. A reply the provider ended at the limit is read as that however long its text (none of a text over 100,000 characters, `tasks.model.MAX_TEXT`, is held: a part of it could hold half of what a trace hides only whole); any other reply over that length is still not read.
 2. It is passed to the run as `Options.trial.max_tokens`. Nothing else in the solver changes: a reply that meets it ends the trial as `limit (output-tokens)`, as today; each request reserves it against the run's allowance, as today.
 3. `--max-tokens` (the run's allowance) must be at least `N + 5904` (today's floor of 10,000 is that sum for 4,096), and still at least 10,000 whatever `N`: the older floor is kept for a smaller reply. It is a least value, not a promise: what a request is shown (long guidance) can need more, and the trial is then `limit (tokens)` as today.
 4. The bounds line printed before a run says the reply limit (`at most N a reply`), always.
@@ -52,7 +52,7 @@ Twelve mutations (`rto-*`); the two existing ones on the floor (`c9-max-tokens`,
 | final-adversarial (Opus 5.5) | 2 | 2 | 2 | 0 |
 | second-audit (Fable 5.2) | 1 | 1 | 1 | 0 |
 
-Three roles found the same defect: a reply the provider cut at the limit, with text over 100,000 characters (over 6.1 characters a token at the top of the range: a model looping on spaces or dashes), was `provider-error (malformed)`. Fixed in the reader (`tasks/providers.py`): such a reply is read as cut at the limit, its text held to the reader's length. Also fixed: the docs say both floors of `--max-tokens`, that a request's 60 seconds do not grow with the value, that a scripted model is not held to it, and how a refused request counts against the allowance.
+Three roles found the same defect: a reply the provider cut at the limit, with text over 100,000 characters (over 6.1 characters a token at the top of the range: a model looping on spaces or dashes), was `provider-error (malformed)`. Fixed in the reader (`tasks/providers.py`): such a reply is read as cut at the limit, and none of its text is held. A first form of the fix kept the first 100,000 characters; the security review of that commit (codex, 1 received, 1 fixed) showed a credential cut at that point would no longer be recognised by the trace's cleaning. Also fixed: the docs say both floors of `--max-tokens`, that a request's 60 seconds do not grow with the value, that a scripted model is not held to it, and how a refused request counts against the allowance.
 
 Left:
 

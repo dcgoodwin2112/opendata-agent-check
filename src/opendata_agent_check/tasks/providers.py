@@ -155,8 +155,9 @@ class _Http(Model):
             raise ProviderError("malformed", attempts) from None
         if isinstance(text, str) and stop == "length" and len(text) > MAX_TEXT:
             # The provider ended it at the limit this client set: that is what happened, however long the text
-            # that came. No more of it is held than of any reply.
-            text = text[:MAX_TEXT]
+            # that came. None of that text is held: a part of it, cut here, could hold half of something that
+            # is only hidden whole (a trace cleans a text before it cuts it).
+            text = ""
         if not isinstance(text, str) or len(text) > MAX_TEXT or len(calls) > MAX_CALLS:
             raise ProviderError("malformed", attempts)
         for call in calls:

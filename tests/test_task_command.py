@@ -507,9 +507,12 @@ class Runs(Command):
         # (longer than any reply is read at: 100,000 characters)
         model = self.provider([anthropic_reply(" " * 120000, stop="max_tokens", usage=(11, 16384))])
         out = self.dir / "long"
-        self.assertEqual(self.tasks(*model, "--conditions", "alone", "--reply-tokens", "16384", questions=questions, out=out), 0)
+        self.assertEqual(self.tasks(*model, "--conditions", "alone", "--reply-tokens", "16384", "--trace", questions=questions, out=out), 0)
         trials = json.loads((out / "results.json").read_text())["tasks"]["trials"]
         self.assertEqual({(trial["outcome"], trial["reason"]) for trial in trials}, {("limit", "output-tokens")})
+        # None of a text that long is kept: cut, it could hold half of what is only hidden whole.
+        replies = [entry for entry in map(json.loads, (out / "trace.jsonl").read_text().splitlines()) if entry["kind"] == "reply"]
+        self.assertEqual(({entry["text"] for entry in replies}, bool(replies)), ({""}, True))
         # A reply that long which was not ended at the limit is still one that is not read.
         model = self.provider([anthropic_reply("x" * 120000)])
         out = self.dir / "too-long"

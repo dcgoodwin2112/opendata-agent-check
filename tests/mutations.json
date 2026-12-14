@@ -23110,5 +23110,14 @@
     "tests": [
       "tests.test_task_command"
     ]
+  },
+  {
+    "id": "rto-long-text-kept",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "            text = \"\"",
+    "new": "            text = text[:MAX_TEXT]",
+    "tests": [
+      "tests.test_task_command"
+    ]
   }
 ]
