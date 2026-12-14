@@ -11841,8 +11841,8 @@
   {
     "id": "me-no-status-backoff",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                self._model_backoff(None)  # no status to say when: the next request waits",
-    "new": "                pass  # no status to say when: the next request waits",
+    "old": "                # deadline: its time was the wait.\n                self._model_backoff(None)",
+    "new": "                # deadline: its time was the wait.\n                pass",
     "tests": [
       "tests.test_model_egress"
     ]
