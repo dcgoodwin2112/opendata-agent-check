@@ -11011,15 +11011,6 @@
     ]
   },
   {
-    "id": "qs-listed-order",
-    "file": "src/opendata_agent_check/tasks/questions.py",
-    "old": "                     for entry in datasets), key=lambda entry: entry[\"key\"])",
-    "new": "                     for entry in datasets), key=lambda entry: entry[\"title\"] or \"\")",
-    "tests": [
-      "tests.test_task_questions"
-    ]
-  },
-  {
     "id": "qc-per-template",
     "file": "src/opendata_agent_check/tasks/commands.py",
     "old": "    if not 1 <= args.per_template <= 20:",
@@ -22927,6 +22918,33 @@
     "file": "src/opendata_agent_check/tasks/questions.py",
     "old": "normal(f\"{base['dataset_title']} \\n {base['resource_title']}\")",
     "new": "normal(f\"{base['dataset_title']}\")",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "dch-generated-all",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "GENERATED = TEMPLATES[:3]",
+    "new": "GENERATED = TEMPLATES",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "dch-generated-fewer",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "GENERATED = TEMPLATES[:3]",
+    "new": "GENERATED = TEMPLATES[:2]",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "dch-summary-all",
+    "file": "src/opendata_agent_check/tasks/commands.py",
+    "old": "for template in q.GENERATED) + \".\")",
+    "new": "for template in q.TEMPLATES) + \".\")",
     "tests": [
       "tests.test_task_questions"
     ]

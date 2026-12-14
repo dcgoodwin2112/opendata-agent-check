@@ -17,7 +17,7 @@ from . import fixtures
 from .fixtures import _resource, _uuid
 from .mcp_fake import McpFake
 from .support import ROBOTS_NONE, SECOND_IP, Portal, Wiring, make_fetcher
-from .task_fixtures import TASK_DATASETS
+from .task_fixtures import TASK_DATASETS, column_holders
 from .test_mcp_profiles import ckan_tools, dkan_tools
 from .test_mcp_walk import profile as walk_profile
 
@@ -100,6 +100,8 @@ class Base(unittest.TestCase):
         if self.run_.adapter is not None and not hand:
             self.questions, _ = q.generate(q.Source(self.run_.adapter), self.run_.sampled, self.fetcher.redactor, seed="s",
                                            per_template=per_template)
+            # One of the template the generator no longer writes: a file may still hold it.
+            self.questions += column_holders(q.Source(self.run_.adapter), self.run_.sampled, self.fetcher.redactor, "s", per_template)
         if hand:
             self.questions += self.hand_questions(hand if isinstance(hand, int) and not isinstance(hand, bool) else 1)
         self.answers = {}

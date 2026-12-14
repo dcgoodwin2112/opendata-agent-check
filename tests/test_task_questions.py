@@ -17,7 +17,7 @@ from opendata_agent_check.tasks.reading import Unread, Whole, read_whole
 from . import fixtures
 from .fixtures import _resource, _uuid
 from .support import Portal, make_fetcher
-from .task_fixtures import REPEATS, STATIONS, TASK_DATASETS, _rows, quirky
+from .task_fixtures import REPEATS, STATIONS, TASK_DATASETS, _rows, column_holders, quirky
 from .test_cli import run as cli_run
 
 BASE = "https://portal.test"
@@ -266,15 +266,17 @@ class Generated(Base):
                 # Neither of the visits dataset's tables has a column of values that are all different.
                 self.assertEqual(sorted(entry["resource"] for entry in skipped if entry["reason"] == "duplicate-key"),
                                  sorted([VISITS_ID, CODES_ID]))
-                holders = {question.inputs["column"]: q.establish(question, source) for question in questions
-                           if question.template == "column-holder"}
+                self.assertEqual({question.template for question in questions}, set(q.GENERATED))  # and no other
+                holders = {question.inputs["column"]: q.establish(question, source)
+                           for question in column_holders(source, run.sampled, run.fetcher.redactor, per_template=20)}
                 self.assertEqual(holders["city"], q.Key("key", _uuid(11), accept=(_uuid(11), "Monitoring stations")))
                 self.assertEqual(holders["park"].canonical, _uuid(12))
 
     def test_a_question_shows_identifiers_and_titles_and_never_an_answer(self):
         first = quirky(None)
         first["title"] = "A title that sorts first"
-        questions, _, source, _, _ = self.made("ckan", extra=[first])
+        questions, _, source, run, _ = self.made("ckan", extra=[first])
+        questions = questions + column_holders(source, run.sampled, run.fetcher.redactor)
         count = next(x for x in questions if x.template == "row-count" and x.inputs["resource"] == STATIONS_ID)
         self.assertEqual(count.sentence, q.SENTENCES["row-count"])
         self.assertEqual(dict(count.fields), {"dataset": "Monitoring stations", "dataset_id": _uuid(11),
@@ -339,7 +341,7 @@ class Generated(Base):
         run, _ = self.prepared("dkan")
         pick = lambda seed: [x.id for x in q.generate(q.Source(run.adapter), run.sampled, run.fetcher.redactor, seed=seed,
                                                       per_template=1)[0]]
-        self.assertEqual(len(pick("a")), 4)
+        self.assertEqual(len(pick("a")), 3)
         self.assertEqual(pick("a"), pick("a"))
         self.assertTrue(any(pick("a") != pick(seed) for seed in "bcdef"))
 
@@ -356,7 +358,6 @@ class Generated(Base):
         odd["title"] = "x" * 81
         questions, skipped, _, _, _ = self.made("dkan", extra=[odd])
         self.assertIn({"template": "table", "resource": ODD_ID, "reason": "slot"}, skipped)
-        self.assertIn({"template": "column-holder", "resource": None, "reason": "slot"}, skipped)
         odd["title"] = "Quirk"
         questions, _, _, _, _ = self.made("dkan", extra=[odd])
         columns = {x.inputs.get("column") for x in questions if x.inputs.get("resource") == ODD_ID}
@@ -394,10 +395,13 @@ class Generated(Base):
         source._whole[STATIONS_ID] = dataclasses.replace(whole, fields=whole.fields + ("city",))
         questions, _ = q.generate(source, run.sampled + run.sampled[:2], run.fetcher.redactor, seed="s", per_template=20)
         self.assertEqual(len({x.id for x in questions}), len(questions))
-        holder = next(x for x in questions if x.template == "column-holder")
-        self.assertEqual(len(holder.inputs["datasets"]), 2)
         text = q.dump(questions, [], origin=BASE, platform="ckan", seed="s", generated="now", version="0")
         self.assertEqual(len(q.load(text.encode(), origin=BASE, platform="ckan", redactor=Redactor())), len(questions))
+
+    def test_a_dataset_sampled_twice_is_one_candidate(self):
+        run, _ = self.prepared("dkan", extra=[quirky("no-total")])
+        _, skipped = q.generate(q.Source(run.adapter), run.sampled + run.sampled, run.fetcher.redactor, seed="s", per_template=20)
+        self.assertEqual([entry for entry in skipped if entry["resource"] == ODD_ID], [{"template": "table", "resource": ODD_ID, "reason": "no-total"}])
 
     def test_slot(self):
         redactor = Redactor()
@@ -542,9 +546,12 @@ class Established(Base):
         locked = {"id": _uuid(13), "name": "quirk", "title": "Quirk", "description": "x", "licence": "", "modified": "2026-01-01",
                   "resources": [_resource(1301, "Locked", kind="locked", columns=("a", "b"))]}
         run, _ = self.prepared("ckan", extra=[locked])
-        questions, skipped = q.generate(q.Source(run.adapter), run.sampled, run.fetcher.redactor, seed="s")
-        self.assertIn({"template": "column-holder", "resource": None, "reason": "refused"}, skipped)
-        self.assertFalse([x for x in questions if x.template == "column-holder"])
+        source = q.Source(run.adapter)
+        questions, skipped = q.generate(source, run.sampled, run.fetcher.redactor, seed="s")
+        self.assertNotIn("column-holder", [x.template for x in questions] + [entry["template"] for entry in skipped])
+        # And a file's question of that kind is not answered from part of what it lists.
+        listed = [{"key": entry.dataset.ref.key, "title": entry.dataset.title} for entry in run.sampled if entry.dataset is not None]
+        self.assertEqual(q.establish(q.make("column-holder", {"datasets": listed, "column": "city"}), source), q.Ungradable("refused"))
 
     def test_a_table_whose_columns_were_not_described_is_unread(self):
         run, _ = self.prepared("dkan")
@@ -561,6 +568,7 @@ class File(Base):
         run, _ = self.prepared("dkan")
         self.redactor = run.fetcher.redactor
         self.questions, self.skipped = q.generate(q.Source(run.adapter), run.sampled, self.redactor, seed="s")
+        self.questions += column_holders(q.Source(run.adapter), run.sampled, self.redactor, per_template=q.PER_TEMPLATE)
         self.text = q.dump(self.questions, self.skipped, origin=BASE, platform="dkan", seed="s",
                            generated="2026-12-08T00:00:00Z", version="0.0.0")
 
@@ -713,14 +721,14 @@ class Command(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
         self.assertEqual(lines[0], f"Up to 120 requests to {self.base}.")
-        self.assertEqual(lines[1], "Questions written: 3 row-count, 5 distinct-values, 1 keyed-value, 5 column-holder.")
+        self.assertEqual(lines[1], "Questions written: 3 row-count, 5 distinct-values, 1 keyed-value.")
         self.assertEqual(lines[2], "Not made a question, by reason: duplicate-key 2")
         document = json.loads((Path(self.out) / "questions.json").read_text())
         self.assertEqual((document["portal"], document["seed"], len(document["questions"])),
-                         ({"origin": self.base, "platform": "ckan"}, "s", 14))
+                         ({"origin": self.base, "platform": "ckan"}, "s", 9))
         loaded = q.load((Path(self.out) / "questions.json").read_bytes(), origin=self.base, platform="ckan",
                         redactor=Redactor())
-        self.assertEqual(len(loaded), 14)
+        self.assertEqual(len(loaded), 9)
         log = (Path(self.out) / "requests.jsonl").read_text().splitlines()
         self.assertEqual(len(log), len(self.portal.hits))
 

@@ -32,3 +32,25 @@ def quirky(quirk, table=None, number=1301):
             "licence": CC0, "modified": "2026-08-01",
             "resources": [_resource(number, "Odd table", quirk=quirk, table=table or _rows(
                 ("ref", "value"), [(f"R{n}", str(n * n)) for n in range(1, 8)]))]}
+
+
+def column_holders(source, sampled, redactor, seed="s", per_template=1):
+    """`column-holder` questions for a run's sample, as the generator made them before it stopped (13 December
+    2026): the template is still read from a file and asked."""
+    from dataclasses import replace
+
+    from opendata_agent_check.tasks import questions as q
+    datasets = list({entry.dataset.ref.key: entry for entry in sampled if entry.dataset is not None}.values())
+    listed = sorted(({"key": entry.dataset.ref.key, "title": q.slot(entry.dataset.title, redactor, empty=True)}
+                     for entry in datasets), key=lambda entry: entry["key"])
+    held, _, reason = source.holdings([entry["key"] for entry in listed])
+    if reason is not None or len(listed) < 2 or any(entry["title"] is None for entry in listed):
+        return []
+    made = {question.id: question for question in (
+        q.make("column-holder", {"datasets": listed, "column": column}) for column, holders in held.items() if len(holders) == 1)}
+    questions = []
+    for question in sorted(made.values(), key=lambda question: q._rank(seed, question.id)):
+        key = q.establish(question, source)
+        if not isinstance(key, q.Ungradable) and len(questions) < per_template:
+            questions.append(replace(question, fingerprint=q.fingerprint(question.id, key)))
+    return questions
