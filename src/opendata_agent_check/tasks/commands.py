@@ -95,7 +95,7 @@ def questions(args, say, redactor) -> int:
     if run.adapter is None:
         say("No supported platform was detected, so no question was written.")
     say("Questions written: " + ", ".join(
-        f"{sum(1 for question in made if question.template == template)} {template}" for template in q.TEMPLATES) + ".")
+        f"{sum(1 for question in made if question.template == template)} {template}" for template in q.GENERATED) + ".")
     reasons = {}
     for entry in skipped:
         reasons[entry["reason"]] = reasons.get(entry["reason"], 0) + 1

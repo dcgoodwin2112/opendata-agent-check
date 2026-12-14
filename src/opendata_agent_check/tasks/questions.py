@@ -18,6 +18,9 @@ from .text import normal
 
 FORMAT = "opendata-agent-check/questions/1"
 TEMPLATES = ("row-count", "distinct-values", "keyed-value", "column-holder")
+# What `generate` writes. `column-holder` is read from a file and asked as before, and is no longer generated:
+# with no tool, models named the dataset from the titles (a column's name describes its table).
+GENERATED = TEMPLATES[:3]
 HAND = "hand"
 KINDS = ("integer", "number", "string", "key", "text")
 PER_TEMPLATE = 5
@@ -377,7 +380,7 @@ def _keyed(base, whole, columns, seed, redactor):
 def generate(source, sampled, redactor, *, seed, per_template=PER_TEMPLATE):
     """(questions, skipped) for a run's sampled datasets. `skipped` says what could
     not be made a question, and why: [{"template", "resource", "reason"}]."""
-    skipped, candidates = [], {template: [] for template in TEMPLATES}
+    skipped, candidates = [], {template: [] for template in GENERATED}
 
     def skip(template, resource, reason):
         if len(skipped) < MAX_SKIPPED:
@@ -411,20 +414,8 @@ def generate(source, sampled, redactor, *, seed, per_template=PER_TEMPLATE):
             keyed = _keyed(base, whole, columns, seed, redactor)
             if keyed is not None:
                 candidates["keyed-value"].append(keyed)
-    listed = sorted(({"key": entry.dataset.ref.key, "title": slot(entry.dataset.title, redactor, empty=True)}
-                     for entry in datasets), key=lambda entry: entry["key"])
-    if len(listed) >= 2:
-        held, _, reason = source.holdings([entry["key"] for entry in listed])
-        if reason is not None:
-            skip("column-holder", None, reason)
-        elif any(entry["title"] is None for entry in listed):
-            skip("column-holder", None, "slot")
-        else:
-            candidates["column-holder"] = [{"datasets": listed, "column": column} for column, holders in held.items()
-                                           if len(holders) == 1 and slot(column, redactor) is not None
-                                           and plain_pair(column, "x", redactor)]
     questions = []
-    for template in TEMPLATES:
+    for template in GENERATED:
         made = {question.id: question for question in (make(template, inputs) for inputs in candidates[template])}
         made = sorted(made.values(), key=lambda q: _rank(seed, q.id))  # a column a portal lists twice is one question
         admitted = 0

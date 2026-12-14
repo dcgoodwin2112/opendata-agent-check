@@ -17,7 +17,9 @@ Reads a sample of tables whole through the portal's API and writes `questions.js
 | `row-count` | how many rows a table has |
 | `distinct-values` | how many different values a column holds |
 | `keyed-value` | the value of one column in the row a key names (not a column with one value in every row, nor a value written in the dataset's or table's title) |
-| `column-holder` | which one of several listed datasets has a table with a named column |
+| `column-holder` | which one of several listed datasets has a table with a named column. No longer generated (below); a file that holds one is read and asked as before |
+
+`column-holder` questions are not generated since 13 December 2026: with no tool, three of four models named the dataset for most columns from the titles alone (a column's name describes its table), so the template measured a guess.
 
 The file holds no answer: each question carries a fingerprint of its answer, and the answer is worked out again from the portal when the questions are asked. A question whose answer has changed since is `stale` and is not asked.
 
