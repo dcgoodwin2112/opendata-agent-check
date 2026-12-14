@@ -504,11 +504,18 @@ class Runs(Command):
                 self.assertIn(f" tokens allowed (the last request may pass it), at most {expected} a reply; ", self.stdout)
                 self.assertIn(f"at most {expected} tokens a reply", (out / "report.md").read_text())
         # A long reply the provider ended at the limit is the trial's limit, not a reply that could not be read.
-        model = self.provider([anthropic_reply("x" * 60000, stop="max_tokens", usage=(11, 16384))])
+        # (longer than any reply is read at: 100,000 characters)
+        model = self.provider([anthropic_reply(" " * 120000, stop="max_tokens", usage=(11, 16384))])
         out = self.dir / "long"
         self.assertEqual(self.tasks(*model, "--conditions", "alone", "--reply-tokens", "16384", questions=questions, out=out), 0)
         trials = json.loads((out / "results.json").read_text())["tasks"]["trials"]
         self.assertEqual({(trial["outcome"], trial["reason"]) for trial in trials}, {("limit", "output-tokens")})
+        # A reply that long which was not ended at the limit is still one that is not read.
+        model = self.provider([anthropic_reply("x" * 120000)])
+        out = self.dir / "too-long"
+        self.assertEqual(self.tasks(*model, "--conditions", "alone", "--reply-tokens", "16384", questions=questions, out=out), 0)
+        trials = json.loads((out / "results.json").read_text())["tasks"]["trials"]
+        self.assertEqual({(trial["outcome"], trial["reason"]) for trial in trials}, {("provider-error", "malformed")})
 
     def test_the_bounds_are_said_before_anyone_is_asked(self):
         self.start()

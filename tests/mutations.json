@@ -23092,5 +23092,23 @@
     "tests": [
       "tests.test_task_command"
     ]
+  },
+  {
+    "id": "rto-long-cut-malformed",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "        if isinstance(text, str) and stop == \"length\" and len(text) > MAX_TEXT:\n",
+    "new": "        if False:\n",
+    "tests": [
+      "tests.test_task_command"
+    ]
+  },
+  {
+    "id": "rto-long-any-stop",
+    "file": "src/opendata_agent_check/tasks/providers.py",
+    "old": "isinstance(text, str) and stop == \"length\" and len(text) > MAX_TEXT:",
+    "new": "isinstance(text, str) and len(text) > MAX_TEXT:",
+    "tests": [
+      "tests.test_task_command"
+    ]
   }
 ]

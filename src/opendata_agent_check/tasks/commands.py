@@ -30,8 +30,8 @@ MCP_CALLS, MCP_REQUESTS = 120, 160  # a task run's caps on tool calls and on eve
 PROVIDERS = ("anthropic", "openai", "scripted")
 PLATFORMS = ("dkan", "ckan")
 MAX_ATTEMPTS = 10
-MIN_TOKENS = 10_000  # under it not one request fits: a reply alone may be 4,096
-REPLY_TOKENS = (256, 16384)  # of --reply-tokens. A reply's text is read up to 100,000 characters (model.MAX_TEXT)
+MIN_TOKENS = 10_000  # of a run's allowance, whatever one reply may be: under it little can be asked at all
+REPLY_TOKENS = (256, 16384)  # of --reply-tokens. More is seldom made within one request's time
 ROOM = MIN_TOKENS - TrialLimits().max_tokens  # of a run's allowance beside one reply: the least a request's input is counted as
 
 
