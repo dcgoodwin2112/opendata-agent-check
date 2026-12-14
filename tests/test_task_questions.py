@@ -423,6 +423,31 @@ class Generated(Base):
             self.assertEqual(q.canonical(value), expected, repr(value))
 
 
+class Guessable(unittest.TestCase):
+    """A keyed-value question is not made where its answer can be had without the row."""
+
+    BASE = {"dataset": "d", "resource": "r", "dataset_title": "Spending, fiscal year 2023", "resource_title": "Spending (CSV)"}
+
+    def keyed(self, rows, **titles):
+        import types
+        columns = list(rows[0])
+        return q._keyed({**self.BASE, **titles}, types.SimpleNamespace(rows=rows), columns, "s", Redactor())
+
+    def test_a_column_with_one_value_in_every_row_is_not_asked_for(self):
+        rows = [{"id": f"A{n}", "year": "2022"} for n in range(4)]
+        self.assertIsNone(self.keyed(rows))
+        rows[1]["year"] = "2021"  # the control: a column that varies is asked for
+        self.assertEqual(self.keyed(rows)["column"], "year")
+
+    def test_a_value_written_in_a_title_is_not_asked_for(self):
+        # Whichever row is taken, its value is in a title, in another case: the dataset's, or the table's alone.
+        in_titles = [{"id": "A1", "word": "SPENDING"}, {"id": "A2", "word": "FISCAL"}, {"id": "A3", "word": "2023"}]
+        self.assertIsNone(self.keyed(in_titles))
+        self.assertIsNone(self.keyed([{"id": "A1", "word": "CSV"}, {"id": "A2", "word": "(csv)"}]))
+        # The control: the same rows under titles that do not hold the values.
+        self.assertEqual(self.keyed(in_titles, dataset_title="Awards", resource_title="Awards")["column"], "word")
+
+
 class Established(Base):
     def setUp(self):
         self.run_, _ = self.prepared("dkan", extra=[quirky(None)])

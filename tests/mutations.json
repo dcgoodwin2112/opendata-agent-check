@@ -22867,5 +22867,41 @@
     "tests": [
       "tests.test_model_egress"
     ]
+  },
+  {
+    "id": "kvg-title-ignored",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if cell is None or cell[1].casefold() in titles:",
+    "new": "        if cell is None:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-title-case",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "cell[1].casefold() in titles:",
+    "new": "cell[1] in titles:",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-constant-asked",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "        if len({canonical(other.get(column)) for other in whole.rows}) < 2:\n            continue\n",
+    "new": "",
+    "tests": [
+      "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "kvg-resource-title-ignored",
+    "file": "src/opendata_agent_check/tasks/questions.py",
+    "old": "titles = f\"{base['dataset_title']}\\n{base['resource_title']}\".casefold()",
+    "new": "titles = f\"{base['dataset_title']}\".casefold()",
+    "tests": [
+      "tests.test_task_questions"
+    ]
   }
 ]

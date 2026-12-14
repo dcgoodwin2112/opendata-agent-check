@@ -347,7 +347,9 @@ def establish(question, source):
 
 def _keyed(base, whole, columns, seed, redactor):
     """One keyed-value candidate for a table: a key column (one whose values are
-    all different, where there is one), a row and another column."""
+    all different, where there is one), a row and another column. Not a column whose answer can be had without
+    the row: one with the same value in every row, or whose value for this row is written in a title the
+    question shows."""
     usable = [c for c in columns if all(canonical(row.get(c)) is not None for row in whole.rows)]
     if len(columns) < 2 or not usable:
         return None
@@ -357,10 +359,14 @@ def _keyed(base, whole, columns, seed, redactor):
     key_value = canonical(row[key_column])[1]
     if slot(key_value, redactor) is None or not plain_pair(key_column, key_value, redactor):
         return None
+    titles = f"{base['dataset_title']}\n{base['resource_title']}".casefold()
     for column in sorted((c for c in columns if c != key_column), key=lambda c: _rank(seed, base["resource"] + ":" + c)):
         cell = canonical(row.get(column))
-        if cell is not None:
-            return {**base, "key_column": key_column, "key_value": key_value, "column": column, "kind": cell[0]}
+        if cell is None or cell[1].casefold() in titles:
+            continue
+        if len({canonical(other.get(column)) for other in whole.rows}) < 2:
+            continue
+        return {**base, "key_column": key_column, "key_value": key_value, "column": column, "kind": cell[0]}
     return None
 
 
