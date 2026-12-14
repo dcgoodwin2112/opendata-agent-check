@@ -185,6 +185,11 @@ class LimitsAndErrors(Base):
         trial = self.solve([answer("x", usage=(100, 20))], [ProviderError("overloaded", 2)])
         self.assertEqual((trial.judge_requests, trial.judge_tokens_estimated, trial.requests), (1, estimate, 1))
         self.assertEqual(self.judge_model.untils, [None])
+        # The run's end bounds a judge's request as it does a solver's.
+        import time
+        end = time.monotonic() + 1000
+        self.solve([answer("x", usage=(100, 20))], [says("CORRECT", usage=(40, 2))], budget=Budget(10 ** 9, until=end))
+        self.assertEqual(self.judge_model.untils, [end])
 
 
 class InARun(RunnerBase):

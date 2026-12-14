@@ -169,7 +169,7 @@ class ModelTarget:
 class ModelLimits:
     max_requests: int = 400  # every post that reaches the budget, sent or not
     max_connects: int = 800  # dial attempts
-    call_seconds: float = 60.0  # one post, from its start: resolution, waiting, connecting, writing, reading
+    call_seconds: float = 60.0  # one post, once any wait before it (a provider's, or this client's backoff) is over: resolving to reading
     max_response_bytes: int = 4 * 1024 * 1024
 
 
@@ -1412,9 +1412,7 @@ class Fetcher:
         if m.closed is not None:
             return blocked("closed", m.closed)
         now = self._monotonic()
-        deadline = now + limits.call_seconds if until is None else min(now + limits.call_seconds, until)
-        run_bound = deadline < now + limits.call_seconds  # the caller's end comes before this request's own
-        if now >= deadline:
+        if limits.call_seconds <= 0 or (until is not None and now >= until):
             return blocked("budget", "deadline-before-send")
         if m.used >= limits.max_requests:
             return blocked("budget", "request-budget")
@@ -1422,12 +1420,19 @@ class Fetcher:
             # The wait a provider asked for ends after the run does: no request of this run can be sent. Said as
             # the run's limit, and before anything is charged: asking again would only spend the cap on nothing.
             return blocked("budget", "run-deadline")
-        if m.not_before is not None and m.not_before >= deadline:
-            # Nor is a wait longer than one request may make charged: the provider's pace does not spend the cap.
+        if m.not_before is not None and m.not_before - now > limits.call_seconds:
+            # Nor is a wait longer than one request may take charged: the provider's pace does not spend the cap.
             return blocked("budget", "retry-wait")
         m.used = m.used + 1  # charged from here on, whether or not a byte is sent
         if m.not_before is not None and m.not_before > now:
             self._sleep(m.not_before - now)
+        # The request's own time starts when its wait ends, by the clock as it then is: a wait is not taken out
+        # of the request that follows it, which would be written, perhaps run, and cut.
+        now = self._monotonic()
+        if until is not None and now >= until:
+            return blocked("deadline", "run-deadline")  # the wait outlasted the run: nothing is resolved or sent
+        deadline = now + limits.call_seconds if until is None else min(now + limits.call_seconds, until)
+        run_bound = deadline < now + limits.call_seconds  # the caller's end comes before this request's own
         try:
             addresses = self._vetted_addresses(m.origin, deadline, allow_private=m.local)
             if m.origin.scheme != "https" and not all(netpolicy.is_loopback(address) for address in addresses):
@@ -1578,8 +1583,10 @@ class Fetcher:
                 refused = failed in AUTH_STATUSES
                 hop.status, hop.outcome = failed, "auth" if refused else "redirect-refused"
                 hop.detail = m.closed = "authentication" if refused else "redirected"
-            elif hop.status is None or conn.header_failure:
-                self._model_backoff(None)  # no status to say when: the next request waits
+            elif hop.outcome != "deadline" and (hop.status is None or conn.header_failure):
+                # No status to say when: the next request waits. Not after a request this client cut at its own
+                # deadline: its time was the wait.
+                self._model_backoff(None)
         finally:
             watchdog.cancel()
             conn.finish()

@@ -11589,7 +11589,7 @@
   {
     "id": "me-deadline-before-send",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if now >= deadline:\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
+    "old": "        if limits.call_seconds <= 0 or (until is not None and now >= until):\n            return blocked(\"budget\", \"deadline-before-send\")\n        if m.used >= limits.max_requests:",
     "new": "        if m.used >= limits.max_requests:",
     "tests": [
       "tests.test_model_egress"
@@ -11616,8 +11616,8 @@
   {
     "id": "me-wait-made",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "            self._sleep(m.not_before - now)\n        try:\n            addresses = self._vetted_addresses(m.origin",
-    "new": "            pass\n        try:\n            addresses = self._vetted_addresses(m.origin",
+    "old": "            self._sleep(m.not_before - now)\n        # The request's own time starts",
+    "new": "            pass\n        # The request's own time starts",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -11841,8 +11841,8 @@
   {
     "id": "me-no-status-backoff",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "                self._model_backoff(None)  # no status to say when: the next request waits",
-    "new": "                pass  # no status to say when: the next request waits",
+    "old": "                # deadline: its time was the wait.\n                self._model_backoff(None)",
+    "new": "                # deadline: its time was the wait.\n                pass",
     "tests": [
       "tests.test_model_egress"
     ]
@@ -14790,7 +14790,7 @@
   {
     "id": "me-wait-fits",
     "file": "src/opendata_agent_check/fetcher.py",
-    "old": "        if m.not_before is not None and m.not_before >= deadline:\n            # Nor is a wait",
+    "old": "        if m.not_before is not None and m.not_before - now > limits.call_seconds:\n            # Nor is a wait",
     "new": "        if False:\n            # Nor is a wait",
     "tests": [
       "tests.test_model_egress"
@@ -22947,6 +22947,60 @@
     "new": "for template in q.TEMPLATES) + \".\")",
     "tests": [
       "tests.test_task_questions"
+    ]
+  },
+  {
+    "id": "mwo-clock-not-read-again",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        now = self._monotonic()\n        if until is not None and now >= until:\n            return blocked(\"deadline\", \"run-deadline\")",
+    "new": "        if until is not None and now >= until:\n            return blocked(\"deadline\", \"run-deadline\")",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-woke-late-goes-on",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "        if until is not None and now >= until:\n            return blocked(\"deadline\", \"run-deadline\")  # the wait outlasted the run: nothing is resolved or sent\n",
+    "new": "",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-wait-equal-refused",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "m.not_before - now > limits.call_seconds:",
+    "new": "m.not_before - now >= limits.call_seconds:",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-no-time-charged",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "if limits.call_seconds <= 0 or (until is not None and now >= until):",
+    "new": "if (until is not None and now >= until):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "mwo-backoff-after-own-deadline",
+    "file": "src/opendata_agent_check/fetcher.py",
+    "old": "elif hop.outcome != \"deadline\" and (hop.status is None or conn.header_failure):",
+    "new": "elif (hop.status is None or conn.header_failure):",
+    "tests": [
+      "tests.test_model_egress"
+    ]
+  },
+  {
+    "id": "judge-until",
+    "file": "src/opendata_agent_check/tasks/judge.py",
+    "old": "gate=gate(estimate), until=budget.until)",
+    "new": "gate=gate(estimate), until=None)",
+    "tests": [
+      "tests.test_task_judge"
     ]
   }
 ]
