@@ -2,7 +2,7 @@
 
 A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, public since 10 December 2026.
 
-Revision 9 (9 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end.
+Revision 13 (15 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end. Released: 0.10.0.
 
 ## Why
 
@@ -110,7 +110,7 @@ Run only against a server the operator names. The client is the tool's own, on t
 
 There is no default model: the operator passes `--provider` and `--model`, and supplies the API key in the environment. Providers sit behind one small interface with two adapters: Anthropic first, then an OpenAI-compatible one (which also covers local models). The scripted model used by the release gates needs no provider.
 
-- **Questions:** generated from the portal's own data by templates with the answer computed through the API (row count, distinct values, a value for a keyed row, which dataset holds a named column), or hand-written. Question text is built from client templates and bounded field values. Expected answers are kept out of the solver's context.
+- **Questions:** generated from the portal's own data by templates with the answer computed through the API (row count, distinct values, a value for a keyed row), or hand-written. A fourth template, which dataset holds a named column, is read from a file and no longer generated (revision 13). Question text is built from client templates and bounded field values. Expected answers are kept out of the solver's context.
 - **A question is admitted only when its answer is established.** Each template checks completeness (the total is known and every page was read) and, for keyed rows, that the key is unique. Otherwise the question is `ungradable` and not asked. Fixtures: a truncated result, a missing total, a duplicate key.
 - **Each question has a stable id and its own answer fingerprint.** Staleness is judged per question against the fingerprint saved when it was generated.
 - **Conditions,** same questions in each:
@@ -170,7 +170,7 @@ Also settled that day: no browser User-Agent comparison; no default model provid
 
 Settled on 6 December 2026: the narrow "authentication required" case under Refusals, and pacing below one second for loopback addresses only.
 
-Open: whether the README shows example output from a named public portal, and which one.
+Settled on 12 December 2026: public portals are not named for now, in the README or anywhere else in the repository; the test sites stand in. This leaves Phase 4's public case study without a portal.
 
 ## Out of scope
 
@@ -211,3 +211,5 @@ Revision 10, owner's decision (11 December 2026): `check --test-disallowed-api`.
 Revision 11, owner's decision (11 December 2026): a `suggest` command. From a check run it drafts candidate `robots.txt` lines for the API's read routes and an `llms.txt` skeleton, for the operator to edit. It makes no request, copies no text of the run, and leaves whom to admit to the operator. `phases/suggest.md`.
 
 Revision 12, owner's decision (12 December 2026): an opt-in trace of a task run (`tasks --trace`) and a `trace` command that makes one static HTML page of it. A task run otherwise still writes no text a model, a portal or a server produced. The trace is cleaned and capped, holds no expected answer and no call the client did not run, and its page has no script and no outside resource. `phases/trace-view.md`.
+
+Revision 13, owner's decisions (12 to 14 December 2026): public portals are not named for now (`DECISIONS.md`, 12 December); `questions` no longer generates the template that asks which dataset holds a named column, since models answered it from the titles with no tool; `tasks --reply-tokens` sets the most one reply may be. Not in the plan: a live view of a model at work (`phases/live-view.md` is a brief for it, not a decision to build it).

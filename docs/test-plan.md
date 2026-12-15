@@ -125,4 +125,5 @@ None of the five is a wrong finding by `check` on a correctly loaded site.
 - DKAN under a path: only CKAN was set up that way (section 6).
 - A portal that refuses (401, 403, 429, a challenge page): the loopback fixtures in `tests/` cover these.
 - DKAN's publisher parent organisation, in 1.1 or 3.0: the loader leaves it out.
-- The OpenAI wire format, and any real model.
+- Real models: every `tasks` row here uses a scripted model. Runs with real models on the local CKAN, through both wire formats, are listed in [evidence.md](evidence.md).
+- Windows.

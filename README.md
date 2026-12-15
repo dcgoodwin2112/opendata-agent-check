@@ -126,9 +126,7 @@ A run that stopped before it detected a platform (a `robots.txt` that closes the
 
 To compare like with like, make the second run with `--same-sample` pointing at the first run's `results.json` or its directory.
 
-For two task runs, `compare` sets the conditions side by side with their spread between attempts, and `--common-with RUN` holds several comparisons to the same trials. Testing whether a change to a portal moved anything: [docs/validation.md](docs/validation.md).
-
-Two task runs (below) are set side by side only for the same portal, model, prompt version, judge and trial limits, and only over the question-and-attempt pairs both completed.
+Two task runs (below) are set side by side only for the same portal, model, prompt version, judge and trial limits, and only over the question-and-attempt pairs both completed: the conditions with their spread between attempts. `--common-with RUN` holds several comparisons to the same trials. Testing whether a change to a portal moved anything: [docs/validation.md](docs/validation.md).
 
 ## Draft a `robots.txt` change and an `llms.txt`
 
@@ -173,7 +171,9 @@ The full statement, with the limits worth knowing: [docs/reference.md](docs/refe
 | [docs/tasks.md](docs/tasks.md) | The task test (layer 6) |
 | [docs/validation.md](docs/validation.md), [docs/validation-fixture.md](docs/validation-fixture.md) | Testing whether a change to a portal moved anything, and one such experiment |
 | [docs/evidence.md](docs/evidence.md) | Where the tool has been run |
-| [docs/local-ckan.md](docs/local-ckan.md) | A local CKAN to run the tool against |
+| [docs/local-dkan.md](docs/local-dkan.md), [docs/local-ckan.md](docs/local-ckan.md) | A local DKAN and a local CKAN to run the tool against |
+| [docs/test-plan.md](docs/test-plan.md) | What to run against the two local sites, and what each run should find |
+| [DECISIONS.md](DECISIONS.md) | Choices made while building, with the reason and how to reverse each |
 
 ## Develop
 
