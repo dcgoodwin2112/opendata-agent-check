@@ -23119,5 +23119,14 @@
     "tests": [
       "tests.test_task_command"
     ]
+  },
+  {
+    "id": "package-repository-address",
+    "file": "src/opendata_agent_check/__init__.py",
+    "old": "REPOSITORY_URL = \"https://github.com/dcgoodwin2112/portalscope\"",
+    "new": "REPOSITORY_URL = \"https://example.invalid/portalscope\"",
+    "tests": [
+      "tests.test_package.Package.test_repository_url_matches_distribution"
+    ]
   }
 ]

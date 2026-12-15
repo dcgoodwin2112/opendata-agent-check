@@ -195,7 +195,7 @@ class Documents(unittest.TestCase):
                                     ("e.one", 7, "fail")):
             results.add_finding(name, layer, status, "s")
         report = results.report(results.document())
-        page = "https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md"
+        page = "https://github.com/dcgoodwin2112/portalscope/blob/main/docs/checks.md"
         self.assertIn("### 1. Access\n\n| Check | Status | Summary |", report)  # every check passed: nothing to look up
         self.assertIn(f"### 2. Catalogue\n\nWhy these checks are there: {page}#layer-2-catalogue\n\n| Check | Status | Summary |", report)
         self.assertIn(f"### 4. Data API\n\nWhy these checks are there: {page}#layer-4-data-api\n\n| Check |", report)
@@ -221,7 +221,7 @@ class Documents(unittest.TestCase):
                 "or left untested. Complete does not mean passing.")
         self.assertEqual(tally(document), said)
         self.assertIn(f"## Findings\n\n{said}\n\nWhy each check is there, how strong the evidence for it is, and which agents the "
-                      "robots checks name: https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md\n\n### 1. Access",
+                      "robots checks name: https://github.com/dcgoodwin2112/portalscope/blob/main/docs/checks.md\n\n### 1. Access",
                       results.report(document))
         self.assertNotIn("Items that did not pass", results.report(document))
         results.add_finding("a.five", 1, "pass", "s", items=[{"key": "k", "status": "refused", "detail": ""},
