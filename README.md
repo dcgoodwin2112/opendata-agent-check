@@ -1,4 +1,8 @@
-# opendata-agent-check
+# PortalScope
+
+**AI Agent Observatory**
+
+[Source code](https://github.com/dcgoodwin2112/portalscope) · [Report an issue](https://github.com/dcgoodwin2112/portalscope/issues)
 
 Checks how well an open data portal (DKAN or CKAN) serves AI agents: whether an automated client can reach it, find its catalogue, read dataset pages, query its data API and, optionally, use its MCP server. It reports findings, not a score. It is for the people who run a portal, and for anyone assessing one. Design and roadmap: [PLAN.md](PLAN.md).
 

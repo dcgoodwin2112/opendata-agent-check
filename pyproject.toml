@@ -12,6 +12,10 @@ license = "GPL-2.0-or-later"
 license-files = ["LICENSE"]
 dependencies = []
 
+[project.urls]
+Repository = "https://github.com/dcgoodwin2112/portalscope"
+Issues = "https://github.com/dcgoodwin2112/portalscope/issues"
+
 [project.optional-dependencies]
 validate = ["jsonschema>=4.18,<5"]
 

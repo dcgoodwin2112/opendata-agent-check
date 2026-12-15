@@ -1,6 +1,6 @@
-# Plan: opendata-agent-check
+# PortalScope project plan
 
-A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). Repository: `dcgoodwin2112/opendata-agent-check`, public since 10 December 2026.
+A command-line tool that checks how well an open data portal serves AI agents, for DKAN and CKAN, and tests whether agents can actually answer questions from it. Licence: GPL-2.0-or-later (the same as Drupal). The [PortalScope repository](https://github.com/dcgoodwin2112/portalscope) has been public since 10 December 2026. The project domain is `portalscope.dev`.
 
 Revision 13 (15 December 2026): changed after two rounds of external plan review and the owner's decisions. Changes are listed at the end. Released: 0.10.0.
 

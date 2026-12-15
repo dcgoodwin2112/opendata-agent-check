@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timezone
 from importlib import resources
 
-from . import USER_AGENT, __version__
+from . import REPOSITORY_URL, USER_AGENT, __version__
 
 SCHEMA_VERSION = "0.5"
 STATUSES = ("pass", "fail", "refused", "not-applicable", "not-tested")
@@ -20,7 +20,7 @@ TRACE_WRITTEN = ("A trace was kept (`trace.jsonl`, asked for with `--trace`): wh
                  "beside the outcome `correct` is the answer: do not share a trace of questions whose answers must stay private.")
 TRACE_FAILED = "A trace was asked for (`--trace`) and could not be kept: no `trace.jsonl` was written. Nothing else is affected."
 MAX_ITEMS = 60  # rows kept under one finding
-CHECKS_PAGE = "https://github.com/dcgoodwin2112/opendata-agent-check/blob/main/docs/checks.md"
+CHECKS_PAGE = f"{REPOSITORY_URL}/blob/main/docs/checks.md"
 MAX_ERRORS = 50  # schema errors gathered before validation stops looking
 LAYERS = {1: "Access", 2: "Catalogue", 3: "Dataset pages", 4: "Data API", 5: "MCP server"}
 # Each layer's section of CHECKS_PAGE, by the fragment its heading gets. tests/test_results.py holds these to the page.

@@ -13,6 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class Package(unittest.TestCase):
+    def test_repository_url_matches_distribution(self):
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+        self.assertEqual(opendata_agent_check.REPOSITORY_URL, "https://github.com/dcgoodwin2112/portalscope")
+        self.assertEqual(project["urls"]["Repository"], opendata_agent_check.REPOSITORY_URL)
+        self.assertIn(f"(+{opendata_agent_check.REPOSITORY_URL})", opendata_agent_check.USER_AGENT)
+
     def test_version_is_semver_and_in_user_agent(self):
         self.assertRegex(opendata_agent_check.__version__, r"^\d+\.\d+\.\d+$")
         self.assertEqual(
