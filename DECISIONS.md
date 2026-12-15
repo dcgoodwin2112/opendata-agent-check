@@ -137,7 +137,8 @@ Choices made without the owner, newest last. Each: date, choice, reason, how to 
 ## Parked for the owner
 
 - **A production portal for the datastore checks that can be named.** The CKAN adapter met a production portal on 2026-12-10 (detection, listing, metadata, dataset pages); none of its sampled data was in the datastore. On 2026-12-11 the owner ran the tool on a production DKAN portal, not named here: 91 requests, complete, every layer 4 check judged (row queries, pagination, SQL, downloads; no dictionary is published there). The CKAN adapter's datastore checks have still met no production portal, and `docs/evidence.md` has no DKAN run it can cite. The owner would name one.
-- **GitHub releases.** The owner has tagged `v0.1.0` to `v0.6.0` (eight tags; `v0.6.0` at `cb13e0d` on 2026-12-11). No GitHub release has been made for any.
+- **PyPI.** Every tag from `v0.1.0` to `v0.10.0` has a GitHub pre-release (as of 2026-12-15). The package is not on PyPI; an upload is the owner's.
+- **A live view of a model at work** (`phases/live-view.md`): a brief, with the decisions it needs. A change to `PLAN.md`'s scope.
 - **The public case study** (`PLAN.md`, Phase 4). Needs a portal the owner names and can change. Not started.
 - **A sample steered to datasets with a datastore resource** (2026-12-10). It would let the pagination, wrong-column and SQL checks run on a portal most of whose data is outside the datastore. Cost: a sample no longer drawn from the listing alone, a new member in `sample` saying it was steered, so a schema version; `--same-sample` and `compare` must refuse to pair a steered run with a drawn one. A change to `PLAN.md`'s scope. Recommended: not now.
 

@@ -14,6 +14,7 @@ Test sites only. Runs on public portals are not listed or named here.
 | 10 December 2026 | A local CKAN 2.11.7 with the sample catalogue (`tools/ckan_sample.py`) | `check`, layers 1 to 4, complete | SQL (off by default on CKAN) |
 | 12 December 2026 | A local DKAN 4.1 of its own, with the sample federal catalogue ([local-dkan.md](local-dkan.md)) | `check` with `--validate`, complete, in five states, and with the catalogue as DCAT-US 3.0 from `dkan_dcatus3_bridge` 1.0.5 (19 of 19 valid against the 3.0 schema); `suggest` from a run stopped at the API, its drafts applied, `check` again | A front end: dataset pages are a test module's |
 | 12 December 2026 | The local CKAN 2.11.7 with the same catalogue, SQL on, the catalogue served at `/data.json` ([local-ckan.md](local-ckan.md)) | The same, and the DCAT-US and SQL checks on CKAN; a run paced by the stock `Crawl-Delay` | A DCAT-US export of CKAN's own (the proxy serves a file) |
+| 13 December 2026 | The local CKAN served under a path (`/portal/`) ([local-ckan.md](local-ckan.md), "Under a path") | `check`, `questions`, `tasks` with a scripted model, `suggest`, `compare` ([test-plan.md](test-plan.md), section 6) | DKAN under a path |
 
 The tool has also been run on production portals, which this page does not name. SQL and `--test-disallowed-api` have run on local installs only.
 
@@ -31,4 +32,10 @@ Both generations of the protocol have been spoken to a real server: the `initial
 
 ## Task test (layer 6)
 
-Eleven real-model runs, 9 and 10 December 2026: one model through the Anthropic provider, on the DKAN fixture portal. Ten are written up in [validation-fixture.md](validation-fixture.md). No task run has been made on a real portal. The OpenAI wire format has met the local fake only.
+| Date | Model | Portal | Written up |
+|---|---|---|---|
+| 9 and 10 December 2026 | One model through the Anthropic provider, eleven runs | The DKAN fixture portal | Ten in [validation-fixture.md](validation-fixture.md) |
+| 13 December 2026 | Four local models through the OpenAI wire format (LM Studio) | The local CKAN with the sample federal catalogue | `DECISIONS.md`, 13 December |
+| 14 December 2026 | `claude-sonnet-5-5` through the Anthropic provider | The same CKAN, with `ckan-mcp-server` over stdio | `DECISIONS.md`, 14 December |
+
+No task run has been made on a production portal. What the local runs changed in the tool (two timing faults on the model path, two question templates a model could answer without looking, the reply limit) is in 0.10.0.
